@@ -31,6 +31,12 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 
 ## Client
 
+- [ ] **Pathfinding autoritaire côté serveur** : aujourd'hui le client recalcule les chemins avec
+      un miroir (BFS, testé contre le serveur) et envoie les pas ; le serveur revérifie. Pour les
+      longs trajets (Sylphe : 10 cases en tout) et pour n'avoir qu'une seule implémentation, ajouter
+      un message `PathQuery` (départ, nombre de pas) -> cases atteignables + chemins, et retirer
+      `client/src/pathfinding.hpp`. L'A* du serveur (`find_path`) n'est plus appelé par le jeu.
+
 - [ ] **Piste des créatures** dessinée (3 cartes 4/3/2 PO, noms et effets en français) et
       **consultation de la défausse** (clic sur la pile).
 - [ ] **Déplacement avec « lâcher »** : déplacer une flotte case par case (jusqu'à 3 cases pour 1 PO)

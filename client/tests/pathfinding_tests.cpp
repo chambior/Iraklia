@@ -32,11 +32,18 @@ int main() {
         for (const auto& [pos, f] : view.fleets) if (f.first != player) enemies.insert(pos);
         const auto reach = reachable_in(board, from, 3, enemies);
         std::set<Hex> want;
-        for (const auto& c : e.at("reach")) want.insert({c.at(0).get<int>(), c.at(1).get<int>()});
+        std::map<Hex, std::size_t> shortest;  // longueurs des plus courts chemins calculées par le serveur
+        for (std::size_t i = 0; i < e.at("reach").size(); ++i) {
+            const auto& c = e.at("reach")[i];
+            const Hex h{c.at(0).get<int>(), c.at(1).get<int>()};
+            want.insert(h);
+            shortest[h] = e.at("lengths")[i].get<std::size_t>();
+        }
         std::set<Hex> got;
         for (const auto& [cell, path] : reach) {
             got.insert(cell);
             CHECK(!path.empty() && path.size() <= 3 && path.back() == cell);
+            CHECK(path.size() == shortest.at(cell));  // même longueur que le plus court chemin du serveur
             Hex prev = from;
             for (const Hex& step : path) {  // chemin valide : cases voisines, en mer
                 CHECK(adjacent(prev, step));

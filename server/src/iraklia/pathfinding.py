@@ -51,7 +51,8 @@ def reachable_in(
     enemy_fleets: Collection[Hex] = (),
     blocked: Collection[Hex] = (),
 ) -> dict[Hex, list[Hex]]:
-    """Cases de mer atteignables en `max_steps` pas au plus, avec un plus court chemin pour chacune.
+    """Cases de mer atteignables en `max_steps` pas au plus, avec un plus court chemin pour chacune
+    (départ exclu, arrivée incluse : une case à 3 pas a 3 éléments).
 
     Mêmes règles que `find_path` : une flotte ennemie arrête le mouvement (on peut y entrer, pas la
     traverser). `blocked` (par exemple la case du Kraken) est infranchissable. Sert à guider le
@@ -61,11 +62,11 @@ def reachable_in(
         return {}
     enemies = set(enemy_fleets)
     walls = set(blocked)
-    paths: dict[Hex, list[Hex]] = {start: [start]}
+    paths: dict[Hex, list[Hex]] = {start: []}  # chemins : départ exclu, arrivée incluse
     queue = deque([start])
     while queue:
         cur = queue.popleft()
-        if len(paths[cur]) - 1 >= max_steps or (cur in enemies and cur != start):
+        if len(paths[cur]) >= max_steps or (cur in enemies and cur != start):
             continue
         for nxt in cur.neighbors():
             if nxt in board.sea and nxt not in walls and nxt not in paths:

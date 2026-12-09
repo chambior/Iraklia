@@ -1,3 +1,4 @@
+from iraklia.board import Board
 from iraklia.hexgrid import Hex
 from iraklia.pathfinding import army_destinations, find_path, reachable_in
 
@@ -71,10 +72,10 @@ def test_reachable_in_matches_find_path_lengths() -> None:
     board = make_board([(x, 0) for x in range(0, 8)], {1: [(0, 1)]})
     reach = reachable_in(board, Hex(0, 0), 3)
     assert set(reach) == {Hex(x, 0) for x in (1, 2, 3)}
-    assert all(len(path) - 1 == Hex(0, 0).distance(cell) for cell, path in reach.items())
+    assert all(len(path) == Hex(0, 0).distance(cell) for cell, path in reach.items())
     for cell, path in reach.items():
         found = find_path(board, Hex(0, 0), cell)
-        assert found is not None and len(found) == len(path)
+        assert found is not None and len(found) - 1 == len(path)
 
 
 def test_reachable_in_stops_at_enemies_and_obeys_walls() -> None:
@@ -85,3 +86,64 @@ def test_reachable_in_stops_at_enemies_and_obeys_walls() -> None:
     )  # on entre chez l'ennemi, sans le traverser
     reach = reachable_in(board, Hex(0, 0), 5, blocked=[Hex(2, 0)])
     assert set(reach) == {Hex(1, 0)}
+
+
+def _bfs_lengths(board: Board, start: Hex, enemies: set[Hex]) -> dict[Hex, int]:
+    """Référence indépendante : distances en pas, les ennemis arrêtent mais ne se traversent pas."""
+    from collections import deque
+
+    dist = {start: 0}
+    queue = deque([start])
+    while queue:
+        cur = queue.popleft()
+        if cur != start and cur in enemies:
+            continue
+        for n in cur.neighbors():
+            if n in board.sea and n not in dist:
+                dist[n] = dist[cur] + 1
+                queue.append(n)
+    return dist
+
+
+def test_astar_is_always_shortest_on_the_real_5_player_map() -> None:
+    """A* == BFS pour toutes les paires de cases de mer, avec et sans flottes ennemies."""
+    import random
+
+    from iraklia.board import load_map
+
+    board = load_map(5)
+    sea = sorted(board.sea)
+    rng = random.Random(7)
+    scenarios = [set(), set(rng.sample(sea, 6)), set(rng.sample(sea, 15))]
+    checked = 0
+    for enemies in scenarios:
+        for start in sea:
+            if start in enemies:
+                continue
+            ref = _bfs_lengths(board, start, enemies)
+            for goal in sea:
+                if goal == start:
+                    continue
+                path = find_path(board, start, goal, enemies)
+                if goal not in ref:
+                    assert path is None
+                    continue
+                assert path is not None
+                assert len(path) - 1 == ref[goal], (start, goal)
+                assert all(b in a.neighbors() for a, b in zip(path, path[1:], strict=False))
+                assert all(c not in enemies for c in path[1:-1])
+                assert len(path) - 1 >= start.distance(goal)
+                checked += 1
+    assert checked > 5000
+
+
+def test_reachable_in_gives_shortest_paths_for_long_ranges_too() -> None:
+    """Portée 10 (Sylphe) : chaque chemin est un plus court chemin, comme l'A* du serveur."""
+    from iraklia.board import load_map
+
+    board = load_map(5)
+    start = sorted(board.sea)[len(board.sea) // 2]
+    reach = reachable_in(board, start, 10)
+    ref = _bfs_lengths(board, start, set())
+    assert {c for c, d in ref.items() if 0 < d <= 10} == set(reach)
+    assert all(len(path) == ref[cell] for cell, path in reach.items())

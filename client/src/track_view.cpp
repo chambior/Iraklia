@@ -120,10 +120,14 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     const Geo g = geometry(area);
     const sf::Color wood(44, 32, 26), wood2(62, 46, 36), gold(222, 180, 64);
     rect(t, area, wood, {90, 66, 44});
+    const std::string acting = v.acting_god().value_or("");  // dieu en train de jouer (phase d'actions)
+    const sf::Color active(110, 255, 120);
 
     // --- Apollon (gratuit) et ordre du tour --------------------------------------------------
     const bool apollo_hover = hover && hover->god == "apollo";
-    rect(t, g.apollo, wood2, apollo_hover && can_bid ? sf::Color::White : gold);
+    rect(t, g.apollo, acting == "apollo" ? sf::Color(40, 80, 40) : wood2,
+         acting == "apollo" ? active : (apollo_hover && can_bid ? sf::Color::White : gold));
+    if (acting == "apollo") rect(t, {{g.apollo.position.x + 2.f, g.apollo.position.y + 2.f}, {g.apollo.size.x - 4.f, g.apollo.size.y - 4.f}}, sf::Color::Transparent, active);
     disc(t, {g.apollo.position.x + 30.f, g.apollo.position.y + 28.f}, 20.f, god_color("apollo"), gold);
     text(t, font, "Apollon", {g.apollo.position.x + 62.f, g.apollo.position.y + 18.f}, 15, gold, true);
     text(t, font, "gratuit", {g.apollo.position.x + 62.f, g.apollo.position.y + 38.f}, 12, {170, 150, 120}, true);
@@ -170,8 +174,14 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const std::string god = kGods[static_cast<std::size_t>(i)];
         const bool in_play = god_in_play(v, god);
         const float cy = g.rows_y + (static_cast<float>(i) + 0.5f) * g.row_h;
-        rect(t, {{area.position.x + 6.f, cy - g.row_h / 2.f + 2.f}, {area.size.x - 12.f, g.row_h - 4.f}},
-             {52, 38, 30}, {80, 60, 42});
+        const bool is_acting = acting == god;
+        const sf::FloatRect row({area.position.x + 6.f, cy - g.row_h / 2.f + 2.f}, {area.size.x - 12.f, g.row_h - 4.f});
+        rect(t, row, is_acting ? sf::Color(48, 70, 40) : sf::Color(52, 38, 30), is_acting ? active : sf::Color(80, 60, 42));
+        if (is_acting) {  // double contour + étiquette : on voit tout de suite qui joue
+            rect(t, {{row.position.x + 2.f, row.position.y + 2.f}, {row.size.x - 4.f, row.size.y - 4.f}}, sf::Color::Transparent, active);
+            const auto who = v.actor();
+            text(t, font, who && *who == seat ? "À VOUS" : "joue", {row.position.x + row.size.x - 36.f, row.position.y + 10.f}, 12, active);
+        }
         const sf::Color gc = in_play ? god_color(god) : sf::Color(70, 70, 70);
         disc(t, {g.portrait_x, cy - 8.f}, 22.f, gc, gold, 2.5f);
         text(t, font, god == "athena" ? "At" : god == "ares" ? "Ar" : std::string(god_name(god)).substr(0, 1),

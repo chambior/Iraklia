@@ -49,6 +49,7 @@ def build_paths() -> str:
                 "player": player,
                 "from": list(pos),
                 "reach": sorted([list(c) for c in reach]),
+                "lengths": [len(reach[c]) for c in sorted(reach)],  # plus courts chemins
             }
         )
     for island, (player, _) in sorted(state.troops.items()):

@@ -420,8 +420,7 @@ int main(int argc, char** argv) {
                     }
                     ImGui::Separator();
                     if (god == "apollo") { ImGui::SetNextItemWidth(60); ImGui::InputInt("Île (1er Apollon)", &apollo_island); }
-                    if (ImGui::Button("Fin de tour"))
-                        send_action(act::end_turn(seat, god == "apollo" && apollo_island > 0 ? std::optional<int>(apollo_island) : std::nullopt));
+                    ImGui::TextDisabled("Fin de tour : gros bouton en bas à droite du plateau.");
                 }
                 if (view) {
                     ImGui::SeparatorText("Action JSON (créatures, cas particuliers)");
@@ -626,6 +625,29 @@ int main(int argc, char** argv) {
                 track_hover = iraklia::track_hit(*view, track_area(), sf::Vector2f(sf::Mouse::getPosition(window)));
             iraklia::draw_track(window, *view, seat, track_area(), have_font ? &font : nullptr, my_bid(), track_hover, plus10_god);
         }
+        // --- Gros bouton « Fin de tour » (bas droite du plateau) ------------------------------------
+        if (view && view->phase == "actions" && view->actor() == seat && !(view->battle && view->battle->deciding)) {
+            const std::string god = view->acting_god().value_or("");
+            const bool first_apollo = god == "apollo" && !view->apollo_order.empty() && view->apollo_order.front() == seat;
+            const int island = apollo_island > 0 ? apollo_island : sel_island;  // l'île choisie, sinon la sélection
+            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 20.f, static_cast<float>(window.getSize().y) - kLog - 20.f}, ImGuiCond_Always, {1.f, 1.f});
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, {0.f, 0.f, 0.f, 0.f});
+            ImGui::PushStyleColor(ImGuiCol_Border, {0.f, 0.f, 0.f, 0.f});
+            ImGui::Begin("##fin_de_tour", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+            ImGui::SetWindowFontScale(1.8f);
+            ImGui::PushStyleColor(ImGuiCol_Button, {0.15f, 0.55f, 0.2f, 1.f});
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, {0.2f, 0.7f, 0.28f, 1.f});
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, {0.1f, 0.4f, 0.15f, 1.f});
+            if (ImGui::Button("FIN DE TOUR", {260.f, 70.f}))
+                send_action(act::end_turn(seat, first_apollo && island > 0 ? std::optional<int>(island) : std::nullopt));
+            ImGui::PopStyleColor(3);
+            ImGui::SetWindowFontScale(1.f);
+            if (first_apollo)
+                ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, island > 0 ? "Corne d'abondance : île %d" : "Sélectionnez votre île (corne d'abondance)", island);
+            ImGui::End();
+            ImGui::PopStyleColor(2);
+        }
+
         ImGui::SFML::Render(window);
         if (ui_shot_arg && view) {
             const bool mine = view->phase == ui_shot_phase &&
