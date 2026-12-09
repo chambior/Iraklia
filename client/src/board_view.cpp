@@ -75,7 +75,7 @@ HexLayout HexLayout::fit(const Board& board, sf::Vector2f area, float margin) {
 }
 
 void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& layout,
-                std::optional<Hex> highlight) {
+                std::optional<Hex> highlight, bool with_start_pieces) {
     const float r = layout.size;
     const sf::Color sea{24, 70, 118}, sea_line{44, 100, 150};
 
@@ -100,6 +100,7 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
 
     // Armées : carré sur la première case de l'île.
     for (const auto& a : board.armies) {
+        if (!with_start_pieces) break;
         const auto it = board.islands.find(a.island);
         if (it == board.islands.end() || it->second.tiles.empty()) continue;
         const auto c = layout.to_screen(it->second.tiles.front()) - sf::Vector2f{0.f, r * 0.15f};
@@ -114,6 +115,7 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
 
     // Flottes : disque dans la couleur du joueur.
     for (const auto& f : board.fleets) {
+        if (!with_start_pieces) break;
         sf::CircleShape d(r * 0.38f);
         d.setOrigin({r * 0.38f, r * 0.38f});
         d.setPosition(layout.to_screen(f.pos));
@@ -123,6 +125,99 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
         target.draw(d);
     }
 
+    if (highlight) hexagon(target, layout.to_screen(*highlight), r, sf::Color::Transparent, sf::Color::White, -2.5f);
+}
+
+namespace {
+
+void label(sf::RenderTarget& t, const sf::Font& font, const std::string& text, sf::Vector2f center,
+           unsigned size, sf::Color color) {
+    sf::Text txt(font, text, size);
+    txt.setFillColor(color);
+    txt.setOutlineColor({0, 0, 0, 200});
+    txt.setOutlineThickness(1.5f);
+    const auto b = txt.getLocalBounds();
+    txt.setOrigin({b.position.x + b.size.x / 2.f, b.position.y + b.size.y / 2.f});
+    txt.setPosition(center);
+    t.draw(txt);
+}
+
+char building_letter(const std::string& b) {
+    if (b == "port") return 'P';
+    if (b == "fortress") return 'F';
+    if (b == "temple") return 'T';
+    if (b == "university") return 'U';
+    if (b == "metropolis") return 'M';
+    return '?';
+}
+
+}  // namespace
+
+void draw_game(sf::RenderTarget& target, const Board& board, const GameView& view,
+               const HexLayout& layout, const sf::Font* font, std::optional<Hex> highlight) {
+    draw_board(target, board, layout, std::nullopt, false);
+    const float r = layout.size;
+    const auto text_size = static_cast<unsigned>(std::max(9.f, r * 0.55f));
+
+    for (const auto& [id, isl] : board.islands) {
+        const auto owner_it = view.island_owner.find(id);
+        const int owner = owner_it == view.island_owner.end() ? 0 : owner_it->second;
+        const auto slots = view.buildings.find(id);
+        for (std::size_t i = 0; i < isl.tiles.size(); ++i) {
+            const auto c = layout.to_screen(isl.tiles[i]);
+            if (owner > 0)  // liseré à la couleur du propriétaire
+                hexagon(target, c, r, sf::Color::Transparent, player_color(owner), -std::max(3.f, r * 0.2f));
+            if (font && slots != view.buildings.end() && i < slots->second.size() && slots->second[i])
+                label(target, *font, std::string(1, building_letter(*slots->second[i])),
+                      c + sf::Vector2f{0.f, r * 0.45f}, text_size, sf::Color::White);
+        }
+    }
+
+    for (const auto& [id, army] : view.troops) {
+        const auto it = board.islands.find(id);
+        if (it == board.islands.end() || it->second.tiles.empty()) continue;
+        const auto c = layout.to_screen(it->second.tiles.front()) - sf::Vector2f{0.f, r * 0.2f};
+        sf::RectangleShape sq({r * 0.7f, r * 0.7f});
+        sq.setOrigin({r * 0.35f, r * 0.35f});
+        sq.setPosition(c);
+        sq.setFillColor(player_color(army.first));
+        sq.setOutlineColor(sf::Color::White);
+        sq.setOutlineThickness(1.5f);
+        target.draw(sq);
+        if (font) label(target, *font, std::to_string(army.second), c, text_size, sf::Color::White);
+    }
+
+    for (const auto& [pos, fleet] : view.fleets) {
+        const auto c = layout.to_screen(pos);
+        sf::CircleShape d(r * 0.42f);
+        d.setOrigin({r * 0.42f, r * 0.42f});
+        d.setPosition(c);
+        d.setFillColor(player_color(fleet.first));
+        d.setOutlineColor(sf::Color::White);
+        d.setOutlineThickness(2.f);
+        target.draw(d);
+        if (font) label(target, *font, std::to_string(fleet.second), c, text_size, sf::Color::White);
+    }
+
+    if (view.kraken) {  // case interdite : croix rouge
+        const auto c = layout.to_screen(*view.kraken);
+        hexagon(target, c, r, {160, 20, 40, 120}, {220, 40, 60}, -2.f);
+        if (font) label(target, *font, "K", c, text_size, {255, 220, 220});
+    }
+    for (const auto& f : view.figurines) {  // figurine d'île : initiale de la créature
+        const auto it = board.islands.find(f.island);
+        if (it == board.islands.end() || it->second.tiles.empty() || !font) continue;
+        label(target, *font, f.creature.substr(0, 1) == "m" ? f.creature.substr(0, 2) : f.creature.substr(0, 1),
+              layout.to_screen(it->second.tiles.back()) - sf::Vector2f{0.f, r * 0.35f}, text_size, {255, 120, 120});
+    }
+    if (view.battle) {  // combat : contour rouge sur le lieu
+        if (view.battle->sea_where) {
+            hexagon(target, layout.to_screen(*view.battle->sea_where), r, sf::Color::Transparent, {255, 60, 60}, -3.f);
+        } else if (const auto it = board.islands.find(view.battle->island); it != board.islands.end()) {
+            for (const auto& tile : it->second.tiles)
+                hexagon(target, layout.to_screen(tile), r, sf::Color::Transparent, {255, 60, 60}, -3.f);
+        }
+    }
     if (highlight) hexagon(target, layout.to_screen(*highlight), r, sf::Color::Transparent, sf::Color::White, -2.5f);
 }
 

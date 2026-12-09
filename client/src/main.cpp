@@ -17,7 +17,8 @@ namespace {
 constexpr unsigned kWidth = 1280, kHeight = 720;
 
 // Mode hors-ligne : charge une carte JSON et l'enregistre en PNG (vérification visuelle, CI).
-int screenshot(const std::string& board_path, const std::string& out_path) {
+int screenshot(const std::string& board_path, const std::string& out_path,
+               const std::optional<std::string>& state_path) {
     try {
         std::ifstream in(board_path);
         if (!in) { std::fprintf(stderr, "carte introuvable : %s\n", board_path.c_str()); return 1; }
@@ -25,7 +26,18 @@ int screenshot(const std::string& board_path, const std::string& out_path) {
         sf::RenderTexture rt({kWidth, kHeight});
         rt.clear(sf::Color(18, 52, 86));
         const sf::Vector2f area{static_cast<float>(kWidth), static_cast<float>(kHeight)};
-        iraklia::draw_board(rt, board, iraklia::HexLayout::fit(board, area));
+        const auto layout = iraklia::HexLayout::fit(board, area);
+        if (state_path) {
+            std::ifstream sin(*state_path);
+            if (!sin) { std::fprintf(stderr, "état introuvable : %s\n", state_path->c_str()); return 1; }
+            const auto view = iraklia::game_view_from_json(nlohmann::json::parse(sin));
+            sf::Font font;
+            const bool have_font = font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
+                                   font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+            iraklia::draw_game(rt, board, view, layout, have_font ? &font : nullptr);
+        } else {
+            iraklia::draw_board(rt, board, layout);
+        }
         rt.display();
         return rt.getTexture().copyToImage().saveToFile(out_path) ? 0 : 1;
     } catch (const std::exception& e) {
@@ -37,12 +49,13 @@ int screenshot(const std::string& board_path, const std::string& out_path) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::optional<std::string> board_arg, shot_arg;
+    std::optional<std::string> board_arg, shot_arg, state_arg;
     for (int i = 1; i + 1 < argc; ++i) {
         if (!std::strcmp(argv[i], "--board")) board_arg = argv[i + 1];
         if (!std::strcmp(argv[i], "--screenshot")) shot_arg = argv[i + 1];
+        if (!std::strcmp(argv[i], "--state")) state_arg = argv[i + 1];
     }
-    if (board_arg && shot_arg) return screenshot(*board_arg, *shot_arg);
+    if (board_arg && shot_arg) return screenshot(*board_arg, *shot_arg, state_arg);
 
     sf::RenderWindow window(sf::VideoMode({kWidth, kHeight}), "Iraklia");
     window.setFramerateLimit(60);

@@ -61,3 +61,9 @@ target_link_libraries(board_tests PRIVATE iraklia_core)
 target_compile_definitions(board_tests PRIVATE
     MAP_5P="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps/5p.json")
 add_test(NAME board COMMAND board_tests)
+
+add_executable(game_view_tests tests/game_view_tests.cpp)
+target_link_libraries(game_view_tests PRIVATE iraklia_core)
+target_compile_definitions(game_view_tests PRIVATE
+    STATE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/state_p1.json")
+add_test(NAME game_view COMMAND game_view_tests)

@@ -1,6 +1,7 @@
 // Affichage du plateau avec SFML (formes simples : aucun asset requis).
 #pragma once
 #include "board.hpp"
+#include "game_view.hpp"
 
 #include <SFML/Graphics.hpp>
 
@@ -19,8 +20,16 @@ struct HexLayout {
     static HexLayout fit(const Board& board, sf::Vector2f area, float margin = 24.f);
 };
 
+// `with_start_pieces` : dessine les pions de départ de la carte (mode hors-ligne) ; en partie, on
+// utilise plutôt draw_game qui dessine l'état courant.
 void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& layout,
-                std::optional<Hex> highlight = std::nullopt);
+                std::optional<Hex> highlight = std::nullopt, bool with_start_pieces = true);
+
+// Plateau + état de partie : propriétaires, bâtiments, troupes, flottes, Kraken, combat en cours.
+// `font` peut être nul (les nombres et lettres sont alors omis).
+void draw_game(sf::RenderTarget& target, const Board& board, const GameView& view,
+               const HexLayout& layout, const sf::Font* font,
+               std::optional<Hex> highlight = std::nullopt);
 
 sf::Color player_color(int player);
 
