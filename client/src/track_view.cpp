@@ -65,8 +65,19 @@ const char* god_name(const std::string& god) {
     return "Apollon";
 }
 
-void text(sf::RenderTarget& t, const sf::Font* font, const std::string& s, sf::Vector2f center,
-          unsigned size, sf::Color color = sf::Color::White, bool left = false) {
+const sf::Font* g_title_font = nullptr;  // police des titres (Cinzel), si chargée
+const sf::Font* g_text_font = nullptr;   // police des mots (Marcellus), si chargée
+
+// Marcellus et Cinzel ont des chiffres elzéviriens (le 1 ressemble à un I, le 0 à un O) : les nombres
+// restent dans la police système, plus lisible.
+bool numeric(const std::string& s) {
+    for (const char c : s) if (!(c >= '0' && c <= '9') && c != '+' && c != '/' && c != ' ') return false;
+    return !s.empty();
+}
+
+void text(sf::RenderTarget& t, const sf::Font* body, const std::string& s, sf::Vector2f center,
+          unsigned size, sf::Color color = sf::Color::White, bool left = false, bool title = false) {
+    const sf::Font* font = numeric(s) ? body : title && g_title_font ? g_title_font : g_text_font ? g_text_font : body;
     if (!font) return;
     sf::Text txt(*font, sf::String::fromUtf8(s.begin(), s.end()), size);
     txt.setFillColor(color);
@@ -113,6 +124,9 @@ Reserve reserve_of(const GameView& view, int player) {
     for (const auto& [isl, t] : view.troops) if (t.first == player) troops += t.second;
     return {std::max(0, kMaxFleets - fleets), std::max(0, kMaxTroops - troops)};
 }
+
+void set_title_font(const sf::Font* font) { g_title_font = font; }
+void set_text_font(const sf::Font* font) { g_text_font = font; }
 
 std::optional<CreatureHit> creature_hit(sf::FloatRect area, sf::Vector2f p) {
     const Geo g = geometry(area);
@@ -167,7 +181,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         if (!have) { text(t, font, "vide", {r.position.x + r.size.x / 2.f, r.position.y + r.size.y / 2.f}, 12, {110, 100, 90}); continue; }
         const auto& id = *v.creature_track[static_cast<std::size_t>(i)];
         const auto* info = creature_info(id);
-        text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + 48.f}, 14);
+        text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + 48.f}, 14, sf::Color::White, false, true);
         text(t, font, info && info->figurine ? "figurine" : "effet immédiat", {r.position.x + r.size.x / 2.f, r.position.y + 70.f}, 11,
              info && info->figurine ? sf::Color(220, 170, 255) : sf::Color(190, 190, 170));
     }
@@ -175,7 +189,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                                               std::tuple{discard_pile_rect(g), "Défausse", static_cast<int>(v.creature_discard.size()), CreatureHit::Kind::Discard}}) {
         const bool hot = creature_hover && creature_hover->kind == kind;
         rect(t, rc, sf::Color(52, 40, 62), hot && kind == CreatureHit::Kind::Discard ? sf::Color::White : sf::Color(110, 86, 130));
-        text(t, font, label, {rc.position.x + rc.size.x / 2.f, rc.position.y + 14.f}, 12, {220, 210, 230});
+        text(t, font, label, {rc.position.x + rc.size.x / 2.f, rc.position.y + 14.f}, 12, {220, 210, 230}, false, true);
         text(t, font, std::to_string(n), {rc.position.x + rc.size.x / 2.f, rc.position.y + 31.f}, 15);
     }
 
@@ -188,7 +202,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
          acting == "apollo" ? active : (apollo_hover && can_bid ? sf::Color::White : gold));
     if (acting == "apollo") rect(t, {{g.apollo.position.x + 2.f, g.apollo.position.y + 2.f}, {g.apollo.size.x - 4.f, g.apollo.size.y - 4.f}}, sf::Color::Transparent, active);
     disc(t, {g.apollo.position.x + 30.f, g.apollo.position.y + 28.f}, 20.f, god_color("apollo"), gold);
-    text(t, font, "Apollon", {g.apollo.position.x + 62.f, g.apollo.position.y + 18.f}, 15, gold, true);
+    text(t, font, "Apollon", {g.apollo.position.x + 62.f, g.apollo.position.y + 18.f}, 15, gold, true, true);
     text(t, font, "gratuit", {g.apollo.position.x + 62.f, g.apollo.position.y + 38.f}, 12, {170, 150, 120}, true);
     // Cases d'Apollon : l'ordre compte, seul le premier gagne la corne d'abondance.
     const int slots = std::max<int>(4, static_cast<int>(v.apollo_order.size()));
@@ -245,7 +259,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         disc(t, {g.portrait_x, cy - 8.f}, 22.f, gc, gold, 2.5f);
         text(t, font, god == "athena" ? "At" : god == "ares" ? "Ar" : std::string(god_name(god)).substr(0, 1),
              {g.portrait_x, cy - 9.f}, 19, {30, 20, 40});
-        text(t, font, god_name(god), {g.portrait_x, cy + 26.f}, 12, in_play ? sf::Color(230, 220, 200) : sf::Color(110, 110, 110));
+        text(t, font, god_name(god), {g.portrait_x, cy + 26.f}, 12, in_play ? sf::Color(230, 220, 200) : sf::Color(110, 110, 110), false, true);
         if (!in_play) continue;
         const auto bid = v.bids.find(god);
         const bool armed = plus10_god && *plus10_god == god;
@@ -311,7 +325,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     const float ry = g.reserve_y;
     rect(t, {{area.position.x + 8.f, ry}, {area.size.x - 16.f, 182.f}}, {52, 62, 38}, {110, 126, 78});
     text(t, font, std::string("Votre réserve - joueur ") + std::to_string(seat),
-         {area.position.x + 18.f, ry + 14.f}, 13, {225, 230, 205}, true);
+         {area.position.x + 18.f, ry + 14.f}, 13, {225, 230, 205}, true, true);
     const auto me = v.player(seat);
     const Reserve res = reserve_of(v, seat);
     struct Item { std::string name; std::string value; sf::Color color; };

@@ -20,6 +20,11 @@ struct TrackHit { std::string god; int amount = 0; bool plus10 = false; };
 // Case de la piste sous `p`, s'il y en a une.
 std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::Vector2f p);
 
+// Police des titres (noms des dieux, des créatures, réserve) ; sans appel, la police courante sert partout.
+void set_title_font(const sf::Font* font);
+// Police des mots (Marcellus). Les nombres gardent la police passée à draw_track (chiffres alignés).
+void set_text_font(const sf::Font* font);
+
 // Zone des créatures, au-dessus des dieux : 3 cartes (coût 4/3/2), pioche et défausse.
 struct CreatureHit {
     enum class Kind { Slot, Draw, Discard } kind = Kind::Slot;

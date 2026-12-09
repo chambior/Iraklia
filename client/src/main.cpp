@@ -135,9 +135,18 @@ int main(int argc, char** argv) {
     sf::RenderWindow window(sf::VideoMode({kWidth, kHeight}), "Iraklia", sf::Style::Default, sf::State::Windowed, ctx);
     window.setFramerateLimit(60);
     if (!ImGui::SFML::Init(window)) return 1;
-    sf::Font font;
+    // Polices du jeu (licence OFL, voir client/assets/fonts) : Marcellus pour le texte, Cinzel pour
+    // les titres. Repli sur une police système si les fichiers sont introuvables.
+    auto find_asset = [](const std::string& file) -> std::optional<std::string> {
+        for (const char* dir : {"client/assets/fonts/", "assets/fonts/", "../client/assets/fonts/", "../../client/assets/fonts/", "../../../client/assets/fonts/"})
+            if (std::filesystem::exists(std::string(dir) + file)) return std::string(dir) + file;
+        return std::nullopt;
+    };
+    sf::Font font, text_font, title_font;  // font : police système (chiffres lisibles) ; Marcellus : mots
     const bool have_font = font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
                            font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+    if (const auto t = find_asset("Marcellus-Regular.ttf"); t && text_font.openFromFile(*t)) iraklia::set_text_font(&text_font);
+    if (const auto t = find_asset("Cinzel.ttf"); t && title_font.openFromFile(*t)) iraklia::set_title_font(&title_font);
 
     iraklia::Net net;
     Saved saved = load_saved();
