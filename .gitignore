@@ -11,3 +11,7 @@ out/
 # Assets sous copyright : ne jamais committer
 assets/private/
 *.egg-info/
+
+# Références sous copyright (aides de jeu, livrets) : usage local uniquement
+docs/private/
+docs/aideDeJeu*
