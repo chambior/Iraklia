@@ -56,6 +56,7 @@ struct GameView {
     std::vector<Figurine> figurines;
     std::optional<Hex> kraken;
     std::vector<int> winners;
+    int turn_recruited = 0;  // unités du dieu déjà recrutées ce tour (le prix monte à chaque unité)
 
     const PlayerInfo* player(int id) const {
         for (const auto& p : players) if (p.id == id) return &p;
@@ -131,6 +132,7 @@ inline GameView game_view_from_json(const nlohmann::json& j) {
     v.gods_visible = j.at("gods_visible").get<std::vector<std::string>>();
     for (const auto& [god, bid] : j.at("bids").items())
         v.bids[god] = {bid.at("player").get<int>(), bid.at("amount").get<int>()};
+    v.turn_recruited = j.at("turn").at("recruited").get<int>();
     v.turn_order = detail::ints(j.at("turn_order"));
     v.bid_cursor = j.at("bid_cursor").get<int>();
     if (!j.at("displaced").is_null()) {

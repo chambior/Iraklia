@@ -20,12 +20,24 @@ struct TrackHit { std::string god; int amount = 0; bool plus10 = false; };
 // Case de la piste sous `p`, s'il y en a une.
 std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::Vector2f p);
 
+// Zone des créatures, au-dessus des dieux : 3 cartes (coût 4/3/2), pioche et défausse.
+struct CreatureHit {
+    enum class Kind { Slot, Draw, Discard } kind = Kind::Slot;
+    int slot = 0;  // 0..2 pour Slot
+};
+std::optional<CreatureHit> creature_hit(sf::FloatRect area, sf::Vector2f p);
+
 // `seat` : notre joueur (sa réserve s'affiche en bas). `hover` : case survolée. `can_bid` : c'est
 // à nous de miser (les cases impossibles sont alors grisées). `plus10_god` : dieu dont on a armé
 // la case « +10 » (la prochaine case numérotée donnera 10 + n).
 void draw_track(sf::RenderTarget& target, const GameView& view, int seat, sf::FloatRect area,
                 const sf::Font* font, bool can_bid, std::optional<TrackHit> hover,
-                const std::optional<std::string>& plus10_god = std::nullopt);
+                const std::optional<std::string>& plus10_god = std::nullopt,
+                const std::optional<CreatureHit>& creature_hover = std::nullopt);
+
+// La case « +10 » d'un dieu n'a de sens que si c'est à nous de miser, que ce dieu peut encore être
+// surenchéri jusqu'à 11 au moins et que nous pouvons payer 11 (prêtres déduits).
+bool plus10_available(const GameView& view, int seat, const std::string& god);
 
 // Mise (1..20) que donne un clic sur la case numérotée `n`, la case « +10 » étant armée ou non.
 inline int bid_amount(int n, bool plus10_armed) { return plus10_armed ? 10 + n : n; }

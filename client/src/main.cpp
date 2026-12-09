@@ -1,5 +1,7 @@
 #include "actions.hpp"
 #include "board_view.hpp"
+#include "costs.hpp"
+#include "creature_info.hpp"
 #include "game_view.hpp"
 #include "net.hpp"
 #include "pathfinding.hpp"
@@ -168,12 +170,20 @@ int main(int argc, char** argv) {
     bool open_ctx = false;
     std::optional<iraklia::Hex> hovered, sel_hex;
     int sel_island = 0;
-    int bid_amount = 1, build_slot = 0, count = 1, slot_to_replace = 0, apollo_island = 0;
+    int bid_amount = 1, apollo_island = 0;
     std::optional<iraklia::Hex> fleet_origin;
     std::optional<int> troop_origin;
     std::map<iraklia::Hex, iraklia::Path> fleet_reach;  // destinations possibles de la flotte choisie
     std::set<int> troop_reach;                           // îles atteignables par l'armée choisie
     bool awaiting_reply = false;
+    // Recrutement de plusieurs unités d'un coup (fenêtre avec compteur) et clics sur les créatures.
+    enum class Spawn { None, Fleets, Troops };
+    Spawn spawn_kind = Spawn::None;
+    iraklia::Hex spawn_hex{};
+    int spawn_island = 0, spawn_n = 1;
+    bool open_spawn = false, show_discard = false, open_creature_ctx = false;
+    int creature_ctx_slot = 0;
+    std::optional<iraklia::CreatureHit> creature_hover;
     char raw[512] = "{\"_\": \"EndTurn\", \"player\": 1}";
 
     std::filesystem::create_directories("logs");
@@ -212,11 +222,24 @@ int main(int argc, char** argv) {
                 refit();
             }
             const auto* click = event->getIf<sf::Event::MouseButtonPressed>();
+            if (click && view && !ImGui::GetIO().WantCaptureMouse) {
+                if (const auto ch = iraklia::creature_hit(track_area(), sf::Vector2f(click->position))) {
+                    if (click->button == sf::Mouse::Button::Left && ch->kind == iraklia::CreatureHit::Kind::Discard) show_discard = !show_discard;
+                    if (click->button == sf::Mouse::Button::Right && ch->kind == iraklia::CreatureHit::Kind::Slot) {
+                        creature_ctx_slot = ch->slot;
+                        open_creature_ctx = true;
+                    }
+                }
+            }
             if (click && click->button == sf::Mouse::Button::Left && view && !ImGui::GetIO().WantCaptureMouse) {
                 // Clic sur la piste des offrandes : on mise sur ce dieu à ce niveau.
                 if (const auto hit = iraklia::track_hit(*view, track_area(), sf::Vector2f(click->position))) {
                     if (!my_bid()) say("Ce n'est pas à vous de miser.");
-                    else if (hit->plus10) plus10_god = plus10_god == hit->god ? std::nullopt : std::optional(hit->god);
+                    else if (hit->plus10) {
+                        if (plus10_god == hit->god) plus10_god.reset();
+                        else if (iraklia::plus10_available(*view, seat, hit->god)) plus10_god = hit->god;
+                        else say("La case +10 n'est pas utilisable ici (il faut pouvoir payer 11 ou plus).");
+                    }
                     else {
                         const bool armed = plus10_god && *plus10_god == hit->god;
                         send_action(act::place_bid(seat, hit->god, iraklia::bid_amount(hit->amount, armed)));
@@ -396,28 +419,32 @@ int main(int argc, char** argv) {
                     }
                 } else if (my_turn) {
                     const std::string god = v.acting_god().value_or("");
-                    ImGui::SetNextItemWidth(80);
-                    ImGui::InputInt("Quantité", &count);
-                    count = std::max(1, count);
-                    if (god == "poseidon") {
-                        if (ImGui::Button("Recruter une flotte (case sélectionnée)") && sel_hex) send_action(act::recruit_fleets(seat, {*sel_hex}));
-                        ImGui::TextDisabled("Déplacer : clic sur vos flottes, puis clic droit sur la destination.");
-                    } else if (god == "ares") {
-                        if (ImGui::Button("Recruter une troupe (île sélectionnée)") && sel_island) send_action(act::recruit_troops(seat, {sel_island}));
-                        ImGui::TextDisabled("Déplacer : clic sur votre île, puis clic droit sur l'île d'arrivée.");
-                    } else if (god == "zeus") {
-                        if (ImGui::Button("Recruter un prêtre")) send_action(act::recruit_priests(seat, 1));
-                        ImGui::SetNextItemWidth(60);
-                        ImGui::InputInt("Case créature", &slot_to_replace);
-                        if (ImGui::Button("Remplacer la créature (1 PO)")) send_action(act::replace_creature(seat, slot_to_replace));
+                    const auto me = v.player(seat);
+                    const int gold = me && me->gold ? *me->gold : 0;
+                    // Un seul bouton par unité : son prix suit le nombre déjà recruté ce tour.
+                    auto unit_button = [&](const char* first, const char* next, const auto& prices) {
+                        const auto cost = iraklia::recruit_cost(prices, v.turn_recruited, 1);
+                        if (!cost) { ImGui::BeginDisabled(); ImGui::Button("Maximum recruté ce tour"); ImGui::EndDisabled(); return false; }
+                        const std::string label = std::string(v.turn_recruited == 0 ? first : next) + (*cost ? " (" + std::to_string(*cost) + " PO)" : " (gratuit)");
+                        ImGui::BeginDisabled(*cost > gold);
+                        const bool clicked = ImGui::Button(label.c_str());
+                        ImGui::EndDisabled();
+                        return clicked;
+                    };
+                    if (god == "poseidon") ImGui::TextDisabled("Flottes : clic droit sur une mer voisine de vos îles. Déplacer : clic sur la flotte, puis clic droit sur la destination.");
+                    else if (god == "ares") ImGui::TextDisabled("Troupes : clic droit sur vos îles. Déplacer : clic sur l'île, puis clic droit sur l'île d'arrivée.");
+                    else if (god == "zeus") {
+                        if (unit_button("Recruter un prêtre", "Recruter un 2e prêtre", iraklia::kPriestPrices)) send_action(act::recruit_priests(seat, 1));
+                        ImGui::TextDisabled("Remplacer une créature : clic droit sur sa carte.");
                     } else if (god == "athena") {
-                        if (ImGui::Button("Recruter un philosophe")) send_action(act::recruit_philosophers(seat, 1, {}));
+                        if (unit_button("Recruter un philosophe", "Recruter un 2e philosophe", iraklia::kPhilosopherPrices)) {
+                            const bool metropolis = me && (me->philosophers + 1) / 4 > 0;  // le 4e devient une Métropole
+                            if (!metropolis) send_action(act::recruit_philosophers(seat, 1, {}));
+                            else if (sel_island) send_action(act::recruit_philosophers(seat, 1, {sel_island}));
+                            else say("Ce philosophe devient une Métropole : sélectionnez d'abord l'île où la bâtir.");
+                        }
                     }
-                    if (god != "apollo" && god != "") {
-                        ImGui::SetNextItemWidth(60);
-                        ImGui::InputInt("Emplacement", &build_slot);
-                        if (ImGui::Button("Construire sur l'île sélectionnée (2 PO)") && sel_island) send_action(act::build(seat, sel_island, build_slot));
-                    }
+                    if (god != "apollo" && !god.empty()) ImGui::TextDisabled("Construire : clic droit sur une de vos îles.");
                     ImGui::Separator();
                     if (god == "apollo") { ImGui::SetNextItemWidth(60); ImGui::InputInt("Île (1er Apollon)", &apollo_island); }
                     ImGui::TextDisabled("Fin de tour : gros bouton en bas à droite du plateau.");
@@ -512,6 +539,69 @@ int main(int argc, char** argv) {
         if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) ImGui::SetScrollHereY(1.f);
         ImGui::End();
 
+        // --- Défausse des créatures (clic sur la pile) -------------------------------------------------
+        if (show_discard && view) {
+            ImGui::SetNextWindowPos({kPanel + 20.f, 120.f}, ImGuiCond_Appearing);
+            ImGui::SetNextWindowSize({420.f, 340.f}, ImGuiCond_Appearing);
+            if (ImGui::Begin("Défausse des créatures", &show_discard)) {
+                if (view->creature_discard.empty()) ImGui::TextDisabled("La défausse est vide.");
+                for (const auto& id : view->creature_discard) {
+                    const auto* info = iraklia::creature_info(id);
+                    ImGui::TextUnformatted(iraklia::creature_name(id).c_str());
+                    if (info) { ImGui::SameLine(); ImGui::TextDisabled(info->figurine ? "(figurine)" : ""); ImGui::TextWrapped("   %s", info->effect); }
+                }
+            }
+            ImGui::End();
+        }
+
+        // --- Menu d'une carte créature (clic droit) ---------------------------------------------------
+        if (open_creature_ctx) { ImGui::OpenPopup("ctx_creature"); open_creature_ctx = false; }
+        if (ImGui::BeginPopup("ctx_creature")) {
+            const bool zeus = view && view->phase == "actions" && view->actor() == seat && view->acting_god() == std::optional<std::string>("zeus") &&
+                              !(view->battle && view->battle->deciding);
+            const auto me = view ? view->player(seat) : nullptr;
+            const bool can_pay = me && me->gold && *me->gold >= 1;
+            const bool filled = view && static_cast<std::size_t>(creature_ctx_slot) < view->creature_track.size() && view->creature_track[static_cast<std::size_t>(creature_ctx_slot)];
+            if (!filled) ImGui::TextDisabled("Emplacement vide.");
+            else if (!zeus) ImGui::TextDisabled("Remplacer : seulement quand Zeus joue.");
+            else if (ImGui::MenuItem("Remplacer cette créature (1 PO)", nullptr, false, can_pay)) send_action(act::replace_creature(seat, creature_ctx_slot));
+            ImGui::EndPopup();
+        }
+
+        // --- Recrutement de plusieurs unités sur une même case/île -----------------------------------
+        if (open_spawn) { ImGui::OpenPopup("Recruter plusieurs"); open_spawn = false; }
+        if (ImGui::BeginPopupModal("Recruter plusieurs", nullptr, ImGuiWindowFlags_AlwaysAutoResize) ) {
+            if (!view || spawn_kind == Spawn::None) ImGui::CloseCurrentPopup();
+            else {
+                const bool fleets = spawn_kind == Spawn::Fleets;
+                const auto me = view->player(seat);
+                const int gold = me && me->gold ? *me->gold : 0;
+                const auto res = iraklia::reserve_of(*view, seat);
+                const int allowed = std::min<int>(fleets ? static_cast<int>(iraklia::kFleetPrices.size()) : static_cast<int>(iraklia::kTroopPrices.size()),
+                                                  (fleets ? static_cast<int>(iraklia::kFleetPrices.size()) : static_cast<int>(iraklia::kTroopPrices.size())) - view->turn_recruited);
+                const int max_n = std::max(1, std::min(allowed, fleets ? res.fleets : res.troops));
+                if (fleets) ImGui::Text("Flottes à recruter en (%d, %d)", spawn_hex.x, spawn_hex.y);
+                else ImGui::Text("Troupes à recruter sur l'île %d", spawn_island);
+                ImGui::SetNextItemWidth(140);
+                ImGui::InputInt("Nombre", &spawn_n);
+                spawn_n = std::clamp(spawn_n, 1, max_n);
+                const auto cost = fleets ? iraklia::recruit_cost(iraklia::kFleetPrices, view->turn_recruited, spawn_n)
+                                         : iraklia::recruit_cost(iraklia::kTroopPrices, view->turn_recruited, spawn_n);
+                ImGui::Text("Coût total : %d PO (maximum %d d'un coup)", cost.value_or(0), max_n);
+                ImGui::BeginDisabled(!cost || *cost > gold);
+                if (ImGui::Button("Recruter")) {
+                    if (fleets) send_action(act::recruit_fleets(seat, std::vector<iraklia::Hex>(static_cast<std::size_t>(spawn_n), spawn_hex)));
+                    else send_action(act::recruit_troops(seat, std::vector<int>(static_cast<std::size_t>(spawn_n), spawn_island)));
+                    spawn_kind = Spawn::None;
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndDisabled();
+                ImGui::SameLine();
+                if (ImGui::Button("Annuler")) { spawn_kind = Spawn::None; ImGui::CloseCurrentPopup(); }
+            }
+            ImGui::EndPopup();
+        }
+
         // --- Menu contextuel (clic droit) ---------------------------------------------------------
         if (open_ctx) { ImGui::OpenPopup("ctx"); open_ctx = false; }
         if (ImGui::BeginPopup("ctx")) {
@@ -550,19 +640,64 @@ int main(int argc, char** argv) {
                         if (n > 1 && item("Déplacer une seule troupe ici"))
                             send_action(act::move_troops(seat, *troop_origin, isl, 1));
                     }
-                    if (god == "poseidon" && !isl && item("Recruter une flotte ici"))
-                        send_action(act::recruit_fleets(seat, {*ctx_hex}));
-                    if (god == "ares" && isl && item("Recruter une troupe ici"))
-                        send_action(act::recruit_troops(seat, {isl}));
-                    if (isl && god != "apollo" && !god.empty()) {
+                    const auto me = v.player(seat);
+                    const int gold = me && me->gold ? *me->gold : 0;
+                    const auto res = iraklia::reserve_of(v, seat);
+                    const auto owner_of = [&](int island) { const auto o = v.island_owner.find(island); return o == v.island_owner.end() ? 0 : o->second; };
+                    if (god == "poseidon" && !isl) {
+                        // Une flotte ne peut apparaître que sur une mer voisine d'une de nos îles, libre d'ennemis et du Kraken.
+                        static constexpr int kD[6][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}};
+                        bool next_to_own = false;
+                        for (const auto& d : kD) {
+                            const auto* nt = board->tile_at({ctx_hex->x + d[0], ctx_hex->y + d[1]});
+                            if (nt && nt->land && owner_of(nt->island) == seat) next_to_own = true;
+                        }
+                        const auto fl = v.fleets.find(*ctx_hex);
+                        const bool enemy_here = fl != v.fleets.end() && fl->second.first != seat;
+                        const bool kraken_here = v.kraken && *v.kraken == *ctx_hex;
+                        const auto one = iraklia::recruit_cost(iraklia::kFleetPrices, v.turn_recruited, 1);
+                        if (next_to_own && !enemy_here && !kraken_here && one && res.fleets > 0) {
+                            const std::string price = *one ? std::to_string(*one) + " PO" : "gratuit";
+                            ++shown;
+                            if (ImGui::MenuItem(("Recruter une flotte ici (" + price + ")").c_str(), nullptr, false, *one <= gold))
+                                send_action(act::recruit_fleets(seat, {*ctx_hex}));
+                            if (iraklia::recruit_cost(iraklia::kFleetPrices, v.turn_recruited, 2) && res.fleets > 1) {
+                                ++shown;
+                                if (ImGui::MenuItem("Recruter plusieurs flottes ici…")) {
+                                    spawn_kind = Spawn::Fleets; spawn_hex = *ctx_hex; spawn_n = 2; open_spawn = true;
+                                }
+                            }
+                        }
+                    }
+                    if (god == "ares" && isl && owner_of(isl) == seat) {
+                        const auto one = iraklia::recruit_cost(iraklia::kTroopPrices, v.turn_recruited, 1);
+                        const auto tr = v.troops.find(isl);
+                        const bool foreign_troops = tr != v.troops.end() && tr->second.first != seat;
+                        if (one && res.troops > 0 && !foreign_troops) {
+                            const std::string price = *one ? std::to_string(*one) + " PO" : "gratuit";
+                            ++shown;
+                            if (ImGui::MenuItem(("Recruter une troupe ici (" + price + ")").c_str(), nullptr, false, *one <= gold))
+                                send_action(act::recruit_troops(seat, {isl}));
+                            if (iraklia::recruit_cost(iraklia::kTroopPrices, v.turn_recruited, 2) && res.troops > 1) {
+                                ++shown;
+                                if (ImGui::MenuItem("Recruter plusieurs troupes ici…")) {
+                                    spawn_kind = Spawn::Troops; spawn_island = isl; spawn_n = 2; open_spawn = true;
+                                }
+                            }
+                        }
+                    }
+                    if (isl && god != "apollo" && !god.empty() && owner_of(isl) == seat) {
                         const auto bs = v.buildings.find(isl);
                         int free_slot = -1;
                         if (bs != v.buildings.end())
                             for (std::size_t i = 0; i < bs->second.size(); ++i)
                                 if (!bs->second[i]) { free_slot = static_cast<int>(i); break; }
                         const char* bname = god == "poseidon" ? "un port" : god == "ares" ? "une forteresse" : god == "zeus" ? "un temple" : "une université";
-                        if (free_slot >= 0 && item(std::string("Construire ") + bname + " ici (2 PO)"))
-                            send_action(act::build(seat, isl, free_slot));
+                        if (free_slot >= 0) {
+                            ++shown;
+                            if (ImGui::MenuItem((std::string("Construire ") + bname + " ici (" + std::to_string(iraklia::kBuildCost) + " PO)").c_str(), nullptr, false, gold >= iraklia::kBuildCost))
+                                send_action(act::build(seat, isl, free_slot));
+                        }
                     }
                     if (shown == 0) ImGui::TextDisabled("Aucune action possible ici.");
                 }
@@ -570,6 +705,28 @@ int main(int argc, char** argv) {
             ImGui::EndPopup();
         }
 
+        track_hover.reset();
+        creature_hover.reset();
+        if (view && !ImGui::GetIO().WantCaptureMouse) {
+            const auto mouse = sf::Vector2f(sf::Mouse::getPosition(window));
+            track_hover = iraklia::track_hit(*view, track_area(), mouse);
+            creature_hover = iraklia::creature_hit(track_area(), mouse);
+        }
+        if (view && creature_hover && creature_hover->kind == iraklia::CreatureHit::Kind::Slot &&
+            static_cast<std::size_t>(creature_hover->slot) < view->creature_track.size() &&
+            view->creature_track[static_cast<std::size_t>(creature_hover->slot)]) {
+            const auto& id = *view->creature_track[static_cast<std::size_t>(creature_hover->slot)];
+            ImGui::BeginTooltip();
+            ImGui::TextUnformatted(iraklia::creature_name(id).c_str());
+            if (const auto* info = iraklia::creature_info(id)) {
+                ImGui::TextColored(info->figurine ? ImVec4{0.85f, 0.67f, 1.f, 1.f} : ImVec4{0.8f, 0.8f, 0.7f, 1.f}, "%s", info->figurine ? "Figurine (effet durable)" : "Effet immédiat");
+                ImGui::PushTextWrapPos(320.f);
+                ImGui::TextWrapped("%s", info->effect);
+                ImGui::PopTextWrapPos();
+            }
+            ImGui::TextDisabled("Clic droit : actions");
+            ImGui::EndTooltip();
+        }
         hovered.reset();
         if (board && !ImGui::GetIO().WantCaptureMouse)
             hovered = layout.from_screen(*board, sf::Vector2f(sf::Mouse::getPosition(window)));
@@ -620,10 +777,7 @@ int main(int argc, char** argv) {
                         for (const auto& t : it->second.tiles) glow(t, sf::Color(255, 230, 80, 150), 0.5f);
         }
         if (view) {
-            track_hover.reset();
-            if (!ImGui::GetIO().WantCaptureMouse)
-                track_hover = iraklia::track_hit(*view, track_area(), sf::Vector2f(sf::Mouse::getPosition(window)));
-            iraklia::draw_track(window, *view, seat, track_area(), have_font ? &font : nullptr, my_bid(), track_hover, plus10_god);
+            iraklia::draw_track(window, *view, seat, track_area(), have_font ? &font : nullptr, my_bid(), track_hover, plus10_god, creature_hover);
         }
         // --- Gros bouton « Fin de tour » (bas droite du plateau) ------------------------------------
         if (view && view->phase == "actions" && view->actor() == seat && !(view->battle && view->battle->deciding)) {

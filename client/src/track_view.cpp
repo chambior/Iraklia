@@ -1,10 +1,12 @@
 #include "track_view.hpp"
 
 #include "board_view.hpp"
+#include "creature_info.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <tuple>
 
 namespace iraklia {
 namespace {
@@ -14,6 +16,8 @@ constexpr std::array<const char*, 4> kGods = {"zeus", "athena", "poseidon", "are
 
 struct Geo {
     sf::FloatRect apollo;                    // case d'Apollon
+    float cards_y = 0, card_h = 0, order_y = 0;  // cartes créatures et ligne de l'ordre du tour
+    float card_w = 0, piles_x = 0;
     float rows_y = 0, row_h = 0;             // première ligne de dieu et hauteur d'une ligne
     float cell_x0 = 0, cell_w = 0;           // première case numérotée, largeur d'une case
     float portrait_x = 0;                    // centre du portrait du dieu
@@ -24,7 +28,12 @@ Geo geometry(sf::FloatRect a) {
     Geo g;
     const float pad = 10.f;
     g.reserve_y = a.position.y + a.size.y - 190.f;
-    g.rows_y = a.position.y + 44.f;  // l'ordre du tour est au-dessus des dieux
+    g.cards_y = a.position.y + 8.f;
+    g.card_h = 96.f;
+    g.piles_x = a.position.x + a.size.x - pad - 84.f;
+    g.card_w = (g.piles_x - 8.f - (a.position.x + pad) - 12.f) / 3.f;
+    g.order_y = g.cards_y + g.card_h + 22.f;
+    g.rows_y = g.order_y + 22.f;  // les créatures, puis l'ordre du tour, puis les dieux
     g.row_h = std::min(84.f, (g.reserve_y - 8.f - 56.f - 30.f - g.rows_y) / 4.f);
     // Apollon sous les quatre dieux.
     g.apollo = {{a.position.x + pad, g.rows_y + 4.f * g.row_h + 8.f}, {a.size.x - 2 * pad, 56.f}};
@@ -33,6 +42,12 @@ Geo geometry(sf::FloatRect a) {
     g.cell_w = (a.size.x - 2 * pad - 70.f) / (kTrackLevels + 1);  // 10 cases + « +10 »
     return g;
 }
+
+sf::FloatRect card_rect(const Geo& g, sf::FloatRect a, int slot) {
+    return {{a.position.x + 10.f + static_cast<float>(slot) * (g.card_w + 6.f), g.cards_y}, {g.card_w, g.card_h}};
+}
+sf::FloatRect draw_pile_rect(const Geo& g) { return {{g.piles_x, g.cards_y}, {84.f, 44.f}}; }
+sf::FloatRect discard_pile_rect(const Geo& g) { return {{g.piles_x, g.cards_y + 52.f}, {84.f, 44.f}}; }
 
 sf::Color god_color(const std::string& god) {
     if (god == "zeus") return {150, 100, 215};
@@ -99,6 +114,25 @@ Reserve reserve_of(const GameView& view, int player) {
     return {std::max(0, kMaxFleets - fleets), std::max(0, kMaxTroops - troops)};
 }
 
+std::optional<CreatureHit> creature_hit(sf::FloatRect area, sf::Vector2f p) {
+    const Geo g = geometry(area);
+    for (int i = 0; i < 3; ++i)
+        if (card_rect(g, area, i).contains(p)) return CreatureHit{CreatureHit::Kind::Slot, i};
+    if (draw_pile_rect(g).contains(p)) return CreatureHit{CreatureHit::Kind::Draw, 0};
+    if (discard_pile_rect(g).contains(p)) return CreatureHit{CreatureHit::Kind::Discard, 0};
+    return std::nullopt;
+}
+
+bool plus10_available(const GameView& v, int seat, const std::string& god) {
+    if (v.phase != "offerings" || v.bidder() != seat) return false;
+    if (v.displaced && v.displaced->second == god) return false;  // un dieu qu'on vient de perdre est interdit
+    const auto me = v.player(seat);
+    if (!me || !me->gold) return false;
+    const auto bid = v.bids.find(god);
+    if (bid != v.bids.end() && bid->second.amount >= 20) return false;
+    return std::max(1, 11 - me->priests) <= *me->gold;
+}
+
 std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::Vector2f p) {
     const Geo g = geometry(area);
     if (g.apollo.contains(p)) return TrackHit{"apollo", 0, false};
@@ -116,10 +150,35 @@ std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::
 
 void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect area,
                 const sf::Font* font, bool can_bid, std::optional<TrackHit> hover,
-                const std::optional<std::string>& plus10_god) {
+                const std::optional<std::string>& plus10_god,
+                const std::optional<CreatureHit>& creature_hover) {
     const Geo g = geometry(area);
     const sf::Color wood(44, 32, 26), wood2(62, 46, 36), gold(222, 180, 64);
     rect(t, area, wood, {90, 66, 44});
+    // --- Créatures : 3 cartes (4/3/2 PO), pioche et défausse ---------------------------------------
+    for (int i = 0; i < 3; ++i) {
+        const auto r = card_rect(g, area, i);
+        const bool hot = creature_hover && creature_hover->kind == CreatureHit::Kind::Slot && creature_hover->slot == i;
+        const bool have = static_cast<std::size_t>(i) < v.creature_track.size() && v.creature_track[static_cast<std::size_t>(i)];
+        rect(t, r, have ? sf::Color(70, 54, 86) : sf::Color(36, 28, 24), hot ? sf::Color::White : sf::Color(110, 86, 130));
+        const int price = i == 0 ? 4 : i == 1 ? 3 : 2;
+        disc(t, {r.position.x + 16.f, r.position.y + 16.f}, 12.f, gold, {150, 110, 30}, 1.5f);
+        text(t, font, std::to_string(price), {r.position.x + 16.f, r.position.y + 15.f}, 13, {30, 20, 10});
+        if (!have) { text(t, font, "vide", {r.position.x + r.size.x / 2.f, r.position.y + r.size.y / 2.f}, 12, {110, 100, 90}); continue; }
+        const auto& id = *v.creature_track[static_cast<std::size_t>(i)];
+        const auto* info = creature_info(id);
+        text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + 48.f}, 14);
+        text(t, font, info && info->figurine ? "figurine" : "effet immédiat", {r.position.x + r.size.x / 2.f, r.position.y + 70.f}, 11,
+             info && info->figurine ? sf::Color(220, 170, 255) : sf::Color(190, 190, 170));
+    }
+    for (const auto& [rc, label, n, kind] : {std::tuple{draw_pile_rect(g), "Pioche", v.creature_draw, CreatureHit::Kind::Draw},
+                                              std::tuple{discard_pile_rect(g), "Défausse", static_cast<int>(v.creature_discard.size()), CreatureHit::Kind::Discard}}) {
+        const bool hot = creature_hover && creature_hover->kind == kind;
+        rect(t, rc, sf::Color(52, 40, 62), hot && kind == CreatureHit::Kind::Discard ? sf::Color::White : sf::Color(110, 86, 130));
+        text(t, font, label, {rc.position.x + rc.size.x / 2.f, rc.position.y + 14.f}, 12, {220, 210, 230});
+        text(t, font, std::to_string(n), {rc.position.x + rc.size.x / 2.f, rc.position.y + 31.f}, 15);
+    }
+
     const std::string acting = v.acting_god().value_or("");  // dieu en train de jouer (phase d'actions)
     const sf::Color active(110, 255, 120);
 
@@ -154,16 +213,16 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             t.draw(horn);
         }
     }
-    text(t, font, "Ordre du tour", {area.position.x + 12.f, area.position.y + 22.f}, 12,
+    text(t, font, "Ordre du tour", {area.position.x + 12.f, g.order_y}, 12,
          {170, 150, 120}, true);
     float tx = area.position.x + 112.f;
     const auto bidder = v.bidder(), actor = v.actor();
     for (std::size_t i = 0; i < v.turn_order.size(); ++i, tx += 28.f) {
         const int pl = v.turn_order[i];
         const bool now = (bidder && *bidder == pl) || (!bidder && actor && *actor == pl);
-        disc(t, {tx, area.position.y + 22.f}, 11.f, player_color(pl),
+        disc(t, {tx, g.order_y}, 11.f, player_color(pl),
              now ? sf::Color(120, 255, 120) : sf::Color(30, 30, 30), now ? 3.f : 1.5f);
-        text(t, font, std::to_string(pl), {tx, area.position.y + 21.f}, 12);
+        text(t, font, std::to_string(pl), {tx, g.order_y - 1.f}, 12);
     }
 
     // --- Une ligne par dieu : portrait, cases 1..10, case « +10 » --------------------------------
@@ -197,12 +256,14 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             const bool taken = !is_plus && bid != v.bids.end() && amount <= bid->second.amount;
             const bool unaffordable = !is_plus && me_view && me_view->gold && std::max(1, amount - priests) > *me_view->gold;
             const bool usable = can_bid && !taken && !unaffordable;
-            const bool hot = hover && hover->god == god && hover->plus10 == is_plus && (is_plus || hover->amount == col) && (usable || is_plus);
+            const bool plus_ok = is_plus && can_bid && plus10_available(v, seat, god);
+            const bool hot = hover && hover->god == god && hover->plus10 == is_plus && (is_plus || hover->amount == col) && (is_plus ? plus_ok : usable);
             const sf::Color ring = (hot || (is_plus && armed)) ? sf::Color::White : sf::Color(105, 82, 58);
             if (is_plus) {
                 rect(t, {{c.x - cell_r - 1.f, c.y - cell_r - 1.f}, {2 * cell_r + 2.f, 2 * cell_r + 2.f}},
-                     armed ? sf::Color(120, 90, 30) : sf::Color(40, 30, 22), ring);
-                text(t, font, "+10", c, 12, gold);
+                     armed ? sf::Color(120, 90, 30) : plus_ok ? sf::Color(40, 30, 22) : sf::Color(30, 25, 22),
+                     plus_ok || armed ? ring : sf::Color(70, 56, 42));
+                text(t, font, "+10", c, 12, plus_ok || armed ? gold : sf::Color(90, 76, 60));
                 continue;
             }
             disc(t, c, cell_r, usable ? sf::Color(26, 20, 18) : sf::Color(36, 30, 27), ring, hot ? 3.f : 2.f);
