@@ -311,7 +311,7 @@ int main(int argc, char** argv) {
                 continue;
             }
             if (const auto* j = std::get_if<proto::Joined>(&*e.msg)) {
-                in_room = true; seat = static_cast<int>(j->seat); seats = j->seats; started = j->started;
+                in_room = true; seat = static_cast<int>(j->seat); std::snprintf(raw, sizeof raw, "{\"_\": \"EndTurn\", \"player\": %d}", seat); seats = j->seats; started = j->started;
                 session_token = j->token;
                 players = static_cast<int>(j->seats.size());
                 saved = {url, room, name, j->token};
