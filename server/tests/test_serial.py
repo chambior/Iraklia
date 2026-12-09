@@ -86,3 +86,15 @@ def test_client_state_fixture_is_current() -> None:
     assert FIXTURE.read_text(encoding="utf-8") == build(), (
         "régénérer avec : python -m tests.state_fixture (depuis server/)"
     )
+
+
+def test_every_client_action_in_the_shared_fixture_decodes() -> None:
+    import json
+
+    from .state_fixture import FIXTURE
+
+    entries = json.loads((FIXTURE.parent / "actions.json").read_text(encoding="utf-8"))
+    assert len(entries) >= 10
+    for entry in entries:
+        action = decode_action(entry["action"])
+        assert action.player == entry["action"]["player"], entry["name"]

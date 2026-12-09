@@ -67,3 +67,9 @@ target_link_libraries(game_view_tests PRIVATE iraklia_core)
 target_compile_definitions(game_view_tests PRIVATE
     STATE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/state_p1.json")
 add_test(NAME game_view COMMAND game_view_tests)
+
+add_executable(actions_tests tests/actions_tests.cpp)
+target_link_libraries(actions_tests PRIVATE iraklia_core)
+target_compile_definitions(actions_tests PRIVATE
+    ACTIONS_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/actions.json")
+add_test(NAME actions COMMAND actions_tests)

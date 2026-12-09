@@ -1,0 +1,18 @@
+[
+ {"name": "place_bid", "action": {"_": "PlaceBid", "player": 2, "god": "zeus", "amount": 3}},
+ {"name": "end_turn", "action": {"_": "EndTurn", "player": 1}},
+ {"name": "end_turn_apollo", "action": {"_": "EndTurn", "player": 1, "apollo_island": 4}},
+ {"name": "recruit_fleets", "action": {"_": "RecruitFleets", "player": 1, "seas": [[3, 4], [0, 1]]}},
+ {"name": "recruit_troops", "action": {"_": "RecruitTroops", "player": 1, "islands": [2, 3]}},
+ {"name": "recruit_priests", "action": {"_": "RecruitPriests", "player": 1, "count": 2}},
+ {"name": "recruit_philosophers", "action": {"_": "RecruitPhilosophers", "player": 1, "count": 1, "metropolis_islands": []}},
+ {"name": "build", "action": {"_": "Build", "player": 1, "island": 2, "slot": 0}},
+ {"name": "build_metropolis", "action": {"_": "Build", "player": 1, "island": 2, "slot": 1, "metropolis_island": 5}},
+ {"name": "move_fleets", "action": {"_": "MoveFleets", "player": 3, "origin": [3, 4], "count": 2,
+   "steps": [{"_": "FleetStep", "to": [4, 5], "pickup": 1, "drop": 0}, {"_": "FleetStep", "to": [5, 6], "pickup": 0, "drop": 1}]}},
+ {"name": "move_troops", "action": {"_": "MoveTroops", "player": 2, "origin": 1, "destination": 6, "count": 3}},
+ {"name": "retreat_sea", "action": {"_": "Retreat", "player": 2, "to": [1, 2]}},
+ {"name": "retreat_land", "action": {"_": "Retreat", "player": 2, "to": 7}},
+ {"name": "stand", "action": {"_": "Stand", "player": 2}},
+ {"name": "replace_creature", "action": {"_": "ReplaceCreature", "player": 4, "slot": 1}}
+]
