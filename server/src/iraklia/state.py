@@ -35,6 +35,13 @@ class Bid:
 
 
 @dataclass(frozen=True)
+class TurnState:
+    """Compteurs du tour d'actions en cours (remis à zéro à chaque changement de joueur)."""
+
+    recruited: int = 0  # unités du dieu recrutées ce tour (le prix augmente à chaque unité)
+
+
+@dataclass(frozen=True)
 class GameState:
     board: Board
     players: tuple[PlayerState, ...]  # index = id - 1
@@ -59,6 +66,7 @@ class GameState:
     displaced: tuple[int, God] | None = None  # (joueur délogé, dieu perdu)
     action_order: tuple[tuple[int, God], ...] = ()
     action_cursor: int = 0
+    turn: TurnState = field(default_factory=TurnState)
     winners: tuple[int, ...] = ()
 
     def player(self, player_id: int) -> PlayerState:

@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 from .board import Board
 from .cards import ALL_CREATURES, STARTING_GOLD, Building, God
 from .cycle import arrange_gods, income, refresh_creatures, shuffled
+from .errors import IllegalAction, require
 from .events import (
     ActionsStarted,
     ApolloIncome,
@@ -26,11 +27,20 @@ from .events import (
     OfferingsPaid,
     TurnEnded,
 )
-from .state import Bid, GameState, Phase, PlayerState
-
-
-class IllegalAction(Exception):
-    """L'action n'est pas permise dans l'état courant."""
+from .moves import (
+    Build,
+    RecruitFleets,
+    RecruitPhilosophers,
+    RecruitPriests,
+    RecruitTroops,
+    acting_god,
+    build,
+    recruit_fleets,
+    recruit_philosophers,
+    recruit_priests,
+    recruit_troops,
+)
+from .state import Bid, GameState, Phase, PlayerState, TurnState
 
 
 @dataclass(frozen=True)
@@ -50,12 +60,15 @@ class EndTurn:
     apollo_island: int | None = None
 
 
-Action = PlaceBid | EndTurn
-
-
-def _require(condition: bool, message: str) -> None:
-    if not condition:
-        raise IllegalAction(message)
+Action = (
+    PlaceBid
+    | EndTurn
+    | RecruitFleets
+    | RecruitTroops
+    | RecruitPriests
+    | RecruitPhilosophers
+    | Build
+)
 
 
 def offering_cost(player: PlayerState, amount: int) -> int:
@@ -124,40 +137,50 @@ def _begin_cycle(
 
 
 def apply(state: GameState, action: Action, rng: random.Random) -> tuple[GameState, list[Event]]:
-    _require(state.phase is not Phase.FINISHED, "la partie est terminée")
+    require(state.phase is not Phase.FINISHED, "la partie est terminée")
     match action:
         case PlaceBid():
             return _place_bid(state, action)
         case EndTurn():
             return _end_turn(state, action, rng)
+        case RecruitFleets():
+            return recruit_fleets(state, action)
+        case RecruitTroops():
+            return recruit_troops(state, action)
+        case RecruitPriests():
+            return recruit_priests(state, action)
+        case RecruitPhilosophers():
+            return recruit_philosophers(state, action)
+        case Build():
+            return build(state, action)
 
 
 # --- offrandes ---------------------------------------------------------------------------
 
 
 def _place_bid(state: GameState, a: PlaceBid) -> tuple[GameState, list[Event]]:
-    _require(state.phase is Phase.OFFERINGS, "ce n'est pas la phase d'offrandes")
-    _require(a.god is God.APOLLO or a.god in state.gods_visible, "dieu indisponible ce cycle")
+    require(state.phase is Phase.OFFERINGS, "ce n'est pas la phase d'offrandes")
+    require(a.god is God.APOLLO or a.god in state.gods_visible, "dieu indisponible ce cycle")
 
     if state.displaced is not None:
         expected, lost_god = state.displaced
-        _require(a.god is not lost_god, "le joueur délogé doit miser sur un autre dieu")
+        require(a.god is not lost_god, "le joueur délogé doit miser sur un autre dieu")
     else:
         expected = state.turn_order[state.bid_cursor]
-    _require(a.player == expected, f"c'est au joueur {expected} de miser")
+    require(a.player == expected, f"c'est au joueur {expected} de miser")
 
     player = state.player(a.player)
     knocked: Bid | None = None
     if a.god is God.APOLLO:
-        _require(a.amount == 0, "Apollon ne demande aucune offrande")
+        require(a.amount == 0, "Apollon ne demande aucune offrande")
     else:
-        _require(a.amount >= 1, "une offrande vaut au moins 1")
+        require(a.amount >= 1, "une offrande vaut au moins 1")
         knocked = state.bids.get(a.god)
-        _require(
+        require(
             knocked is None or a.amount > knocked.amount,
             "il faut surenchérir sur l'offrande en cours",
         )
-        _require(
+        require(
             offering_cost(player, a.amount) <= player.gold,
             "offrande supérieure à ce que le joueur peut payer",
         )
@@ -203,18 +226,17 @@ def _close_offerings(state: GameState) -> tuple[GameState, list[Event]]:
 
 
 def _end_turn(state: GameState, a: EndTurn, rng: random.Random) -> tuple[GameState, list[Event]]:
-    _require(state.phase is Phase.ACTIONS, "ce n'est pas la phase d'actions")
-    expected, god = state.action_order[state.action_cursor]
-    _require(a.player == expected, f"c'est au joueur {expected} de jouer")
+    require(state.phase is Phase.ACTIONS, "ce n'est pas la phase d'actions")
+    god = acting_god(state, a.player)
 
     events: list[Event] = []
     if god is God.APOLLO:
         state, events = _apollo_income(state, a)
     else:
-        _require(a.apollo_island is None, "île d'Apollon sans Apollon")
+        require(a.apollo_island is None, "île d'Apollon sans Apollon")
     events.append(TurnEnded(a.player))
 
-    state = replace(state, action_cursor=state.action_cursor + 1)
+    state = replace(state, action_cursor=state.action_cursor + 1, turn=TurnState())
     if state.action_cursor == len(state.action_order):
         state, closing = _end_cycle(state, rng)
         events += closing
@@ -225,11 +247,11 @@ def _apollo_income(state: GameState, a: EndTurn) -> tuple[GameState, list[Event]
     owned = [i for i, owner in state.island_owner.items() if owner == a.player]
     first = state.apollo_order[0] == a.player
     if first and owned:
-        _require(
+        require(
             a.apollo_island in owned, "le premier joueur d'Apollon doit choisir l'une de ses îles"
         )
     else:
-        _require(a.apollo_island is None, "pas de marqueur de prospérité pour ce joueur")
+        require(a.apollo_island is None, "pas de marqueur de prospérité pour ce joueur")
     amount = 4 if len(owned) == 1 else 1
     player = state.player(a.player)
     players = list(state.players)
@@ -263,9 +285,14 @@ def _end_cycle(state: GameState, rng: random.Random) -> tuple[GameState, list[Ev
 
 __all__ = [
     "Action",
+    "Build",
     "EndTurn",
     "IllegalAction",
     "PlaceBid",
+    "RecruitFleets",
+    "RecruitPhilosophers",
+    "RecruitPriests",
+    "RecruitTroops",
     "apply",
     "metropolis_count",
     "new_game",

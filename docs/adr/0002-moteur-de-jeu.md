@@ -12,8 +12,9 @@
   `BidDisplaced`, `OfferingsPaid`, `ApolloIncome`, `GameWon`…). Les clients n'ont pas à déduire.
 - **Le cycle s'enchaîne tout seul** : le dernier `EndTurn` d'un cycle vérifie la victoire puis
   ouvre le cycle suivant (créatures, dieux, revenus), évènements compris.
-- **Périmètre actuel** : cycle, piste des créatures, ordre des dieux (3 à 5 joueurs), revenus,
-  offrandes (surenchère et chaîne de délogements), Apollon, victoire. Recruter, construire, déplacer,
-  combattre et jouer les créatures viennent au jalon suivant ; d'ici là le tour d'actions d'un dieu
+- **Périmètre actuel** : recruter (flottes, troupes, Prêtres, Philosophes) et construire, avec création
+  automatique de Métropole (`moves.py`) ; cycle, piste des créatures, ordre des dieux (3 à 5 joueurs), revenus,
+  offrandes (surenchère et chaîne de délogements), Apollon, victoire. Déplacer, combattre et jouer les
+  créatures viennent au jalon suivant ; d'ici là le tour d'actions d'un dieu
   se termine par `EndTurn`. Le jeu à 2 joueurs lève `NotImplementedError`.
 - **Règles** : `docs/rules.md` est la référence ; chaque règle qui y figure a un test.

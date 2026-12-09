@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .cards import Creature, God
+from .cards import Building, Creature, God
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,28 @@ class TurnEnded:
 
 
 @dataclass(frozen=True)
+class Recruited:
+    player: int
+    unit: str  # "fleet", "troop", "priest" ou "philosopher"
+    count: int
+    cost: int
+
+
+@dataclass(frozen=True)
+class Built:
+    player: int
+    island: int
+    building: Building
+    cost: int
+
+
+@dataclass(frozen=True)
+class MetropolisCreated:
+    player: int
+    island: int
+
+
+@dataclass(frozen=True)
 class GameWon:
     winners: tuple[int, ...]
 
@@ -70,5 +92,8 @@ Event = (
     | ActionsStarted
     | ApolloIncome
     | TurnEnded
+    | Recruited
+    | Built
+    | MetropolisCreated
     | GameWon
 )

@@ -188,7 +188,12 @@ Encore ouvert :
 1. **Dernière île et Métropole** : seule la situation « le conquérant a déjà une Métropole et l'île
    visée en a une » est décrite ; d'autres cas gagnants sont-ils permis ?
 2. **Revenu à 2 joueurs** (Apollon) : mêmes montants que dans le jeu à plus de joueurs ?
-3. **Mise en place à 2 joueurs** et plateaux à 3 et 4 joueurs : cartes à redessiner (voir
+3. **Emplacements de bâtiments par île** : le moteur en compte autant que de cases de l'île (comme
+   l'ancien serveur). À vérifier sur le plateau (une île à 1 case a-t-elle bien 1 emplacement ?).
+4. **Choix lors d'une Métropole** : quels bâtiments retirer (un de chaque type) et lequel détruire si
+   l'île est pleine sont choisis automatiquement (île de la Métropole d'abord, puis numéro d'île).
+   Le joueur devrait pouvoir choisir : à ajouter si le jeu l'exige.
+5. **Mise en place à 2 joueurs** et plateaux à 3 et 4 joueurs : cartes à redessiner (voir
    `docs/board.md`) ; le moteur ne gère pour l'instant que 3 à 5 joueurs.
 
 ## 8. Pour les extensions
