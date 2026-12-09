@@ -1,0 +1,567 @@
+{
+ "action_cursor": 0,
+ "action_order": [],
+ "apollo_order": [
+  2
+ ],
+ "battle": null,
+ "bid_cursor": 3,
+ "bids": {
+  "athena": {
+   "_": "Bid",
+   "amount": 2,
+   "player": 5
+  },
+  "poseidon": {
+   "_": "Bid",
+   "amount": 2,
+   "player": 3
+  }
+ },
+ "buildings": [
+  [
+   1,
+   [
+    "port",
+    null,
+    null
+   ]
+  ],
+  [
+   2,
+   [
+    "temple",
+    null,
+    null
+   ]
+  ],
+  [
+   3,
+   [
+    "port"
+   ]
+  ],
+  [
+   4,
+   [
+    "university",
+    null,
+    null,
+    null
+   ]
+  ],
+  [
+   5,
+   [
+    "port",
+    null
+   ]
+  ],
+  [
+   6,
+   [
+    "fortress",
+    null,
+    null
+   ]
+  ],
+  [
+   7,
+   [
+    "fortress",
+    null
+   ]
+  ],
+  [
+   8,
+   [
+    "university"
+   ]
+  ],
+  [
+   9,
+   [
+    null
+   ]
+  ],
+  [
+   10,
+   [
+    "fortress",
+    null
+   ]
+  ],
+  [
+   11,
+   [
+    "port",
+    null,
+    null,
+    null
+   ]
+  ],
+  [
+   12,
+   [
+    "temple",
+    null
+   ]
+  ],
+  [
+   13,
+   [
+    "fortress",
+    null
+   ]
+  ]
+ ],
+ "creature_discard": [
+  "chimera"
+ ],
+ "creature_draw": 13,
+ "creature_track": [
+  "fates",
+  "siren",
+  "giant"
+ ],
+ "cycle": 18,
+ "displaced": null,
+ "extra_prosperity": [
+  [
+   7,
+   2
+  ],
+  [
+   6,
+   2
+  ],
+  [
+   2,
+   1
+  ],
+  [
+   1,
+   1
+  ],
+  [
+   12,
+   2
+  ],
+  [
+   11,
+   3
+  ],
+  [
+   13,
+   2
+  ],
+  [
+   3,
+   1
+  ],
+  [
+   5,
+   1
+  ],
+  [
+   10,
+   1
+  ],
+  [
+   4,
+   1
+  ]
+ ],
+ "figurines": [],
+ "fleets": [
+  [
+   [
+    0,
+    0
+   ],
+   [
+    3,
+    1
+   ]
+  ],
+  [
+   [
+    0,
+    5
+   ],
+   [
+    5,
+    1
+   ]
+  ],
+  [
+   [
+    2,
+    2
+   ],
+   [
+    2,
+    1
+   ]
+  ],
+  [
+   [
+    4,
+    4
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  [
+   [
+    5,
+    10
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  [
+   [
+    6,
+    2
+   ],
+   [
+    4,
+    1
+   ]
+  ],
+  [
+   [
+    7,
+    6
+   ],
+   [
+    4,
+    2
+   ]
+  ],
+  [
+   [
+    8,
+    5
+   ],
+   [
+    5,
+    1
+   ]
+  ],
+  [
+   [
+    8,
+    9
+   ],
+   [
+    2,
+    1
+   ]
+  ],
+  [
+   [
+    9,
+    7
+   ],
+   [
+    3,
+    1
+   ]
+  ],
+  [
+   [
+    2,
+    0
+   ],
+   [
+    2,
+    1
+   ]
+  ],
+  [
+   [
+    4,
+    6
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  [
+   [
+    3,
+    2
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  [
+   [
+    2,
+    3
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  [
+   [
+    5,
+    7
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  [
+   [
+    5,
+    5
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  [
+   [
+    3,
+    8
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  [
+   [
+    7,
+    7
+   ],
+   [
+    4,
+    1
+   ]
+  ],
+  [
+   [
+    3,
+    1
+   ],
+   [
+    4,
+    2
+   ]
+  ]
+ ],
+ "gods_hidden": 0,
+ "gods_visible": [
+  "ares",
+  "zeus",
+  "poseidon",
+  "athena"
+ ],
+ "island_owner": [
+  [
+   1,
+   3
+  ],
+  [
+   2,
+   5
+  ],
+  [
+   3,
+   2
+  ],
+  [
+   4,
+   4
+  ],
+  [
+   5,
+   1
+  ],
+  [
+   6,
+   1
+  ],
+  [
+   7,
+   1
+  ],
+  [
+   8,
+   4
+  ],
+  [
+   9,
+   0
+  ],
+  [
+   10,
+   3
+  ],
+  [
+   11,
+   2
+  ],
+  [
+   12,
+   5
+  ],
+  [
+   13,
+   3
+  ]
+ ],
+ "kraken": null,
+ "phase": "offerings",
+ "players": [
+  {
+   "_": "PlayerState",
+   "gold": 78,
+   "id": 1,
+   "philosophers": 2,
+   "priests": 3
+  },
+  {
+   "_": "PlayerState",
+   "gold": null,
+   "id": 2,
+   "philosophers": 3,
+   "priests": 3
+  },
+  {
+   "_": "PlayerState",
+   "gold": null,
+   "id": 3,
+   "philosophers": 3,
+   "priests": 4
+  },
+  {
+   "_": "PlayerState",
+   "gold": null,
+   "id": 4,
+   "philosophers": 3,
+   "priests": 0
+  },
+  {
+   "_": "PlayerState",
+   "gold": null,
+   "id": 5,
+   "philosophers": 0,
+   "priests": 6
+  }
+ ],
+ "troops": [
+  [
+   1,
+   [
+    3,
+    5
+   ]
+  ],
+  [
+   2,
+   [
+    5,
+    3
+   ]
+  ],
+  [
+   3,
+   [
+    2,
+    3
+   ]
+  ],
+  [
+   4,
+   [
+    4,
+    2
+   ]
+  ],
+  [
+   6,
+   [
+    1,
+    5
+   ]
+  ],
+  [
+   7,
+   [
+    1,
+    1
+   ]
+  ],
+  [
+   8,
+   [
+    4,
+    3
+   ]
+  ],
+  [
+   11,
+   [
+    2,
+    5
+   ]
+  ],
+  [
+   12,
+   [
+    5,
+    5
+   ]
+  ],
+  [
+   13,
+   [
+    3,
+    2
+   ]
+  ],
+  [
+   5,
+   [
+    1,
+    2
+   ]
+  ],
+  [
+   10,
+   [
+    3,
+    1
+   ]
+  ]
+ ],
+ "turn": {
+  "_": "TurnState",
+  "recruited": 0,
+  "temple_discount_used": 0
+ },
+ "turn_order": [
+  5,
+  3,
+  2,
+  1,
+  4
+ ],
+ "winners": []
+}

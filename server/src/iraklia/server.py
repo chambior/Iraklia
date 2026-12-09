@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
@@ -55,12 +56,20 @@ async def start(host: str = "127.0.0.1", port: int = 39039) -> Server:
     return await serve(make_session(Hub()), host, port)
 
 
-async def _main() -> None:
+async def _main(host: str, port: int) -> None:
     logging.basicConfig(level=logging.INFO)
-    server = await start()
+    server = await start(host, port)
     log.info("écoute sur %s", [s.getsockname() for s in server.sockets])
     await server.serve_forever()
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Serveur Iraklia (WebSocket + MessagePack)")
+    parser.add_argument("--host", default="127.0.0.1", help="adresse d'écoute (0.0.0.0 : réseau)")
+    parser.add_argument("--port", type=int, default=39039)
+    args = parser.parse_args()
+    asyncio.run(_main(args.host, args.port))
+
+
 if __name__ == "__main__":
-    asyncio.run(_main())
+    main()

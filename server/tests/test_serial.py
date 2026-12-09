@@ -78,3 +78,11 @@ def test_state_view_hides_private_information() -> None:
     assert len(pos) == 2 and 1 <= owner <= 5 and count >= 1
     assert msgpack.unpackb(msgpack.packb(view), raw=False) == view
     assert state_view(state, None)["players"][0]["gold"] is None  # spectateur
+
+
+def test_client_state_fixture_is_current() -> None:
+    from .state_fixture import FIXTURE, build
+
+    assert FIXTURE.read_text(encoding="utf-8") == build(), (
+        "régénérer avec : python -m tests.state_fixture (depuis server/)"
+    )
