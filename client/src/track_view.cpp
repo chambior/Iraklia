@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace iraklia {
 namespace {
@@ -22,10 +23,11 @@ struct Geo {
 Geo geometry(sf::FloatRect a) {
     Geo g;
     const float pad = 10.f;
-    g.apollo = {{a.position.x + pad, a.position.y + pad}, {a.size.x - 2 * pad, 56.f}};
-    g.rows_y = g.apollo.position.y + g.apollo.size.y + 40.f;  // laisse la place à l'ordre du tour
     g.reserve_y = a.position.y + a.size.y - 190.f;
-    g.row_h = std::min(84.f, (g.reserve_y - 8.f - g.rows_y) / 4.f);
+    g.rows_y = a.position.y + 44.f;  // l'ordre du tour est au-dessus des dieux
+    g.row_h = std::min(84.f, (g.reserve_y - 8.f - 56.f - 30.f - g.rows_y) / 4.f);
+    // Apollon sous les quatre dieux.
+    g.apollo = {{a.position.x + pad, g.rows_y + 4.f * g.row_h + 8.f}, {a.size.x - 2 * pad, 56.f}};
     g.portrait_x = a.position.x + pad + 32.f;
     g.cell_x0 = a.position.x + pad + 70.f;
     g.cell_w = (a.size.x - 2 * pad - 70.f) / (kTrackLevels + 1);  // 10 cases + « +10 »
@@ -54,13 +56,13 @@ void text(sf::RenderTarget& t, const sf::Font* font, const std::string& s, sf::V
     sf::Text txt(*font, sf::String::fromUtf8(s.begin(), s.end()), size);
     txt.setFillColor(color);
     const auto b = txt.getLocalBounds();
-    txt.setOrigin({b.position.x + (left ? 0.f : b.size.x / 2.f), b.position.y + b.size.y / 2.f});
-    txt.setPosition(center);
+    txt.setOrigin({std::round(b.position.x + (left ? 0.f : b.size.x / 2.f)), std::round(b.position.y + b.size.y / 2.f)});
+    txt.setPosition({std::round(center.x), std::round(center.y)});  // pixels entiers : texte net
     t.draw(txt);
 }
 
 void disc(sf::RenderTarget& t, sf::Vector2f c, float r, sf::Color fill, sf::Color line, float w = 2.f) {
-    sf::CircleShape s(r);
+    sf::CircleShape s(r, 64);
     s.setOrigin({r, r});
     s.setPosition(c);
     s.setFillColor(fill);
@@ -148,16 +150,16 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             t.draw(horn);
         }
     }
-    text(t, font, "Ordre du tour", {area.position.x + 12.f, g.apollo.position.y + g.apollo.size.y + 12.f}, 12,
+    text(t, font, "Ordre du tour", {area.position.x + 12.f, area.position.y + 22.f}, 12,
          {170, 150, 120}, true);
     float tx = area.position.x + 112.f;
     const auto bidder = v.bidder(), actor = v.actor();
     for (std::size_t i = 0; i < v.turn_order.size(); ++i, tx += 28.f) {
         const int pl = v.turn_order[i];
         const bool now = (bidder && *bidder == pl) || (!bidder && actor && *actor == pl);
-        disc(t, {tx, g.apollo.position.y + g.apollo.size.y + 12.f}, 11.f, player_color(pl),
+        disc(t, {tx, area.position.y + 22.f}, 11.f, player_color(pl),
              now ? sf::Color(120, 255, 120) : sf::Color(30, 30, 30), now ? 3.f : 1.5f);
-        text(t, font, std::to_string(pl), {tx, g.apollo.position.y + g.apollo.size.y + 11.f}, 12);
+        text(t, font, std::to_string(pl), {tx, area.position.y + 21.f}, 12);
     }
 
     // --- Une ligne par dieu : portrait, cases 1..10, case « +10 » --------------------------------
@@ -229,10 +231,10 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     }
     if (can_bid && plus10_god)
         text(t, font, "Case +10 armée : cliquez la case numérotée (mise = 10 + n).",
-             {area.position.x + 14.f, g.rows_y + 4.f * g.row_h + 14.f}, 12, {255, 230, 120}, true);
+             {area.position.x + 14.f, g.apollo.position.y + g.apollo.size.y + 16.f}, 12, {255, 230, 120}, true);
     else if (can_bid)
         text(t, font, "Cliquez une case pour miser ; '+10' puis une case pour miser jusqu'à 20.",
-             {area.position.x + 14.f, g.rows_y + 4.f * g.row_h + 14.f}, 11, {190, 170, 130}, true);
+             {area.position.x + 14.f, g.apollo.position.y + g.apollo.size.y + 16.f}, 11, {190, 170, 130}, true);
 
     // --- Réserve du joueur --------------------------------------------------------------------
     const float ry = g.reserve_y;

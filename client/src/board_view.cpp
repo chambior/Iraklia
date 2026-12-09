@@ -127,7 +127,7 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
     // Flottes : disque dans la couleur du joueur.
     for (const auto& f : board.fleets) {
         if (!with_start_pieces) break;
-        sf::CircleShape d(r * 0.38f);
+        sf::CircleShape d(r * 0.38f, 48);
         d.setOrigin({r * 0.38f, r * 0.38f});
         d.setPosition(layout.to_screen(f.pos));
         d.setFillColor(player_color(f.player));
@@ -148,8 +148,8 @@ void label(sf::RenderTarget& t, const sf::Font& font, const std::string& text, s
     txt.setOutlineColor({0, 0, 0, 200});
     txt.setOutlineThickness(1.5f);
     const auto b = txt.getLocalBounds();
-    txt.setOrigin({b.position.x + b.size.x / 2.f, b.position.y + b.size.y / 2.f});
-    txt.setPosition(center);
+    txt.setOrigin({std::round(b.position.x + b.size.x / 2.f), std::round(b.position.y + b.size.y / 2.f)});
+    txt.setPosition({std::round(center.x), std::round(center.y)});
     t.draw(txt);
 }
 
@@ -200,7 +200,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
 
     for (const auto& [pos, fleet] : view.fleets) {
         const auto c = layout.to_screen(pos);
-        sf::CircleShape d(r * 0.42f);
+        sf::CircleShape d(r * 0.42f, 48);
         d.setOrigin({r * 0.42f, r * 0.42f});
         d.setPosition(c);
         d.setFillColor(player_color(fleet.first));

@@ -126,7 +126,9 @@ int main(int argc, char** argv) {
     }
     if (board_arg && shot_arg) return screenshot(*board_arg, *shot_arg, state_arg);
 
-    sf::RenderWindow window(sf::VideoMode({kWidth, kHeight}), "Iraklia");
+    sf::ContextSettings ctx;
+    ctx.antiAliasingLevel = 8;  // lissage des cercles et contours
+    sf::RenderWindow window(sf::VideoMode({kWidth, kHeight}), "Iraklia", sf::Style::Default, sf::State::Windowed, ctx);
     window.setFramerateLimit(60);
     if (!ImGui::SFML::Init(window)) return 1;
     sf::Font font;
@@ -247,6 +249,15 @@ int main(int argc, char** argv) {
                     open_ctx = true;
                 }
             }
+        }
+        // La sélection peut avoir disparu (unités déplacées, détruites ou capturées) : on l'oublie.
+        if (view && fleet_origin) {
+            const auto f = view->fleets.find(*fleet_origin);
+            if (f == view->fleets.end() || f->second.first != seat) fleet_origin.reset();
+        }
+        if (view && troop_origin) {
+            const auto t = view->troops.find(*troop_origin);
+            if (t == view->troops.end() || t->second.first != seat) troop_origin.reset();
         }
         // Portées affichées : recalculées à chaque image (peu coûteux).
         fleet_reach.clear();
@@ -521,18 +532,20 @@ int main(int argc, char** argv) {
                     if (god == "poseidon" && fleet_origin && !isl) {
                         const auto it = fleet_reach.find(*ctx_hex);
                         if (it != fleet_reach.end()) {
-                            const int n = v.fleets.at(*fleet_origin).second;
+                            const auto fl = v.fleets.find(*fleet_origin);
+                            const int n = fl == v.fleets.end() ? 0 : fl->second.second;
                             std::vector<act::Step> steps;
                             for (const auto& c : it->second) steps.push_back({c, 0, 0});
-                            if (item("Déplacer ici" + std::string(n > 1 ? " (toute la flotte : " + std::to_string(n) + ")" : "")))
+                            if (n > 0 && item("Déplacer ici" + std::string(n > 1 ? " (toute la flotte : " + std::to_string(n) + ")" : "")))
                                 send_action(act::move_fleets(seat, *fleet_origin, n, steps));
                             if (n > 1 && item("Déplacer ici un seul bateau"))
                                 send_action(act::move_fleets(seat, *fleet_origin, 1, steps));
                         }
                     }
                     if (god == "ares" && troop_origin && isl && isl != *troop_origin && troop_reach.count(isl)) {
-                        const int n = v.troops.at(*troop_origin).second;
-                        if (item("Déplacer les troupes ici" + std::string(n > 1 ? " (toutes : " + std::to_string(n) + ")" : "")))
+                        const auto tl = v.troops.find(*troop_origin);
+                        const int n = tl == v.troops.end() ? 0 : tl->second.second;
+                        if (n > 0 && item("Déplacer les troupes ici" + std::string(n > 1 ? " (toutes : " + std::to_string(n) + ")" : "")))
                             send_action(act::move_troops(seat, *troop_origin, isl, n));
                         if (n > 1 && item("Déplacer une seule troupe ici"))
                             send_action(act::move_troops(seat, *troop_origin, isl, 1));
@@ -584,7 +597,7 @@ int main(int argc, char** argv) {
             if (view) iraklia::draw_game(window, *board, *view, layout, have_font ? &font : nullptr, sel_hex);
             else iraklia::draw_board(window, *board, layout, hovered);
             auto glow = [&](iraklia::Hex h, sf::Color c, float r) {
-                sf::CircleShape dot(layout.size * r);
+                sf::CircleShape dot(layout.size * r, 48);
                 dot.setOrigin({layout.size * r, layout.size * r});
                 dot.setPosition(layout.to_screen(h));
                 dot.setFillColor(c);
