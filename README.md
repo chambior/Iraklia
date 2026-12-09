@@ -28,7 +28,7 @@ Client (Windows, VS 2022 / Build Tools, CMake ≥ 3.24) :
 
 Après avoir installé le serveur et compilé le client (ci-dessus) :
 
-    powershell -File tools\dev-game.ps1
+    powershell -ExecutionPolicy Bypass -File tools\dev-game.ps1
 
 Le script lance le serveur, 4 robots et le client. Dans le client : laissez le serveur et le salon
 (`salle`), entrez un nom, cliquez **Rejoindre** : vous êtes le 5ᵉ joueur et la partie démarre.

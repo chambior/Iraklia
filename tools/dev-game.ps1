@@ -3,7 +3,8 @@
   Lance un prototype jouable en local : serveur + 4 robots + client graphique.
 
 .DESCRIPTION
-  Prérequis : serveur installé (server\.venv) et client compilé (build\bin\Release\iraklia-client.exe),
+  Lancer : powershell -ExecutionPolicy Bypass -File tools\dev-game.ps1 (contourne la politique
+  d'exécution pour cette seule commande). Prérequis : serveur installé (server\.venv) et client compilé (build\bin\Release\iraklia-client.exe),
   voir README. Dans le client : laissez « Salle » tel quel, entrez un nom, puis « Rejoindre ».
   Fermez la fenêtre du client pour tout arrêter.
 #>
