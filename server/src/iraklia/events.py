@@ -142,6 +142,31 @@ class BattleEnded:
 
 
 @dataclass(frozen=True)
+class CreatureBought:
+    player: int
+    creature: Creature
+    slot: int
+    cost: int
+
+
+@dataclass(frozen=True)
+class CreatureEffect:
+    """Trace lisible de l'effet d'une créature (cible, montant...)."""
+
+    player: int
+    creature: Creature
+    detail: str
+
+
+@dataclass(frozen=True)
+class TrackReplaced:
+    player: int
+    slot: int
+    discarded: Creature
+    drawn: Creature | None
+
+
+@dataclass(frozen=True)
 class GameWon:
     winners: tuple[int, ...]
 
@@ -166,5 +191,8 @@ Event = (
     | RetreatOffered
     | Retreated
     | BattleEnded
+    | CreatureBought
+    | CreatureEffect
+    | TrackReplaced
     | GameWon
 )

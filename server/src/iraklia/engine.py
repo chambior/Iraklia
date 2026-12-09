@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 from .board import Board
 from .cards import ALL_CREATURES, STARTING_GOLD, God
 from .combat import Retreat, Stand, retreat, run_assaults, stand
+from .creatures import BuyCreature, ReplaceCreature, buy_creature, replace_creature
 from .cycle import arrange_gods, income, refresh_creatures, shuffled
 from .errors import IllegalAction, require
 from .events import (
@@ -76,6 +77,8 @@ Action = (
     | MoveTroops
     | Retreat
     | Stand
+    | BuyCreature
+    | ReplaceCreature
 )
 
 
@@ -169,6 +172,10 @@ def apply(state: GameState, action: Action, rng: random.Random) -> tuple[GameSta
             return retreat(state, action)
         case Stand():
             return stand(state, action, rng)
+        case BuyCreature():
+            return _fight_if_needed(*buy_creature(state, action, rng), rng)
+        case ReplaceCreature():
+            return replace_creature(state, action)
 
 
 def _fight_if_needed(
@@ -303,6 +310,8 @@ def _end_cycle(state: GameState, rng: random.Random) -> tuple[GameState, list[Ev
 
 __all__ = [
     "Action",
+    "BuyCreature",
+    "ReplaceCreature",
     "Retreat",
     "Stand",
     "FleetStep",

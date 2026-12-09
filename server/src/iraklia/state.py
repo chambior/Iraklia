@@ -56,6 +56,7 @@ class TurnState:
     """Compteurs du tour d'actions en cours (remis à zéro à chaque changement de joueur)."""
 
     recruited: int = 0  # unités du dieu recrutées ce tour (le prix augmente à chaque unité)
+    temple_discount_used: int = 0  # réductions de Temple déjà consommées ce tour
 
 
 @dataclass(frozen=True)

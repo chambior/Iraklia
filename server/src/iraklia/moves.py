@@ -260,18 +260,32 @@ def build(state: GameState, a: Build) -> tuple[GameState, list[Event]]:
         a.island: with_building(state.buildings[a.island], a.slot, building),
     }
     events: list[Event] = [Built(a.player, a.island, a.slot, building, BUILD_COST)]
-
-    owned = owned_islands(state, a.player)
-    complete = all(any(kind in buildings[i] for i in owned) for kind in BASIC_BUILDINGS)
-    if complete:
-        require(a.metropolis_island is not None, "4 bâtiments réunis : indiquer l'île Métropole")
-        assert a.metropolis_island is not None
-        for island, slot in _buildings_to_remove(state, a.player, buildings, a.remove):
-            buildings[island] = without(buildings[island], slot)
-        buildings = place_metropolis(state, a.player, a.metropolis_island, buildings)
-        events.append(MetropolisCreated(a.player, a.metropolis_island))
-    else:
-        require(not a.remove, "aucune Métropole à créer : rien à retirer")
+    buildings, extra = finish_buildings(state, a.player, buildings, a.metropolis_island, a.remove)
+    events += extra
 
     state = pay(state, a.player, BUILD_COST)
     return replace(state, buildings=buildings), events
+
+
+def finish_buildings(
+    state: GameState,
+    player: int,
+    buildings: dict[int, Slots],
+    metropolis_island: int | None,
+    remove: tuple[tuple[int, int], ...],
+) -> tuple[dict[int, Slots], list[Event]]:
+    """Si les 4 types sont réunis, les remplace par une Métropole sur `metropolis_island`.
+
+    `buildings` est la disposition déjà modifiée ; `state` sert à connaître les îles du joueur."""
+    owned = owned_islands(state, player)
+    complete = all(any(kind in buildings[i] for i in owned) for kind in BASIC_BUILDINGS)
+    if not complete:
+        require(not remove, "aucune Métropole à créer : rien à retirer")
+        return buildings, []
+    require(metropolis_island is not None, "4 bâtiments réunis : indiquer l'île Métropole")
+    assert metropolis_island is not None
+    buildings = dict(buildings)
+    for island, slot in _buildings_to_remove(state, player, buildings, remove):
+        buildings[island] = without(buildings[island], slot)
+    buildings = place_metropolis(state, player, metropolis_island, buildings)
+    return buildings, [MetropolisCreated(player, metropolis_island)]

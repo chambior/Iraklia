@@ -167,6 +167,12 @@ n'en plus trouver. Apollon ne permet pas d'en appeler.
 | **Dryade** | Vole un Prêtre au joueur de son choix. |
 | **Sylphe** | Déplace nos flottes de **10 cases au total** ; seul moyen de bouger ses flottes sans Poséidon. |
 
+Dans le moteur (`creatures.py`) : `BuyCreature(player, slot, effect)` où `effect` est la classe de
+paramètres propre à la créature (cible, île, emplacement...). La **réduction de Temple** (−1 PO par
+Temple, Métropole comprise) est répartie sur les achats du tour, jamais en dessous de 1 PO par
+créature. Zeus peut aussi payer `ReplaceCreature` (1 PO). La Chimère remélange pioche et défausse,
+elle-même comprise. Les créatures à figurine ne sont pas encore jouables.
+
 ### Créatures à figurine (effet durable)
 
 Cinq créatures ont une figurine car leur effet reste sur le plateau. Quatre (Minotaure, Méduse,

@@ -61,6 +61,13 @@ class MoveTroops:
 def move_fleets(state: GameState, a: MoveFleets) -> tuple[GameState, list[Event]]:
     require(acting_god(state, a.player) is God.POSEIDON, "seul Poséidon déplace des flottes")
     require(1 <= len(a.steps) <= MAX_FLEET_STEPS, "un déplacement fait 1 à 3 cases")
+    state, events = fleet_group_move(state, a)
+    return pay(state, a.player, MOVE_COST), events
+
+
+def fleet_group_move(state: GameState, a: MoveFleets) -> tuple[GameState, list[Event]]:
+    """Déplace un groupe de flottes (sans limite de pas ni coût) : cœur de Poséidon et du Sylphe."""
+    require(len(a.steps) >= 1, "un déplacement fait au moins une case")
     here = state.fleets.get(a.origin)
     require(here is not None and here[0] == a.player, "aucune flotte du joueur à l'origine")
     assert here is not None
@@ -98,7 +105,6 @@ def move_fleets(state: GameState, a: MoveFleets) -> tuple[GameState, list[Event]
     if group:
         _add(fleets, position, a.player, group)
 
-    state = pay(state, a.player, MOVE_COST)
     state = replace(state, fleets=fleets, battle=battle)
     events: list[Event] = [FleetsMoved(a.player, a.origin, tuple(path))]
     if battle is not None:
@@ -142,6 +148,21 @@ def move_troops(state: GameState, a: MoveTroops) -> tuple[GameState, list[Event]
         "aucune chaîne de flottes amies ne mène à cette île",
     )
 
+    state, events = land_troops(state, a)
+    return pay(state, a.player, MOVE_COST), events
+
+
+def land_troops(state: GameState, a: MoveTroops) -> tuple[GameState, list[Event]]:
+    """Débarque `a.count` troupes de `a.origin` sur `a.destination` (sans chaîne ni coût).
+
+    Prise sans combat d'une île vide, combat sur une île défendue, règle de la dernière île.
+    """
+    here = state.troops.get(a.origin)
+    require(here is not None and here[0] == a.player, "aucune troupe du joueur sur l'île de départ")
+    assert here is not None
+    require(1 <= a.count <= here[1], "pas assez de troupes sur l'île de départ")
+    require(a.destination in state.board.islands, f"île {a.destination} inconnue")
+    require(a.origin != a.destination, "l'île de départ et d'arrivée sont identiques")
     owner = state.island_owner.get(a.destination, 0)
     defenders = state.troops.get(a.destination)
     hostile_owner = owner not in (0, a.player)
@@ -171,5 +192,4 @@ def move_troops(state: GameState, a: MoveTroops) -> tuple[GameState, list[Event]
             island_owner[a.destination] = a.player
             events.append(IslandCaptured(a.player, a.destination))
 
-    state = pay(state, a.player, MOVE_COST)
     return replace(state, troops=troops, island_owner=island_owner, battle=battle), events
