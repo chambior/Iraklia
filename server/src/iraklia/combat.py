@@ -10,7 +10,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, replace
 
-from .cards import Building
+from .cards import Building, Creature
 from .errors import require
 from .events import (
     AssaultResolved,
@@ -21,6 +21,7 @@ from .events import (
 )
 from .hexgrid import Hex
 from .pathfinding import army_destinations
+from .queries import figurine_on, minotaur_units
 from .slots import count
 from .state import Battle, GameState, Phase
 
@@ -48,9 +49,11 @@ class Stand:
 def defenders_left(state: GameState, battle: Battle) -> int:
     if battle.kind == "sea":
         entry = state.fleets.get(battle.where)  # type: ignore[arg-type]
-    else:
-        entry = state.troops.get(battle.where)  # type: ignore[arg-type]
-    return entry[1] if entry is not None and entry[0] == battle.defender else 0
+        return entry[1] if entry is not None and entry[0] == battle.defender else 0
+    island: int = battle.where  # type: ignore[assignment]
+    entry = state.troops.get(island)
+    real = entry[1] if entry is not None and entry[0] == battle.defender else 0
+    return real + minotaur_units(state, island, battle.defender)
 
 
 def defense_bonus(state: GameState, battle: Battle) -> int:
@@ -81,6 +84,11 @@ def valid_retreats(state: GameState, battle: Battle, player: int) -> list[Hex | 
             if n in state.board.sea and state.fleets.get(n, (player, 0))[0] == player
         ]
     assert isinstance(battle.where, int)
+    if player == battle.defender:
+        if minotaur_units(state, battle.where, player):
+            return []  # le Minotaure ne bat jamais en retraite
+        if figurine_on(state, Creature.MEDUSA, battle.where) is not None:
+            return []  # les troupes de l'île ne peuvent pas être déplacées
     own_fleets = [pos for pos, (owner, _) in state.fleets.items() if owner == player]
     reachable = army_destinations(state.board, own_fleets, battle.where)
     return sorted(i for i in reachable if state.island_owner.get(i) == player)
@@ -91,6 +99,14 @@ def _next_decider(state: GameState, battle: Battle, after: int | None) -> int | 
     if after is not None:
         order = order[order.index(after) + 1 :]
     return next((p for p in order if valid_retreats(state, battle, p)), None)
+
+
+def _remove_figurine(state: GameState, creature: Creature, island: int) -> GameState:
+    gone = figurine_on(state, creature, island)
+    if gone is None:
+        return state
+    kept = tuple(f for f in state.figurines if f is not gone)
+    return replace(state, figurines=kept, creature_discard=(*state.creature_discard, gone.creature))
 
 
 # --- déroulement --------------------------------------------------------------------------
@@ -143,12 +159,16 @@ def _lose_defenders(state: GameState, battle: Battle, lost: int) -> GameState:
         else:
             del fleets[battle.where]  # type: ignore[arg-type]
         return replace(state, fleets=fleets)
+    island: int = battle.where  # type: ignore[assignment]
     troops = dict(state.troops)
-    owner, total = troops[battle.where]  # type: ignore[index]
+    entry = troops.get(island)
+    if entry is None or entry[0] != battle.defender:  # seul le Minotaure reste : il est éliminé
+        return _remove_figurine(state, Creature.MINOTAUR, island)
+    owner, total = entry
     if total - lost:
-        troops[battle.where] = (owner, total - lost)  # type: ignore[index]
+        troops[island] = (owner, total - lost)
     else:
-        del troops[battle.where]  # type: ignore[arg-type]
+        del troops[island]
     return replace(state, troops=troops)
 
 

@@ -32,7 +32,7 @@ Client (Windows, VS 2022 / Build Tools, CMake ≥ 3.24) :
 
 - M2 (en cours) : moteur de jeu pur et testé : cycle, piste des créatures, ordre des dieux, revenus,
   offrandes, Apollon, victoire, recruter, construire, Métropoles, déplacements,
-  combats, 12 créatures sur 17 (`docs/rules.md`, `docs/adr/0002-moteur-de-jeu.md`). À venir : créatures à figurine.
+  combats, les 17 créatures (`docs/rules.md`, `docs/adr/0002-moteur-de-jeu.md`). À venir : mise en place, fin de partie, réseau.
 
 ## Principes
 

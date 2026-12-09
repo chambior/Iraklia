@@ -29,6 +29,7 @@ from .events import (
     OfferingsPaid,
     TurnEnded,
 )
+from .figurines import release_figurines
 from .movement import FleetStep, MoveFleets, MoveTroops, move_fleets, move_troops
 from .moves import (
     Build,
@@ -252,6 +253,7 @@ def _close_offerings(state: GameState) -> tuple[GameState, list[Event]]:
     order = tuple((state.bids[g].player, g) for g in state.gods_visible if g in state.bids)
     order += tuple((p, God.APOLLO) for p in state.apollo_order)
     state = replace(state, players=tuple(players), phase=Phase.ACTIONS, action_order=order)
+    state = release_figurines(state, order[0][0])
     return state, [OfferingsPaid(tuple(payments)), ActionsStarted(order)]
 
 
@@ -273,6 +275,8 @@ def _end_turn(state: GameState, a: EndTurn, rng: random.Random) -> tuple[GameSta
     if state.action_cursor == len(state.action_order):
         state, closing = _end_cycle(state, rng)
         events += closing
+    else:
+        state = release_figurines(state, state.action_order[state.action_cursor][0])
     return state, events
 
 

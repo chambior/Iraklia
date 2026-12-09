@@ -30,6 +30,15 @@ class PlayerState:
 
 
 @dataclass(frozen=True)
+class Figurine:
+    """Créature à figurine posée sur une île ; sa carte reste en jeu tant que la figurine y est."""
+
+    creature: Creature
+    player: int
+    island: int
+
+
+@dataclass(frozen=True)
 class Bid:
     player: int
     amount: int
@@ -86,6 +95,8 @@ class GameState:
     action_cursor: int = 0
     turn: TurnState = field(default_factory=TurnState)
     battle: Battle | None = None
+    figurines: tuple[Figurine, ...] = ()
+    kraken: Hex | None = None  # case de mer interdite aux flottes
     winners: tuple[int, ...] = ()
 
     def player(self, player_id: int) -> PlayerState:

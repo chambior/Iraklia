@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from .cards import God
+from .cards import Creature, God
 from .errors import require
 from .events import (
     BattleStarted,
@@ -20,7 +20,13 @@ from .events import (
 from .hexgrid import Hex
 from .moves import acting_god, pay
 from .pathfinding import army_destinations
-from .queries import metropolis_count, owned_islands
+from .queries import (
+    figurine_on,
+    forbidden_sea,
+    metropolis_count,
+    minotaur_units,
+    owned_islands,
+)
 from .slots import has_metropolis
 from .state import Battle, GameState
 
@@ -82,6 +88,7 @@ def fleet_group_move(state: GameState, a: MoveFleets) -> tuple[GameState, list[E
         require(group > 0, "plus aucune flotte à déplacer")
         require(step.to in position.neighbors(), f"{step.to} n'est pas voisine de {position}")
         require(step.to in state.board.sea, f"{step.to} n'est pas une case de mer")
+        require(step.to != state.kraken, "le Kraken interdit cette case")
         path.append(step.to)
         position = step.to
         occupant = fleets.get(position)
@@ -100,9 +107,11 @@ def fleet_group_move(state: GameState, a: MoveFleets) -> tuple[GameState, list[E
             group += step.pickup
         require(0 <= step.drop <= group, "on ne peut laisser que des flottes du groupe")
         if step.drop:
+            require(not forbidden_sea(state, position), "aucune flotte ne peut s'arrêter ici")
             _add(fleets, position, a.player, step.drop)
             group -= step.drop
     if group:
+        require(not forbidden_sea(state, position), "aucune flotte ne peut s'arrêter ici")
         _add(fleets, position, a.player, group)
 
     state = replace(state, fleets=fleets, battle=battle)
@@ -163,8 +172,18 @@ def land_troops(state: GameState, a: MoveTroops) -> tuple[GameState, list[Event]
     require(1 <= a.count <= here[1], "pas assez de troupes sur l'île de départ")
     require(a.destination in state.board.islands, f"île {a.destination} inconnue")
     require(a.origin != a.destination, "l'île de départ et d'arrivée sont identiques")
+    require(
+        figurine_on(state, Creature.MEDUSA, a.origin) is None,
+        "Méduse immobilise les troupes de cette île",
+    )
     owner = state.island_owner.get(a.destination, 0)
     defenders = state.troops.get(a.destination)
+    if (
+        defenders is None
+        and owner not in (0, a.player)
+        and minotaur_units(state, a.destination, owner)
+    ):
+        defenders = (owner, 0)  # le Minotaure seul défend l'île
     hostile_owner = owner not in (0, a.player)
     if hostile_owner:
         require(

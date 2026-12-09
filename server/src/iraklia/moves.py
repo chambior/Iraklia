@@ -12,7 +12,7 @@ from .cards import Building, God
 from .errors import require
 from .events import Built, Event, MetropolisCreated, Recruited
 from .hexgrid import Hex
-from .queries import owned_islands
+from .queries import forbidden_sea, owned_islands
 from .slots import Slots, has_metropolis, is_free, with_building, with_metropolis, without
 from .state import GameState, Phase, TurnState
 
@@ -127,6 +127,7 @@ def recruit_fleets(state: GameState, a: RecruitFleets) -> tuple[GameState, list[
     fleets = dict(state.fleets)
     for pos in a.seas:
         require(pos in state.board.sea, f"{pos} n'est pas une case de mer")
+        require(not forbidden_sea(state, pos), f"aucune flotte ne peut accoster en {pos}")
         near_own_island = any(
             n in state.board.land and state.island_owner.get(state.board.land[n]) == a.player
             for n in pos.neighbors()

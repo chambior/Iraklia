@@ -171,8 +171,7 @@ Dans le moteur (`creatures.py`) : `BuyCreature(player, slot, effect)` où `effec
 paramètres propre à la créature (cible, île, emplacement...). La **réduction de Temple** (−1 PO par
 Temple, Métropole comprise) est répartie sur les achats du tour, jamais en dessous de 1 PO par
 créature. Zeus peut aussi payer `ReplaceCreature` (1 PO). La Chimère remélange pioche et défausse,
-elle-même comprise. Les créatures à figurine ne sont pas encore jouables.
-
+elle-même comprise. 
 ### Créatures à figurine (effet durable)
 
 Cinq créatures ont une figurine car leur effet reste sur le plateau. Quatre (Minotaure, Méduse,
@@ -188,6 +187,18 @@ défaussées, figurines retirées. Le Kraken fait exception (voir plus bas).
 | **Chiron** | Protège l'île contre Pégase, Géant et Harpie : aucun ne peut viser ses troupes ou bâtiments. |
 | **Polyphème** | Les flottes adjacentes à l'île sont repoussées d'une case, aucune flotte ne peut y accoster. Le joueur qui l'a joué les déplace dans l'ordre et la direction de son choix ; deux flottes de couleurs différentes ne partagent pas une case ; un déplacement impossible détruit la flotte. |
 | **Kraken** | Se pose sur une case de mer : les flottes présentes sont détruites (pions rendus). Pour chaque PO de plus, il avance d'une case en détruisant les flottes rencontrées. Il reste ensuite sur sa case, interdite à toute flotte jusqu'à ce qu'on le rejoue ; le joueur suivant qui l'appelle peut le faire replonger et réapparaître où il veut. |
+
+Dans le moteur (`figurines.py`) : une figurine d'île quitte le plateau au **début du prochain tour
+de son propriétaire** (carte défaussée). Interprétations retenues, à vérifier au jeu physique :
+- **Minotaure** : 2 troupes de défense pour son propriétaire sur l'île, même sans troupe ; on perd
+  d'abord les vraies troupes, puis le Minotaure d'un seul coup ; le défenseur ne bat pas en retraite.
+- **Méduse** : les troupes de l'île ne peuvent ni partir ni battre en retraite ; on peut débarquer.
+- **Chiron** : Pégase (île d'arrivée), Géant et Harpie ne peuvent pas viser cette île.
+- **Polyphème** : « accoster » = s'arrêter sur une case voisine de l'île (déplacement, dépôt, recrutement) ;
+  traverser reste possible. Les flottes repoussées vont sur une case voisine hors du rivage ; une
+  case occupée par une autre couleur est exclue ; destruction seulement si aucune case ne convient.
+- **Kraken** : 1 PO par case d'avance en plus du prix ; il détruit aussi vos propres flottes ;
+  la case qu'il occupe est interdite d'entrée à toute flotte.
 
 ## 7. Points tranchés et questions ouvertes
 

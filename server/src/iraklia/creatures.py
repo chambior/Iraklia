@@ -14,6 +14,15 @@ from .cards import CREATURE_SLOT_COSTS, Building, Creature, God
 from .cycle import income, shuffled
 from .errors import require
 from .events import CreatureBought, CreatureEffect, Event, MetropolisCreated, TrackReplaced
+from .figurines import (
+    ISLAND_FIGURINES,
+    FigurineEffect,
+    KrakenEffect,
+    PolyphemusEffect,
+    kraken,
+    place_figurine,
+    polyphemus,
+)
 from .hexgrid import Hex
 from .movement import MoveFleets, MoveTroops, fleet_group_move, land_troops
 from .moves import (
@@ -25,7 +34,7 @@ from .moves import (
     pay,
     place_metropolis,
 )
-from .queries import owned_islands
+from .queries import figurine_on, owned_islands
 from .slots import count, with_building, without
 from .state import GameState
 
@@ -132,6 +141,9 @@ Effect = (
     | DryadEffect
     | SylphEffect
     | ChimeraEffect
+    | FigurineEffect
+    | PolyphemusEffect
+    | KrakenEffect
 )
 
 EFFECT_CREATURE: dict[type, Creature] = {
@@ -147,7 +159,10 @@ EFFECT_CREATURE: dict[type, Creature] = {
     DryadEffect: Creature.DRYAD,
     SylphEffect: Creature.SYLPH,
     ChimeraEffect: Creature.CHIMERA,
+    PolyphemusEffect: Creature.POLYPHEMUS,
+    KrakenEffect: Creature.KRAKEN,
 }
+FIGURINE_EFFECT_CREATURES = (Creature.MINOTAUR, Creature.MEDUSA, Creature.CHIRON)
 
 
 @dataclass(frozen=True)
@@ -183,6 +198,12 @@ def creature_cost(state: GameState, player: int, slot: int) -> int:
     return max(1, base - available)
 
 
+def _matches(effect: Effect, creature: Creature) -> bool:
+    if isinstance(effect, FigurineEffect):
+        return effect.creature is creature and creature in FIGURINE_EFFECT_CREATURES
+    return EFFECT_CREATURE.get(type(effect)) is creature
+
+
 def buy_creature(
     state: GameState, a: BuyCreature, rng: random.Random
 ) -> tuple[GameState, list[Event]]:
@@ -192,10 +213,7 @@ def buy_creature(
     creature = state.creature_track[a.slot]
     require(creature is not None, "aucune créature sur cette case")
     assert creature is not None
-    require(
-        EFFECT_CREATURE.get(type(a.effect)) is creature,
-        f"les paramètres fournis ne sont pas ceux de {creature}",
-    )
+    require(_matches(a.effect, creature), f"les paramètres fournis ne sont pas ceux de {creature}")
     cost = creature_cost(state, a.player, a.slot)
     used = state.turn.temple_discount_used + (CREATURE_SLOT_COSTS[a.slot] - cost)
     track = list(state.creature_track)
@@ -209,7 +227,9 @@ def buy_creature(
     )
     events: list[Event] = [CreatureBought(a.player, creature, a.slot, cost)]
     state, extra = _apply_effect(state, a.player, a.effect, rng)
-    if not isinstance(a.effect, ChimeraEffect):  # la Chimère se remélange elle-même
+    # La Chimère se remélange elle-même ; les figurines d'île gardent leur carte en jeu.
+    keeps_card = isinstance(a.effect, ChimeraEffect) or creature in ISLAND_FIGURINES
+    if not keeps_card:
         state = replace(state, creature_discard=(*state.creature_discard, creature))
     return state, events + extra
 
@@ -265,6 +285,12 @@ def _apply_effect(
             return _sylph(state, player, effect, rng)
         case ChimeraEffect():
             return _chimera(state, player, effect, rng)
+        case FigurineEffect():
+            return place_figurine(state, player, effect)
+        case PolyphemusEffect():
+            return polyphemus(state, player, effect)
+        case KrakenEffect():
+            return kraken(state, player, effect)
 
 
 # --- effets ---------------------------------------------------------------------------------
@@ -303,12 +329,18 @@ def _siren(state: GameState, player: int, e: SirenEffect, _: random.Random) -> _
     )
 
 
+def _protected(state: GameState, island: int) -> None:
+    require(figurine_on(state, Creature.CHIRON, island) is None, "Chiron protège cette île")
+
+
 def _pegasus(state: GameState, player: int, e: PegasusEffect, _: random.Random) -> _Result:
+    _protected(state, e.destination)
     state, events = land_troops(state, MoveTroops(player, e.origin, e.destination, e.count))
     return state, events
 
 
 def _giant(state: GameState, player: int, e: GiantEffect, _: random.Random) -> _Result:
+    _protected(state, e.island)
     require(e.island in state.buildings, f"île {e.island} inconnue")
     slots = state.buildings[e.island]
     require(0 <= e.slot < len(slots), "emplacement invalide")
@@ -374,6 +406,7 @@ def _sphinx(state: GameState, player: int, e: SphinxEffect, _: random.Random) ->
 
 
 def _harpy(state: GameState, player: int, e: HarpyEffect, _: random.Random) -> _Result:
+    _protected(state, e.island)
     entry = state.troops.get(e.island)
     require(entry is not None and entry[0] != player, "aucune troupe adverse sur cette île")
     assert entry is not None
@@ -453,12 +486,14 @@ def _sylph(state: GameState, player: int, e: SylphEffect, _: random.Random) -> _
 def _chimera(state: GameState, player: int, e: ChimeraEffect, rng: random.Random) -> _Result:
     require(e.pick is not Creature.CHIMERA, "la Chimère ne s'imite pas elle-même")
     require(e.pick in state.creature_discard, f"{e.pick} n'est pas dans la défausse")
-    require(EFFECT_CREATURE.get(type(e.effect)) is e.pick, "paramètres incompatibles avec la carte")
+    require(_matches(e.effect, e.pick), "paramètres incompatibles avec la carte")
     discard = list(state.creature_discard)
     discard.remove(e.pick)
     state = replace(state, creature_discard=tuple(discard))
     state, events = _apply_effect(state, player, e.effect, rng)
     # la carte copiée revient dans la défausse, puis défausse et pioche sont remélangées
-    pool = (*state.creature_draw, *state.creature_discard, e.pick, Creature.CHIMERA)
+    on_board = any(f.creature is e.pick for f in state.figurines)
+    copied = () if e.pick in state.creature_discard or on_board else (e.pick,)
+    pool = (*state.creature_draw, *state.creature_discard, *copied, Creature.CHIMERA)
     draw = shuffled(pool, rng)
     return replace(state, creature_draw=draw, creature_discard=()), events
