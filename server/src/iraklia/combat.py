@@ -120,7 +120,9 @@ def run_assaults(state: GameState, rng: random.Random) -> tuple[GameState, list[
         bonus = defense_bonus(state, battle)
         attacker_roll, defender_roll = rng.choice(DICE), rng.choice(DICE)
         attacker_total = attacker_roll + battle.attackers
-        defender_total = defender_roll + defenders_left(state, battle) + bonus
+        defenders_before = defenders_left(state, battle)
+        defender_total = defender_roll + defenders_before + bonus
+        attackers_before = battle.attackers
         attackers_lost = 1 if attacker_total <= defender_total else 0
         defenders_lost = 1 if defender_total <= attacker_total else 0
         state = _lose_defenders(state, battle, defenders_lost)
@@ -135,6 +137,10 @@ def run_assaults(state: GameState, rng: random.Random) -> tuple[GameState, list[
                 bonus,
                 battle.attackers,
                 left,
+                battle.attacker,
+                battle.defender,
+                attackers_before,
+                defenders_before,
             )
         )
         state = replace(state, battle=battle)

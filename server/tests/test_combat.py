@@ -36,6 +36,9 @@ def test_a_tie_costs_both_sides_one_unit() -> None:
     state, events = sea_battle(0, 1, attackers=2, defenders=1)  # 2 contre 2
     assault = next(e for e in events if isinstance(e, AssaultResolved))
     assert (assault.attackers_left, assault.defenders_left) == (1, 0)
+    # Effectifs avant l'assaut, pour l'affichage du détail : 2 contre 1, dés 0 et 1.
+    assert (assault.attackers_before, assault.defenders_before) == (2, 1)
+    assert (assault.attacker, assault.defender) == (ME, 2)
     assert state.battle is None  # défenseur anéanti, l'attaquant restant prend la case
     assert state.fleets == {h(3): (ME, 1)}
 

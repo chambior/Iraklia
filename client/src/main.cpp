@@ -205,6 +205,19 @@ int main(int argc, char** argv) {
         int carried = 0;  // bateaux encore dans le groupe
         std::vector<act::Step> steps;
     } session;
+    // Combat : détail des assauts, retraites possibles (alimenté par les événements du serveur).
+    struct CombatLine { int attacker = 0, defender = 0, a_roll = 0, d_roll = 0, bonus = 0, a_before = 0, d_before = 0, a_left = 0, d_left = 0; };
+    struct Combat {
+        bool show = false;
+        std::string kind;
+        json where;
+        int attacker = 0, defender = 0, attackers0 = 0;
+        std::vector<CombatLine> lines;
+        int options_player = 0;
+        std::vector<json> options;
+        std::string result;
+    } combat;
+    int hover_option = -1;
     bool open_part = false;
     iraklia::Hex part_origin{};
     int part_total = 0, part_n = 1;
@@ -408,7 +421,38 @@ int main(int argc, char** argv) {
                 try {
                     view = iraklia::game_view_from_json(u->state);
                     started = true;
-                    for (const auto& ev : u->events) say(ev.dump().substr(0, 160));
+                    for (const auto& ev : u->events) {
+                        say(ev.dump().substr(0, 160));
+                        const std::string type = ev.value("_", "");
+                        if (type == "BattleStarted") {
+                            combat = {};
+                            combat.show = true;
+                            combat.kind = ev.value("kind", "");
+                            combat.where = ev.at("where");
+                            combat.attacker = ev.value("attacker", 0);
+                            combat.defender = ev.value("defender", 0);
+                            combat.attackers0 = ev.value("attackers", 0);
+                        } else if (type == "AssaultResolved") {
+                            combat.show = true;
+                            combat.options.clear();
+                            combat.lines.push_back({ev.value("attacker", 0), ev.value("defender", 0), ev.value("attacker_roll", 0), ev.value("defender_roll", 0),
+                                                    ev.value("defense_bonus", 0), ev.value("attackers_before", 0), ev.value("defenders_before", 0),
+                                                    ev.value("attackers_left", 0), ev.value("defenders_left", 0)});
+                        } else if (type == "RetreatOffered") {
+                            combat.options_player = ev.value("player", 0);
+                            combat.options.clear();
+                            for (const auto& o : ev.at("options")) combat.options.push_back(o);
+                        } else if (type == "Retreated") {
+                            combat.options.clear();
+                            combat.result = "Le joueur " + std::to_string(ev.value("player", 0)) + " bat en retraite.";
+                        } else if (type == "BattleEnded") {
+                            combat.options.clear();
+                            const bool annihilated = ev.at("winner").is_null();
+                            combat.result = annihilated ? "Les deux camps sont anéantis : la case reste vide."
+                                                         : "Victoire du joueur " + std::to_string(ev.at("winner").get<int>()) +
+                                                               (ev.value("how", "") == "retreat" ? " (l'adversaire s'est retiré)." : " (adversaire éliminé).");
+                        }
+                    }
                     const bool mine = (view->phase == "offerings" && view->bidder() == seat) ||
                                       (view->phase == "actions" && view->actor() == seat);
                     // Une mise à jour d'un autre joueur ne doit pas effacer la saisie en cours.
@@ -493,14 +537,8 @@ int main(int argc, char** argv) {
                         if (ImGui::Button((std::string("Miser sur ") + god_label(g)).c_str())) send_action(act::place_bid(seat, g, bid_amount));
                     if (ImGui::Button("Apollon (gratuit)")) send_action(act::place_bid(seat, "apollo", 0));
                 }
-                if (my_turn && v.battle && v.battle->deciding == seat) {
-                    ImGui::TextUnformatted("Combat : battre en retraite ou tenir bon ?");
-                    if (ImGui::Button("Tenir bon")) send_action(act::stand(seat));
-                    ImGui::SameLine();
-                    if (ImGui::Button("Retraite vers la sélection")) {
-                        if (v.battle->kind == "sea" && sel_hex) send_action(act::retreat_sea(seat, *sel_hex));
-                        else if (v.battle->kind == "land" && sel_island) send_action(act::retreat_land(seat, sel_island));
-                    }
+                if (v.battle) {
+                    ImGui::TextColored({1.f, 0.4f, 0.4f, 1.f}, "Combat en cours : voir la fenêtre « Combat ».");
                 } else if (my_turn) {
                     const std::string god = v.acting_god().value_or("");
                     const auto me = v.player(seat);
@@ -682,6 +720,109 @@ int main(int argc, char** argv) {
             }
             if (ImGui::Button("Annuler")) ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
+        }
+
+        if (ui_shot_phase == "combat" && view && board && !view->battle && combat.lines.empty()) {  // démo pour les captures
+            iraklia::BattleInfo b;
+            b.kind = "sea";
+            b.sea_where = view->fleets.empty() ? iraklia::Hex{0, 0} : view->fleets.begin()->first;
+            b.attacker = seat; b.attackers = 2; b.defender = seat % 5 + 1; b.deciding = seat;
+            view->battle = b;
+            combat.show = true; combat.kind = "sea"; combat.where = json::array({b.sea_where->x, b.sea_where->y});
+            combat.attacker = b.attacker; combat.defender = b.defender;
+            combat.lines.push_back({b.attacker, b.defender, 2, 1, 1, 3, 2, 3, 1});
+            combat.lines.push_back({b.attacker, b.defender, 0, 1, 1, 3, 1, 2, 1});
+            for (const auto& d : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}}) {
+                const iraklia::Hex n{b.sea_where->x + d.first, b.sea_where->y + d.second};
+                if (board->tile_at(n) && !board->tile_at(n)->land) combat.options.push_back(json::array({n.x, n.y}));
+            }
+            combat.options_player = seat;
+        }
+        // --- Fenêtre « Combat » : détail des assauts et choix de retraite -----------------------------
+        if (view && !view->battle && combat.result.empty()) combat.show = false;
+        if (view && view->battle && !combat.show) {  // reconnexion en plein combat : on reconstruit l'essentiel
+            const auto& b = *view->battle;
+            combat.show = true;
+            combat.kind = b.kind;
+            combat.where = b.kind == "sea" && b.sea_where ? json::array({b.sea_where->x, b.sea_where->y}) : json(b.island);
+            combat.attacker = b.attacker;
+            combat.defender = b.defender;
+        }
+        hover_option = -1;
+        if (combat.show && view) {
+            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, 12.f}, ImGuiCond_Always, {1.f, 0.f});
+            ImGui::SetNextWindowSize({440.f, 0.f});
+            bool open = true;
+            ImGui::Begin("Combat", &open, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+            const bool sea = combat.kind == "sea";
+            if (sea) ImGui::TextColored({1.f, 0.5f, 0.4f, 1.f}, "Combat naval en (%d, %d)", combat.where.at(0).get<int>(), combat.where.at(1).get<int>());
+            else ImGui::TextColored({1.f, 0.5f, 0.4f, 1.f}, "Combat terrestre : île %d", combat.where.get<int>());
+            ImGui::TextColored(imcolor(combat.attacker), "Attaquant : joueur %d", combat.attacker);
+            ImGui::SameLine();
+            ImGui::TextUnformatted("contre");
+            ImGui::SameLine();
+            ImGui::TextColored(imcolor(combat.defender), "défenseur : joueur %d", combat.defender);
+            auto die = [&](int value, ImVec4 color) {
+                const ImVec2 p0 = ImGui::GetCursorScreenPos();
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                dl->AddRectFilled(p0, {p0.x + 26.f, p0.y + 26.f}, ImGui::ColorConvertFloat4ToU32({0.95f, 0.95f, 0.9f, 1.f}), 4.f);
+                dl->AddRect(p0, {p0.x + 26.f, p0.y + 26.f}, ImGui::ColorConvertFloat4ToU32(color), 4.f, 0, 2.5f);
+                const std::string t = std::to_string(value);
+                dl->AddText({p0.x + 9.f, p0.y + 5.f}, IM_COL32(20, 20, 20, 255), t.c_str());
+                ImGui::Dummy({28.f, 26.f});
+            };
+            int k = 0;
+            for (const auto& l : combat.lines) {
+                ++k;
+                const int a_total = l.a_roll + l.a_before, d_total = l.d_roll + l.d_before + l.bonus;
+                ImGui::Separator();
+                ImGui::Text("Assaut %d", k);
+                ImGui::TextColored(imcolor(l.attacker), "Attaquant ");
+                ImGui::SameLine();
+                die(l.a_roll, imcolor(l.attacker));
+                ImGui::SameLine();
+                ImGui::AlignTextToFramePadding();
+                ImGui::Text("+ %d unité(s) = %d", l.a_before, a_total);
+                ImGui::TextColored(imcolor(l.defender), "Défenseur ");
+                ImGui::SameLine();
+                die(l.d_roll, imcolor(l.defender));
+                ImGui::SameLine();
+                ImGui::AlignTextToFramePadding();
+                ImGui::Text("+ %d unité(s)%s = %d", l.d_before, l.bonus ? (" + " + std::to_string(l.bonus) + " (défense)").c_str() : "", d_total);
+                const int a_lost = l.a_before - l.a_left, d_lost = l.d_before - l.d_left;
+                if (a_total > d_total) ImGui::TextColored({0.5f, 1.f, 0.5f, 1.f}, "L'attaquant l'emporte : le défenseur perd %d unité(s).", d_lost);
+                else if (d_total > a_total) ImGui::TextColored({0.5f, 0.8f, 1.f, 1.f}, "Le défenseur l'emporte : l'attaquant perd %d unité(s).", a_lost);
+                else ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Égalité : chacun perd une unité.");
+                ImGui::TextDisabled("Il reste %d attaquant(s) et %d défenseur(s).", l.a_left, l.d_left);
+            }
+            if (view->battle && view->battle->deciding) {
+                ImGui::Separator();
+                const int who = *view->battle->deciding;
+                const char* role = who == view->battle->defender ? "défenseur" : "attaquant";
+                if (who == seat) {
+                    ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "À vous (%s) : battre en retraite ou tenir bon ?", role);
+                    if (ImGui::Button("Tenir bon")) send_action(act::stand(seat));
+                    if (combat.options.empty()) ImGui::TextDisabled("Aucune retraite possible.");
+                    for (std::size_t i = 0; i < combat.options.size(); ++i) {
+                        const auto& o = combat.options[i];
+                        const std::string label = o.is_array() ? "Retraite vers (" + std::to_string(o.at(0).get<int>()) + ", " + std::to_string(o.at(1).get<int>()) + ")##r" + std::to_string(i)
+                                                               : "Retraite vers l'île " + std::to_string(o.get<int>()) + "##r" + std::to_string(i);
+                        if (ImGui::Button(label.c_str())) {
+                            if (o.is_array()) send_action(act::retreat_sea(seat, {o.at(0).get<int>(), o.at(1).get<int>()}));
+                            else send_action(act::retreat_land(seat, o.get<int>()));
+                        }
+                        if (ImGui::IsItemHovered()) hover_option = static_cast<int>(i);
+                    }
+                } else {
+                    ImGui::TextDisabled("En attente du joueur %d (%s) : retraite ou nouvel assaut ?", who, role);
+                }
+            }
+            if (!combat.result.empty() && !(view->battle)) {
+                ImGui::Separator();
+                ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "%s", combat.result.c_str());
+            }
+            ImGui::End();
+            if (!open) { combat.show = false; combat.result.clear(); }
         }
 
         // --- Guide d'appel d'une créature ---------------------------------------------------------------
@@ -1006,6 +1147,20 @@ int main(int argc, char** argv) {
                 if (const auto it = board->islands.find(sel_island); it != board->islands.end())
                     for (const auto& t : it->second.tiles) glow(t, sf::Color(255, 255, 255, 60), 0.55f);
             for (const auto& [cell, path] : fleet_reach) glow(cell, sf::Color(255, 230, 80, 140), 0.45f);
+            if (view && view->battle) {  // lieu du combat en rouge, retraites possibles en jaune
+                const auto& b = *view->battle;
+                if (b.kind == "sea" && b.sea_where) glow(*b.sea_where, sf::Color(255, 60, 40, 150), 0.62f);
+                else if (const auto it = board->islands.find(b.island); it != board->islands.end())
+                    for (const auto& t : it->second.tiles) glow(t, sf::Color(255, 60, 40, 110), 0.6f);
+                if (b.deciding == seat)
+                    for (std::size_t i = 0; i < combat.options.size(); ++i) {
+                        const auto& o = combat.options[i];
+                        const sf::Color c = static_cast<int>(i) == hover_option ? sf::Color(255, 255, 255, 220) : sf::Color(255, 230, 80, 170);
+                        if (o.is_array()) glow({o.at(0).get<int>(), o.at(1).get<int>()}, c, 0.5f);
+                        else if (const auto it = board->islands.find(o.get<int>()); it != board->islands.end())
+                            for (const auto& t : it->second.tiles) glow(t, c, 0.5f);
+                    }
+            }
             if (fleet_origin) glow(*fleet_origin, sf::Color(255, 255, 255, 90), 0.62f);
             if (session.active) {  // chemin déjà parcouru : points et trait
                 glow(session.origin, sf::Color(255, 255, 255, 120), 0.5f);
@@ -1082,7 +1237,7 @@ int main(int argc, char** argv) {
 
         ImGui::SFML::Render(window);
         if (ui_shot_arg && view) {
-            const bool mine = view->phase == ui_shot_phase &&
+            const bool mine = ui_shot_phase == "combat" ? view->battle.has_value() : view->phase == ui_shot_phase &&
                               ((view->phase == "offerings" && view->bidder() == seat) ||
                                (view->phase == "actions" && view->actor() == seat));
             frames_since_my_turn = mine ? frames_since_my_turn + 1 : 0;

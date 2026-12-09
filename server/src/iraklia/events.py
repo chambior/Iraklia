@@ -119,6 +119,11 @@ class AssaultResolved:
     defense_bonus: int
     attackers_left: int
     defenders_left: int
+    # Pour l'affichage : camps et effectifs avant l'assaut (total = dé + effectif + bonus).
+    attacker: int = 0
+    defender: int = 0
+    attackers_before: int = 0
+    defenders_before: int = 0
 
 
 @dataclass(frozen=True)
