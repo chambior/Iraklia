@@ -5,6 +5,7 @@ Aucune E/S ici (voir server.py) : on peut donc le tester sans ouvrir de socket.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Hashable
 from dataclasses import dataclass
 
@@ -25,6 +26,8 @@ from .protocol import (
     Update,
 )
 from .serial import DecodeError, decode_action, state_view, to_data
+
+log = logging.getLogger("iraklia.hub")
 
 
 @dataclass(frozen=True)
@@ -52,6 +55,9 @@ class Hub:
         try:
             return self._handle(conn, msg)
         except (LobbyError, DecodeError) as exc:
+            session = self._sessions.get(conn)
+            who = f"joueur {session.seat} ({session.room.id})" if session else "hors salon"
+            log.warning("refus pour %s : %s | message : %s", who, exc, _short(msg))
             return [Outgoing(conn, Error(str(exc)))]
 
     def _handle(self, conn: Hashable, msg: Message) -> list[Outgoing]:
@@ -67,6 +73,9 @@ class Hub:
                 return self._join(conn, msg)
             case ActionMessage(action):
                 session = self._session(conn)
+                log.info(
+                    "action du joueur %d (%s) : %s", session.seat, session.room.id, _short(msg)
+                )
                 events = session.room.act(session.seat, decode_action(action))
                 return self._broadcast(session.room, [to_data(e) for e in events])
             case GetState():
@@ -117,3 +126,8 @@ class Hub:
             for c, s in self._sessions.items()
             if s.room is room
         ]
+
+
+def _short(msg: object, limit: int = 300) -> str:
+    text = repr(msg)
+    return text if len(text) <= limit else text[:limit] + "…"

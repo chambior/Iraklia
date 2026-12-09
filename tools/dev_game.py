@@ -51,10 +51,18 @@ def main() -> None:
     python, client = server_python(), client_exe()
     url = f"ws://127.0.0.1:{args.port}"
     children: list[subprocess.Popen[bytes]] = []
+    logs = ROOT / "logs"
+    logs.mkdir(exist_ok=True)
+    server_log = (logs / "server.log").open("w", encoding="utf-8")
+    bots_log = (logs / "bots.log").open("w", encoding="utf-8")
     try:
         children.append(
-            subprocess.Popen([str(python), "-m", "iraklia.server", "--port", str(args.port)],
-                             cwd=ROOT / "server")
+            subprocess.Popen(
+                [str(python), "-m", "iraklia.server", "--port", str(args.port)],
+                cwd=ROOT / "server",
+                stdout=server_log,
+                stderr=subprocess.STDOUT,
+            )
         )
         time.sleep(1.5)
         children.append(
@@ -62,18 +70,23 @@ def main() -> None:
                 [str(python), "-m", "iraklia.bot", "--url", url, "--room", args.room,
                  "--count", str(args.bots), "--delay", str(args.delay)],
                 cwd=ROOT / "server",
+                stdout=bots_log,
+                stderr=subprocess.STDOUT,
             )
         )
         print(f"Serveur sur {url}, {args.bots} robots dans le salon '{args.room}'.")
+        print(f"Journaux : {logs} (server.log, bots.log, client.log)")
         print(f"Dans le client : Serveur = {url}, Salon = {args.room}, un nom, puis Rejoindre.")
         if args.no_client:
             print("Ctrl+C pour arrêter.")
             children[0].wait()
         else:
-            subprocess.run([str(client)], check=False)
+            subprocess.run([str(client)], cwd=ROOT, check=False)
     except KeyboardInterrupt:
         pass
     finally:
+        server_log.close()
+        bots_log.close()
         for child in children:
             if child.poll() is None:
                 child.terminate()

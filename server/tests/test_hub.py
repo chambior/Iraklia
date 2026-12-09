@@ -131,3 +131,48 @@ def test_new_messages_roundtrip_on_the_wire() -> None:
     ):
         assert decode(encode(msg)) == msg
     assert msgpack.unpackb(encode(GetState()), raw=False) == {"v": 1, "type": "get_state"}
+
+
+def test_client_style_fleet_and_troop_moves_work_over_the_hub() -> None:
+    """Les actions telles que le client les construit (JSON) sont acceptées et appliquées."""
+    from dataclasses import replace
+
+    from iraklia.hexgrid import Hex
+    from iraklia.state import Phase, TurnState
+
+    hub, _ = seated_hub()
+    room = hub._sessions[5].room  # noqa: SLF001
+    assert room.state is not None
+    state = room.state
+    me = 5
+    origin = next(pos for pos, (owner, _) in state.fleets.items() if owner == me)
+    target = next(n for n in origin.neighbors() if n in state.board.sea and n not in state.fleets)
+    room.state = replace(
+        state,
+        phase=Phase.ACTIONS,
+        action_order=((me, God.POSEIDON), (1, God.APOLLO)),
+        action_cursor=0,
+        turn=TurnState(),
+    )
+    move = {
+        "_": "MoveFleets",
+        "player": me,
+        "origin": [origin.x, origin.y],
+        "count": 1,
+        "steps": [{"_": "FleetStep", "to": [target.x, target.y], "pickup": 0, "drop": 0}],
+    }
+    out = hub.handle(5, ActionMessage(move))
+    assert all(isinstance(o.message, Update) for o in out), [o.message for o in out]
+    assert room.state.fleets[Hex(target.x, target.y)] == (me, 1)
+    assert origin not in room.state.fleets
+    assert room.state.player(me).gold == state.player(me).gold - 1  # 1 PO
+
+    # Un chemin de plusieurs cases, comme les clics du client.
+    far = next(n for n in target.neighbors() if n in state.board.sea and n != origin)
+    again = {
+        **move,
+        "origin": [target.x, target.y],
+        "steps": [{"_": "FleetStep", "to": [far.x, far.y], "pickup": 0, "drop": 0}],
+    }
+    out = hub.handle(5, ActionMessage(again))
+    assert all(isinstance(o.message, Update) for o in out), [o.message for o in out]

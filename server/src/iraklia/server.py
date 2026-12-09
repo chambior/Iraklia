@@ -39,6 +39,7 @@ def make_session(hub: Hub) -> Callable[[ServerConnection], Awaitable[None]]:
                 try:
                     replies = hub.handle(conn_id, decode(raw))
                 except ProtocolError as exc:
+                    log.warning("message invalide : %s", exc)
                     await ws.send(encode(Error(str(exc))))
                     continue
                 for out in replies:
@@ -57,7 +58,9 @@ async def start(host: str = "127.0.0.1", port: int = 39039) -> Server:
 
 
 async def _main(host: str, port: int) -> None:
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s : %(message)s"
+    )
     server = await start(host, port)
     log.info("écoute sur %s", [s.getsockname() for s in server.sockets])
     await server.serve_forever()
