@@ -31,8 +31,8 @@ Client (Windows, VS 2022 / Build Tools, CMake ≥ 3.24) :
   accessibilité des armées, affichage de la carte dans le client. Voir `docs/board.md`.
 
 - M2 (en cours) : moteur de jeu pur et testé : cycle, piste des créatures, ordre des dieux, revenus,
-  offrandes, Apollon, victoire, recruter, construire, Métropoles, déplacements
-  (`docs/rules.md`, `docs/adr/0002-moteur-de-jeu.md`). À venir : combattre, créatures.
+  offrandes, Apollon, victoire, recruter, construire, Métropoles, déplacements,
+  combats (`docs/rules.md`, `docs/adr/0002-moteur-de-jeu.md`). À venir : créatures.
 
 ## Principes
 

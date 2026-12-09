@@ -48,6 +48,7 @@ class Battle:
     attacker: int
     attackers: int
     defender: int
+    deciding: int | None = None  # joueur qui doit choisir : battre en retraite ou tenir bon
 
 
 @dataclass(frozen=True)

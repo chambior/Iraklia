@@ -121,6 +121,12 @@ Assaut répété jusqu'à ce qu'il ne reste qu'un camp :
    - Sans destination valable, la retraite est impossible.
 4. Le vainqueur contrôle l'île ou la mer, et **gagne tous les bâtiments** de l'île.
 
+Dans le moteur (`combat.py`) : le premier assaut se joue dès que le déplacement entre chez
+l'adversaire. Ensuite, chaque joueur qui peut se replier est interrogé (défenseur d'abord) par
+`Retreat(player, to)` ou `Stand(player)` ; si personne ne le peut, les assauts s'enchaînent. Une
+Métropole compte comme une Forteresse (terre) et comme un Port (mer). Tant qu'un combat est ouvert,
+aucune autre action n'est acceptée.
+
 Si les deux camps s'annihilent sur une île, le défenseur la garde (marqueur à sa couleur) : elle lui
 rapporte et ses bâtiments fonctionnent, mais elle n'a plus de défense tant qu'il n'a pas recruté.
 

@@ -12,6 +12,7 @@ from iraklia.slots import with_metropolis
 from iraklia.state import Battle, GameState, Phase, TurnState
 
 from .boards import make_board
+from .dice import Dice
 
 RNG = random.Random(0)
 ME, FOE = 1, 2
@@ -138,8 +139,8 @@ def test_fleet_move_preconditions() -> None:
 
 def test_entering_an_enemy_fleet_stops_the_movement_and_starts_a_battle() -> None:
     state = setup(God.POSEIDON, fleets={h(1): (ME, 2), h(3): (FOE, 1)})
-    state, events = apply(state, MoveFleets(ME, h(1), 2, go(2, 3)), RNG)
-    assert state.battle == Battle("sea", h(3), ME, 2, FOE)
+    state, events = apply(state, MoveFleets(ME, h(1), 2, go(2, 3)), Dice(0, 3))
+    assert state.battle == Battle("sea", h(3), ME, 1, FOE, deciding=FOE)  # 1er assaut perdu
     assert state.fleets == {h(3): (FOE, 1)}  # le défenseur tient la case, les attaquants attendent
     assert BattleStarted("sea", h(3), ME, 2, FOE) in events
     with pytest.raises(IllegalAction):  # tant que le combat n'est pas résolu : plus d'actions
@@ -210,8 +211,10 @@ def test_landing_on_enemy_troops_starts_a_land_battle() -> None:
         troops={1: (ME, 3), 2: (FOE, 2), 3: (FOE, 1)},
         owners={1: ME, 2: FOE, 3: FOE},
     )
-    state, events = apply(state, MoveTroops(ME, 1, 2, 2), RNG)
-    assert state.battle == Battle("land", 2, ME, 2, FOE)
+    state, events = apply(state, MoveTroops(ME, 1, 2, 2), Dice(0, 3))
+    assert state.battle == Battle(
+        "land", 2, ME, 1, FOE, deciding=ME
+    )  # le défenseur n'a pas de retraite
     assert state.troops == {1: (ME, 1), 2: (FOE, 2), 3: (FOE, 1)}
     assert BattleStarted("land", 2, ME, 2, FOE) in events
 
@@ -237,7 +240,7 @@ def test_last_island_may_be_attacked_when_it_wins_the_game() -> None:
     buildings[1] = with_metropolis(buildings[1])
     buildings[2] = with_metropolis(buildings[2])
     state = replace(state, buildings=buildings)
-    state, _ = apply(state, MoveTroops(ME, 1, 2, 2), RNG)
+    state, _ = apply(state, MoveTroops(ME, 1, 2, 2), Dice(0, 3))
     assert state.battle is not None
     # une Métropole seule chez moi, aucune chez l'adversaire : interdit
     no_gain = replace(
@@ -254,7 +257,7 @@ def test_a_player_with_several_islands_can_be_attacked() -> None:
         troops={1: (ME, 3), 2: (FOE, 1)},
         owners={1: ME, 2: FOE, 3: FOE},
     )
-    state, _ = apply(state, MoveTroops(ME, 1, 2, 2), RNG)
+    state, _ = apply(state, MoveTroops(ME, 1, 2, 2), Dice(0, 3))
     assert state.battle is not None
 
 

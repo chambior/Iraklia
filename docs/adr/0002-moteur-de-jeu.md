@@ -18,6 +18,6 @@
   offrandes (surenchère et chaîne de délogements), Apollon, victoire. Déplacements (`movement.py` : `MoveFleets` avec
   ramassage et dépôt en route, `MoveTroops` par chaîne de flottes, règle de la dernière île) ; un
   mouvement qui entre chez un adversaire enregistre un `Battle` dans `state.battle` et bloque toute
-  autre action. Résoudre les combats et jouer les créatures viennent au jalon suivant ; d'ici là le tour d'actions d'un dieu
+  autre action. Les combats (`combat.py`) se résolvent assaut par assaut avec décisions `Retreat`/`Stand`. Jouer les créatures vient au jalon suivant ; d'ici là le tour d'actions d'un dieu
   se termine par `EndTurn`. Le jeu à 2 joueurs lève `NotImplementedError`.
 - **Règles** : `docs/rules.md` est la référence ; chaque règle qui y figure a un test.

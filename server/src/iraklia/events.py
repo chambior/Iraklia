@@ -111,6 +111,37 @@ class BattleStarted:
 
 
 @dataclass(frozen=True)
+class AssaultResolved:
+    kind: str
+    where: Hex | int
+    attacker_roll: int
+    defender_roll: int
+    defense_bonus: int
+    attackers_left: int
+    defenders_left: int
+
+
+@dataclass(frozen=True)
+class RetreatOffered:
+    player: int
+    options: tuple[Hex | int, ...]
+
+
+@dataclass(frozen=True)
+class Retreated:
+    player: int
+    to: Hex | int
+
+
+@dataclass(frozen=True)
+class BattleEnded:
+    kind: str
+    where: Hex | int
+    winner: int | None  # None : les deux camps ont été anéantis
+    how: str  # "elimination" ou "retreat"
+
+
+@dataclass(frozen=True)
 class GameWon:
     winners: tuple[int, ...]
 
@@ -131,5 +162,9 @@ Event = (
     | TroopsMoved
     | IslandCaptured
     | BattleStarted
+    | AssaultResolved
+    | RetreatOffered
+    | Retreated
+    | BattleEnded
     | GameWon
 )

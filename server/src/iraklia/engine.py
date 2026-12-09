@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 
 from .board import Board
 from .cards import ALL_CREATURES, STARTING_GOLD, God
+from .combat import Retreat, Stand, retreat, run_assaults, stand
 from .cycle import arrange_gods, income, refresh_creatures, shuffled
 from .errors import IllegalAction, require
 from .events import (
@@ -73,6 +74,8 @@ Action = (
     | Build
     | MoveFleets
     | MoveTroops
+    | Retreat
+    | Stand
 )
 
 
@@ -159,9 +162,23 @@ def apply(state: GameState, action: Action, rng: random.Random) -> tuple[GameSta
         case Build():
             return build(state, action)
         case MoveFleets():
-            return move_fleets(state, action)
+            return _fight_if_needed(*move_fleets(state, action), rng)
         case MoveTroops():
-            return move_troops(state, action)
+            return _fight_if_needed(*move_troops(state, action), rng)
+        case Retreat():
+            return retreat(state, action)
+        case Stand():
+            return stand(state, action, rng)
+
+
+def _fight_if_needed(
+    state: GameState, events: list[Event], rng: random.Random
+) -> tuple[GameState, list[Event]]:
+    """Un déplacement qui entre chez un adversaire ouvre un combat : le premier assaut se joue."""
+    if state.battle is None:
+        return state, events
+    state, fight = run_assaults(state, rng)
+    return state, events + fight
 
 
 # --- offrandes ---------------------------------------------------------------------------
@@ -286,6 +303,8 @@ def _end_cycle(state: GameState, rng: random.Random) -> tuple[GameState, list[Ev
 
 __all__ = [
     "Action",
+    "Retreat",
+    "Stand",
     "FleetStep",
     "MoveFleets",
     "MoveTroops",
