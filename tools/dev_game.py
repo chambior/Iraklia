@@ -81,7 +81,7 @@ def main() -> None:
             print("Ctrl+C pour arrêter.")
             children[0].wait()
         else:
-            subprocess.run([str(client)], cwd=ROOT, check=False)
+            subprocess.run([str(client), "--url", url], cwd=ROOT, check=False)
     except KeyboardInterrupt:
         pass
     finally:

@@ -110,7 +110,7 @@ ImVec4 imcolor(int p) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::optional<std::string> board_arg, shot_arg, state_arg, ui_shot_arg;
+    std::optional<std::string> board_arg, shot_arg, state_arg, ui_shot_arg, url_arg;
     std::string ui_shot_phase = "offerings";  // --ui-shot-phase offerings|actions
     // Options de développement : --auto-join <url> <salon> <nom> rejoint tout seul ;
     // --ui-shot <fichier> enregistre la fenêtre quand c'est à nous de jouer, puis quitte.
@@ -119,6 +119,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--auto-join")) auto_join = {argv[i + 1], argv[i + 2], argv[i + 3]};
     for (int i = 1; i + 1 < argc; ++i) {
         if (!std::strcmp(argv[i], "--ui-shot")) ui_shot_arg = argv[i + 1];
+        if (!std::strcmp(argv[i], "--url")) url_arg = argv[i + 1];
         if (!std::strcmp(argv[i], "--ui-shot-phase")) ui_shot_phase = argv[i + 1];
         if (!std::strcmp(argv[i], "--board")) board_arg = argv[i + 1];
         if (!std::strcmp(argv[i], "--screenshot")) shot_arg = argv[i + 1];
@@ -138,7 +139,7 @@ int main(int argc, char** argv) {
     iraklia::Net net;
     Saved saved = load_saved();
     char url[128], room[64], name[64];
-    std::snprintf(url, sizeof url, "%s", saved.url.c_str());
+    std::snprintf(url, sizeof url, "%s", (url_arg ? *url_arg : saved.url).c_str());  // --url prime sur la session
     std::snprintf(room, sizeof room, "%s", saved.room.c_str());
     std::snprintf(name, sizeof name, "%s", saved.name.c_str());
     int players = 5;
@@ -289,7 +290,7 @@ int main(int argc, char** argv) {
                 session_token = j->token;
                 players = static_cast<int>(j->seats.size());
                 saved = {url, room, name, j->token};
-                save(saved);
+                if (!auto_join) save(saved);  // les lancements de test ne polluent pas la session
                 say("place " + std::to_string(seat) + " (" + player_name(seat) + ")");
                 net.send(proto::GetBoard{players});
             } else if (const auto* l = std::get_if<proto::Lobby>(&*e.msg)) {
