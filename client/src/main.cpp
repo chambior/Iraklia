@@ -191,6 +191,12 @@ int main(int argc, char** argv) {
     Spawn spawn_kind = Spawn::None;
     iraklia::Hex spawn_hex{};
     int spawn_island = 0, spawn_n = 1;
+    // Appel d'une créature : on guide le joueur pas à pas (clics sur le plateau, choix d'un joueur...).
+    struct Pending {
+        bool active = false;
+        int slot = 0, step = 0, island_a = 0, island_b = 0, count = 1, target = 0;
+        std::string id;
+    } pending;
     bool open_confirm_end = false, open_end_from_menu = false;
     bool open_spawn = false, show_discard = false, open_creature_ctx = false;
     int creature_ctx_slot = 0;
@@ -220,6 +226,60 @@ int main(int argc, char** argv) {
         say("-> " + a.dump());
         awaiting_reply = true;
         net.send(proto::ActionMsg{a});
+    };
+    // Prix d'une case de la piste après réductions de Temple (miroir de creatures.creature_cost).
+    auto creature_price = [&](int slot) {
+        if (!view) return 99;
+        int temples = 0;
+        for (const auto& [isl, owner] : view->island_owner) {
+            if (owner != seat) continue;
+            const auto bs = view->buildings.find(isl);
+            if (bs == view->buildings.end()) continue;
+            for (const auto& b : bs->second) if (b && (*b == "temple" || *b == "metropolis")) ++temples;
+        }
+        const int base = slot == 0 ? 4 : slot == 1 ? 3 : 2;
+        return std::max(1, base - std::max(0, temples - view->turn_temple_used));
+    };
+    auto creature_supported = [](const std::string& id) {
+        for (const char* ok : {"fates", "griffin", "dryad", "satyr", "harpy", "giant", "minotaur", "medusa", "chiron", "pegasus", "siren", "kraken"})
+            if (id == ok) return true;
+        return false;
+    };
+    auto buy = [&](json effect_json) {
+        send_action(act::buy_creature(seat, pending.slot, std::move(effect_json)));
+        pending = {};
+    };
+    // Un clic du plateau pendant l'appel d'une créature.
+    auto pending_click = [&](iraklia::Hex h) {
+        if (!view || !board) return;
+        const auto* t = board->tile_at(h);
+        const int isl = t && t->land ? t->island : 0;
+        const std::string& id = pending.id;
+        if (id == "harpy") {
+            const auto tr = view->troops.find(isl);
+            if (isl && tr != view->troops.end() && tr->second.first != seat) buy(act::harpy_effect(isl));
+            else say("Harpie : cliquez une île où un adversaire a des troupes.");
+        } else if (id == "giant") {
+            if (isl) { pending.island_a = isl; pending.step = 1; } else say("Géant : cliquez une île.");
+        } else if (id == "minotaur" || id == "medusa" || id == "chiron") {
+            if (isl) buy(act::figurine_effect(id, isl)); else say("Cliquez l'île où poser la figurine.");
+        } else if (id == "pegasus") {
+            const auto tr = view->troops.find(isl);
+            if (pending.step == 0) {
+                if (isl && tr != view->troops.end() && tr->second.first == seat) { pending.island_a = isl; pending.step = 1; }
+                else say("Pégase : cliquez d'abord une île où vous avez des troupes.");
+            } else if (isl && isl != pending.island_a) { pending.island_b = isl; pending.step = 2; }
+            else say("Pégase : cliquez l'île d'arrivée.");
+        } else if (id == "siren") {
+            const auto f = view->fleets.find(h);
+            if (f != view->fleets.end() && f->second.first != seat) buy(act::siren_effect(h));
+            else say("Sirène : cliquez une flotte adverse isolée.");
+        } else if (id == "kraken") {
+            if (t && !t->land) buy(act::kraken_effect(h)); else say("Kraken : cliquez une case de mer.");
+        } else if (id == "satyr" && pending.step == 1) {
+            if (isl && view->island_owner.count(isl) && view->island_owner.at(isl) == seat) buy(act::satyr_effect(pending.target, isl));
+            else say("Cliquez une de vos îles pour la Métropole.");
+        }
     };
     auto reset_input = [&] { plus10_god.reset(); };
 
@@ -260,7 +320,8 @@ int main(int argc, char** argv) {
             }
             if (click && click->button == sf::Mouse::Button::Left && board && !ImGui::GetIO().WantCaptureMouse) {
                 const auto h = layout.from_screen(*board, sf::Vector2f(click->position));
-                if (h) {
+                if (h && pending.active) pending_click(*h);
+                else if (h) {
                     sel_hex = h;
                     const auto* t = board->tile_at(*h);
                     sel_island = t && t->land ? t->island : 0;
@@ -550,6 +611,65 @@ int main(int argc, char** argv) {
         if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) ImGui::SetScrollHereY(1.f);
         ImGui::End();
 
+        // --- Guide d'appel d'une créature ---------------------------------------------------------------
+        if (pending.active && view) {
+            ImGui::SetNextWindowPos({kPanel + kTrack + 20.f, 12.f}, ImGuiCond_Always);
+            ImGui::Begin("##appel", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
+            const std::string& id = pending.id;
+            ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Appel : %s (%d PO)", iraklia::creature_name(id).c_str(), creature_price(pending.slot));
+            auto players_buttons = [&](auto&& on_pick) {
+                for (const auto& pl : view->players)
+                    if (pl.id != seat && ImGui::Button((std::string("Joueur ") + std::to_string(pl.id) + " (" + player_name(pl.id) + ")").c_str())) on_pick(pl.id);
+            };
+            if (id == "fates") {
+                ImGui::TextUnformatted("Vous touchez de nouveau vos revenus.");
+                if (ImGui::Button("Appeler")) buy(act::fates_effect());
+            } else if (id == "griffin") {
+                ImGui::TextUnformatted("Voler la moitié des PO de qui ?");
+                players_buttons([&](int pl) { buy(act::griffin_effect(pl)); });
+            } else if (id == "dryad") {
+                ImGui::TextUnformatted("Voler un prêtre à qui ?");
+                players_buttons([&](int pl) { buy(act::dryad_effect(pl)); });
+            } else if (id == "satyr") {
+                if (pending.step == 0) {
+                    ImGui::TextUnformatted("Voler un philosophe à qui ?");
+                    players_buttons([&](int pl) {
+                        const auto me = view->player(seat);
+                        if (me && (me->philosophers + 1) / 4 > 0) { pending.target = pl; pending.step = 1; }
+                        else buy(act::satyr_effect(pl));
+                    });
+                } else ImGui::TextUnformatted("Ce philosophe devient une Métropole : cliquez l'île où la bâtir.");
+            } else if (id == "harpy") ImGui::TextUnformatted("Cliquez une île où un adversaire a des troupes.");
+            else if (id == "giant") {
+                if (pending.step == 0) ImGui::TextUnformatted("Cliquez l'île du bâtiment à détruire.");
+                else {
+                    ImGui::Text("Île %d : quel bâtiment détruire ?", pending.island_a);
+                    const auto bs = view->buildings.find(pending.island_a);
+                    if (bs != view->buildings.end())
+                        for (std::size_t i = 0; i < bs->second.size(); ++i)
+                            if (bs->second[i] && *bs->second[i] != "metropolis" && ImGui::Button((*bs->second[i] + "##" + std::to_string(i)).c_str()))
+                                buy(act::giant_effect(pending.island_a, static_cast<int>(i)));
+                }
+            } else if (id == "minotaur" || id == "medusa" || id == "chiron") ImGui::TextUnformatted("Cliquez l'île où poser la figurine.");
+            else if (id == "pegasus") {
+                if (pending.step == 0) ImGui::TextUnformatted("Cliquez l'île de départ (vos troupes).");
+                else if (pending.step == 1) ImGui::Text("Départ : île %d. Cliquez l'île d'arrivée.", pending.island_a);
+                else {
+                    const auto tr = view->troops.find(pending.island_a);
+                    const int have = tr != view->troops.end() ? tr->second.second : 1;
+                    ImGui::Text("Île %d -> île %d", pending.island_a, pending.island_b);
+                    ImGui::SetNextItemWidth(120);
+                    ImGui::InputInt("Troupes", &pending.count);
+                    pending.count = std::clamp(pending.count, 1, std::max(1, have));
+                    if (ImGui::Button("Valider")) buy(act::pegasus_effect(pending.island_a, pending.island_b, pending.count));
+                }
+            } else if (id == "siren") ImGui::TextUnformatted("Cliquez une flotte adverse isolée.");
+            else if (id == "kraken") ImGui::TextUnformatted("Cliquez la case de mer où plonger le Kraken.");
+            if (ImGui::Button("Annuler")) pending = {};
+            ImGui::End();
+        }
+        if (pending.active && !(view && view->phase == "actions" && view->actor() == seat)) pending = {};
+
         // --- Défausse des créatures (clic sur la pile) -------------------------------------------------
         if (show_discard && view) {
             ImGui::SetNextWindowPos({kPanel + 20.f, 120.f}, ImGuiCond_Appearing);
@@ -574,8 +694,23 @@ int main(int argc, char** argv) {
             const bool can_pay = me && me->gold && *me->gold >= 1;
             const bool filled = view && static_cast<std::size_t>(creature_ctx_slot) < view->creature_track.size() && view->creature_track[static_cast<std::size_t>(creature_ctx_slot)];
             if (!filled) ImGui::TextDisabled("Emplacement vide.");
-            else if (!zeus) ImGui::TextDisabled("Remplacer : seulement quand Zeus joue.");
-            else if (ImGui::MenuItem("Remplacer cette créature (1 PO)", nullptr, false, can_pay)) send_action(act::replace_creature(seat, creature_ctx_slot));
+            else {
+                const std::string id = *view->creature_track[static_cast<std::size_t>(creature_ctx_slot)];
+                const auto god = view->acting_god().value_or("");
+                const bool my_turn_now = view->phase == "actions" && view->actor() == seat && !(view->battle && view->battle->deciding);
+                const int price = creature_price(creature_ctx_slot);
+                const bool can_call = my_turn_now && god != "apollo" && me && me->gold && *me->gold >= price && creature_supported(id);
+                const std::string label = "Appeler " + iraklia::creature_name(id) + " (" + std::to_string(price) + " PO)" + (creature_supported(id) ? "" : " - pas encore dans l'interface");
+                if (ImGui::MenuItem(label.c_str(), nullptr, false, can_call)) {
+                    pending = {};
+                    pending.active = true;
+                    pending.slot = creature_ctx_slot;
+                    pending.id = id;
+                    pending.count = 1;
+                }
+                if (zeus && ImGui::MenuItem("Remplacer cette créature (1 PO)", nullptr, false, can_pay)) send_action(act::replace_creature(seat, creature_ctx_slot));
+                if (!zeus) ImGui::TextDisabled("Remplacer : seulement quand Zeus joue.");
+            }
             ImGui::EndPopup();
         }
 

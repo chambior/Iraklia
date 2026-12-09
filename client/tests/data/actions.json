@@ -14,5 +14,15 @@
  {"name": "retreat_sea", "action": {"_": "Retreat", "player": 2, "to": [1, 2]}},
  {"name": "retreat_land", "action": {"_": "Retreat", "player": 2, "to": 7}},
  {"name": "stand", "action": {"_": "Stand", "player": 2}},
- {"name": "replace_creature", "action": {"_": "ReplaceCreature", "player": 4, "slot": 1}}
+ {"name": "replace_creature", "action": {"_": "ReplaceCreature", "player": 4, "slot": 1}},
+ {"name": "buy_fates", "action": {"_": "BuyCreature", "player": 2, "slot": 0, "effect": {"_": "FatesEffect"}}},
+ {"name": "buy_griffin", "action": {"_": "BuyCreature", "player": 2, "slot": 1, "effect": {"_": "GriffinEffect", "target": 3}}},
+ {"name": "buy_dryad", "action": {"_": "BuyCreature", "player": 2, "slot": 2, "effect": {"_": "DryadEffect", "target": 4}}},
+ {"name": "buy_satyr", "action": {"_": "BuyCreature", "player": 2, "slot": 0, "effect": {"_": "SatyrEffect", "target": 4, "metropolis_island": 6}}},
+ {"name": "buy_harpy", "action": {"_": "BuyCreature", "player": 2, "slot": 1, "effect": {"_": "HarpyEffect", "island": 5}}},
+ {"name": "buy_giant", "action": {"_": "BuyCreature", "player": 2, "slot": 2, "effect": {"_": "GiantEffect", "island": 5, "slot": 1}}},
+ {"name": "buy_medusa", "action": {"_": "BuyCreature", "player": 2, "slot": 0, "effect": {"_": "FigurineEffect", "creature": "medusa", "island": 7}}},
+ {"name": "buy_pegasus", "action": {"_": "BuyCreature", "player": 2, "slot": 1, "effect": {"_": "PegasusEffect", "origin": 1, "destination": 2, "count": 2}}},
+ {"name": "buy_siren", "action": {"_": "BuyCreature", "player": 2, "slot": 2, "effect": {"_": "SirenEffect", "target": [3, 4], "take_from": [5, 6]}}},
+ {"name": "buy_kraken", "action": {"_": "BuyCreature", "player": 2, "slot": 0, "effect": {"_": "KrakenEffect", "start": [3, 4], "path": [[4, 4], [5, 5]]}}}
 ]

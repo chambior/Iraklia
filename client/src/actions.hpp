@@ -69,4 +69,41 @@ inline json replace_creature(int player, int slot) {
     return make("ReplaceCreature", player, {{"slot", slot}});
 }
 
+
+// --- Créatures : BuyCreature(player, slot, effet) ; chaque effet est un objet {"_": "...Effect", ...}.
+inline json effect(const char* type, json fields = json::object()) {
+    json j = std::move(fields);
+    j["_"] = type;
+    return j;
+}
+inline json buy_creature(int player, int slot, json effect_json) {
+    return make("BuyCreature", player, {{"slot", slot}, {"effect", std::move(effect_json)}});
+}
+inline json fates_effect() { return effect("FatesEffect"); }
+inline json griffin_effect(int target) { return effect("GriffinEffect", {{"target", target}}); }
+inline json dryad_effect(int target) { return effect("DryadEffect", {{"target", target}}); }
+inline json satyr_effect(int target, std::optional<int> metropolis_island = std::nullopt) {
+    json j = effect("SatyrEffect", {{"target", target}});
+    if (metropolis_island) j["metropolis_island"] = *metropolis_island;
+    return j;
+}
+inline json harpy_effect(int island) { return effect("HarpyEffect", {{"island", island}}); }
+inline json giant_effect(int island, int slot) { return effect("GiantEffect", {{"island", island}, {"slot", slot}}); }
+inline json figurine_effect(const std::string& creature, int island) {
+    return effect("FigurineEffect", {{"creature", creature}, {"island", island}});
+}
+inline json pegasus_effect(int origin, int destination, int count) {
+    return effect("PegasusEffect", {{"origin", origin}, {"destination", destination}, {"count", count}});
+}
+inline json siren_effect(Hex target, std::optional<Hex> take_from = std::nullopt) {
+    json j = effect("SirenEffect", {{"target", hex(target)}});
+    if (take_from) j["take_from"] = hex(*take_from);
+    return j;
+}
+inline json kraken_effect(Hex start, const std::vector<Hex>& path = {}) {
+    json list = json::array();
+    for (const auto& h : path) list.push_back(hex(h));
+    return effect("KrakenEffect", {{"start", hex(start)}, {"path", list}});
+}
+
 }  // namespace iraklia::actions

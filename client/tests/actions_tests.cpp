@@ -34,6 +34,16 @@ int main() {
         {"retreat_land", a::retreat_land(2, 7)},
         {"stand", a::stand(2)},
         {"replace_creature", a::replace_creature(4, 1)},
+        {"buy_fates", a::buy_creature(2, 0, a::fates_effect())},
+        {"buy_griffin", a::buy_creature(2, 1, a::griffin_effect(3))},
+        {"buy_dryad", a::buy_creature(2, 2, a::dryad_effect(4))},
+        {"buy_satyr", a::buy_creature(2, 0, a::satyr_effect(4, 6))},
+        {"buy_harpy", a::buy_creature(2, 1, a::harpy_effect(5))},
+        {"buy_giant", a::buy_creature(2, 2, a::giant_effect(5, 1))},
+        {"buy_medusa", a::buy_creature(2, 0, a::figurine_effect("medusa", 7))},
+        {"buy_pegasus", a::buy_creature(2, 1, a::pegasus_effect(1, 2, 2))},
+        {"buy_siren", a::buy_creature(2, 2, a::siren_effect({3, 4}, Hex{5, 6}))},
+        {"buy_kraken", a::buy_creature(2, 0, a::kraken_effect({3, 4}, {{4, 4}, {5, 5}}))},
     };
     CHECK(built.size() == expected.size());
     for (const auto& [name, json] : built) {
