@@ -1,0 +1,119 @@
+"""Le « hub » relie connexions et salons. Pur : reçoit un message, renvoie des messages à envoyer.
+
+Aucune E/S ici (voir server.py) : on peut donc le tester sans ouvrir de socket.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Hashable
+from dataclasses import dataclass
+
+from .board import MapError, load_map_dict
+from .lobby import Lobby, LobbyError, Room
+from .protocol import (
+    ActionMessage,
+    BoardMessage,
+    Error,
+    GetBoard,
+    GetState,
+    Join,
+    Joined,
+    LobbyMessage,
+    Message,
+    Ping,
+    Pong,
+    Update,
+)
+from .serial import DecodeError, decode_action, state_view, to_data
+
+
+@dataclass(frozen=True)
+class Outgoing:
+    conn: Hashable
+    message: Message
+
+
+@dataclass
+class _Session:
+    room: Room
+    seat: int
+
+
+class Hub:
+    def __init__(self, lobby: Lobby | None = None) -> None:
+        self.lobby = lobby or Lobby()
+        self._sessions: dict[Hashable, _Session] = {}
+
+    def disconnect(self, conn: Hashable) -> None:
+        """La place reste réservée : le joueur reviendra avec son jeton."""
+        self._sessions.pop(conn, None)
+
+    def handle(self, conn: Hashable, msg: Message) -> list[Outgoing]:
+        try:
+            return self._handle(conn, msg)
+        except (LobbyError, DecodeError) as exc:
+            return [Outgoing(conn, Error(str(exc)))]
+
+    def _handle(self, conn: Hashable, msg: Message) -> list[Outgoing]:
+        match msg:
+            case Ping(seq):
+                return [Outgoing(conn, Pong(seq))]
+            case GetBoard(players):
+                try:
+                    return [Outgoing(conn, BoardMessage(load_map_dict(players)))]
+                except MapError as exc:
+                    return [Outgoing(conn, Error(str(exc)))]
+            case Join():
+                return self._join(conn, msg)
+            case ActionMessage(action):
+                session = self._session(conn)
+                events = session.room.act(session.seat, decode_action(action))
+                return self._broadcast(session.room, [to_data(e) for e in events])
+            case GetState():
+                session = self._session(conn)
+                if not session.room.started:
+                    raise LobbyError("la partie n'a pas commencé")
+                return [Outgoing(conn, self._update(session.room, session.seat, []))]
+            case _:
+                return [Outgoing(conn, Error("message inattendu côté serveur"))]
+
+    def _session(self, conn: Hashable) -> _Session:
+        session = self._sessions.get(conn)
+        if session is None:
+            raise LobbyError("rejoignez d'abord un salon (join)")
+        return session
+
+    def _join(self, conn: Hashable, msg: Join) -> list[Outgoing]:
+        if conn in self._sessions:
+            raise LobbyError("déjà dans un salon")
+        room = self.lobby.room(msg.room, msg.players)
+        seat, token = room.join(msg.name, msg.token)
+        for other in [c for c, s in self._sessions.items() if s.room is room and s.seat == seat]:
+            del self._sessions[other]  # une seule connexion par siège : la plus récente
+        self._sessions[conn] = _Session(room, seat)
+        out = [Outgoing(conn, Joined(room.id, seat, token, tuple(room.names()), room.started))]
+        if msg.token is not None and room.started:
+            out.append(Outgoing(conn, self._update(room, seat, [])))
+            return out
+        events: list[dict[str, object]] = []
+        if room.full and not room.started:
+            events = [to_data(e) for e in room.start()]
+        lobby = LobbyMessage(room.id, tuple(room.names()), room.started)
+        out += [Outgoing(c, lobby) for c in self._members(room) if c != conn]
+        if room.started:
+            out += self._broadcast(room, events)
+        return out
+
+    def _members(self, room: Room) -> list[Hashable]:
+        return [c for c, s in self._sessions.items() if s.room is room]
+
+    def _update(self, room: Room, seat: int, events: list[dict[str, object]]) -> Update:
+        assert room.state is not None
+        return Update(tuple(events), state_view(room.state, seat))
+
+    def _broadcast(self, room: Room, events: list[dict[str, object]]) -> list[Outgoing]:
+        return [
+            Outgoing(c, self._update(room, s.seat, events))
+            for c, s in self._sessions.items()
+            if s.room is room
+        ]

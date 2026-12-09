@@ -21,9 +21,49 @@ Un message mal formé ou de version inconnue reçoit un `error` ; la connexion r
 | `get_board` | client → serveur | `players: int` | Demande la carte de ce nombre de joueurs (`error` si indisponible) |
 | `board` | serveur → client | `board: map` | Carte au format de `docs/board.md` |
 
+### Salon et partie
+
+| type | Sens | Champs | Rôle |
+|------|------|--------|------|
+| `join` | client → serveur | `room: str`, `name: str`, `players: int` (défaut 5), `token?: str` | Rejoint (ou crée) le salon `room`, ou reprend sa place avec `token`. Une seule connexion par siège : la plus récente remplace l'ancienne. |
+| `joined` | serveur → client | `room`, `seat: int`, `token: str`, `seats: [str\|nil]`, `started: bool` | Place attribuée. **Conservez `token`** pour vous reconnecter. `seat` est votre numéro de joueur (1..N). |
+| `lobby` | serveur → salon | `room`, `seats`, `started` | Qui est assis ; envoyé aux autres joueurs à chaque arrivée. |
+| `action` | client → serveur | `action: map` | Une action de jeu (voir plus bas). |
+| `get_state` | client → serveur | — | Redemande l'état (après une reconnexion). |
+| `update` | serveur → client | `events: [map]`, `state: map` | Ce qui vient de se passer et l'état **tel que ce joueur le voit**. |
+
+La partie démarre toute seule quand toutes les places sont prises (`update` avec les événements de
+début de partie). Le salon est limité aux nombres de joueurs pour lesquels une carte existe (aujourd'hui : 5).
+Noms de salon : 1 à 32 caractères parmi `A-Z a-z 0-9 - _` ; noms de joueur : 1 à 24 caractères.
+
+### Actions, événements, état
+
+Un objet du moteur est une map `{"_": "NomDeClasse", champs…}` ; une case de mer `Hex` est `[x, y]` ;
+une énumération (dieu, créature, bâtiment) est sa valeur texte ; un tuple est une liste ; un
+dictionnaire dont les clés ne sont pas du texte (îles, cases) est une **liste de paires**
+`[[clé, valeur], …]`. Les champs omis prennent leur valeur par défaut. Une action invalide (type
+inconnu, champ en trop, mauvais type) renvoie `error` ; la partie n'est pas modifiée.
+
+Actions acceptées : `PlaceBid`, `EndTurn`, `RecruitFleets`, `RecruitTroops`, `RecruitPriests`,
+`RecruitPhilosophers`, `Build`, `MoveFleets` (avec des `FleetStep`), `MoveTroops`, `Retreat`,
+`Stand`, `BuyCreature` (avec un des paramètres d'effet : `SirenEffect`, `PegasusEffect`,
+`GiantEffect`, `CyclopsEffect`, `SphinxEffect`, `HarpyEffect`, `GriffinEffect`, `FatesEffect`,
+`SatyrEffect`, `DryadEffect`, `SylphEffect`, `ChimeraEffect`, `FigurineEffect`, `PolyphemusEffect`,
+`KrakenEffect`), `ReplaceCreature`. Le champ `player` d'une action **doit être votre propre
+numéro** de joueur, sinon `error`. Les définitions sont dans `server/src/iraklia/` (`engine.py`,
+`moves.py`, `movement.py`, `combat.py`, `creatures.py`, `figurines.py`) et la règle dans `docs/rules.md`.
+
+Événements : les classes de `events.py` (`BidPlaced`, `Recruited`, `FleetsMoved`,
+`AssaultResolved`, `CreatureBought`, `GameWon`…), chacune avec son nom dans `_`.
+
+État (`update.state`) : les champs de `GameState` sans la carte (demandez-la avec `get_board`).
+Masqué pour chaque joueur : `creature_draw` et `gods_hidden` deviennent des **nombres** de cartes, et
+le champ `gold` des autres joueurs vaut `nil`. Les offrandes, la défausse et les figurines sont publiques.
+
 ## À venir
 
-Authentification (clé Ed25519, défi/signature), lobby, snapshots d'état, actions de jeu.
-Toute modification incompatible incrémente `v`.
+Authentification (clé Ed25519, défi/signature : elle remplacera le jeton de siège), liste des salons,
+spectateurs, abandon d'un joueur. Toute modification incompatible incrémente `v`.
 
-Implémentations de référence : `server/src/iraklia/protocol.py`, `client/src/protocol.hpp`.
+Implémentations de référence : `server/src/iraklia/protocol.py`, `serial.py`, `hub.py`,
+`client/src/protocol.hpp`.

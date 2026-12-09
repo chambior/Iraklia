@@ -4,58 +4,55 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 
 from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
-from .board import MapError, load_map_dict
-from .protocol import (
-    BoardMessage,
-    Error,
-    GetBoard,
-    Message,
-    Ping,
-    Pong,
-    ProtocolError,
-    decode,
-    encode,
-)
+from .hub import Hub
+from .protocol import Error, Message, ProtocolError, decode, encode
 
 log = logging.getLogger("iraklia")
 
 
-def handle(msg: Message) -> Message | None:
-    """Réponse à un message client (fonction pure, facile à tester)."""
-    match msg:
-        case Ping(seq):
-            return Pong(seq)
-        case GetBoard(players):
-            try:
-                return BoardMessage(load_map_dict(players))
-            except MapError as exc:
-                return Error(str(exc))
-        case _:
-            return Error("message inattendu côté serveur")
+def make_session(hub: Hub) -> Callable[[ServerConnection], Awaitable[None]]:
+    """Gestionnaire de connexion : un seul `Hub` partagé par toutes les connexions."""
+    connections: dict[int, ServerConnection] = {}
 
-
-async def _session(ws: ServerConnection) -> None:
-    try:
-        async for raw in ws:
-            if isinstance(raw, str):
-                await ws.send(encode(Error("binaire attendu")))
-                continue
+    async def send(conn_id: int, message: Message) -> None:
+        ws = connections.get(conn_id)
+        if ws is not None:
             try:
-                reply = handle(decode(raw))
-            except ProtocolError as exc:
-                reply = Error(str(exc))
-            if reply is not None:
-                await ws.send(encode(reply))
-    except ConnectionClosed:
-        pass
+                await ws.send(encode(message))
+            except ConnectionClosed:
+                pass
+
+    async def session(ws: ServerConnection) -> None:
+        conn_id = id(ws)
+        connections[conn_id] = ws
+        try:
+            async for raw in ws:
+                if isinstance(raw, str):
+                    await ws.send(encode(Error("binaire attendu")))
+                    continue
+                try:
+                    replies = hub.handle(conn_id, decode(raw))
+                except ProtocolError as exc:
+                    await ws.send(encode(Error(str(exc))))
+                    continue
+                for out in replies:
+                    await send(out.conn, out.message)  # type: ignore[arg-type]
+        except ConnectionClosed:
+            pass
+        finally:
+            connections.pop(conn_id, None)
+            hub.disconnect(conn_id)
+
+    return session
 
 
 async def start(host: str = "127.0.0.1", port: int = 39039) -> Server:
-    return await serve(_session, host, port)
+    return await serve(make_session(Hub()), host, port)
 
 
 async def _main() -> None:

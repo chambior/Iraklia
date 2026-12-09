@@ -46,7 +46,69 @@ class BoardMessage:
     board: dict[str, Any]
 
 
-Message = Ping | Pong | Error | GetBoard | BoardMessage
+@dataclass(frozen=True)
+class Join:
+    """Client -> serveur : rejoindre (ou créer) un salon, ou reprendre sa place avec `token`."""
+
+    room: str
+    name: str = ""
+    players: int = 5
+    token: str | None = None
+
+
+@dataclass(frozen=True)
+class Joined:
+    """Serveur -> client : place attribuée (`seat` = numéro de joueur) et jeton de reconnexion."""
+
+    room: str
+    seat: int
+    token: str
+    seats: tuple[str | None, ...]
+    started: bool
+
+
+@dataclass(frozen=True)
+class LobbyMessage:
+    """Serveur -> salon : noms des joueurs assis (None = place libre)."""
+
+    room: str
+    seats: tuple[str | None, ...]
+    started: bool
+
+
+@dataclass(frozen=True)
+class ActionMessage:
+    """Client -> serveur : une action de jeu (map `{"_": ...}`, voir docs/protocol.md)."""
+
+    action: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class GetState:
+    """Client -> serveur : redemande l'état courant (après une reconnexion)."""
+
+
+@dataclass(frozen=True)
+class Update:
+    """Serveur -> client : événements qui viennent d'avoir lieu et état vu par ce joueur."""
+
+    events: tuple[dict[str, Any], ...]
+    state: dict[str, Any]
+
+
+Message = (
+    Ping
+    | Pong
+    | Error
+    | GetBoard
+    | BoardMessage
+    | Join
+    | Joined
+    | LobbyMessage
+    | ActionMessage
+    | GetState
+    | Update
+)
 
 
 def encode(msg: Message) -> bytes:
@@ -61,6 +123,27 @@ def encode(msg: Message) -> bytes:
             body = {"type": "get_board", "players": players}
         case BoardMessage(board):
             body = {"type": "board", "board": board}
+        case Join(room, name, players, token):
+            body = {"type": "join", "room": room, "name": name, "players": players}
+            if token is not None:
+                body["token"] = token
+        case Joined(room, seat, token, seats, started):
+            body = {
+                "type": "joined",
+                "room": room,
+                "seat": seat,
+                "token": token,
+                "seats": list(seats),
+                "started": started,
+            }
+        case LobbyMessage(room, seats, started):
+            body = {"type": "lobby", "room": room, "seats": list(seats), "started": started}
+        case ActionMessage(action):
+            body = {"type": "action", "action": action}
+        case GetState():
+            body = {"type": "get_state"}
+        case Update(events, state):
+            body = {"type": "update", "events": list(events), "state": state}
     return msgpack.packb({"v": PROTOCOL_VERSION, **body})  # type: ignore[no-any-return]
 
 
@@ -68,6 +151,34 @@ def _int(data: dict[str, Any], key: str) -> int:
     value = data.get(key)
     if not isinstance(value, int) or isinstance(value, bool):
         raise ProtocolError(f"champ '{key}' entier attendu")
+    return value
+
+
+def _str(data: dict[str, Any], key: str, default: str | None = None) -> str:
+    value = data.get(key, default)
+    if not isinstance(value, str):
+        raise ProtocolError(f"champ '{key}' chaîne attendue")
+    return value
+
+
+def _map(data: dict[str, Any], key: str) -> dict[str, Any]:
+    value = data.get(key)
+    if not isinstance(value, dict) or not all(isinstance(k, str) for k in value):
+        raise ProtocolError(f"champ '{key}' map attendue")
+    return value
+
+
+def _seats(data: dict[str, Any]) -> tuple[str | None, ...]:
+    seats = data.get("seats")
+    if not isinstance(seats, list) or not all(s is None or isinstance(s, str) for s in seats):
+        raise ProtocolError("champ 'seats' liste de noms attendue")
+    return tuple(seats)
+
+
+def _bool(data: dict[str, Any], key: str) -> bool:
+    value = data.get(key)
+    if not isinstance(value, bool):
+        raise ProtocolError(f"champ '{key}' booléen attendu")
     return value
 
 
@@ -94,5 +205,30 @@ def decode(raw: bytes) -> Message:
             if not isinstance(board, dict):
                 raise ProtocolError("champ 'board' map attendue")
             return BoardMessage(board)
+        case "join":
+            token = data.get("token")
+            if token is not None and not isinstance(token, str):
+                raise ProtocolError("champ 'token' chaîne attendue")
+            players = _int(data, "players") if "players" in data else 5
+            return Join(_str(data, "room"), _str(data, "name", ""), players, token)
+        case "joined":
+            return Joined(
+                _str(data, "room"),
+                _int(data, "seat"),
+                _str(data, "token"),
+                _seats(data),
+                _bool(data, "started"),
+            )
+        case "lobby":
+            return LobbyMessage(_str(data, "room"), _seats(data), _bool(data, "started"))
+        case "action":
+            return ActionMessage(_map(data, "action"))
+        case "get_state":
+            return GetState()
+        case "update":
+            events = data.get("events")
+            if not isinstance(events, list) or not all(isinstance(e, dict) for e in events):
+                raise ProtocolError("champ 'events' liste de maps attendue")
+            return Update(tuple(events), _map(data, "state"))
         case other:
             raise ProtocolError(f"type inconnu : {other!r}")
