@@ -40,6 +40,8 @@ from .moves import (
     recruit_priests,
     recruit_troops,
 )
+from .slots import count as slots_count
+from .slots import empty_slots
 from .state import Bid, GameState, Phase, PlayerState, TurnState
 
 
@@ -88,7 +90,7 @@ def new_game(board: Board, rng: random.Random) -> tuple[GameState, list[Event]]:
         board=board,
         players=tuple(PlayerState(p, STARTING_GOLD) for p in range(1, count + 1)),
         island_owner=owner,
-        buildings={i: () for i in board.islands},
+        buildings={i: empty_slots(isl.size) for i, isl in board.islands.items()},
         extra_prosperity={},
         fleets={pos: (player, 1) for player, pos in board.fleets},
         troops={island: (player, 1) for player, island in board.armies},
@@ -265,8 +267,8 @@ def _apollo_income(state: GameState, a: EndTurn) -> tuple[GameState, list[Event]
 
 def metropolis_count(state: GameState, player: int) -> int:
     return sum(
-        buildings.count(Building.METROPOLIS)
-        for island, buildings in state.buildings.items()
+        slots_count(slots, Building.METROPOLIS)
+        for island, slots in state.buildings.items()
         if state.island_owner.get(island) == player
     )
 

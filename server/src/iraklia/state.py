@@ -10,8 +10,9 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from .board import Board
-from .cards import Building, Creature, God
+from .cards import Creature, God
 from .hexgrid import Hex
+from .slots import Slots
 
 
 class Phase(StrEnum):
@@ -46,7 +47,7 @@ class GameState:
     board: Board
     players: tuple[PlayerState, ...]  # index = id - 1
     island_owner: dict[int, int]  # île -> joueur (0 = neutre)
-    buildings: dict[int, tuple[Building, ...]]
+    buildings: dict[int, Slots]  # île -> emplacements (None = libre)
     extra_prosperity: dict[int, int]  # marqueurs ajoutés par Apollon
     fleets: dict[Hex, tuple[int, int]]  # case de mer -> (joueur, nombre)
     troops: dict[int, tuple[int, int]]  # île -> (joueur, nombre)

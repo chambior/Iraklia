@@ -4,7 +4,7 @@ from dataclasses import replace
 import pytest
 
 from iraklia.board import load_map
-from iraklia.cards import Building, God
+from iraklia.cards import God
 from iraklia.engine import (
     EndTurn,
     IllegalAction,
@@ -22,6 +22,7 @@ from iraklia.events import (
     GameWon,
     OfferingsPaid,
 )
+from iraklia.slots import with_metropolis
 from iraklia.state import GameState, Phase, PlayerState
 
 
@@ -322,7 +323,7 @@ def with_metropolises(state: GameState, counts: dict[int, int]) -> GameState:
     for player, count in counts.items():
         islands = [i for i, o in state.island_owner.items() if o == player][:count]
         for island in islands:
-            buildings[island] = (Building.METROPOLIS,)
+            buildings[island] = with_metropolis(buildings[island])
     return replace(state, buildings=buildings)
 
 

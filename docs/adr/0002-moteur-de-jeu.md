@@ -13,7 +13,8 @@
 - **Le cycle s'enchaîne tout seul** : le dernier `EndTurn` d'un cycle vérifie la victoire puis
   ouvre le cycle suivant (créatures, dieux, revenus), évènements compris.
 - **Périmètre actuel** : recruter (flottes, troupes, Prêtres, Philosophes) et construire, avec création
-  automatique de Métropole (`moves.py`) ; cycle, piste des créatures, ordre des dieux (3 à 5 joueurs), revenus,
+  automatique de Métropole (`moves.py`, `slots.py` : emplacements numérotés par île, la Métropole
+  écrase les emplacements 0 et 1) ; cycle, piste des créatures, ordre des dieux (3 à 5 joueurs), revenus,
   offrandes (surenchère et chaîne de délogements), Apollon, victoire. Déplacer, combattre et jouer les
   créatures viennent au jalon suivant ; d'ici là le tour d'actions d'un dieu
   se termine par `EndTurn`. Le jeu à 2 joueurs lève `NotImplementedError`.

@@ -17,6 +17,7 @@ from iraklia.moves import (
     place_metropolis,
     troops_in_play,
 )
+from iraklia.slots import Slots, empty_slots
 from iraklia.state import GameState, Phase, TurnState
 
 from .boards import make_board
@@ -183,6 +184,18 @@ def test_philosophers_below_four() -> None:
     assert state.player(ME).philosophers == 2 and gold(state) == 26
 
 
+def lay(state: GameState, island: int, placed: dict[int, Building]) -> Slots:
+    """Emplacements d'une île avec les bâtiments donnés (emplacement -> bâtiment)."""
+    slots = list(empty_slots(state.board.islands[island].size))
+    for slot, building in placed.items():
+        slots[slot] = building
+    return tuple(slots)
+
+
+def with_slots(state: GameState, island: int, placed: dict[int, Building]) -> GameState:
+    return replace(state, buildings={**state.buildings, island: lay(state, island, placed)})
+
+
 def test_fourth_philosopher_becomes_a_metropolis() -> None:
     state = acting(God.ATHENA)
     players = list(state.players)
@@ -193,52 +206,58 @@ def test_fourth_philosopher_becomes_a_metropolis() -> None:
         apply(state, RecruitPhilosophers(ME), RNG)
     state, events = apply(state, RecruitPhilosophers(ME, 1, (island,)), RNG)
     assert state.player(ME).philosophers == 0
-    assert Building.METROPOLIS in state.buildings[island]
+    assert state.buildings[island][0] is Building.METROPOLIS
     assert gold(state) == 30
     assert any(type(e).__name__ == "MetropolisCreated" for e in events)
 
 
-def one_island_state(size: int, buildings: tuple[Building, ...]) -> GameState:
+def one_island_state(size: int, slots: Slots) -> GameState:
     """Partie à 3 joueurs minuscule : une île de `size` cases au joueur 1."""
     tiles = [(10 + i, 10) for i in range(size)]
     board = make_board([(0, 0)], {1: tiles}, players=3)
     state, _ = new_game(board, random.Random(0))
-    return replace(state, island_owner={1: ME}, buildings={1: buildings})
+    return replace(state, island_owner={1: ME}, buildings={1: slots})
+
+
+P, T, F, U, M = (
+    Building.PORT,
+    Building.TEMPLE,
+    Building.FORTRESS,
+    Building.UNIVERSITY,
+    Building.METROPOLIS,
+)
 
 
 @pytest.mark.parametrize(
-    ("size", "before", "after"),
+    ("before", "after"),
     [
-        (1, (Building.PORT,), (Building.METROPOLIS,)),  # la seule case est écrasée
-        (2, (Building.PORT, Building.TEMPLE), (Building.METROPOLIS,)),  # deux bâtiments écrasés
-        (3, (Building.PORT,) * 3, (Building.PORT, Building.METROPOLIS)),
-        (4, (Building.PORT,) * 4, (Building.PORT, Building.PORT, Building.METROPOLIS)),
-        (
-            4,
-            (Building.PORT,),
-            (Building.PORT, Building.METROPOLIS),
-        ),  # assez de place : rien détruit
-        (3, (), (Building.METROPOLIS,)),
+        ((P,), (M,)),  # île d'une case : la seule case est écrasée
+        ((P, T), (M, None)),  # île de 2 cases : les deux emplacements sont écrasés
+        ((P, T, F), (M, None, F)),
+        ((P, T, F, U), (M, None, F, U)),  # seuls les emplacements 0 et 1 disparaissent
+        ((None, None, P, T), (M, None, P, T)),  # rien d'écrasé s'ils sont libres
+        ((None, P, None), (M, None, None)),
     ],
 )
-def test_metropolis_takes_two_slots_or_the_only_slot(
-    size: int, before: tuple[Building, ...], after: tuple[Building, ...]
-) -> None:
-    state = one_island_state(size, before)
+def test_metropolis_crushes_slots_zero_and_one(before: Slots, after: Slots) -> None:
+    state = one_island_state(len(before), before)
     assert place_metropolis(state, ME, 1, state.buildings)[1] == after
 
 
-def test_buildings_fit_around_a_metropolis() -> None:
-    three = one_island_state(3, (Building.METROPOLIS,))  # 2 emplacements pris, 1 libre
-    state = replace(three, phase=Phase.ACTIONS, action_order=((ME, God.ARES),), action_cursor=0)
-    state, _ = apply(state, Build(ME, 1), RNG)
-    assert state.buildings[1] == (Building.METROPOLIS, Building.FORTRESS)
+def test_slots_next_to_a_metropolis() -> None:
+    state = one_island_state(3, (M, None, None))  # emplacements 0 et 1 pris, le 2 est libre
+    state = replace(state, phase=Phase.ACTIONS, action_order=((ME, God.ARES),), action_cursor=0)
     with pytest.raises(IllegalAction):
-        apply(state, Build(ME, 1), RNG)
-    two = one_island_state(2, (Building.METROPOLIS,))  # île entièrement prise par la Métropole
-    state = replace(two, phase=Phase.ACTIONS, action_order=((ME, God.ARES),), action_cursor=0)
+        apply(state, Build(ME, 1, 1), RNG)  # emplacement 1 bloqué par la Métropole
     with pytest.raises(IllegalAction):
-        apply(state, Build(ME, 1), RNG)
+        apply(state, Build(ME, 1, 0), RNG)  # emplacement 0 occupé
+    state, _ = apply(state, Build(ME, 1, 2), RNG)
+    assert state.buildings[1] == (M, None, F)
+    small = one_island_state(2, (M, None))  # île de 2 cases : entièrement prise
+    small = replace(small, phase=Phase.ACTIONS, action_order=((ME, God.ARES),), action_cursor=0)
+    for slot in (0, 1):
+        with pytest.raises(IllegalAction):
+            apply(small, Build(ME, 1, slot), RNG)
 
 
 def test_philosophers_crush_an_existing_metropolis_when_only_one_island() -> None:
@@ -247,27 +266,21 @@ def test_philosophers_crush_an_existing_metropolis_when_only_one_island() -> Non
     owners = {i: (o if o != ME or i == keep else 0) for i, o in state.island_owner.items()}
     players = list(state.players)
     players[ME - 1] = replace(players[ME - 1], philosophers=3)
-    state = replace(
-        state,
-        players=tuple(players),
-        island_owner=owners,
-        buildings={**state.buildings, keep: (Building.METROPOLIS,)},
-    )
+    state = replace(state, players=tuple(players), island_owner=owners)
+    state = with_slots(state, keep, {0: Building.METROPOLIS})
+    before = state.buildings[keep]
     state, _ = apply(state, RecruitPhilosophers(ME, 1, (keep,)), RNG)
     assert state.player(ME).philosophers == 0
-    assert state.buildings[keep] == (Building.METROPOLIS,)  # rien n'a changé
+    assert state.buildings[keep] == before  # rien n'a changé
 
 
 def test_metropolis_must_go_on_an_island_without_one_when_possible() -> None:
     state = acting(God.ATHENA)
-    first, _second = my_islands(state)
+    first = my_islands(state)[0]
     players = list(state.players)
     players[ME - 1] = replace(players[ME - 1], philosophers=3)
-    state = replace(
-        state,
-        players=tuple(players),
-        buildings={**state.buildings, first: (Building.METROPOLIS,)},
-    )
+    state = replace(state, players=tuple(players))
+    state = with_slots(state, first, {0: Building.METROPOLIS})
     with pytest.raises(IllegalAction):
         apply(state, RecruitPhilosophers(ME, 1, (first,)), RNG)
 
@@ -287,10 +300,11 @@ def test_metropolis_must_go_on_an_island_without_one_when_possible() -> None:
 def test_each_god_builds_its_own_building_for_two_gold(god: God, building: Building) -> None:
     state = acting(god)
     island = my_islands(state)[0]
-    state, events = apply(state, Build(ME, island), RNG)
-    assert state.buildings[island] == (building,)
+    state, events = apply(state, Build(ME, island, 1), RNG)
+    assert state.buildings[island][1] is building and state.buildings[island][0] is None
     assert gold(state) == 28
     assert events[0].building is building  # type: ignore[union-attr]
+    assert events[0].slot == 1  # type: ignore[union-attr]
 
 
 def test_build_rules() -> None:
@@ -299,50 +313,61 @@ def test_build_rules() -> None:
     size = state.board.islands[island].size
     foreign = next(i for i in state.island_owner if i not in my_islands(state))
     with pytest.raises(IllegalAction):  # île d'un autre
-        apply(state, Build(ME, foreign), RNG)
-    for _ in range(size):
-        state, _ = apply(state, Build(ME, island), RNG)
-    with pytest.raises(IllegalAction):  # île pleine
-        apply(state, Build(ME, island), RNG)
+        apply(state, Build(ME, foreign, 0), RNG)
+    with pytest.raises(IllegalAction):  # emplacement inexistant
+        apply(state, Build(ME, island, size), RNG)
+    with pytest.raises(IllegalAction):
+        apply(state, Build(ME, island, -1), RNG)
+    state, _ = apply(state, Build(ME, island, 0), RNG)
+    with pytest.raises(IllegalAction):  # emplacement déjà pris
+        apply(state, Build(ME, island, 0), RNG)
     with pytest.raises(IllegalAction):  # Apollon ne construit pas
-        apply(replace(acting(God.APOLLO)), Build(ME, island), RNG)
+        apply(acting(God.APOLLO), Build(ME, island, 0), RNG)
     with pytest.raises(IllegalAction):  # trop pauvre
-        apply(acting(God.ARES, gold=1), Build(ME, island), RNG)
+        apply(acting(God.ARES, gold=1), Build(ME, island, 0), RNG)
+
+
+def big_and_small(state: GameState) -> tuple[int, int]:
+    islands = sorted(my_islands(state), key=lambda i: state.board.islands[i].size, reverse=True)
+    return islands[0], islands[1]
 
 
 def test_four_building_types_form_a_metropolis() -> None:
     state = acting(God.ATHENA)
-    a, b = my_islands(state)
-    state = replace(
-        state,
-        buildings={
-            **state.buildings,
-            a: (Building.PORT, Building.FORTRESS),
-            b: (Building.TEMPLE,),
-        },
-    )
+    a, b = big_and_small(state)  # tailles 3 et 2 sur la carte à 5 joueurs
+    state = with_slots(with_slots(state, a, {1: P, 2: F}), b, {1: T})
     with pytest.raises(IllegalAction):  # île de la Métropole obligatoire
-        apply(state, Build(ME, a), RNG)
-    state, events = apply(state, Build(ME, a, metropolis_island=b), RNG)
-    assert state.buildings[a] == ()
-    assert state.buildings[b] == (Building.METROPOLIS,)
+        apply(state, Build(ME, a, 0), RNG)
+    state, events = apply(state, Build(ME, a, 0, metropolis_island=b), RNG)
+    assert state.buildings[a] == (None, None, None)  # un bâtiment de chaque type retiré
+    assert state.buildings[b] == (M, None)
     assert gold(state) == 28
     assert any(type(e).__name__ == "MetropolisCreated" for e in events)
 
 
-def test_metropolis_island_frees_its_own_slot_first() -> None:
+def test_player_chooses_which_duplicate_buildings_to_remove() -> None:
     state = acting(God.ATHENA)
-    a, b = my_islands(state)
-    size_b = state.board.islands[b].size
-    full_b = (Building.TEMPLE, *([Building.PORT] * (size_b - 1)))
-    state = replace(
-        state,
-        buildings={**state.buildings, a: (Building.FORTRESS,), b: full_b},
-    )
-    # 4 types réunis ; b est pleine mais perd un bâtiment
-    state, _ = apply(state, Build(ME, a, metropolis_island=b), RNG)
-    assert Building.METROPOLIS in state.buildings[b]
-    assert len(state.buildings[b]) <= size_b
+    a, b = big_and_small(state)
+    state = with_slots(with_slots(state, a, {0: P, 2: P}), b, {0: F, 1: T})
+    attempt = Build(ME, a, 1, metropolis_island=a)  # deux Ports : il faut préciser
+    with pytest.raises(IllegalAction):
+        apply(state, attempt, RNG)
+    wrong = replace(
+        attempt, remove=((a, 0), (a, 2), (b, 0), (b, 1))
+    )  # deux Ports, pas d'Université
+    with pytest.raises(IllegalAction):
+        apply(state, wrong, RNG)
+    right = replace(attempt, remove=((a, 0), (b, 0), (b, 1), (a, 1)))
+    state, _ = apply(state, right, RNG)
+    assert state.buildings[a] == (M, None, P)  # le second Port a survécu
+    assert state.buildings[b] == (None, None)
+
+
+def test_remove_is_refused_when_no_metropolis_is_formed() -> None:
+    state = acting(God.ATHENA)
+    a = my_islands(state)[0]
+    with pytest.raises(IllegalAction):
+        apply(state, Build(ME, a, 0, remove=((a, 1),)), RNG)
 
 
 def test_turn_counters_reset_between_turns() -> None:

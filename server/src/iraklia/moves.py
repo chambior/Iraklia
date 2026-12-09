@@ -12,6 +12,7 @@ from .cards import Building, God
 from .errors import require
 from .events import Built, Event, MetropolisCreated, Recruited
 from .hexgrid import Hex
+from .slots import Slots, has_metropolis, is_free, with_building, with_metropolis, without
 from .state import GameState, Phase, TurnState
 
 FLEET_PRICES = (0, 1, 2, 3)
@@ -65,12 +66,17 @@ class RecruitPhilosophers:
 
 @dataclass(frozen=True)
 class Build:
-    """Construire le bâtiment du dieu (2 PO). Si les 4 types sont réunis, une Métropole se crée
-    sur `metropolis_island`."""
+    """Construire le bâtiment du dieu (2 PO) sur un emplacement libre.
+
+    Si les 4 types sont réunis, une Métropole se crée sur `metropolis_island` et un bâtiment de
+    chaque type est retiré ; `remove` (4 couples île/emplacement) précise lesquels quand un type
+    existe en plusieurs exemplaires."""
 
     player: int
     island: int
+    slot: int
     metropolis_island: int | None = None
+    remove: tuple[tuple[int, int], ...] = ()
 
 
 # --- utilitaires --------------------------------------------------------------------------
@@ -103,17 +109,6 @@ def _pay(state: GameState, player: int, cost: int) -> GameState:
     players = list(state.players)
     players[player - 1] = replace(p, gold=p.gold - cost)
     return replace(state, players=tuple(players))
-
-
-def slot_cost(building: Building, island_size: int) -> int:
-    """Emplacements occupés : 1 par bâtiment ; la Métropole en prend 2 (1 si l'île a une case)."""
-    if building is Building.METROPOLIS:
-        return 1 if island_size == 1 else 2
-    return 1
-
-
-def slots_used(buildings: tuple[Building, ...], island_size: int) -> int:
-    return sum(slot_cost(b, island_size) for b in buildings)
 
 
 def _recruited(state: GameState, count: int) -> TurnState:
@@ -212,32 +207,48 @@ def recruit_philosophers(state: GameState, a: RecruitPhilosophers) -> tuple[Game
 
 
 def place_metropolis(
-    state: GameState,
-    player: int,
-    island: int,
-    buildings: dict[int, tuple[Building, ...]],
-) -> dict[int, tuple[Building, ...]]:
+    state: GameState, player: int, island: int, buildings: dict[int, Slots]
+) -> dict[int, Slots]:
     """Ajoute une Métropole sur `island` (copie des bâtiments, l'état n'est pas modifié).
 
-    La Métropole occupe 2 emplacements (1 sur une île d'une case). S'il n'y a pas la place, des
-    bâtiments sont détruits (les premiers de la liste) jusqu'à ce qu'elle tienne. Si l'île a
+    Elle écrase les emplacements 0 et 1 de l'île (seul le 0 sur une île d'une case). Si l'île a
     déjà une Métropole : on doit choisir une autre île du joueur sans Métropole ; s'il n'y en a pas,
     la nouvelle « écrase » l'ancienne et rien ne change.
     """
     require(state.island_owner.get(island) == player, f"l'île {island} n'est pas au joueur")
-    current = list(buildings[island])
-    if Building.METROPOLIS in current:
-        free_choice = [
-            i for i in _owned_islands(state, player) if Building.METROPOLIS not in buildings[i]
-        ]
+    if has_metropolis(buildings[island]):
+        free_choice = [i for i in _owned_islands(state, player) if not has_metropolis(buildings[i])]
         require(not free_choice, "il faut choisir une île sans Métropole")
         return buildings
-    size = state.board.islands[island].size
-    need = slot_cost(Building.METROPOLIS, size)
-    while size - slots_used(tuple(current), size) < need:
-        current.pop(0)
-    current.append(Building.METROPOLIS)
-    return {**buildings, island: tuple(current)}
+    return {**buildings, island: with_metropolis(buildings[island])}
+
+
+def _buildings_to_remove(
+    state: GameState,
+    player: int,
+    buildings: dict[int, Slots],
+    chosen: tuple[tuple[int, int], ...],
+) -> list[tuple[int, int]]:
+    """Un bâtiment de chaque type à retirer pour une Métropole économique : (île, emplacement)."""
+    owned = _owned_islands(state, player)
+    sites = {
+        kind: [(i, s) for i in owned for s, b in enumerate(buildings[i]) if b is kind]
+        for kind in BASIC_BUILDINGS
+    }
+    if chosen:
+        require(len(chosen) == len(BASIC_BUILDINGS), "il faut indiquer 4 bâtiments, un par type")
+        kinds = []
+        for i, s in chosen:
+            require(i in owned and 0 <= s < len(buildings[i]), f"emplacement {(i, s)} invalide")
+            require(buildings[i][s] in BASIC_BUILDINGS, f"aucun bâtiment à retirer en {(i, s)}")
+            kinds.append(buildings[i][s])
+        require(set(kinds) == set(BASIC_BUILDINGS), "il faut un bâtiment de chaque type")
+        return list(chosen)
+    require(
+        all(len(found) == 1 for found in sites.values()),
+        "plusieurs bâtiments d'un même type : indiquer lesquels retirer",
+    )
+    return [found[0] for found in sites.values()]
 
 
 def build(state: GameState, a: Build) -> tuple[GameState, list[Event]]:
@@ -245,32 +256,24 @@ def build(state: GameState, a: Build) -> tuple[GameState, list[Event]]:
     require(god in GOD_BUILDING, "ce dieu ne permet pas de construire")
     building = GOD_BUILDING[god]
     require(state.island_owner.get(a.island) == a.player, f"l'île {a.island} n'est pas au joueur")
-    size = state.board.islands[a.island].size
-    require(
-        size - slots_used(state.buildings[a.island], size) >= slot_cost(building, size),
-        "plus d'emplacement libre sur cette île",
-    )
-    buildings = {**state.buildings, a.island: (*state.buildings[a.island], building)}
-    events: list[Event] = [Built(a.player, a.island, building, BUILD_COST)]
+    require(is_free(state.buildings[a.island], a.slot), "cet emplacement n'est pas libre")
+    buildings = {
+        **state.buildings,
+        a.island: with_building(state.buildings[a.island], a.slot, building),
+    }
+    events: list[Event] = [Built(a.player, a.island, a.slot, building, BUILD_COST)]
 
     owned = _owned_islands(state, a.player)
-    if all(any(b in buildings[i] for i in owned) for b in BASIC_BUILDINGS):
-        require(
-            a.metropolis_island is not None, "4 bâtiments réunis : indiquer l'île de la Métropole"
-        )
+    complete = all(any(kind in buildings[i] for i in owned) for kind in BASIC_BUILDINGS)
+    if complete:
+        require(a.metropolis_island is not None, "4 bâtiments réunis : indiquer l'île Métropole")
         assert a.metropolis_island is not None
-        for b in (
-            BASIC_BUILDINGS
-        ):  # un bâtiment de chaque type est retiré, en commençant par l'île choisie
-            source = sorted(
-                (i for i in owned if b in buildings[i]),
-                key=lambda i: (i != a.metropolis_island, i),
-            )[0]
-            kept = list(buildings[source])
-            kept.remove(b)
-            buildings[source] = tuple(kept)
+        for island, slot in _buildings_to_remove(state, a.player, buildings, a.remove):
+            buildings[island] = without(buildings[island], slot)
         buildings = place_metropolis(state, a.player, a.metropolis_island, buildings)
         events.append(MetropolisCreated(a.player, a.metropolis_island))
+    else:
+        require(not a.remove, "aucune Métropole à créer : rien à retirer")
 
     state = _pay(state, a.player, BUILD_COST)
     return replace(state, buildings=buildings), events

@@ -68,6 +68,7 @@ class Recruited:
 class Built:
     player: int
     island: int
+    slot: int
     building: Building
     cost: int
 
