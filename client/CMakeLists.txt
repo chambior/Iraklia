@@ -73,3 +73,11 @@ target_link_libraries(actions_tests PRIVATE iraklia_core)
 target_compile_definitions(actions_tests PRIVATE
     ACTIONS_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/actions.json")
 add_test(NAME actions COMMAND actions_tests)
+
+add_executable(pathfinding_tests tests/pathfinding_tests.cpp)
+target_link_libraries(pathfinding_tests PRIVATE iraklia_core)
+target_compile_definitions(pathfinding_tests PRIVATE
+    MAP_5P="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps/5p.json"
+    STATE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/state_p1.json"
+    PATHS_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/paths.json")
+add_test(NAME pathfinding COMMAND pathfinding_tests)

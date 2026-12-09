@@ -88,6 +88,14 @@ def test_client_state_fixture_is_current() -> None:
     )
 
 
+def test_client_paths_fixture_is_current() -> None:
+    from .state_fixture import PATHS, build_paths
+
+    assert PATHS.read_text(encoding="utf-8") == build_paths(), (
+        "régénérer avec : python -m tests.state_fixture (depuis server/)"
+    )
+
+
 def test_every_client_action_in_the_shared_fixture_decodes() -> None:
     import json
 

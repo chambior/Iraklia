@@ -1,5 +1,5 @@
 from iraklia.hexgrid import Hex
-from iraklia.pathfinding import army_destinations, find_path
+from iraklia.pathfinding import army_destinations, find_path, reachable_in
 
 from .boards import make_board
 
@@ -65,3 +65,23 @@ def test_chain_must_touch_the_starting_island() -> None:
 
 def test_broken_chain() -> None:
     assert army_destinations(ARCHI, [Hex(1, 0), Hex(2, 0), Hex(4, 0), Hex(5, 0)], 1) == {3}
+
+
+def test_reachable_in_matches_find_path_lengths() -> None:
+    board = make_board([(x, 0) for x in range(0, 8)], {1: [(0, 1)]})
+    reach = reachable_in(board, Hex(0, 0), 3)
+    assert set(reach) == {Hex(x, 0) for x in (1, 2, 3)}
+    assert all(len(path) - 1 == Hex(0, 0).distance(cell) for cell, path in reach.items())
+    for cell, path in reach.items():
+        found = find_path(board, Hex(0, 0), cell)
+        assert found is not None and len(found) == len(path)
+
+
+def test_reachable_in_stops_at_enemies_and_obeys_walls() -> None:
+    board = make_board([(x, 0) for x in range(0, 8)], {1: [(0, 1)]})
+    reach = reachable_in(board, Hex(0, 0), 5, enemy_fleets=[Hex(2, 0)])
+    assert (
+        Hex(2, 0) in reach and Hex(3, 0) not in reach
+    )  # on entre chez l'ennemi, sans le traverser
+    reach = reachable_in(board, Hex(0, 0), 5, blocked=[Hex(2, 0)])
+    assert set(reach) == {Hex(1, 0)}

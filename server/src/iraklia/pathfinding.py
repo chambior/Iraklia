@@ -44,6 +44,37 @@ def find_path(
     return None
 
 
+def reachable_in(
+    board: Board,
+    start: Hex,
+    max_steps: int,
+    enemy_fleets: Collection[Hex] = (),
+    blocked: Collection[Hex] = (),
+) -> dict[Hex, list[Hex]]:
+    """Cases de mer atteignables en `max_steps` pas au plus, avec un plus court chemin pour chacune.
+
+    Mêmes règles que `find_path` : une flotte ennemie arrête le mouvement (on peut y entrer, pas la
+    traverser). `blocked` (par exemple la case du Kraken) est infranchissable. Sert à guider le
+    joueur dans le client ; le client a la même fonction (client/src/pathfinding.hpp).
+    """
+    if start not in board.sea:
+        return {}
+    enemies = set(enemy_fleets)
+    walls = set(blocked)
+    paths: dict[Hex, list[Hex]] = {start: [start]}
+    queue = deque([start])
+    while queue:
+        cur = queue.popleft()
+        if len(paths[cur]) - 1 >= max_steps or (cur in enemies and cur != start):
+            continue
+        for nxt in cur.neighbors():
+            if nxt in board.sea and nxt not in walls and nxt not in paths:
+                paths[nxt] = [*paths[cur], nxt]
+                queue.append(nxt)
+    del paths[start]
+    return paths
+
+
 def army_destinations(board: Board, own_fleets: Iterable[Hex], from_island: int) -> set[int]:
     """Îles atteignables par une armée de `from_island` via une chaîne de ses flottes.
 

@@ -2,6 +2,7 @@
 #include "board_view.hpp"
 #include "game_view.hpp"
 #include "net.hpp"
+#include "pathfinding.hpp"
 
 #include <SFML/Graphics.hpp>
 #include <imgui-SFML.h>
@@ -109,6 +110,7 @@ enum class Mode { None, FleetOrigin, FleetPath, TroopOrigin, TroopDest };
 
 int main(int argc, char** argv) {
     std::optional<std::string> board_arg, shot_arg, state_arg, ui_shot_arg;
+    std::string ui_shot_phase = "offerings";  // --ui-shot-phase offerings|actions
     // Options de développement : --auto-join <url> <salon> <nom> rejoint tout seul ;
     // --ui-shot <fichier> enregistre la fenêtre quand c'est à nous de jouer, puis quitte.
     std::optional<std::array<std::string, 3>> auto_join;
@@ -116,6 +118,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--auto-join")) auto_join = {argv[i + 1], argv[i + 2], argv[i + 3]};
     for (int i = 1; i + 1 < argc; ++i) {
         if (!std::strcmp(argv[i], "--ui-shot")) ui_shot_arg = argv[i + 1];
+        if (!std::strcmp(argv[i], "--ui-shot-phase")) ui_shot_phase = argv[i + 1];
         if (!std::strcmp(argv[i], "--board")) board_arg = argv[i + 1];
         if (!std::strcmp(argv[i], "--screenshot")) shot_arg = argv[i + 1];
         if (!std::strcmp(argv[i], "--state")) state_arg = argv[i + 1];
@@ -162,8 +165,11 @@ int main(int argc, char** argv) {
     int sel_island = 0;
     int bid_amount = 1, build_slot = 0, count = 1, slot_to_replace = 0, apollo_island = 0;
     std::optional<iraklia::Hex> fleet_origin;
-    std::vector<iraklia::Hex> fleet_path;
     std::optional<int> troop_origin;
+    std::map<iraklia::Hex, iraklia::Path> fleet_reach;  // destinations possibles de la flotte choisie
+    std::set<int> troop_reach;                           // îles atteignables par l'armée choisie
+    bool awaiting_reply = false;
+    int move_count = 1;                                  // nombre d'unités à déplacer
     char raw[512] = "{\"_\": \"EndTurn\", \"player\": 1}";
 
     std::filesystem::create_directories("logs");
@@ -181,9 +187,10 @@ int main(int argc, char** argv) {
     };
     auto send_action = [&](const json& a) {
         say("-> " + a.dump());
+        awaiting_reply = true;
         net.send(proto::ActionMsg{a});
     };
-    auto reset_input = [&] { mode = Mode::None; fleet_origin.reset(); fleet_path.clear(); troop_origin.reset(); };
+    auto reset_input = [&] { mode = Mode::None; fleet_origin.reset(); troop_origin.reset(); };
 
     sf::Clock clock;
     while (window.isOpen()) {
@@ -201,11 +208,45 @@ int main(int argc, char** argv) {
                     sel_hex = h;
                     const auto* t = board->tile_at(*h);
                     sel_island = t && t->land ? t->island : 0;
-                    if (mode == Mode::FleetOrigin && view) { fleet_origin = h; mode = Mode::FleetPath; fleet_path.clear(); }
-                    else if (mode == Mode::FleetPath && fleet_path.size() < 3) fleet_path.push_back(*h);
-                    else if (mode == Mode::TroopOrigin && sel_island) { troop_origin = sel_island; mode = Mode::TroopDest; }
+                    if (mode == Mode::FleetOrigin && view) {
+                        const auto f = view->fleets.find(*h);
+                        if (f != view->fleets.end() && f->second.first == seat) { fleet_origin = h; mode = Mode::FleetPath; }
+                        else say("Cliquez sur une de VOS flottes.");
+                    } else if (mode == Mode::FleetPath && view && fleet_origin) {
+                        const auto it = fleet_reach.find(*h);
+                        if (it != fleet_reach.end()) {  // destination valide : on envoie le chemin calculé
+                            std::vector<act::Step> steps;
+                            for (const auto& c : it->second) steps.push_back({c, 0, 0});
+                            send_action(act::move_fleets(seat, *fleet_origin, move_count, steps));
+                        } else {
+                            const auto f = view->fleets.find(*h);
+                            if (f != view->fleets.end() && f->second.first == seat) fleet_origin = h;  // autre flotte
+                            else say("Destination hors de portée (3 cases de mer, sans traverser d'ennemi).");
+                        }
+                    }
+                    else if (mode == Mode::TroopOrigin && sel_island) {
+                        const auto tr = view ? view->troops.find(sel_island) : decltype(view->troops.end()){};
+                        if (view && tr != view->troops.end() && tr->second.first == seat) { troop_origin = sel_island; mode = Mode::TroopDest; }
+                        else say("Cliquez sur une île où vous avez des troupes.");
+                    } else if (mode == Mode::TroopDest && sel_island && troop_origin && troop_reach.count(sel_island)) {
+                        send_action(act::move_troops(seat, *troop_origin, sel_island, move_count));
+                    } else if (mode == Mode::TroopDest) say("Île hors de portée (il faut une chaîne de vos flottes).");
                 }
             }
+        }
+        // Portées affichées : recalculées à chaque image (peu coûteux).
+        fleet_reach.clear();
+        troop_reach.clear();
+        if (board && view && fleet_origin && mode == Mode::FleetPath) {
+            std::set<iraklia::Hex> enemies, blocked;
+            for (const auto& [pos, f] : view->fleets) if (f.first != seat) enemies.insert(pos);
+            if (view->kraken) blocked.insert(*view->kraken);
+            fleet_reach = iraklia::reachable_in(*board, *fleet_origin, 3, enemies, blocked);
+        }
+        if (board && view && troop_origin && mode == Mode::TroopDest) {
+            std::set<iraklia::Hex> own;
+            for (const auto& [pos, f] : view->fleets) if (f.first == seat) own.insert(pos);
+            troop_reach = iraklia::army_destinations(*board, own, *troop_origin);
         }
         ImGui::SFML::Update(window, clock.restart());
 
@@ -235,10 +276,15 @@ int main(int argc, char** argv) {
                     view = iraklia::game_view_from_json(u->state);
                     started = true;
                     for (const auto& ev : u->events) say(ev.dump().substr(0, 160));
-                    reset_input();
+                    const bool mine = (view->phase == "offerings" && view->bidder() == seat) ||
+                                      (view->phase == "actions" && view->actor() == seat);
+                    // Une mise à jour d'un autre joueur ne doit pas effacer la saisie en cours.
+                    if (awaiting_reply || !mine) reset_input();
+                    awaiting_reply = false;
                 } catch (const std::exception& ex) { say(std::string("état invalide : ") + ex.what()); }
             } else if (const auto* err = std::get_if<proto::Error>(&*e.msg)) {
                 say("ERREUR : " + err->reason);
+                awaiting_reply = false;
             }
         }
 
@@ -329,20 +375,20 @@ int main(int argc, char** argv) {
                         ImGui::InputInt("Emplacement", &build_slot);
                         if (ImGui::Button("Construire sur l'île sélectionnée (2 PO)") && sel_island) send_action(act::build(seat, sel_island, build_slot));
                     }
-                    if (mode == Mode::FleetOrigin) ImGui::TextUnformatted("Cliquez sur la case de départ des flottes.");
+                    if (mode == Mode::FleetOrigin) ImGui::TextColored({1.f, 0.9f, 0.3f, 1.f}, "1. Cliquez sur une de VOS flottes.");
                     if (mode == Mode::FleetPath) {
-                        ImGui::Text("Départ (%d, %d), %zu case(s) ; cliquez la suite (3 max).", fleet_origin->x, fleet_origin->y, fleet_path.size());
-                        if (ImGui::Button("Envoyer le déplacement") && !fleet_path.empty()) {
-                            std::vector<act::Step> steps;
-                            for (const auto& h : fleet_path) steps.push_back({h, 0, 0});
-                            send_action(act::move_fleets(seat, *fleet_origin, count, steps));
-                        }
+                        ImGui::TextColored({1.f, 0.9f, 0.3f, 1.f}, "2. Cliquez une case éclairée : le chemin est calculé.");
+                        ImGui::Text("Départ (%d, %d), %zu destination(s) à portée.", fleet_origin->x, fleet_origin->y, fleet_reach.size());
+                        ImGui::SetNextItemWidth(80);
+                        ImGui::InputInt("Flottes à déplacer", &move_count);
+                        move_count = std::max(1, move_count);
                     }
-                    if (mode == Mode::TroopOrigin) ImGui::TextUnformatted("Cliquez sur l'île de départ des troupes.");
+                    if (mode == Mode::TroopOrigin) ImGui::TextColored({1.f, 0.9f, 0.3f, 1.f}, "1. Cliquez une île où vous avez des troupes.");
                     if (mode == Mode::TroopDest) {
-                        ImGui::Text("Départ : île %d. Cliquez l'île d'arrivée.", *troop_origin);
-                        if (ImGui::Button("Envoyer le déplacement") && sel_island && sel_island != *troop_origin)
-                            send_action(act::move_troops(seat, *troop_origin, sel_island, count));
+                        ImGui::TextColored({1.f, 0.9f, 0.3f, 1.f}, "2. Cliquez une île éclairée (île %d : %zu possible(s)).", *troop_origin, troop_reach.size());
+                        ImGui::SetNextItemWidth(80);
+                        ImGui::InputInt("Troupes à déplacer", &move_count);
+                        move_count = std::max(1, move_count);
                     }
                     if (mode != Mode::None && ImGui::Button("Annuler la saisie")) reset_input();
                     ImGui::Separator();
@@ -379,12 +425,48 @@ int main(int argc, char** argv) {
                     ImGui::TextColored(imcolor(*to_play), "À %s de jouer%s", *to_play == seat ? "VOUS" : player_name(*to_play),
                                        v.phase == "actions" && v.acting_god() ? (std::string(" (") + god_label(*v.acting_god()) + ")").c_str() : "");
                 }
-                ImGui::SeparatorText("Dieux et offrandes");
+                // Ordre de jeu : qui mise (puis qui agit), dans l'ordre, avec l'avancement.
+                auto who = [&](int pl) {
+                    std::string t = "joueur " + std::to_string(pl) + " (" + player_name(pl) + ")";
+                    if (pl >= 1 && static_cast<std::size_t>(pl) <= seats.size() && seats[static_cast<std::size_t>(pl) - 1])
+                        t += " " + *seats[static_cast<std::size_t>(pl) - 1];
+                    if (pl == seat) t += " [vous]";
+                    return t;
+                };
+                if (v.phase == "offerings") {
+                    ImGui::SeparatorText("Ordre des offrandes");
+                    const auto now = v.bidder();
+                    for (std::size_t i = 0; i < v.turn_order.size(); ++i) {
+                        const int pl = v.turn_order[i];
+                        std::string line = std::to_string(i + 1) + ". " + who(pl);
+                        for (const auto& [god, bid] : v.bids)
+                            if (bid.player == pl) line += " : " + std::string(god_label(god)) + " (" + std::to_string(bid.amount) + ")";
+                        if (std::find(v.apollo_order.begin(), v.apollo_order.end(), pl) != v.apollo_order.end())
+                            line += " : Apollon";
+                        const bool current = now && *now == pl;
+                        const bool done = static_cast<int>(i) < v.bid_cursor && !current;
+                        ImGui::TextColored(current ? ImVec4{0.4f, 1.f, 0.4f, 1.f} : done ? ImVec4{0.6f, 0.6f, 0.6f, 1.f} : imcolor(pl),
+                                           "%s%s", current ? "> " : "  ", line.c_str());
+                    }
+                    ImGui::TextDisabled("Un joueur déplacé par une surenchère doit miser à nouveau.");
+                } else if (v.phase == "actions") {
+                    ImGui::SeparatorText("Ordre des actions");
+                    for (std::size_t i = 0; i < v.action_order.size(); ++i) {
+                        const auto& [pl, god] = v.action_order[i];
+                        const bool current = static_cast<int>(i) == v.action_cursor;
+                        const bool done = static_cast<int>(i) < v.action_cursor;
+                        const std::string line = std::to_string(i + 1) + ". " + god_label(god) + " : " + who(pl) + (done ? "  (fait)" : "");
+                        ImGui::TextColored(current ? ImVec4{0.4f, 1.f, 0.4f, 1.f} : done ? ImVec4{0.6f, 0.6f, 0.6f, 1.f} : imcolor(pl),
+                                           "%s%s", current ? "> " : "  ", line.c_str());
+                    }
+                }
+                ImGui::SeparatorText("Dieux (dans l'ordre de la piste)");
                 for (const auto& g : v.gods_visible) {
                     const auto it = v.bids.find(g);
                     if (it != v.bids.end()) ImGui::TextColored(imcolor(it->second.player), "%s : %d (joueur %d)", god_label(g), it->second.amount, it->second.player);
                     else ImGui::Text("%s : libre", god_label(g));
                 }
+                ImGui::TextDisabled("Apollon joue en dernier ; il est gratuit.");
                 ImGui::SeparatorText("Créatures (4 / 3 / 2 PO)");
                 for (std::size_t i = 0; i < v.creature_track.size(); ++i)
                     ImGui::Text("%zu. %s", i, v.creature_track[i] ? v.creature_track[i]->c_str() : "-");
@@ -430,19 +512,28 @@ int main(int argc, char** argv) {
         if (board) {
             if (view) iraklia::draw_game(window, *board, *view, layout, have_font ? &font : nullptr, sel_hex);
             else iraklia::draw_board(window, *board, layout, hovered);
-            for (const auto& h : fleet_path)  // chemin de flottes en cours de saisie
-                if (board->tile_at(h)) {
-                    sf::CircleShape dot(layout.size * 0.2f);
-                    dot.setOrigin({layout.size * 0.2f, layout.size * 0.2f});
-                    dot.setPosition(layout.to_screen(h));
-                    dot.setFillColor(sf::Color::White);
-                    window.draw(dot);
-                }
+            auto glow = [&](iraklia::Hex h, sf::Color c, float r) {
+                sf::CircleShape dot(layout.size * r);
+                dot.setOrigin({layout.size * r, layout.size * r});
+                dot.setPosition(layout.to_screen(h));
+                dot.setFillColor(c);
+                window.draw(dot);
+            };
+            for (const auto& [cell, path] : fleet_reach) glow(cell, sf::Color(255, 230, 80, 140), 0.45f);
+            if (fleet_origin) glow(*fleet_origin, sf::Color(255, 255, 255, 200), 0.3f);
+            // Aperçu : le chemin vers la case survolée.
+            if (const auto hv = hovered ? fleet_reach.find(*hovered) : fleet_reach.end(); hv != fleet_reach.end())
+                for (const auto& c : hv->second) glow(c, sf::Color(255, 255, 255, 230), 0.2f);
+            if (view && troop_origin)
+                for (const int isl : troop_reach)
+                    if (const auto it = board->islands.find(isl); it != board->islands.end())
+                        for (const auto& t : it->second.tiles) glow(t, sf::Color(255, 230, 80, 150), 0.5f);
         }
         ImGui::SFML::Render(window);
         if (ui_shot_arg && view) {
-            const bool mine = (view->phase == "offerings" && view->bidder() == seat) ||
-                              (view->phase == "actions" && view->actor() == seat);
+            const bool mine = view->phase == ui_shot_phase &&
+                              ((view->phase == "offerings" && view->bidder() == seat) ||
+                               (view->phase == "actions" && view->actor() == seat));
             frames_since_my_turn = mine ? frames_since_my_turn + 1 : 0;
             if (frames_since_my_turn > 30) {
                 sf::Texture shot(window.getSize());
