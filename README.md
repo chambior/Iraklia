@@ -24,6 +24,22 @@ Client (Windows, VS 2022 / Build Tools, CMake ≥ 3.24) :
     cmake --build build --config Release
     build\bin\Release\iraklia-client.exe
 
+## Essayer le prototype
+
+Après avoir installé le serveur et compilé le client (ci-dessus) :
+
+    powershell -File tools\dev-game.ps1
+
+Le script lance le serveur, 4 robots et le client. Dans le client : laissez le serveur et le salon
+(`salle`), entrez un nom, cliquez **Rejoindre** : vous êtes le 5ᵉ joueur et la partie démarre.
+Les robots jouent des coups légaux au hasard avec une pause de 0,6 s (`-BotDelay`). Fermer le client
+arrête tout. Les robots se lancent aussi à la main :
+`python -m iraklia.bot --url ws://hôte:39039 --room salle --count 4`.
+
+Jeu : cliquez une case ou une île pour la sélectionner ; les boutons de la fenêtre « Actions »
+dépendent de votre dieu. Pour déplacer, cliquez le départ puis l'arrivée. Les achats de créatures
+passent pour l'instant par la zone « Action JSON » (voir `docs/protocol.md`).
+
 ## État
 
 - M0 : squelette, protocole WebSocket + MessagePack, CI.
@@ -32,7 +48,10 @@ Client (Windows, VS 2022 / Build Tools, CMake ≥ 3.24) :
 
 - M2 (en cours) : moteur de jeu pur et testé : cycle, piste des créatures, ordre des dieux, revenus,
   offrandes, Apollon, victoire, recruter, construire, Métropoles, déplacements,
-  combats, les 17 créatures (`docs/rules.md`, `docs/adr/0002-moteur-de-jeu.md`). À venir : mise en place, fin de partie, réseau.
+  combats, les 17 créatures (`docs/rules.md`, `docs/adr/0002-moteur-de-jeu.md`).
+- M3 : réseau (salons, actions, état filtré par joueur, `docs/protocol.md`), interface du client,
+  robots de test : **prototype jouable à 5 joueurs**. À venir : authentification, cartes 3/4/2 joueurs,
+  interface des créatures, extensions.
 
 ## Principes
 

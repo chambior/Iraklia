@@ -108,7 +108,8 @@ def test_a_newer_connection_replaces_the_old_one_for_a_seat() -> None:
     state = hub._sessions[30].room.state  # noqa: SLF001
     assert state is not None
     first = state.turn_order[0]
-    out = hub.handle(first, ActionMessage(to_data(PlaceBid(first, state.gods_visible[0], 1))))
+    conn = 30 if first == 3 else first  # la connexion 3 a été remplacée par la 30
+    out = hub.handle(conn, ActionMessage(to_data(PlaceBid(first, state.gods_visible[0], 1))))
     assert 3 not in [o.conn for o in out] and 30 in [o.conn for o in out]
 
 
