@@ -12,6 +12,7 @@ from .cards import Building, God
 from .errors import require
 from .events import Built, Event, MetropolisCreated, Recruited
 from .hexgrid import Hex
+from .queries import owned_islands
 from .slots import Slots, has_metropolis, is_free, with_building, with_metropolis, without
 from .state import GameState, Phase, TurnState
 
@@ -82,8 +83,9 @@ class Build:
 # --- utilitaires --------------------------------------------------------------------------
 
 
-def acting_god(state: GameState, player: int) -> God:
+def acting_god(state: GameState, player: int, *, during_battle: bool = False) -> God:
     require(state.phase is Phase.ACTIONS, "ce n'est pas la phase d'actions")
+    require(during_battle or state.battle is None, "un combat est en cours")
     expected, god = state.action_order[state.action_cursor]
     require(player == expected, f"c'est au joueur {expected} de jouer")
     return god
@@ -103,7 +105,7 @@ def _price(prices: tuple[int, ...], already: int, count: int) -> int:
     return sum(prices[already : already + count])
 
 
-def _pay(state: GameState, player: int, cost: int) -> GameState:
+def pay(state: GameState, player: int, cost: int) -> GameState:
     p = state.player(player)
     require(cost <= p.gold, "pas assez de PO")
     players = list(state.players)
@@ -113,10 +115,6 @@ def _pay(state: GameState, player: int, cost: int) -> GameState:
 
 def _recruited(state: GameState, count: int) -> TurnState:
     return replace(state.turn, recruited=state.turn.recruited + count)
-
-
-def _owned_islands(state: GameState, player: int) -> list[int]:
-    return [i for i, owner in state.island_owner.items() if owner == player]
 
 
 # --- recruter -----------------------------------------------------------------------------
@@ -137,7 +135,7 @@ def recruit_fleets(state: GameState, a: RecruitFleets) -> tuple[GameState, list[
         owner, count = fleets.get(pos, (a.player, 0))
         require(owner == a.player, f"{pos} est occupée par des flottes adverses")
         fleets[pos] = (a.player, count + 1)
-    state = _pay(state, a.player, cost)
+    state = pay(state, a.player, cost)
     state = replace(state, fleets=fleets, turn=_recruited(state, len(a.seas)))
     return state, [Recruited(a.player, "fleet", len(a.seas), cost)]
 
@@ -152,7 +150,7 @@ def recruit_troops(state: GameState, a: RecruitTroops) -> tuple[GameState, list[
         owner, count = troops.get(island, (a.player, 0))
         require(owner == a.player, f"l'île {island} porte des troupes adverses")
         troops[island] = (a.player, count + 1)
-    state = _pay(state, a.player, cost)
+    state = pay(state, a.player, cost)
     state = replace(
         state,
         troops=troops,
@@ -165,7 +163,7 @@ def recruit_priests(state: GameState, a: RecruitPriests) -> tuple[GameState, lis
     require(acting_god(state, a.player) is God.ZEUS, "seul Zeus donne des Prêtres")
     cost = _price(PRIEST_PRICES, state.turn.recruited, a.count)
     require(sum(p.priests for p in state.players) + a.count <= PRIEST_POOL, "plus de Prêtres")
-    state = _pay(state, a.player, cost)
+    state = pay(state, a.player, cost)
     players = list(state.players)
     me = players[a.player - 1]
     players[a.player - 1] = replace(me, priests=me.priests + a.count)
@@ -189,7 +187,7 @@ def recruit_philosophers(state: GameState, a: RecruitPhilosophers) -> tuple[Game
     buildings = dict(state.buildings)
     for island in a.metropolis_islands:
         buildings = place_metropolis(state, a.player, island, buildings)
-    state = _pay(state, a.player, cost)
+    state = pay(state, a.player, cost)
     players = list(state.players)
     players[a.player - 1] = replace(players[a.player - 1], philosophers=total % 4)
     state = replace(
@@ -217,7 +215,7 @@ def place_metropolis(
     """
     require(state.island_owner.get(island) == player, f"l'île {island} n'est pas au joueur")
     if has_metropolis(buildings[island]):
-        free_choice = [i for i in _owned_islands(state, player) if not has_metropolis(buildings[i])]
+        free_choice = [i for i in owned_islands(state, player) if not has_metropolis(buildings[i])]
         require(not free_choice, "il faut choisir une île sans Métropole")
         return buildings
     return {**buildings, island: with_metropolis(buildings[island])}
@@ -230,7 +228,7 @@ def _buildings_to_remove(
     chosen: tuple[tuple[int, int], ...],
 ) -> list[tuple[int, int]]:
     """Un bâtiment de chaque type à retirer pour une Métropole économique : (île, emplacement)."""
-    owned = _owned_islands(state, player)
+    owned = owned_islands(state, player)
     sites = {
         kind: [(i, s) for i in owned for s, b in enumerate(buildings[i]) if b is kind]
         for kind in BASIC_BUILDINGS
@@ -263,7 +261,7 @@ def build(state: GameState, a: Build) -> tuple[GameState, list[Event]]:
     }
     events: list[Event] = [Built(a.player, a.island, a.slot, building, BUILD_COST)]
 
-    owned = _owned_islands(state, a.player)
+    owned = owned_islands(state, a.player)
     complete = all(any(kind in buildings[i] for i in owned) for kind in BASIC_BUILDINGS)
     if complete:
         require(a.metropolis_island is not None, "4 bâtiments réunis : indiquer l'île Métropole")
@@ -275,5 +273,5 @@ def build(state: GameState, a: Build) -> tuple[GameState, list[Event]]:
     else:
         require(not a.remove, "aucune Métropole à créer : rien à retirer")
 
-    state = _pay(state, a.player, BUILD_COST)
+    state = pay(state, a.player, BUILD_COST)
     return replace(state, buildings=buildings), events

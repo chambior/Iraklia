@@ -12,7 +12,7 @@ import random
 from dataclasses import dataclass, replace
 
 from .board import Board
-from .cards import ALL_CREATURES, STARTING_GOLD, Building, God
+from .cards import ALL_CREATURES, STARTING_GOLD, God
 from .cycle import arrange_gods, income, refresh_creatures, shuffled
 from .errors import IllegalAction, require
 from .events import (
@@ -27,6 +27,7 @@ from .events import (
     OfferingsPaid,
     TurnEnded,
 )
+from .movement import FleetStep, MoveFleets, MoveTroops, move_fleets, move_troops
 from .moves import (
     Build,
     RecruitFleets,
@@ -40,7 +41,7 @@ from .moves import (
     recruit_priests,
     recruit_troops,
 )
-from .slots import count as slots_count
+from .queries import metropolis_count
 from .slots import empty_slots
 from .state import Bid, GameState, Phase, PlayerState, TurnState
 
@@ -70,6 +71,8 @@ Action = (
     | RecruitPriests
     | RecruitPhilosophers
     | Build
+    | MoveFleets
+    | MoveTroops
 )
 
 
@@ -155,6 +158,10 @@ def apply(state: GameState, action: Action, rng: random.Random) -> tuple[GameSta
             return recruit_philosophers(state, action)
         case Build():
             return build(state, action)
+        case MoveFleets():
+            return move_fleets(state, action)
+        case MoveTroops():
+            return move_troops(state, action)
 
 
 # --- offrandes ---------------------------------------------------------------------------
@@ -265,14 +272,6 @@ def _apollo_income(state: GameState, a: EndTurn) -> tuple[GameState, list[Event]
     return state, [ApolloIncome(a.player, amount, a.apollo_island)]
 
 
-def metropolis_count(state: GameState, player: int) -> int:
-    return sum(
-        slots_count(slots, Building.METROPOLIS)
-        for island, slots in state.buildings.items()
-        if state.island_owner.get(island) == player
-    )
-
-
 def _end_cycle(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     target = 3 if state.player_count == 2 else 2
     finalists = [p.id for p in state.players if metropolis_count(state, p.id) >= target]
@@ -287,6 +286,9 @@ def _end_cycle(state: GameState, rng: random.Random) -> tuple[GameState, list[Ev
 
 __all__ = [
     "Action",
+    "FleetStep",
+    "MoveFleets",
+    "MoveTroops",
     "Build",
     "EndTurn",
     "IllegalAction",

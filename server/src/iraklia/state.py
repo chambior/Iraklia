@@ -36,6 +36,21 @@ class Bid:
 
 
 @dataclass(frozen=True)
+class Battle:
+    """Combat engagé, en attente de résolution.
+
+    Sur mer, `where` est la case de mer ; sur terre, c'est l'identifiant de l'île. Les unités
+    de l'attaquant (`attackers`) ne sont pas encore posées : le défenseur tient toujours la case.
+    """
+
+    kind: str  # "sea" ou "land"
+    where: Hex | int
+    attacker: int
+    attackers: int
+    defender: int
+
+
+@dataclass(frozen=True)
 class TurnState:
     """Compteurs du tour d'actions en cours (remis à zéro à chaque changement de joueur)."""
 
@@ -68,6 +83,7 @@ class GameState:
     action_order: tuple[tuple[int, God], ...] = ()
     action_cursor: int = 0
     turn: TurnState = field(default_factory=TurnState)
+    battle: Battle | None = None
     winners: tuple[int, ...] = ()
 
     def player(self, player_id: int) -> PlayerState:

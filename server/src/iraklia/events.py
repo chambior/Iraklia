@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .cards import Building, Creature, God
+from .hexgrid import Hex
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,36 @@ class MetropolisCreated:
 
 
 @dataclass(frozen=True)
+class FleetsMoved:
+    player: int
+    origin: Hex
+    path: tuple[Hex, ...]  # cases traversées, arrivée comprise
+
+
+@dataclass(frozen=True)
+class TroopsMoved:
+    player: int
+    origin: int
+    destination: int
+    count: int
+
+
+@dataclass(frozen=True)
+class IslandCaptured:
+    player: int
+    island: int  # prise sans combat (aucune troupe adverse)
+
+
+@dataclass(frozen=True)
+class BattleStarted:
+    kind: str  # "sea" ou "land"
+    where: Hex | int
+    attacker: int
+    attackers: int
+    defender: int
+
+
+@dataclass(frozen=True)
 class GameWon:
     winners: tuple[int, ...]
 
@@ -96,5 +127,9 @@ Event = (
     | Recruited
     | Built
     | MetropolisCreated
+    | FleetsMoved
+    | TroopsMoved
+    | IslandCaptured
+    | BattleStarted
     | GameWon
 )

@@ -15,7 +15,9 @@
 - **Périmètre actuel** : recruter (flottes, troupes, Prêtres, Philosophes) et construire, avec création
   automatique de Métropole (`moves.py`, `slots.py` : emplacements numérotés par île, la Métropole
   écrase les emplacements 0 et 1) ; cycle, piste des créatures, ordre des dieux (3 à 5 joueurs), revenus,
-  offrandes (surenchère et chaîne de délogements), Apollon, victoire. Déplacer, combattre et jouer les
-  créatures viennent au jalon suivant ; d'ici là le tour d'actions d'un dieu
+  offrandes (surenchère et chaîne de délogements), Apollon, victoire. Déplacements (`movement.py` : `MoveFleets` avec
+  ramassage et dépôt en route, `MoveTroops` par chaîne de flottes, règle de la dernière île) ; un
+  mouvement qui entre chez un adversaire enregistre un `Battle` dans `state.battle` et bloque toute
+  autre action. Résoudre les combats et jouer les créatures viennent au jalon suivant ; d'ici là le tour d'actions d'un dieu
   se termine par `EndTurn`. Le jeu à 2 joueurs lève `NotImplementedError`.
 - **Règles** : `docs/rules.md` est la référence ; chaque règle qui y figure a un test.
