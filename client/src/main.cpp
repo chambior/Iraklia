@@ -27,6 +27,7 @@ constexpr unsigned kWidth = 1700, kHeight = 900;
 constexpr float kPanel = 340.f;  // largeur du panneau latéral (px)
 constexpr float kTrack = 480.f;  // largeur de la piste des offrandes (px)
 constexpr float kLog = 150.f;    // hauteur du journal (px)
+constexpr float kEndBar = 52.f;  // bandeau sous le plateau pour « Fin de tour » (px)
 
 // Mode hors-ligne : charge une carte JSON et l'enregistre en PNG (vérification visuelle, CI).
 int screenshot(const std::string& board_path, const std::string& out_path,
@@ -181,6 +182,7 @@ int main(int argc, char** argv) {
     Spawn spawn_kind = Spawn::None;
     iraklia::Hex spawn_hex{};
     int spawn_island = 0, spawn_n = 1;
+    bool open_confirm_end = false, open_end_from_menu = false;
     bool open_spawn = false, show_discard = false, open_creature_ctx = false;
     int creature_ctx_slot = 0;
     std::optional<iraklia::CreatureHit> creature_hover;
@@ -196,7 +198,7 @@ int main(int argc, char** argv) {
     auto refit = [&] {
         if (!board) return;
         const auto size = sf::Vector2f(window.getSize());
-        layout = iraklia::HexLayout::fit(*board, {size.x - kPanel - kTrack, size.y - kLog}, 30.f);
+        layout = iraklia::HexLayout::fit(*board, {size.x - kPanel - kTrack, size.y - kLog - kEndBar}, 30.f);
         layout.origin.x += kPanel + kTrack;  // le plateau occupe la zone à droite du panneau
     };
     auto track_area = [&] {
@@ -447,7 +449,7 @@ int main(int argc, char** argv) {
                     if (god != "apollo" && !god.empty()) ImGui::TextDisabled("Construire : clic droit sur une de vos îles.");
                     ImGui::Separator();
                     if (god == "apollo") { ImGui::SetNextItemWidth(60); ImGui::InputInt("Île (1er Apollon)", &apollo_island); }
-                    ImGui::TextDisabled("Fin de tour : gros bouton en bas à droite du plateau.");
+                    ImGui::TextDisabled("Fin de tour : bouton sous le plateau, ou clic droit.");
                 }
                 if (view) {
                     ImGui::SeparatorText("Action JSON (créatures, cas particuliers)");
@@ -700,6 +702,8 @@ int main(int argc, char** argv) {
                         }
                     }
                     if (shown == 0) ImGui::TextDisabled("Aucune action possible ici.");
+                    ImGui::Separator();
+                    if (ImGui::MenuItem("Terminer mon tour…")) open_end_from_menu = true;
                 }
             }
             ImGui::EndPopup();
@@ -779,27 +783,52 @@ int main(int argc, char** argv) {
         if (view) {
             iraklia::draw_track(window, *view, seat, track_area(), have_font ? &font : nullptr, my_bid(), track_hover, plus10_god, creature_hover);
         }
-        // --- Gros bouton « Fin de tour » (bas droite du plateau) ------------------------------------
-        if (view && view->phase == "actions" && view->actor() == seat && !(view->battle && view->battle->deciding)) {
-            const std::string god = view->acting_god().value_or("");
-            const bool first_apollo = god == "apollo" && !view->apollo_order.empty() && view->apollo_order.front() == seat;
-            const int island = apollo_island > 0 ? apollo_island : sel_island;  // l'île choisie, sinon la sélection
-            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 20.f, static_cast<float>(window.getSize().y) - kLog - 20.f}, ImGuiCond_Always, {1.f, 1.f});
+        // --- Bouton « Fin de tour » : bandeau sous le plateau, avec confirmation ------------------------
+        const bool can_end_turn = view && view->phase == "actions" && view->actor() == seat && !(view->battle && view->battle->deciding);
+        auto first_apollo = [&] {
+            return view && view->acting_god() == std::optional<std::string>("apollo") && !view->apollo_order.empty() && view->apollo_order.front() == seat;
+        };
+        auto apollo_choice = [&] { return apollo_island > 0 ? apollo_island : sel_island; };  // île choisie, sinon sélection
+        auto ask_end_turn = [&] {
+            if (first_apollo() && apollo_choice() <= 0) say("Sélectionnez d'abord votre île (corne d'abondance d'Apollon), puis terminez le tour.");
+            else open_confirm_end = true;
+        };
+        if (can_end_turn) {
+            const float strip_y = static_cast<float>(window.getSize().y) - kLog - kEndBar;
+            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, strip_y + kEndBar / 2.f}, ImGuiCond_Always, {1.f, 0.5f});
             ImGui::PushStyleColor(ImGuiCol_WindowBg, {0.f, 0.f, 0.f, 0.f});
             ImGui::PushStyleColor(ImGuiCol_Border, {0.f, 0.f, 0.f, 0.f});
-            ImGui::Begin("##fin_de_tour", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
-            ImGui::SetWindowFontScale(1.8f);
+            ImGui::Begin("##fin_de_tour", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
+            if (first_apollo()) {
+                const int isl = apollo_choice();
+                ImGui::AlignTextToFramePadding();
+                if (isl > 0) ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Corne d'abondance : île %d", isl);
+                else ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Sélectionnez votre île (corne d'abondance)");
+                ImGui::SameLine();
+            }
             ImGui::PushStyleColor(ImGuiCol_Button, {0.15f, 0.55f, 0.2f, 1.f});
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, {0.2f, 0.7f, 0.28f, 1.f});
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, {0.1f, 0.4f, 0.15f, 1.f});
-            if (ImGui::Button("FIN DE TOUR", {260.f, 70.f}))
-                send_action(act::end_turn(seat, first_apollo && island > 0 ? std::optional<int>(island) : std::nullopt));
+            if (ImGui::Button("Fin de tour", {150.f, 36.f})) ask_end_turn();
             ImGui::PopStyleColor(3);
-            ImGui::SetWindowFontScale(1.f);
-            if (first_apollo)
-                ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, island > 0 ? "Corne d'abondance : île %d" : "Sélectionnez votre île (corne d'abondance)", island);
             ImGui::End();
             ImGui::PopStyleColor(2);
+        }
+        if (open_end_from_menu) { ask_end_turn(); open_end_from_menu = false; }
+        if (open_confirm_end) { ImGui::OpenPopup("Terminer le tour ?"); open_confirm_end = false; }
+        if (ImGui::BeginPopupModal("Terminer le tour ?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            if (!can_end_turn) ImGui::CloseCurrentPopup();
+            else {
+                ImGui::TextUnformatted("Vous ne pourrez plus rien faire avec ce dieu ce cycle.");
+                if (first_apollo()) ImGui::Text("Corne d'abondance sur l'île %d.", apollo_choice());
+                if (ImGui::Button("Terminer mon tour", {160.f, 0.f})) {
+                    send_action(act::end_turn(seat, first_apollo() ? std::optional<int>(apollo_choice()) : std::nullopt));
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Annuler", {100.f, 0.f})) ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
         }
 
         ImGui::SFML::Render(window);
