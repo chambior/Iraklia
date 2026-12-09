@@ -43,7 +43,7 @@ target_include_directories(iraklia_core INTERFACE src)
 target_link_libraries(iraklia_core INTERFACE nlohmann_json::nlohmann_json)
 
 # --- Exécutable ---
-add_executable(iraklia-client src/main.cpp src/net.cpp src/board_view.cpp)
+add_executable(iraklia-client src/main.cpp src/net.cpp src/board_view.cpp src/track_view.cpp)
 target_link_libraries(iraklia-client PRIVATE
     iraklia_core SFML::Graphics SFML::Window SFML::System ImGui-SFML::ImGui-SFML ixwebsocket)
 if(MSVC)

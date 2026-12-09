@@ -3,6 +3,7 @@
 #include "game_view.hpp"
 #include "net.hpp"
 #include "pathfinding.hpp"
+#include "track_view.hpp"
 
 #include <SFML/Graphics.hpp>
 #include <imgui-SFML.h>
@@ -20,8 +21,9 @@
 
 namespace {
 
-constexpr unsigned kWidth = 1280, kHeight = 720;
-constexpr float kPanel = 400.f;  // largeur du panneau latéral (px)
+constexpr unsigned kWidth = 1600, kHeight = 900;
+constexpr float kPanel = 360.f;  // largeur du panneau latéral (px)
+constexpr float kTrack = 300.f;  // largeur de la piste des offrandes (px)
 constexpr float kLog = 150.f;    // hauteur du journal (px)
 
 // Mode hors-ligne : charge une carte JSON et l'enregistre en PNG (vérification visuelle, CI).
@@ -182,9 +184,14 @@ int main(int argc, char** argv) {
     auto refit = [&] {
         if (!board) return;
         const auto size = sf::Vector2f(window.getSize());
-        layout = iraklia::HexLayout::fit(*board, {size.x - kPanel, size.y - kLog}, 30.f);
-        layout.origin.x += kPanel;  // le plateau occupe la zone à droite du panneau
+        layout = iraklia::HexLayout::fit(*board, {size.x - kPanel - kTrack, size.y - kLog}, 30.f);
+        layout.origin.x += kPanel + kTrack;  // le plateau occupe la zone à droite du panneau
     };
+    auto track_area = [&] {
+        return sf::FloatRect({kPanel, 0.f}, {kTrack, static_cast<float>(window.getSize().y) - kLog});
+    };
+    auto my_bid = [&] { return view && view->phase == "offerings" && view->bidder() == seat; };
+    std::optional<iraklia::TrackHit> track_hover;
     auto send_action = [&](const json& a) {
         say("-> " + a.dump());
         awaiting_reply = true;
@@ -202,6 +209,13 @@ int main(int argc, char** argv) {
                 refit();
             }
             const auto* click = event->getIf<sf::Event::MouseButtonPressed>();
+            if (click && click->button == sf::Mouse::Button::Left && view && !ImGui::GetIO().WantCaptureMouse) {
+                // Clic sur la piste des offrandes : on mise sur ce dieu à ce niveau.
+                if (const auto hit = iraklia::track_hit(*view, track_area(), sf::Vector2f(click->position))) {
+                    if (my_bid()) send_action(act::place_bid(seat, hit->god, hit->amount));
+                    else say("Ce n'est pas à vous de miser.");
+                }
+            }
             if (click && click->button == sf::Mouse::Button::Left && board && !ImGui::GetIO().WantCaptureMouse) {
                 const auto h = layout.from_screen(*board, sf::Vector2f(click->position));
                 if (h) {
@@ -333,10 +347,10 @@ int main(int argc, char** argv) {
         if (view) {
             const auto& v = *view;
             if (ImGui::CollapsingHeader("Actions", ImGuiTreeNodeFlags_DefaultOpen)) {
-                const bool my_bid = v.phase == "offerings" && v.bidder() == seat;
+                const bool bid_turn = v.phase == "offerings" && v.bidder() == seat;
                 const bool my_turn = v.phase == "actions" && v.actor() == seat;
                 if (sel_hex) ImGui::Text("Sélection : (%d, %d)%s", sel_hex->x, sel_hex->y, sel_island ? (", île " + std::to_string(sel_island)).c_str() : "");
-                if (my_bid) {
+                if (bid_turn) {
                     ImGui::SetNextItemWidth(80);
                     ImGui::InputInt("Offrande", &bid_amount);
                     for (const auto& g : v.gods_visible)
@@ -528,6 +542,12 @@ int main(int argc, char** argv) {
                 for (const int isl : troop_reach)
                     if (const auto it = board->islands.find(isl); it != board->islands.end())
                         for (const auto& t : it->second.tiles) glow(t, sf::Color(255, 230, 80, 150), 0.5f);
+        }
+        if (view) {
+            track_hover.reset();
+            if (!ImGui::GetIO().WantCaptureMouse)
+                track_hover = iraklia::track_hit(*view, track_area(), sf::Vector2f(sf::Mouse::getPosition(window)));
+            iraklia::draw_track(window, *view, seat, track_area(), have_font ? &font : nullptr, my_bid(), track_hover);
         }
         ImGui::SFML::Render(window);
         if (ui_shot_arg && view) {
