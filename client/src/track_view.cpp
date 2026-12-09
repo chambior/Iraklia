@@ -112,6 +112,19 @@ sf::Vector2f cell_center(const Geo& g, int god_index, int col) {
             g.rows_y + (static_cast<float>(god_index) + 0.5f) * g.row_h};
 }
 
+// Les dieux dans l'ordre du tirage de ce cycle (celui de la piste des dieux), puis ceux qui ne
+// jouent pas (cachés à 3-4 joueurs), qui restent en bas, grisés.
+std::array<std::string, 4> row_gods(const GameView& v) {
+    std::array<std::string, 4> rows;
+    std::size_t n = 0;
+    for (const auto& g : v.gods_visible)
+        if (n < rows.size()) rows[n++] = g;
+    for (const char* g : kGods)
+        if (n < rows.size() && std::find(rows.begin(), rows.begin() + static_cast<std::ptrdiff_t>(n), g) == rows.begin() + static_cast<std::ptrdiff_t>(n))
+            rows[n++] = g;
+    return rows;
+}
+
 bool god_in_play(const GameView& v, const std::string& god) {
     return std::find(v.gods_visible.begin(), v.gods_visible.end(), god) != v.gods_visible.end();
 }
@@ -150,13 +163,14 @@ bool plus10_available(const GameView& v, int seat, const std::string& god) {
 std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::Vector2f p) {
     const Geo g = geometry(area);
     if (g.apollo.contains(p)) return TrackHit{"apollo", 0, false};
+    const auto rows = row_gods(view);
     for (int i = 0; i < 4; ++i) {
-        if (!god_in_play(view, kGods[static_cast<std::size_t>(i)])) continue;
+        if (!god_in_play(view, rows[static_cast<std::size_t>(i)])) continue;
         for (int col = 1; col <= kTrackLevels + 1; ++col) {
             const auto c = cell_center(g, i, col);
             if (std::abs(p.x - c.x) <= g.cell_w / 2.f && std::abs(p.y - c.y) <= g.row_h / 2.f)
-                return col == kTrackLevels + 1 ? TrackHit{kGods[static_cast<std::size_t>(i)], 0, true}
-                                               : TrackHit{kGods[static_cast<std::size_t>(i)], col, false};
+                return col == kTrackLevels + 1 ? TrackHit{rows[static_cast<std::size_t>(i)], 0, true}
+                                               : TrackHit{rows[static_cast<std::size_t>(i)], col, false};
         }
     }
     return std::nullopt;
@@ -243,8 +257,9 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     const auto me_view = v.player(seat);
     const int priests = me_view ? me_view->priests : 0;
     const float cell_r = std::min(g.cell_w, g.row_h) * 0.36f;
+    const auto draw_rows = row_gods(v);
     for (int i = 0; i < 4; ++i) {
-        const std::string god = kGods[static_cast<std::size_t>(i)];
+        const std::string god = draw_rows[static_cast<std::size_t>(i)];
         const bool in_play = god_in_play(v, god);
         const float cy = g.rows_y + (static_cast<float>(i) + 0.5f) * g.row_h;
         const bool is_acting = acting == god;
