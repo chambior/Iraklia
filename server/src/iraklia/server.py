@@ -6,11 +6,14 @@ import argparse
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
+from .gamelog import file_recorders
 from .hub import Hub
+from .lobby import Lobby
 from .protocol import Error, Message, ProtocolError, decode, encode
 
 log = logging.getLogger("iraklia")
@@ -53,15 +56,18 @@ def make_session(hub: Hub) -> Callable[[ServerConnection], Awaitable[None]]:
     return session
 
 
-async def start(host: str = "127.0.0.1", port: int = 39039) -> Server:
-    return await serve(make_session(Hub()), host, port)
+async def start(
+    host: str = "127.0.0.1", port: int = 39039, game_logs: Path | None = None
+) -> Server:
+    lobby = Lobby(file_recorders(game_logs)) if game_logs else Lobby()
+    return await serve(make_session(Hub(lobby)), host, port)
 
 
-async def _main(host: str, port: int) -> None:
+async def _main(host: str, port: int, game_logs: Path | None) -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s : %(message)s"
     )
-    server = await start(host, port)
+    server = await start(host, port, game_logs)
     log.info("écoute sur %s", [s.getsockname() for s in server.sockets])
     await server.serve_forever()
 
@@ -70,8 +76,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Serveur Iraklia (WebSocket + MessagePack)")
     parser.add_argument("--host", default="127.0.0.1", help="adresse d'écoute (0.0.0.0 : réseau)")
     parser.add_argument("--port", type=int, default=39039)
+    parser.add_argument(
+        "--game-logs", type=Path, default=Path("logs/games"), help="dossier des parties (JSONL)"
+    )
+    parser.add_argument(
+        "--no-game-logs", action="store_true", help="ne pas enregistrer les parties"
+    )
     args = parser.parse_args()
-    asyncio.run(_main(args.host, args.port))
+    asyncio.run(_main(args.host, args.port, None if args.no_game_logs else args.game_logs))
 
 
 if __name__ == "__main__":

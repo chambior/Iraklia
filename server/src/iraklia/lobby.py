@@ -10,15 +10,22 @@ from __future__ import annotations
 import random
 import re
 import secrets
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from .board import available_maps, load_map
 from .engine import Action, IllegalAction, apply, new_game
 from .events import Event
+from .serial import to_data
 from .state import GameState
 
 _ROOM_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 MAX_NAME = 24
+
+# Enregistreur de partie : reçoit un dict JSON par ligne (voir docs/game-logs.md).
+Recorder = Callable[[dict[str, Any]], None]
 
 
 class LobbyError(Exception):
@@ -32,7 +39,13 @@ class Seat:
 
 
 class Room:
-    def __init__(self, room_id: str, players: int, rng: random.Random | None = None) -> None:
+    def __init__(
+        self,
+        room_id: str,
+        players: int,
+        rng: random.Random | None = None,
+        recorder: Recorder | None = None,
+    ) -> None:
         if not _ROOM_ID.match(room_id):
             raise LobbyError("nom de salon invalide (1 à 32 caractères : lettres, chiffres, - _)")
         if players not in available_maps():
@@ -41,7 +54,12 @@ class Room:
         self.players = players
         self.seats: list[Seat | None] = [None] * players
         self.state: GameState | None = None
-        self._rng = rng or random.Random(secrets.randbits(64))
+        # La graine suffit à rejouer la partie à l'identique : mêmes dés, même pioche.
+        self.seed = secrets.randbits(64)
+        self._owns_seed = rng is None
+        self._rng = rng or random.Random(self.seed)
+        self._recorder = recorder
+        self._seq = 0
 
     @property
     def started(self) -> bool:
@@ -81,6 +99,14 @@ class Room:
         if not self.full:
             raise LobbyError("il manque des joueurs")
         self.state, events = new_game(load_map(self.players), self._rng)
+        self._record(
+            "start",
+            players=self.players,
+            names=self.names(),
+            bots=[bool(n and n.startswith("robot")) for n in self.names()],
+            seed=self.seed if self._owns_seed else None,
+            events=to_data(events),
+        )
         return events
 
     def act(self, player: int, action: Action) -> list[Event]:
@@ -89,11 +115,24 @@ class Room:
             raise LobbyError("la partie n'a pas commencé")
         if action.player != player:
             raise LobbyError("cette action ne vous appartient pas")
+        # Un refus ne doit jamais consommer de dés : on rejoue sur une copie du générateur.
+        rng_before = self._rng.getstate()
         try:
             self.state, events = apply(self.state, action, self._rng)
         except IllegalAction as exc:
+            self._rng.setstate(rng_before)
+            self._record("rejected", player=player, action=to_data(action), reason=str(exc))
             raise LobbyError(f"action refusée : {exc}") from exc
+        self._record("action", player=player, action=to_data(action), events=to_data(events))
         return events
+
+    def _record(self, kind: str, **fields: Any) -> None:
+        if self._recorder is None:
+            return
+        self._seq += 1
+        self._recorder(
+            {"seq": self._seq, "t": round(time.time(), 3), "room": self.id, "kind": kind, **fields}
+        )
 
 
 class Lobby:
@@ -101,8 +140,9 @@ class Lobby:
 
     MAX_ROOMS = 200
 
-    def __init__(self) -> None:
+    def __init__(self, recorder_for: Callable[[str], Recorder] | None = None) -> None:
         self.rooms: dict[str, Room] = {}
+        self._recorder_for = recorder_for
 
     def room(self, room_id: str, players: int) -> Room:
         """Le salon existant, ou un nouveau salon de `players` places."""
@@ -111,6 +151,8 @@ class Lobby:
             return existing
         if len(self.rooms) >= self.MAX_ROOMS:
             raise LobbyError("trop de salons ouverts")
-        created = Room(room_id, players)
+        created = Room(
+            room_id, players, recorder=self._recorder_for(room_id) if self._recorder_for else None
+        )
         self.rooms[room_id] = created
         return created

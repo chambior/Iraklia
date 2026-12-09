@@ -91,3 +91,33 @@ def test_lobby_reuses_rooms_and_limits_their_number() -> None:
     lobby.room("y", 5)
     with pytest.raises(LobbyError):
         lobby.room("z", 5)
+
+
+def test_recorded_game_can_be_replayed_exactly() -> None:
+    """Le journal (graine + actions acceptées) suffit à reconstruire la partie, dés compris."""
+    from iraklia.board import load_map
+    from iraklia.engine import apply, new_game
+    from iraklia.serial import decode_action
+
+    log: list[dict[str, object]] = []
+    room = Room("salle", 5, recorder=log.append)
+    for name in ("a", "robot2", "c", "d", "e"):
+        room.join(name)
+    room.start()
+    assert room.state is not None
+    first = room.state.turn_order[0] if hasattr(room.state, "turn_order") else 1
+    with pytest.raises(LobbyError):
+        room.act(first, EndTurn(first))  # refusé : hors phase d'actions
+    room.act(first, PlaceBid(first, God.ZEUS, 1))
+
+    kinds = [e["kind"] for e in log]
+    assert kinds == ["start", "rejected", "action"]
+    assert log[0]["bots"] == [False, True, False, False, False]
+    assert [e["seq"] for e in log] == [1, 2, 3]
+
+    rng = random.Random(int(str(log[0]["seed"])))
+    state, _ = new_game(load_map(5), rng)
+    for entry in log:
+        if entry["kind"] == "action":
+            state, _ = apply(state, decode_action(entry["action"]), rng)
+    assert state == room.state
