@@ -197,6 +197,15 @@ int main(int argc, char** argv) {
         int slot = 0, step = 0, island_a = 0, island_b = 0, count = 1, target = 0;
         std::string id;
     } pending;
+    // Déplacement case par case d'une flotte (jusqu'à 3 cases pour 1 PO) avec « lâcher » / « ramasser ».
+    struct MoveSession {
+        bool active = false;
+        iraklia::Hex origin{}, pos{};
+        int count = 0;    // bateaux au départ
+        int carried = 0;  // bateaux encore dans le groupe
+        std::vector<act::Step> steps;
+        bool picked_here = false;
+    } session;
     bool open_confirm_end = false, open_end_from_menu = false;
     bool open_spawn = false, show_discard = false, open_creature_ctx = false;
     int creature_ctx_slot = 0;
@@ -611,6 +620,33 @@ int main(int argc, char** argv) {
         if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) ImGui::SetScrollHereY(1.f);
         ImGui::End();
 
+        // --- Déplacement case par case : lâcher / ramasser -----------------------------------------
+        if (session.active && !(view && view->phase == "actions" && view->actor() == seat && view->acting_god() == std::optional<std::string>("poseidon")))
+            session = {};
+        if (session.active && view) {
+            ImGui::SetNextWindowPos({kPanel + kTrack + 20.f, 12.f}, ImGuiCond_Always);
+            ImGui::Begin("##session", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
+            ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Déplacement : étape %zu/3, %d bateau(x) avec vous", session.steps.size(), session.carried);
+            ImGui::TextUnformatted("Clic droit sur une case voisine : avancer. Le déplacement coûte 1 PO.");
+            auto& last = session.steps.back();
+            ImGui::BeginDisabled(session.carried <= 1);
+            if (ImGui::Button("Lâcher un bateau ici")) { ++last.drop; --session.carried; }
+            ImGui::EndDisabled();
+            if (last.drop > 0) { ImGui::SameLine(); ImGui::Text("(%d lâché(s) ici)", last.drop); }
+            const auto here = view->fleets.find(session.pos);
+            const int others = here != view->fleets.end() && here->second.first == seat ? here->second.second : 0;
+            ImGui::BeginDisabled(others == 0 || session.picked_here);
+            if (ImGui::Button("Ramasser les bateaux présents ici")) { last.pickup += others; session.carried += others; session.picked_here = true; }
+            ImGui::EndDisabled();
+            if (ImGui::Button("Valider le déplacement")) {
+                send_action(act::move_fleets(seat, session.origin, session.count, session.steps));
+                session = {};
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Annuler##session")) session = {};
+            ImGui::End();
+        }
+
         // --- Guide d'appel d'une créature ---------------------------------------------------------------
         if (pending.active && view) {
             ImGui::SetNextWindowPos({kPanel + kTrack + 20.f, 12.f}, ImGuiCond_Always);
@@ -776,6 +812,24 @@ int main(int argc, char** argv) {
                                 send_action(act::move_fleets(seat, *fleet_origin, n, steps));
                             if (n > 1 && item("Déplacer ici un seul bateau"))
                                 send_action(act::move_fleets(seat, *fleet_origin, 1, steps));
+                            if (it->second.size() == 1 && n > 0 && item("Avancer case par case (lâcher des bateaux)…")) {
+                                session = {};
+                                session.active = true;
+                                session.origin = *fleet_origin;
+                                session.pos = *ctx_hex;
+                                session.count = session.carried = n;
+                                session.steps.push_back({*ctx_hex, 0, 0});
+                            }
+                        }
+                    }
+                    if (god == "poseidon" && session.active && !isl && session.steps.size() < 3) {
+                        std::set<iraklia::Hex> enemies, blocked;
+                        for (const auto& [pos, f] : v.fleets) if (f.first != seat) enemies.insert(pos);
+                        if (v.kraken) blocked.insert(*v.kraken);
+                        if (iraklia::reachable_in(*board, session.pos, 1, enemies, blocked).count(*ctx_hex) && item("Avancer ici (étape suivante)")) {
+                            session.steps.push_back({*ctx_hex, 0, 0});
+                            session.pos = *ctx_hex;
+                            session.picked_here = false;
                         }
                     }
                     if (god == "ares" && troop_origin && isl && isl != *troop_origin && troop_reach.count(isl)) {
@@ -918,6 +972,10 @@ int main(int argc, char** argv) {
                     for (const auto& t : it->second.tiles) glow(t, sf::Color(255, 255, 255, 60), 0.55f);
             for (const auto& [cell, path] : fleet_reach) glow(cell, sf::Color(255, 230, 80, 140), 0.45f);
             if (fleet_origin) glow(*fleet_origin, sf::Color(255, 255, 255, 90), 0.62f);
+            if (session.active) {  // chemin déjà parcouru : points et trait
+                glow(session.origin, sf::Color(255, 255, 255, 120), 0.5f);
+                for (const auto& st : session.steps) glow(st.to, sf::Color(120, 255, 140, 170), st.to == session.pos ? 0.5f : 0.3f);
+            }
             // Aperçu : le chemin vers la case survolée.
             if (const auto hv = hovered ? fleet_reach.find(*hovered) : fleet_reach.end(); hv != fleet_reach.end())
                 for (const auto& c : hv->second) glow(c, sf::Color(255, 255, 255, 230), 0.2f);

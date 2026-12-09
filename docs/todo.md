@@ -39,9 +39,9 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 
 - [ ] **Piste des créatures** dessinée (3 cartes 4/3/2 PO, noms et effets en français) et
       **consultation de la défausse** (clic sur la pile).
-- [ ] **Déplacement avec « lâcher »** : déplacer une flotte case par case (jusqu'à 3 cases pour 1 PO)
-      avec un bouton « lâcher un bateau » qui laisse un bateau sur la case courante (`FleetStep.drop`),
-      idem pour les armées ; une flotte qui ne bouge pas est regroupée en fin de tour.
+- [ ] Déplacement case par case : fait pour les flottes (clic droit > « Avancer case par case… »,
+      boutons lâcher / ramasser, valider). Reste : regrouper les flottes immobiles en fin de tour
+      si on veut un affichage fusionné, et valider à la main avec de vrais clics.
 - [ ] Menu clic droit : étendre aux autres actions (prêtres, philosophes, créatures, Métropole,
       retraite, choix de l'île d'Apollon...). Fait : déplacer, recruter, construire.
 
