@@ -18,6 +18,8 @@ Un message mal formé ou de version inconnue reçoit un `error` ; la connexion r
 | `ping`  | client → serveur | `seq: int`    | Test de liaison               |
 | `pong`  | serveur → client | `seq: int`    | Réponse à `ping` (même `seq`) |
 | `error` | serveur → client | `reason: str` | Rejet d'un message            |
+| `get_board` | client → serveur | `players: int` | Demande la carte de ce nombre de joueurs (`error` si indisponible) |
+| `board` | serveur → client | `board: map` | Carte au format de `docs/board.md` |
 
 ## À venir
 

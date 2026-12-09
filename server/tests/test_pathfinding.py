@@ -1,0 +1,67 @@
+from iraklia.hexgrid import Hex
+from iraklia.pathfinding import army_destinations, find_path
+
+from .boards import make_board
+
+# Une rangée de mer (0..6, 0) et (0..6, 1) ; une île au milieu de la rangée y=0.
+SEA_ROW = [(x, y) for y in range(3) for x in range(7) if (x, y) != (3, 0)]
+BOARD = make_board(SEA_ROW, {1: [(3, 0)]})
+
+
+def test_straight_path() -> None:
+    path = find_path(BOARD, Hex(0, 1), Hex(6, 1))
+    assert path is not None
+    assert path[0] == Hex(0, 1) and path[-1] == Hex(6, 1)
+    assert len(path) == 7
+
+
+def test_path_is_contiguous_and_shortest() -> None:
+    path = find_path(BOARD, Hex(0, 0), Hex(6, 0))
+    assert path is not None
+    assert all(a in b.neighbors() for a, b in zip(path, path[1:], strict=False))
+    assert Hex(3, 0) not in path  # contourne l'île
+    assert len(path) - 1 == 7  # la ligne droite (6 pas) est coupée par l'île : +1
+
+
+def test_same_start_and_goal() -> None:
+    assert find_path(BOARD, Hex(1, 1), Hex(1, 1)) == [Hex(1, 1)]
+
+
+def test_land_or_off_map_is_unreachable() -> None:
+    assert find_path(BOARD, Hex(0, 1), Hex(3, 0)) is None
+    assert find_path(BOARD, Hex(0, 1), Hex(99, 99)) is None
+
+
+def test_enemy_fleet_is_a_wall_but_can_be_the_destination() -> None:
+    corridor = make_board([(x, 0) for x in range(5)], {})
+    enemy = [Hex(2, 0)]
+    assert find_path(corridor, Hex(0, 0), Hex(4, 0), enemy) is None
+    assert find_path(corridor, Hex(0, 0), Hex(2, 0), enemy) == [Hex(0, 0), Hex(1, 0), Hex(2, 0)]
+
+
+def test_enemy_wall_forces_detour_or_blocks() -> None:
+    assert find_path(BOARD, Hex(0, 1), Hex(6, 1), [Hex(3, 1)]) is not None  # passe par y=2
+    wall = [Hex(3, 1), Hex(3, 2)]  # avec l'île en (3,0), toute la colonne x=3 est fermée
+    assert find_path(BOARD, Hex(0, 1), Hex(6, 1), wall) is None
+
+
+# --- armées -------------------------------------------------------------------------------
+ARCHI = make_board(
+    [(x, 0) for x in range(1, 6)],
+    {1: [(0, 0)], 2: [(6, 0)], 3: [(3, 1)]},
+)
+
+
+def test_army_needs_a_chain_of_own_fleets() -> None:
+    assert army_destinations(ARCHI, [], 1) == set()
+    assert army_destinations(ARCHI, [Hex(1, 0)], 1) == set()  # île 3 et 2 trop loin
+    chain = [Hex(x, 0) for x in range(1, 6)]
+    assert army_destinations(ARCHI, chain, 1) == {2, 3}
+
+
+def test_chain_must_touch_the_starting_island() -> None:
+    assert army_destinations(ARCHI, [Hex(x, 0) for x in range(2, 6)], 1) == set()
+
+
+def test_broken_chain() -> None:
+    assert army_destinations(ARCHI, [Hex(1, 0), Hex(2, 0), Hex(4, 0), Hex(5, 0)], 1) == {3}

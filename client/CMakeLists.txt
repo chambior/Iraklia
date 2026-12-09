@@ -38,14 +38,14 @@ FetchContent_MakeAvailable(SFML imgui)
 FetchContent_MakeAvailable(ImGui-SFML json IXWebSocket)
 
 # --- Bibliothèque protocole (sans dépendance graphique, testable) ---
-add_library(iraklia_protocol INTERFACE)
-target_include_directories(iraklia_protocol INTERFACE src)
-target_link_libraries(iraklia_protocol INTERFACE nlohmann_json::nlohmann_json)
+add_library(iraklia_core INTERFACE)
+target_include_directories(iraklia_core INTERFACE src)
+target_link_libraries(iraklia_core INTERFACE nlohmann_json::nlohmann_json)
 
 # --- Exécutable ---
-add_executable(iraklia-client src/main.cpp src/net.cpp)
+add_executable(iraklia-client src/main.cpp src/net.cpp src/board_view.cpp)
 target_link_libraries(iraklia-client PRIVATE
-    iraklia_protocol SFML::Graphics SFML::Window SFML::System ImGui-SFML::ImGui-SFML ixwebsocket)
+    iraklia_core SFML::Graphics SFML::Window SFML::System ImGui-SFML::ImGui-SFML ixwebsocket)
 if(MSVC)
     target_compile_options(iraklia-client PRIVATE /W4 /utf-8)
 endif()
@@ -53,5 +53,11 @@ endif()
 # --- Tests ---
 enable_testing()
 add_executable(protocol_tests tests/protocol_tests.cpp)
-target_link_libraries(protocol_tests PRIVATE iraklia_protocol)
+target_link_libraries(protocol_tests PRIVATE iraklia_core)
 add_test(NAME protocol COMMAND protocol_tests)
+
+add_executable(board_tests tests/board_tests.cpp)
+target_link_libraries(board_tests PRIVATE iraklia_core)
+target_compile_definitions(board_tests PRIVATE
+    MAP_5P="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps/5p.json")
+add_test(NAME board COMMAND board_tests)

@@ -15,7 +15,9 @@ inline constexpr int kVersion = 1;
 struct Ping { std::int64_t seq; };
 struct Pong { std::int64_t seq; };
 struct Error { std::string reason; };
-using Message = std::variant<Ping, Pong, Error>;
+struct GetBoard { std::int64_t players; };
+struct BoardMsg { nlohmann::json board; };
+using Message = std::variant<Ping, Pong, Error, GetBoard, BoardMsg>;
 
 inline std::vector<std::uint8_t> encode(const Message& msg) {
     nlohmann::json j{{"v", kVersion}};
@@ -24,7 +26,9 @@ inline std::vector<std::uint8_t> encode(const Message& msg) {
             using T = std::decay_t<decltype(m)>;
             if constexpr (std::is_same_v<T, Ping>) { j["type"] = "ping"; j["seq"] = m.seq; }
             else if constexpr (std::is_same_v<T, Pong>) { j["type"] = "pong"; j["seq"] = m.seq; }
-            else { j["type"] = "error"; j["reason"] = m.reason; }
+            else if constexpr (std::is_same_v<T, Error>) { j["type"] = "error"; j["reason"] = m.reason; }
+            else if constexpr (std::is_same_v<T, GetBoard>) { j["type"] = "get_board"; j["players"] = m.players; }
+            else { j["type"] = "board"; j["board"] = m.board; }
         },
         msg);
     return nlohmann::json::to_msgpack(j);
@@ -39,6 +43,8 @@ inline std::optional<Message> decode(const std::uint8_t* data, std::size_t size)
         if (type == "ping") return Ping{j.at("seq").get<std::int64_t>()};
         if (type == "pong") return Pong{j.at("seq").get<std::int64_t>()};
         if (type == "error") return Error{j.value("reason", std::string{})};
+        if (type == "get_board") return GetBoard{j.at("players").get<std::int64_t>()};
+        if (type == "board" && j.at("board").is_object()) return BoardMsg{j.at("board")};
     } catch (const nlohmann::json::exception&) {
     }
     return std::nullopt;

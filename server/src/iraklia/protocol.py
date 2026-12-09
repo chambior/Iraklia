@@ -32,7 +32,21 @@ class Error:
     reason: str
 
 
-Message = Ping | Pong | Error
+@dataclass(frozen=True)
+class GetBoard:
+    """Client -> serveur : demande la carte pour ce nombre de joueurs."""
+
+    players: int
+
+
+@dataclass(frozen=True)
+class BoardMessage:
+    """Serveur -> client : carte (format JSON de docs/board.md) dans le champ `board`."""
+
+    board: dict[str, Any]
+
+
+Message = Ping | Pong | Error | GetBoard | BoardMessage
 
 
 def encode(msg: Message) -> bytes:
@@ -43,6 +57,10 @@ def encode(msg: Message) -> bytes:
             body = {"type": "pong", "seq": seq}
         case Error(reason):
             body = {"type": "error", "reason": reason}
+        case GetBoard(players):
+            body = {"type": "get_board", "players": players}
+        case BoardMessage(board):
+            body = {"type": "board", "board": board}
     return msgpack.packb({"v": PROTOCOL_VERSION, **body})  # type: ignore[no-any-return]
 
 
@@ -69,5 +87,12 @@ def decode(raw: bytes) -> Message:
             return Pong(_int(data, "seq"))
         case "error":
             return Error(str(data.get("reason", "")))
+        case "get_board":
+            return GetBoard(_int(data, "players"))
+        case "board":
+            board = data.get("board")
+            if not isinstance(board, dict):
+                raise ProtocolError("champ 'board' map attendue")
+            return BoardMessage(board)
         case other:
             raise ProtocolError(f"type inconnu : {other!r}")

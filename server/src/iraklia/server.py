@@ -8,7 +8,18 @@ import logging
 from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
-from .protocol import Error, Message, Ping, Pong, ProtocolError, decode, encode
+from .board import MapError, load_map_dict
+from .protocol import (
+    BoardMessage,
+    Error,
+    GetBoard,
+    Message,
+    Ping,
+    Pong,
+    ProtocolError,
+    decode,
+    encode,
+)
 
 log = logging.getLogger("iraklia")
 
@@ -18,6 +29,11 @@ def handle(msg: Message) -> Message | None:
     match msg:
         case Ping(seq):
             return Pong(seq)
+        case GetBoard(players):
+            try:
+                return BoardMessage(load_map_dict(players))
+            except MapError as exc:
+                return Error(str(exc))
         case _:
             return Error("message inattendu côté serveur")
 
