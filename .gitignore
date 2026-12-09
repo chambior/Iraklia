@@ -15,3 +15,5 @@ assets/private/
 # Références sous copyright (aides de jeu, livrets) : usage local uniquement
 docs/private/
 docs/aideDeJeu*
+docs/*.pdf
+docs/Aide_de_jeu*
