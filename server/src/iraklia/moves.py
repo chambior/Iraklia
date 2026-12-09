@@ -105,6 +105,17 @@ def _pay(state: GameState, player: int, cost: int) -> GameState:
     return replace(state, players=tuple(players))
 
 
+def slot_cost(building: Building, island_size: int) -> int:
+    """Emplacements occupés : 1 par bâtiment ; la Métropole en prend 2 (1 si l'île a une case)."""
+    if building is Building.METROPOLIS:
+        return 1 if island_size == 1 else 2
+    return 1
+
+
+def slots_used(buildings: tuple[Building, ...], island_size: int) -> int:
+    return sum(slot_cost(b, island_size) for b in buildings)
+
+
 def _recruited(state: GameState, count: int) -> TurnState:
     return replace(state.turn, recruited=state.turn.recruited + count)
 
@@ -208,7 +219,8 @@ def place_metropolis(
 ) -> dict[int, tuple[Building, ...]]:
     """Ajoute une Métropole sur `island` (copie des bâtiments, l'état n'est pas modifié).
 
-    Si l'île est pleine, un bâtiment est détruit (le premier) pour faire de la place. Si l'île a
+    La Métropole occupe 2 emplacements (1 sur une île d'une case). S'il n'y a pas la place, des
+    bâtiments sont détruits (les premiers de la liste) jusqu'à ce qu'elle tienne. Si l'île a
     déjà une Métropole : on doit choisir une autre île du joueur sans Métropole ; s'il n'y en a pas,
     la nouvelle « écrase » l'ancienne et rien ne change.
     """
@@ -220,7 +232,9 @@ def place_metropolis(
         ]
         require(not free_choice, "il faut choisir une île sans Métropole")
         return buildings
-    if len(current) >= state.board.islands[island].size:
+    size = state.board.islands[island].size
+    need = slot_cost(Building.METROPOLIS, size)
+    while size - slots_used(tuple(current), size) < need:
         current.pop(0)
     current.append(Building.METROPOLIS)
     return {**buildings, island: tuple(current)}
@@ -231,8 +245,9 @@ def build(state: GameState, a: Build) -> tuple[GameState, list[Event]]:
     require(god in GOD_BUILDING, "ce dieu ne permet pas de construire")
     building = GOD_BUILDING[god]
     require(state.island_owner.get(a.island) == a.player, f"l'île {a.island} n'est pas au joueur")
+    size = state.board.islands[a.island].size
     require(
-        len(state.buildings[a.island]) < state.board.islands[a.island].size,
+        size - slots_used(state.buildings[a.island], size) >= slot_cost(building, size),
         "plus d'emplacement libre sur cette île",
     )
     buildings = {**state.buildings, a.island: (*state.buildings[a.island], building)}

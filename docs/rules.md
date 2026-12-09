@@ -18,7 +18,8 @@ même cycle, celui qui a le plus de PO l'emporte. La partie n'est jamais arrêt�
 - Par joueur : 8 flottes, 8 troupes, 3 marqueurs territoire, 1 ou 2 pions Offrande.
 - **Plateau** : cases de mer et îles. Une île compte comme **une seule case** quelle que soit sa
   taille : un Port agit sur toutes les mers qui la bordent, une troupe protège toute l'île.
-  Chaque île porte 1 à 4 emplacements de bâtiment, dont un réservé à la Métropole.
+  Chaque île a un emplacement de bâtiment par case ; la Métropole en occupe deux (un seul sur une île
+  d'une case).
 - **Revenus** : marqueurs prospérité sur les îles (certaines en ont à l'origine, Apollon en
   ajoute) et sur certaines cases de mer « commerce maritime ».
 - Cartes : 17 créatures (voir §6), 16 Prêtres, 16 Philosophes. 4 tuiles Dieux : Poséidon, Arès,
@@ -188,11 +189,15 @@ Encore ouvert :
 1. **Dernière île et Métropole** : seule la situation « le conquérant a déjà une Métropole et l'île
    visée en a une » est décrite ; d'autres cas gagnants sont-ils permis ?
 2. **Revenu à 2 joueurs** (Apollon) : mêmes montants que dans le jeu à plus de joueurs ?
-3. **Emplacements de bâtiments par île** : le moteur en compte autant que de cases de l'île (comme
-   l'ancien serveur). À vérifier sur le plateau (une île à 1 case a-t-elle bien 1 emplacement ?).
-4. **Choix lors d'une Métropole** : quels bâtiments retirer (un de chaque type) et lequel détruire si
-   l'île est pleine sont choisis automatiquement (île de la Métropole d'abord, puis numéro d'île).
-   Le joueur devrait pouvoir choisir : à ajouter si le jeu l'exige.
+3. **Emplacements** : une case de bâtiment par case d'île. La Métropole en écrase **deux** (un seul
+   sur une île d'une case). Confirmé de mémoire, à revérifier sur le plateau.
+4. **Qui choisit les bâtiments détruits ?** Le livret dit seulement « détruire un ou plusieurs de ses
+   bâtiments pour libérer un emplacement ». Si le cadre de la Métropole est à un endroit fixe de
+   l'île, ce sont les bâtiments qui s'y trouvent qui sont détruits, et le choix s'est fait plus tôt,
+   quand le joueur a posé ses bâtiments. Le moteur ne modélise pas les positions : il détruit
+   automatiquement les premiers bâtiments de l'île jusqu'à ce que la Métropole tienne.
+   En revanche, le **choix des 4 bâtiments à retirer** pour une Métropole économique (par exemple
+   quel Port quand on en a deux) est un vrai choix du joueur, à ajouter.
 5. **Mise en place à 2 joueurs** et plateaux à 3 et 4 joueurs : cartes à redessiner (voir
    `docs/board.md`) ; le moteur ne gère pour l'instant que 3 à 5 joueurs.
 
