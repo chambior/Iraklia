@@ -1,0 +1,57 @@
+cmake_minimum_required(VERSION 3.24)
+project(IrakliaClient VERSION 0.0.1 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
+include(FetchContent)
+set(FETCHCONTENT_QUIET OFF)
+
+# --- Dépendances (versions épinglées) ---
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(SFML
+    GIT_REPOSITORY https://github.com/SFML/SFML.git GIT_TAG 3.0.2 GIT_SHALLOW ON)
+set(SFML_BUILD_AUDIO OFF CACHE BOOL "" FORCE)
+set(SFML_BUILD_NETWORK OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git GIT_TAG v1.91.9 GIT_SHALLOW ON)
+set(IMGUI_DIR ${CMAKE_BINARY_DIR}/_deps/imgui-src CACHE PATH "" FORCE)
+
+FetchContent_Declare(ImGui-SFML
+    GIT_REPOSITORY https://github.com/SFML/imgui-sfml.git GIT_TAG v3.0 GIT_SHALLOW ON)
+set(IMGUI_SFML_FIND_SFML OFF CACHE BOOL "" FORCE)
+set(IMGUI_SFML_IMGUI_DEAR_DIR ${IMGUI_DIR} CACHE PATH "" FORCE)
+
+FetchContent_Declare(json
+    GIT_REPOSITORY https://github.com/nlohmann/json.git GIT_TAG v3.11.3 GIT_SHALLOW ON)
+
+FetchContent_Declare(IXWebSocket
+    GIT_REPOSITORY https://github.com/machinezone/IXWebSocket.git GIT_TAG v11.4.6 GIT_SHALLOW ON)
+set(USE_TLS OFF CACHE BOOL "" FORCE)   # TLS via reverse proxy (wss) à terme ; voir docs/adr
+set(USE_ZLIB OFF CACHE BOOL "" FORCE)  # pas de permessage-deflate pour l'instant
+
+FetchContent_MakeAvailable(SFML imgui)
+FetchContent_MakeAvailable(ImGui-SFML json IXWebSocket)
+
+# --- Bibliothèque protocole (sans dépendance graphique, testable) ---
+add_library(iraklia_protocol INTERFACE)
+target_include_directories(iraklia_protocol INTERFACE src)
+target_link_libraries(iraklia_protocol INTERFACE nlohmann_json::nlohmann_json)
+
+# --- Exécutable ---
+add_executable(iraklia-client src/main.cpp src/net.cpp)
+target_link_libraries(iraklia-client PRIVATE
+    iraklia_protocol SFML::Graphics SFML::Window SFML::System ImGui-SFML::ImGui-SFML ixwebsocket)
+if(MSVC)
+    target_compile_options(iraklia-client PRIVATE /W4 /utf-8)
+endif()
+
+# --- Tests ---
+enable_testing()
+add_executable(protocol_tests tests/protocol_tests.cpp)
+target_link_libraries(protocol_tests PRIVATE iraklia_protocol)
+add_test(NAME protocol COMMAND protocol_tests)

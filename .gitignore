@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+build/
+out/
+.vs/
+*.user
+# Assets sous copyright : ne jamais committer
+assets/private/
+*.egg-info/
