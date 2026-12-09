@@ -1,0 +1,19 @@
+# ADR 0002 — Moteur de jeu
+
+**Statut** : accepté
+
+- **API** : `apply(state, action, rng) -> (state, events)`. Pur, sans I/O. Une action illégale lève
+  `IllegalAction` sans rien modifier ; le serveur la transformera en message `error`.
+- **État immuable** : `GameState` (dataclass figée), jamais muté ; chaque action produit un nouvel
+  état. Les dictionnaires internes ne sont pas mutés après construction.
+- **Hasard injecté** : tout tirage (pioche, dieux, ordre initial) passe par un `random.Random` fourni
+  par l'appelant. À graine égale, la partie est rejouable à l'identique (tests, replays, bots).
+- **Évènements** : le moteur renvoie la liste de ce qui s'est passé (`CycleStarted`, `BidPlaced`,
+  `BidDisplaced`, `OfferingsPaid`, `ApolloIncome`, `GameWon`…). Les clients n'ont pas à déduire.
+- **Le cycle s'enchaîne tout seul** : le dernier `EndTurn` d'un cycle vérifie la victoire puis
+  ouvre le cycle suivant (créatures, dieux, revenus), évènements compris.
+- **Périmètre actuel** : cycle, piste des créatures, ordre des dieux (3 à 5 joueurs), revenus,
+  offrandes (surenchère et chaîne de délogements), Apollon, victoire. Recruter, construire, déplacer,
+  combattre et jouer les créatures viennent au jalon suivant ; d'ici là le tour d'actions d'un dieu
+  se termine par `EndTurn`. Le jeu à 2 joueurs lève `NotImplementedError`.
+- **Règles** : `docs/rules.md` est la référence ; chaque règle qui y figure a un test.

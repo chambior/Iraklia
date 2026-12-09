@@ -1,0 +1,69 @@
+"""État d'une partie. Structures de données uniquement : aucune règle ici.
+
+Les états sont traités comme immuables : on ne modifie jamais un état, on en produit un nouveau
+(`dataclasses.replace`). Les dictionnaires ne doivent pas être mutés après construction.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+from .board import Board
+from .cards import Building, Creature, God
+from .hexgrid import Hex
+
+
+class Phase(StrEnum):
+    OFFERINGS = "offerings"
+    ACTIONS = "actions"
+    FINISHED = "finished"
+
+
+@dataclass(frozen=True)
+class PlayerState:
+    id: int
+    gold: int
+    priests: int = 0
+    philosophers: int = 0
+
+
+@dataclass(frozen=True)
+class Bid:
+    player: int
+    amount: int
+
+
+@dataclass(frozen=True)
+class GameState:
+    board: Board
+    players: tuple[PlayerState, ...]  # index = id - 1
+    island_owner: dict[int, int]  # île -> joueur (0 = neutre)
+    buildings: dict[int, tuple[Building, ...]]
+    extra_prosperity: dict[int, int]  # marqueurs ajoutés par Apollon
+    fleets: dict[Hex, tuple[int, int]]  # case de mer -> (joueur, nombre)
+    troops: dict[int, tuple[int, int]]  # île -> (joueur, nombre)
+
+    cycle: int
+    phase: Phase
+    turn_order: tuple[int, ...]  # ordre des offrandes du cycle
+    creature_track: tuple[Creature | None, ...]  # 3 cases : 4, 3, 2 PO
+    creature_draw: tuple[Creature, ...]
+    creature_discard: tuple[Creature, ...]
+    gods_visible: tuple[God, ...]  # dieux « principaux » en jeu, dans l'ordre de la piste
+    gods_hidden: tuple[God, ...]  # face cachée (3 et 4 joueurs)
+
+    bids: dict[God, Bid] = field(default_factory=dict)  # offrandes courantes (hors Apollon)
+    apollo_order: tuple[int, ...] = ()  # joueurs ayant pris Apollon, dans l'ordre
+    bid_cursor: int = 0  # prochain joueur de turn_order à miser
+    displaced: tuple[int, God] | None = None  # (joueur délogé, dieu perdu)
+    action_order: tuple[tuple[int, God], ...] = ()
+    action_cursor: int = 0
+    winners: tuple[int, ...] = ()
+
+    def player(self, player_id: int) -> PlayerState:
+        return self.players[player_id - 1]
+
+    @property
+    def player_count(self) -> int:
+        return len(self.players)

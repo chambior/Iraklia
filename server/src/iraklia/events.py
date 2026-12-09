@@ -1,0 +1,74 @@
+"""Évènements produits par le moteur (ce que les clients voient arriver)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .cards import Creature, God
+
+
+@dataclass(frozen=True)
+class CycleStarted:
+    cycle: int
+    turn_order: tuple[int, ...]
+    gods: tuple[God, ...]  # dieux visibles, dans l'ordre de la piste
+    creatures: tuple[Creature | None, ...]  # cases de la piste (4, 3, 2 PO)
+
+
+@dataclass(frozen=True)
+class IncomeReceived:
+    player: int
+    amount: int
+
+
+@dataclass(frozen=True)
+class BidPlaced:
+    player: int
+    god: God
+    amount: int
+
+
+@dataclass(frozen=True)
+class BidDisplaced:
+    player: int  # doit immédiatement miser sur un autre dieu
+    god: God
+
+
+@dataclass(frozen=True)
+class OfferingsPaid:
+    payments: tuple[tuple[int, int], ...]  # (joueur, PO payés)
+
+
+@dataclass(frozen=True)
+class ActionsStarted:
+    order: tuple[tuple[int, God], ...]  # (joueur, dieu) dans l'ordre d'action
+
+
+@dataclass(frozen=True)
+class ApolloIncome:
+    player: int
+    amount: int
+    prosperity_island: int | None  # île bénie (premier joueur d'Apollon du cycle)
+
+
+@dataclass(frozen=True)
+class TurnEnded:
+    player: int
+
+
+@dataclass(frozen=True)
+class GameWon:
+    winners: tuple[int, ...]
+
+
+Event = (
+    CycleStarted
+    | IncomeReceived
+    | BidPlaced
+    | BidDisplaced
+    | OfferingsPaid
+    | ActionsStarted
+    | ApolloIncome
+    | TurnEnded
+    | GameWon
+)

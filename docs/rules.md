@@ -175,23 +175,21 @@ défaussées, figurines retirées. Le Kraken fait exception (voir plus bas).
 | **Polyphème** | Les flottes adjacentes à l'île sont repoussées d'une case, aucune flotte ne peut y accoster. Le joueur qui l'a joué les déplace dans l'ordre et la direction de son choix ; deux flottes de couleurs différentes ne partagent pas une case ; un déplacement impossible détruit la flotte. |
 | **Kraken** | Se pose sur une case de mer : les flottes présentes sont détruites (pions rendus). Pour chaque PO de plus, il avance d'une case en détruisant les flottes rencontrées. Il reste ensuite sur sa case, interdite à toute flotte jusqu'à ce qu'on le rejoue ; le joueur suivant qui l'appelle peut le faire replonger et réapparaître où il veut. |
 
-## 7. Questions ouvertes (à vérifier sur le jeu)
+## 7. Points tranchés et questions ouvertes
 
-1. **18 cartes créature** d'après la liste du matériel, mais **17 créatures** différentes sur la
-   fiche. Une carte est-elle en double (laquelle) ou une carte spéciale ? Le moteur suppose 17
-   pour l'instant.
-2. **Dés spéciaux** : le livret ne donne pas les faces. L'ancien serveur utilisait
-   `[0, 1, 1, 2, 2, 3]` — à confirmer sur les vrais dés.
-3. **Kraken** : la fiche le traite à part des 4 autres figurines. Sa carte est-elle défaussée tout de
-   suite (comme une créature instantanée) pendant que la figurine reste en mer, ou gardée devant le
-   joueur ? Le moteur suppose la défausse immédiate.
-4. **Troupes isolées / flottes isolées** (Sirène) : « isolée » = sans autre flotte du même joueur
-   dans la case ? Nous retenons : seule flotte de ce joueur dans sa case.
-5. **Dernière île et Métropole** : seule la situation « le conquérant a déjà une Métropole et
-   l'île visée en a une » est décrite ; d'autres cas gagnants sont-ils permis ?
-6. **Revenu à 2 joueurs** (Apollon) : mêmes montants (1 ou 4 PO) que dans le jeu à plus de joueurs ?
-7. **Apollon** n'apparaît pas dans la partie « Pouvoirs des dieux » de la fiche : seules les règles du
-   livret le décrivent. Aucune autre action n'est possible avec lui.
+Confirmés sur le jeu physique :
+- **17 créatures** dans le jeu de base (aucune carte supplémentaire utile).
+- **Dés** : faces `0, 1, 1, 2, 2, 3`.
+- **Kraken** : sa carte est défaussée immédiatement ; seule la figurine reste en mer.
+- **Sirène** : « flotte isolée » = la seule flotte de ce joueur dans sa case.
+- **Apollon** : revenus de 1 PO (plusieurs îles) ou 4 PO (une seule île).
+
+Encore ouvert :
+1. **Dernière île et Métropole** : seule la situation « le conquérant a déjà une Métropole et l'île
+   visée en a une » est décrite ; d'autres cas gagnants sont-ils permis ?
+2. **Revenu à 2 joueurs** (Apollon) : mêmes montants que dans le jeu à plus de joueurs ?
+3. **Mise en place à 2 joueurs** et plateaux à 3 et 4 joueurs : cartes à redessiner (voir
+   `docs/board.md`) ; le moteur ne gère pour l'instant que 3 à 5 joueurs.
 
 ## 8. Pour les extensions
 

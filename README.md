@@ -30,6 +30,10 @@ Client (Windows, VS 2022 / Build Tools, CMake ≥ 3.24) :
 - M1 : plateau hexagonal, carte à 5 joueurs (3 et 4 : à refaire), pathfinding des flottes (A*) et
   accessibilité des armées, affichage de la carte dans le client. Voir `docs/board.md`.
 
+- M2 (en cours) : moteur de jeu pur et testé : cycle, piste des créatures, ordre des dieux, revenus,
+  offrandes, Apollon, victoire (`docs/rules.md`, `docs/adr/0002-moteur-de-jeu.md`). À venir :
+  recruter, construire, déplacer, combattre, créatures.
+
 ## Principes
 
 1. La logique de jeu est pure (`apply(state, action) -> (state, events)`), sans I/O, et testée.

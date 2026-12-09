@@ -1,0 +1,273 @@
+"""Moteur de jeu : `apply(state, action, rng) -> (state, events)`.
+
+Pur et sans I/O. Une action illégale lève `IllegalAction` et ne change rien.
+Périmètre actuel : cycle complet (créatures, dieux, revenus), offrandes, fin de cycle, Apollon,
+victoire. Les actions des autres dieux (recruter, construire, déplacer, combattre, créatures)
+viendront ensuite : pour l'instant leur tour se termine par `EndTurn`.
+"""
+
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass, replace
+
+from .board import Board
+from .cards import ALL_CREATURES, STARTING_GOLD, Building, God
+from .cycle import arrange_gods, income, refresh_creatures, shuffled
+from .events import (
+    ActionsStarted,
+    ApolloIncome,
+    BidDisplaced,
+    BidPlaced,
+    CycleStarted,
+    Event,
+    GameWon,
+    IncomeReceived,
+    OfferingsPaid,
+    TurnEnded,
+)
+from .state import Bid, GameState, Phase, PlayerState
+
+
+class IllegalAction(Exception):
+    """L'action n'est pas permise dans l'état courant."""
+
+
+@dataclass(frozen=True)
+class PlaceBid:
+    """Miser sur un dieu (amount ignoré, et doit valoir 0, pour Apollon qui est gratuit)."""
+
+    player: int
+    god: God
+    amount: int = 0
+
+
+@dataclass(frozen=True)
+class EndTurn:
+    """Terminer son tour d'actions. Le premier joueur d'Apollon indique l'île à bénir."""
+
+    player: int
+    apollo_island: int | None = None
+
+
+Action = PlaceBid | EndTurn
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise IllegalAction(message)
+
+
+def offering_cost(player: PlayerState, amount: int) -> int:
+    """PO réellement payés pour une offrande : −1 par Prêtre, mais jamais moins de 1."""
+    return max(1, amount - player.priests)
+
+
+def new_game(board: Board, rng: random.Random) -> tuple[GameState, list[Event]]:
+    """Crée la partie et lance le premier cycle."""
+    count = board.players
+    if count < 3:
+        raise NotImplementedError("Le jeu à 2 joueurs n'est pas encore géré")
+    owner = {i.id: i.owner for i in board.islands.values()}
+    for player, island in board.armies:
+        owner[island] = player
+    state = GameState(
+        board=board,
+        players=tuple(PlayerState(p, STARTING_GOLD) for p in range(1, count + 1)),
+        island_owner=owner,
+        buildings={i: () for i in board.islands},
+        extra_prosperity={},
+        fleets={pos: (player, 1) for player, pos in board.fleets},
+        troops={island: (player, 1) for player, island in board.armies},
+        cycle=0,
+        phase=Phase.OFFERINGS,
+        turn_order=(),
+        creature_track=(None, None, None),
+        creature_draw=shuffled(ALL_CREATURES, rng),
+        creature_discard=(),
+        gods_visible=(),
+        gods_hidden=(),
+    )
+    return _begin_cycle(state, shuffled(range(1, count + 1), rng), rng)
+
+
+def _begin_cycle(
+    state: GameState, turn_order: tuple[int, ...], rng: random.Random
+) -> tuple[GameState, list[Event]]:
+    state = replace(state, cycle=state.cycle + 1)
+    state = refresh_creatures(state, rng)
+    visible, hidden = arrange_gods(
+        state.cycle, state.player_count, state.gods_visible, state.gods_hidden, rng
+    )
+    events: list[Event] = []
+    players = list(state.players)
+    for index, player in enumerate(players):
+        gain = income(state, player.id)
+        players[index] = replace(player, gold=player.gold + gain)
+        events.append(IncomeReceived(player.id, gain))
+    state = replace(
+        state,
+        players=tuple(players),
+        phase=Phase.OFFERINGS,
+        turn_order=turn_order,
+        gods_visible=visible,
+        gods_hidden=hidden,
+        bids={},
+        apollo_order=(),
+        bid_cursor=0,
+        displaced=None,
+        action_order=(),
+        action_cursor=0,
+    )
+    started = CycleStarted(state.cycle, turn_order, visible, state.creature_track)
+    return state, [started, *events]
+
+
+def apply(state: GameState, action: Action, rng: random.Random) -> tuple[GameState, list[Event]]:
+    _require(state.phase is not Phase.FINISHED, "la partie est terminée")
+    match action:
+        case PlaceBid():
+            return _place_bid(state, action)
+        case EndTurn():
+            return _end_turn(state, action, rng)
+
+
+# --- offrandes ---------------------------------------------------------------------------
+
+
+def _place_bid(state: GameState, a: PlaceBid) -> tuple[GameState, list[Event]]:
+    _require(state.phase is Phase.OFFERINGS, "ce n'est pas la phase d'offrandes")
+    _require(a.god is God.APOLLO or a.god in state.gods_visible, "dieu indisponible ce cycle")
+
+    if state.displaced is not None:
+        expected, lost_god = state.displaced
+        _require(a.god is not lost_god, "le joueur délogé doit miser sur un autre dieu")
+    else:
+        expected = state.turn_order[state.bid_cursor]
+    _require(a.player == expected, f"c'est au joueur {expected} de miser")
+
+    player = state.player(a.player)
+    knocked: Bid | None = None
+    if a.god is God.APOLLO:
+        _require(a.amount == 0, "Apollon ne demande aucune offrande")
+    else:
+        _require(a.amount >= 1, "une offrande vaut au moins 1")
+        knocked = state.bids.get(a.god)
+        _require(
+            knocked is None or a.amount > knocked.amount,
+            "il faut surenchérir sur l'offrande en cours",
+        )
+        _require(
+            offering_cost(player, a.amount) <= player.gold,
+            "offrande supérieure à ce que le joueur peut payer",
+        )
+
+    events: list[Event] = [BidPlaced(a.player, a.god, a.amount)]
+    bids = dict(state.bids)
+    apollo_order = state.apollo_order
+    if a.god is God.APOLLO:
+        apollo_order = (*apollo_order, a.player)
+    else:
+        bids[a.god] = Bid(a.player, a.amount)
+    displaced = None
+    if knocked is not None:
+        displaced = (knocked.player, a.god)
+        events.append(BidDisplaced(knocked.player, a.god))
+
+    cursor = state.bid_cursor + (0 if state.displaced is not None else 1)
+    state = replace(
+        state, bids=bids, apollo_order=apollo_order, bid_cursor=cursor, displaced=displaced
+    )
+    if displaced is None and cursor == len(state.turn_order):
+        state, closing = _close_offerings(state)
+        events += closing
+    return state, events
+
+
+def _close_offerings(state: GameState) -> tuple[GameState, list[Event]]:
+    payments: list[tuple[int, int]] = []
+    players = list(state.players)
+    for bid in state.bids.values():
+        cost = offering_cost(players[bid.player - 1], bid.amount)
+        players[bid.player - 1] = replace(
+            players[bid.player - 1], gold=players[bid.player - 1].gold - cost
+        )
+        payments.append((bid.player, cost))
+    order = tuple((state.bids[g].player, g) for g in state.gods_visible if g in state.bids)
+    order += tuple((p, God.APOLLO) for p in state.apollo_order)
+    state = replace(state, players=tuple(players), phase=Phase.ACTIONS, action_order=order)
+    return state, [OfferingsPaid(tuple(payments)), ActionsStarted(order)]
+
+
+# --- actions et fin de cycle -------------------------------------------------------------
+
+
+def _end_turn(state: GameState, a: EndTurn, rng: random.Random) -> tuple[GameState, list[Event]]:
+    _require(state.phase is Phase.ACTIONS, "ce n'est pas la phase d'actions")
+    expected, god = state.action_order[state.action_cursor]
+    _require(a.player == expected, f"c'est au joueur {expected} de jouer")
+
+    events: list[Event] = []
+    if god is God.APOLLO:
+        state, events = _apollo_income(state, a)
+    else:
+        _require(a.apollo_island is None, "île d'Apollon sans Apollon")
+    events.append(TurnEnded(a.player))
+
+    state = replace(state, action_cursor=state.action_cursor + 1)
+    if state.action_cursor == len(state.action_order):
+        state, closing = _end_cycle(state, rng)
+        events += closing
+    return state, events
+
+
+def _apollo_income(state: GameState, a: EndTurn) -> tuple[GameState, list[Event]]:
+    owned = [i for i, owner in state.island_owner.items() if owner == a.player]
+    first = state.apollo_order[0] == a.player
+    if first and owned:
+        _require(
+            a.apollo_island in owned, "le premier joueur d'Apollon doit choisir l'une de ses îles"
+        )
+    else:
+        _require(a.apollo_island is None, "pas de marqueur de prospérité pour ce joueur")
+    amount = 4 if len(owned) == 1 else 1
+    player = state.player(a.player)
+    players = list(state.players)
+    players[a.player - 1] = replace(player, gold=player.gold + amount)
+    extra = dict(state.extra_prosperity)
+    if a.apollo_island is not None:
+        extra[a.apollo_island] = extra.get(a.apollo_island, 0) + 1
+    state = replace(state, players=tuple(players), extra_prosperity=extra)
+    return state, [ApolloIncome(a.player, amount, a.apollo_island)]
+
+
+def metropolis_count(state: GameState, player: int) -> int:
+    return sum(
+        buildings.count(Building.METROPOLIS)
+        for island, buildings in state.buildings.items()
+        if state.island_owner.get(island) == player
+    )
+
+
+def _end_cycle(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
+    target = 3 if state.player_count == 2 else 2
+    finalists = [p.id for p in state.players if metropolis_count(state, p.id) >= target]
+    if finalists:
+        richest = max(state.player(p).gold for p in finalists)
+        winners = tuple(p for p in finalists if state.player(p).gold == richest)
+        return replace(state, phase=Phase.FINISHED, winners=winners), [GameWon(winners)]
+    # Le dernier à avoir joué ouvre les offrandes du cycle suivant.
+    next_order = tuple(player for player, _ in reversed(state.action_order))
+    return _begin_cycle(state, next_order, rng)
+
+
+__all__ = [
+    "Action",
+    "EndTurn",
+    "IllegalAction",
+    "PlaceBid",
+    "apply",
+    "metropolis_count",
+    "new_game",
+    "offering_cost",
+]

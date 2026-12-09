@@ -11,10 +11,11 @@ def make_board(
     sea: list[tuple[int, int]],
     islands: dict[int, list[tuple[int, int]]],
     fleets: list[tuple[int, int, int]] | None = None,
+    players: int = 2,
 ) -> Board:
     data: dict[str, Any] = {
         "version": 1,
-        "players": 2,
+        "players": players,
         "tiles": [{"x": x, "y": y, "kind": "sea"} for x, y in sea]
         + [
             {"x": x, "y": y, "kind": "land", "island": i}
