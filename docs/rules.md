@@ -1,0 +1,203 @@
+# Règles implémentées par Iraklia
+
+Référence du moteur de jeu (jeu de base, 2 à 5 joueurs). Texte rédigé dans nos propres mots à partir
+du livret et de la fiche récapitulative ; en cas de doute sur un point, c'est le jeu physique qui
+fait foi. Les points à vérifier sont regroupés en fin de document (**Questions ouvertes**).
+Les extensions (Hadès, Titans, Monuments) viendront dans des documents séparés.
+
+Les noms ci-dessous (« PO », « troupe », « flotte »…) sont ceux utilisés dans le code.
+
+## 1. But du jeu
+
+Posséder **2 Métropoles à la fin d'un cycle** (3 à 2 joueurs). Si plusieurs joueurs y arrivent le
+même cycle, celui qui a le plus de PO l'emporte. La partie n'est jamais arrêtée en milieu de cycle.
+
+## 2. Éléments
+
+- **PO** (pièces d'or) : secrètes ; chaque joueur en commence avec 5.
+- Par joueur : 8 flottes, 8 troupes, 3 marqueurs territoire, 1 ou 2 pions Offrande.
+- **Plateau** : cases de mer et îles. Une île compte comme **une seule case** quelle que soit sa
+  taille : un Port agit sur toutes les mers qui la bordent, une troupe protège toute l'île.
+  Chaque île porte 1 à 4 emplacements de bâtiment, dont un réservé à la Métropole.
+- **Revenus** : marqueurs prospérité sur les îles (certaines en ont à l'origine, Apollon en
+  ajoute) et sur certaines cases de mer « commerce maritime ».
+- Cartes : 17 créatures (voir §6), 16 Prêtres, 16 Philosophes. 4 tuiles Dieux : Poséidon, Arès,
+  Zeus, Athéna, plus Apollon qui a sa place fixe.
+- Bâtiments : Port, Forteresse, Temple, Université (10 de chaque), 10 Métropoles.
+- Dés spéciaux : un par combattant et par assaut (voir **Questions ouvertes**).
+
+### Mise en place
+
+Chaque joueur place 2 flottes et 2 troupes selon la carte (donc 2 îles de départ, 2 PO de revenu).
+Les pions Offrande sont mélangés au hasard pour fixer l'ordre du premier cycle. Cartes créatures
+mélangées en pioche.
+
+## 3. Déroulement d'un cycle
+
+1. **Piste des créatures** — 3 emplacements (coût 4, 3, 2 PO). La créature à 2 PO est défaussée si
+   elle n'a pas servi. Les autres glissent vers la droite, on complète avec la pioche (qu'on remélange
+   avec la défausse quand elle est vide). Au 1er cycle on ne pose qu'une carte (à 4 PO) ; au 2e on
+   pose une carte sur la case libérée si la première a été prise, sinon deux cartes (4 et 3 PO).
+2. **Piste des dieux** — on mélange les 4 dieux et on les range. À 4 joueurs le 4e est face cachée
+   et ouvrira le cycle suivant (les trois autres sont mélangés). À 3 joueurs les 2 premiers sont
+   visibles et les 2 autres cachés, ils jouent le cycle suivant, puis on retire au sort deux paires.
+3. **Revenus** — chaque joueur reçoit 1 PO par marqueur prospérité qu'il contrôle.
+4. **Offrandes** (enchères) — voir §4.
+5. **Actions** — les dieux agissent dans l'ordre de la piste (§5). Après avoir joué, le joueur place
+   son pion Offrande sur la case de la piste du tour de jeu qui a le numéro le plus élevé encore libre.
+   Le dernier joueur à agir ouvre donc les enchères au cycle suivant.
+6. **Fin de cycle** — si au moins un joueur a 2 Métropoles, la partie est finie.
+
+## 4. Offrandes
+
+Dans l'ordre du tour, chaque joueur place son pion Offrande sur un dieu avec une mise. Un dieu
+n'accorde ses faveurs qu'à la plus haute mise.
+
+- Surenchérir sur un dieu pris exige une mise strictement supérieure. Le joueur délogé reprend son
+  pion et doit **immédiatement** miser sur un **autre** dieu, ce qui peut en déloger un troisième,
+  etc. Toute la chaîne se résout avant que le joueur suivant ne joue.
+- Mise > 10 : marqueur territoire sur « 10+ », le pion Offrande donne l'excédent (13 = 10+ et 3).
+- **Apollon est gratuit** et plusieurs joueurs peuvent le prendre (case 1, puis 2, etc.).
+- Il est **interdit de miser plus que ce qu'on peut payer** (ce serait vérifiable à la fin).
+- Quand tout le monde est placé, chacun paie sa mise, **diminuée de 1 PO par Prêtre**, sans jamais
+  descendre sous 1 PO (sauf Apollon, gratuit).
+- À 2 joueurs, chacun a 2 pions et mise sur 2 dieux ; il peut déloger son propre pion.
+
+## 5. Actions des dieux
+
+Le gagnant d'un dieu enchaîne ses actions **dans l'ordre qu'il veut**, en les alternant à volonté,
+puis passe la main. Actions possibles : appeler des créatures, recruter, construire, action spéciale.
+
+| Dieu | Recruter | Construire | Action spéciale |
+|---|---|---|---|
+| **Poséidon** | 1 flotte gratuite ; la 2e coûte 1, la 3e 2, la 4e 3 PO (max 4 par tour, 8 en jeu) | Port | 1 PO : déplacer des flottes (max 3 cases) |
+| **Arès** | 1 troupe gratuite ; 2e : 2, 3e : 3, 4e : 4 PO (max 4 par tour, 8 en jeu) | Forteresse | 1 PO : déplacer des troupes d'une île à une autre |
+| **Zeus** | 1 Prêtre gratuit ; 1 de plus pour 4 PO | Temple | 1 PO : défausser une créature visible et la remplacer par la pioche |
+| **Athéna** | 1 Philosophe gratuit ; 1 de plus pour 4 PO | Université | — |
+| **Apollon** | — | — | revenus (voir plus bas) |
+
+- Construire coûte **2 PO** par bâtiment (plusieurs du même type permis, même sur une île).
+- Les actions spéciales de Poséidon, Arès et Zeus se répètent tant qu'on peut payer.
+- Nouvelle flotte : sur une case de mer adjacente à une île du joueur, vide ou occupée seulement par
+  ses flottes. Nouvelle troupe : sur une île du joueur.
+- **Apollon** : pas d'action autre que celle-ci. Il joue en dernier. Il donne 1 PO si le joueur a
+  plusieurs îles, **4 PO s'il n'en a qu'une**. Le **premier** joueur d'Apollon du cycle place en plus
+  un marqueur prospérité sur une île de son choix (+1 PO par cycle, définitif, cumulable).
+
+### Effets des bâtiments et des cartes
+
+- **Port** : +1 au dé du défenseur dans les batailles navales sur les mers voisines de l'île, par Port.
+- **Forteresse** : +1 au dé du défenseur dans les batailles sur l'île, par Forteresse.
+- **Temple** : −1 PO sur l'achat de créatures, une fois par Temple et par cycle ; **minimum 1 PO** par
+  créature, quel que soit le nombre de Temples.
+- **Université** : aucun pouvoir, mais elle compte pour la Métropole.
+- **Prêtre** : voir §4. **Philosophe** : le 4e est défaussé immédiatement contre une Métropole.
+
+### Déplacements
+
+- **Flottes (Poséidon)** : des flottes d'une même case partent ensemble, avancent de 3 cases au plus,
+  peuvent en ramasser ou en laisser en route. Entrer dans une case occupée par une flotte adverse
+  **met fin au mouvement** et lance une bataille navale. (Pathfinding : `find_path`.)
+- **Troupes (Arès)** : de tout ou partie des troupes d'une île vers une autre île **reliée par une
+  chaîne de flottes de leur couleur** (`army_destinations`).
+  - Débarquer sur une île sans troupe ennemie : on la prend sans combat, **même avec une
+    Forteresse**.
+  - Si on quitte entièrement l'île de départ, on y pose un marqueur territoire : elle reste à nous
+    tant que personne n'y débarque (une île possédée ne redevient jamais neutre).
+  - **Dernière île** : on n'attaque pas la dernière île d'un joueur, sauf si la conquête fait gagner
+    l'attaquant (par exemple, il a déjà une Métropole et l'île visée en a une).
+
+### Combat
+
+Assaut répété jusqu'à ce qu'il ne reste qu'un camp :
+1. Chaque camp lance un dé et ajoute son nombre de troupes (ou de flottes) engagées, plus les bonus de
+   Forteresse (défenseur sur l'île) ou de Port (défenseur en mer voisine).
+2. Le **plus petit total perd une unité** (rendue à sa réserve). À égalité, **les deux** en perdent une.
+3. S'il reste des unités des deux côtés, le **défenseur** peut battre en retraite, sinon l'attaquant
+   le peut, sinon nouvel assaut.
+   - Retraite terrestre : vers une île du joueur reliée par ses flottes à l'île du combat.
+   - Retraite navale : vers une case de mer adjacente vide ou contrôlée par lui.
+   - Sans destination valable, la retraite est impossible.
+4. Le vainqueur contrôle l'île ou la mer, et **gagne tous les bâtiments** de l'île.
+
+Si les deux camps s'annihilent sur une île, le défenseur la garde (marqueur à sa couleur) : elle lui
+rapporte et ses bâtiments fonctionnent, mais elle n'a plus de défense tant qu'il n'a pas recruté.
+
+### Métropoles
+
+Deux voies :
+- **Économique** : les 4 types de bâtiments (même répartis sur plusieurs îles) sont retirés et
+  remplacés par une Métropole sur un emplacement libre d'une île du joueur ; sans emplacement
+  libre, il détruit des bâtiments pour en faire un.
+- **Intellectuelle** : 4 Philosophes défaussés contre une Métropole, mêmes règles d'emplacement ; s'il
+  n'a qu'une île et qu'elle contient déjà une Métropole, les Philosophes sont simplement perdus.
+- **Conquête** : prendre une île qui en contient une.
+
+Une Métropole cumule les effets de tous les bâtiments.
+
+## 6. Créatures mythologiques
+
+Appeler une créature : payer le prix de son emplacement (4, 3 ou 2 PO, moins Temples), prendre la
+carte et **appliquer l'effet immédiatement** ; elle va ensuite à la défausse (on ne garde rien en
+main). Le gagnant d'un dieu peut en appeler plusieurs ; les derniers joueurs du cycle risquent de
+n'en plus trouver. Apollon ne permet pas d'en appeler.
+
+### Effets instantanés
+
+| Créature | Effet |
+|---|---|
+| **Sirène** | Retire une flotte **isolée** adverse du plateau et la remplace par une des nôtres (si la réserve est vide, on en reprend une ailleurs sur le plateau). |
+| **Pégase** | Déplace tout ou partie des troupes d'une île à une autre, **sans chaîne de flottes** ; seul moyen d'envahir sans Arès. |
+| **Géant** | Détruit un bâtiment (pas une Métropole). |
+| **Chimère** | Prend la carte de son choix dans la défausse et l'applique, puis remélange défausse et pioche. |
+| **Cyclope** | Remplace un de nos bâtiments par un autre type ; si on a ensuite 4 types différents, Métropole. |
+| **Sphinx** | « Revend » flottes, troupes, Prêtres, Philosophes à **2 PO l'unité** (pions en réserve, cartes à la pioche). |
+| **Harpie** | Retire une troupe du plateau (rendue à son propriétaire). |
+| **Griffon** | Vole la moitié (arrondie à l'inférieur) des PO d'un joueur, qui doit **montrer sa fortune** à tous. |
+| **Les Grées** | Touche de nouveau ses revenus, comme au début du cycle. |
+| **Satyre** | Vole un Philosophe au joueur de son choix. |
+| **Dryade** | Vole un Prêtre au joueur de son choix. |
+| **Sylphe** | Déplace nos flottes de **10 cases au total** ; seul moyen de bouger ses flottes sans Poséidon. |
+
+### Créatures à figurine (effet durable)
+
+Cinq créatures ont une figurine car leur effet reste sur le plateau. Quatre (Minotaure, Méduse,
+Chiron, Polyphème) suivent la même règle : on pose la figurine sur l'île de son choix, l'effet vaut
+tant qu'elle y est, jusqu'au début de notre prochain tour, et la carte n'est défaussée que lorsqu'on
+joue les actions de son dieu au cycle suivant. **Deux figurines sur la même île s'annulent** : cartes
+défaussées, figurines retirées. Le Kraken fait exception (voir plus bas).
+
+| Créature | Effet |
+|---|---|
+| **Minotaure** | Compte comme 2 troupes pour protéger l'île, ne bat jamais en retraite. En combat, les troupes du défenseur sont éliminées d'abord ; quand il ne reste que lui, il est éliminé si le défenseur perd un assaut de plus. |
+| **Méduse** | Les troupes de l'île ne peuvent pas être déplacées (on peut y débarquer). |
+| **Chiron** | Protège l'île contre Pégase, Géant et Harpie : aucun ne peut viser ses troupes ou bâtiments. |
+| **Polyphème** | Les flottes adjacentes à l'île sont repoussées d'une case, aucune flotte ne peut y accoster. Le joueur qui l'a joué les déplace dans l'ordre et la direction de son choix ; deux flottes de couleurs différentes ne partagent pas une case ; un déplacement impossible détruit la flotte. |
+| **Kraken** | Se pose sur une case de mer : les flottes présentes sont détruites (pions rendus). Pour chaque PO de plus, il avance d'une case en détruisant les flottes rencontrées. Il reste ensuite sur sa case, interdite à toute flotte jusqu'à ce qu'on le rejoue ; le joueur suivant qui l'appelle peut le faire replonger et réapparaître où il veut. |
+
+## 7. Questions ouvertes (à vérifier sur le jeu)
+
+1. **18 cartes créature** d'après la liste du matériel, mais **17 créatures** différentes sur la
+   fiche. Une carte est-elle en double (laquelle) ou une carte spéciale ? Le moteur suppose 17
+   pour l'instant.
+2. **Dés spéciaux** : le livret ne donne pas les faces. L'ancien serveur utilisait
+   `[0, 1, 1, 2, 2, 3]` — à confirmer sur les vrais dés.
+3. **Kraken** : la fiche le traite à part des 4 autres figurines. Sa carte est-elle défaussée tout de
+   suite (comme une créature instantanée) pendant que la figurine reste en mer, ou gardée devant le
+   joueur ? Le moteur suppose la défausse immédiate.
+4. **Troupes isolées / flottes isolées** (Sirène) : « isolée » = sans autre flotte du même joueur
+   dans la case ? Nous retenons : seule flotte de ce joueur dans sa case.
+5. **Dernière île et Métropole** : seule la situation « le conquérant a déjà une Métropole et
+   l'île visée en a une » est décrite ; d'autres cas gagnants sont-ils permis ?
+6. **Revenu à 2 joueurs** (Apollon) : mêmes montants (1 ou 4 PO) que dans le jeu à plus de joueurs ?
+7. **Apollon** n'apparaît pas dans la partie « Pouvoirs des dieux » de la fiche : seules les règles du
+   livret le décrivent. Aucune autre action n'est possible avec lui.
+
+## 8. Pour les extensions
+
+Hadès (modules : héros, objets magiques, créatures et prêtresses supplémentaires), Titans (jusqu'à 6
+joueurs, nouveau plateau) et Monuments modifient surtout des **données** (cartes, dieux, plateaux) et
+ajoutent quelques actions. Le moteur doit donc :
+- déclarer les créatures, les dieux et les bâtiments comme des données plutôt que du code en dur ;
+- permettre d'ajouter de nouveaux types d'action sans changer le cycle ;
+- paramétrer le nombre de joueurs, la taille du plateau et la condition de victoire.
