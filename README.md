@@ -29,3 +29,8 @@ Client (Windows, VS 2022 / Build Tools, CMake ≥ 3.24) :
 1. La logique de jeu est pure (`apply(state, action) -> (state, events)`), sans I/O, et testée.
 2. Le serveur est autoritaire ; le client affiche l'état et envoie des intentions.
 3. Le protocole est documenté dans `docs/protocol.md` et versionné.
+
+## Windows / PowerShell
+
+`python` peut pointer vers l'alias du Microsoft Store. Utilisez `py`, ou directement le venv :
+`server\.venv\Scripts\python -m iraklia.server`.
