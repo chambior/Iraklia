@@ -701,6 +701,11 @@ int main(int argc, char** argv) {
                                 send_action(act::build(seat, isl, free_slot));
                         }
                     }
+                    // Apollon : le premier joueur pose la corne d'abondance sur l'une de ses îles.
+                    if (god == "apollo" && !v.apollo_order.empty() && v.apollo_order.front() == seat && isl && owner_of(isl) == seat) {
+                        ++shown;
+                        if (ImGui::MenuItem("Poser la corne d'abondance ici")) { apollo_island = isl; open_end_from_menu = true; }
+                    }
                     if (shown == 0) ImGui::TextDisabled("Aucune action possible ici.");
                     ImGui::Separator();
                     if (ImGui::MenuItem("Terminer mon tour…")) open_end_from_menu = true;
