@@ -197,6 +197,21 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             if (!(bid != v.bids.end() && col == std::clamp(bid->second.amount > 10 ? bid->second.amount - 10 : bid->second.amount, 1, 10)))
                 text(t, font, std::to_string(col), c, 11, usable ? sf::Color(210, 180, 110) : sf::Color(90, 76, 60));
         }
+        // Le joueur délogé doit rejouer : son pion reste à sa place (fantôme) pour montrer le dieu
+        // qu'il ne peut pas reprendre et la mise à battre pour y revenir.
+        if (v.displaced && v.displaced->second == god) {
+            const int amount = v.displaced_amount;
+            const auto c = cell_center(g, i, std::clamp(amount > 10 ? amount - 10 : amount, 1, kTrackLevels));
+            const float r = cell_r * 1.15f;
+            auto ghost = player_color(v.displaced->first);
+            ghost.a = 110;
+            disc(t, c, r, ghost, player_color(v.displaced->first), 3.f);
+            text(t, font, std::to_string(amount), c, 13, {255, 255, 255, 190});
+            if (amount > 10) {
+                const auto pc = cell_center(g, i, kTrackLevels + 1);
+                rect(t, {{pc.x - r * 0.8f, pc.y - r * 0.8f}, {r * 1.6f, r * 1.6f}}, ghost, player_color(v.displaced->first));
+            }
+        }
         // Jetons posés : le pion d'offrande sur sa case, le marqueur territoire sur « +10 » au-delà de 10.
         if (bid != v.bids.end()) {
             const int amount = bid->second.amount;

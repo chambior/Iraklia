@@ -201,7 +201,7 @@ def _place_bid(state: GameState, a: PlaceBid) -> tuple[GameState, list[Event]]:
     require(a.god is God.APOLLO or a.god in state.gods_visible, "dieu indisponible ce cycle")
 
     if state.displaced is not None:
-        expected, lost_god = state.displaced
+        expected, lost_god, _ = state.displaced
         require(a.god is not lost_god, "le joueur délogé doit miser sur un autre dieu")
     else:
         expected = state.turn_order[state.bid_cursor]
@@ -233,7 +233,7 @@ def _place_bid(state: GameState, a: PlaceBid) -> tuple[GameState, list[Event]]:
         bids[a.god] = Bid(a.player, a.amount)
     displaced = None
     if knocked is not None:
-        displaced = (knocked.player, a.god)
+        displaced = (knocked.player, a.god, knocked.amount)
         events.append(BidDisplaced(knocked.player, a.god))
 
     cursor = state.bid_cursor + (0 if state.displaced is not None else 1)

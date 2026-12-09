@@ -131,7 +131,7 @@ def test_displaced_player_must_rebid_immediately_on_another_god() -> None:
     state = bid(state, rng, g1, 5)  # a
     state, events = apply(state, PlaceBid(b, g1, 6), rng)  # b déloge a
     assert BidDisplaced(a, g1) in events
-    assert state.displaced == (a, g1)
+    assert state.displaced == (a, g1, 5)
     with pytest.raises(IllegalAction):  # c ne peut pas passer devant le joueur délogé
         apply(state, PlaceBid(c, g2, 1), rng)
     with pytest.raises(IllegalAction):  # a ne peut pas rester sur le même dieu
@@ -150,7 +150,7 @@ def test_chain_of_displacements() -> None:
     state, events = apply(state, PlaceBid(c, g2, 3), rng)  # c déloge a
     assert BidDisplaced(a, g2) in events
     state, events = apply(state, PlaceBid(a, g1, 7), rng)  # a revient sur g1 et déloge b
-    assert BidDisplaced(b, g1) in events and state.displaced == (b, g1)
+    assert BidDisplaced(b, g1) in events and state.displaced == (b, g1, 6)
 
 
 def test_apollo_is_free_and_shared() -> None:

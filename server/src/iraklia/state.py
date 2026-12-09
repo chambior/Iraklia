@@ -90,7 +90,7 @@ class GameState:
     bids: dict[God, Bid] = field(default_factory=dict)  # offrandes courantes (hors Apollon)
     apollo_order: tuple[int, ...] = ()  # joueurs ayant pris Apollon, dans l'ordre
     bid_cursor: int = 0  # prochain joueur de turn_order à miser
-    displaced: tuple[int, God] | None = None  # (joueur délogé, dieu perdu)
+    displaced: tuple[int, God, int] | None = None  # (joueur délogé, dieu perdu, sa mise)
     action_order: tuple[tuple[int, God], ...] = ()
     action_cursor: int = 0
     turn: TurnState = field(default_factory=TurnState)

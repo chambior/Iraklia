@@ -48,6 +48,7 @@ struct GameView {
     std::vector<int> turn_order;
     int bid_cursor = 0;
     std::optional<std::pair<int, std::string>> displaced;  // (joueur délogé, dieu perdu)
+    int displaced_amount = 0;                              // sa mise, laissée en place en attendant
     std::vector<std::pair<int, std::string>> action_order;
     int action_cursor = 0;
     std::vector<int> apollo_order;
@@ -132,8 +133,10 @@ inline GameView game_view_from_json(const nlohmann::json& j) {
         v.bids[god] = {bid.at("player").get<int>(), bid.at("amount").get<int>()};
     v.turn_order = detail::ints(j.at("turn_order"));
     v.bid_cursor = j.at("bid_cursor").get<int>();
-    if (!j.at("displaced").is_null())
+    if (!j.at("displaced").is_null()) {
         v.displaced = std::pair{j.at("displaced").at(0).get<int>(), j.at("displaced").at(1).get<std::string>()};
+        v.displaced_amount = j.at("displaced").at(2).get<int>();
+    }
     for (const auto& a : j.at("action_order"))
         v.action_order.emplace_back(a.at(0).get<int>(), a.at(1).get<std::string>());
     v.action_cursor = j.at("action_cursor").get<int>();

@@ -31,6 +31,14 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 
 ## Client
 
+- [ ] **Piste des créatures** dessinée (3 cartes 4/3/2 PO, noms et effets en français) et
+      **consultation de la défausse** (clic sur la pile).
+- [ ] **Déplacement avec « lâcher »** : déplacer une flotte case par case (jusqu'à 3 cases pour 1 PO)
+      avec un bouton « lâcher un bateau » qui laisse un bateau sur la case courante (`FleetStep.drop`),
+      idem pour les armées ; une flotte qui ne bouge pas est regroupée en fin de tour.
+- [ ] Menu clic droit : étendre aux autres actions (prêtres, philosophes, créatures, Métropole,
+      retraite, choix de l'île d'Apollon...). Fait : déplacer, recruter, construire.
+
 - [ ] Piste des offrandes : faite. Reste : ordre des actions sur la piste, piste des créatures
       (espace libre sous les dieux), retrait des anciens boutons de mise du panneau de gauche.
 - [ ] Interface d'achat de créatures (aujourd'hui : zone de texte JSON brute).

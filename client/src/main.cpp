@@ -106,7 +106,6 @@ ImVec4 imcolor(int p) {
     return {c.r / 255.f, c.g / 255.f, c.b / 255.f, 1.f};
 }
 
-enum class Mode { None, FleetOrigin, FleetPath, TroopOrigin, TroopDest };
 
 }  // namespace
 
@@ -162,7 +161,8 @@ int main(int argc, char** argv) {
     iraklia::HexLayout layout;
 
     // Sélection et saisie d'actions.
-    Mode mode = Mode::None;
+    std::optional<iraklia::Hex> ctx_hex;  // case visée par le clic droit
+    bool open_ctx = false;
     std::optional<iraklia::Hex> hovered, sel_hex;
     int sel_island = 0;
     int bid_amount = 1, build_slot = 0, count = 1, slot_to_replace = 0, apollo_island = 0;
@@ -171,7 +171,6 @@ int main(int argc, char** argv) {
     std::map<iraklia::Hex, iraklia::Path> fleet_reach;  // destinations possibles de la flotte choisie
     std::set<int> troop_reach;                           // îles atteignables par l'armée choisie
     bool awaiting_reply = false;
-    int move_count = 1;                                  // nombre d'unités à déplacer
     char raw[512] = "{\"_\": \"EndTurn\", \"player\": 1}";
 
     std::filesystem::create_directories("logs");
@@ -198,7 +197,7 @@ int main(int argc, char** argv) {
         awaiting_reply = true;
         net.send(proto::ActionMsg{a});
     };
-    auto reset_input = [&] { mode = Mode::None; fleet_origin.reset(); troop_origin.reset(); plus10_god.reset(); };
+    auto reset_input = [&] { plus10_god.reset(); };
 
     sf::Clock clock;
     while (window.isOpen()) {
@@ -228,42 +227,37 @@ int main(int argc, char** argv) {
                     sel_hex = h;
                     const auto* t = board->tile_at(*h);
                     sel_island = t && t->land ? t->island : 0;
-                    if (mode == Mode::FleetOrigin && view) {
+                    // Sélection : une de nos flottes, une île où nous avons des troupes, sinon la case/île.
+                    fleet_origin.reset();
+                    troop_origin.reset();
+                    if (view) {
                         const auto f = view->fleets.find(*h);
-                        if (f != view->fleets.end() && f->second.first == seat) { fleet_origin = h; mode = Mode::FleetPath; }
-                        else say("Cliquez sur une de VOS flottes.");
-                    } else if (mode == Mode::FleetPath && view && fleet_origin) {
-                        const auto it = fleet_reach.find(*h);
-                        if (it != fleet_reach.end()) {  // destination valide : on envoie le chemin calculé
-                            std::vector<act::Step> steps;
-                            for (const auto& c : it->second) steps.push_back({c, 0, 0});
-                            send_action(act::move_fleets(seat, *fleet_origin, move_count, steps));
-                        } else {
-                            const auto f = view->fleets.find(*h);
-                            if (f != view->fleets.end() && f->second.first == seat) fleet_origin = h;  // autre flotte
-                            else say("Destination hors de portée (3 cases de mer, sans traverser d'ennemi).");
+                        if (f != view->fleets.end() && f->second.first == seat) fleet_origin = *h;
+                        else if (sel_island) {
+                            const auto tr = view->troops.find(sel_island);
+                            if (tr != view->troops.end() && tr->second.first == seat) troop_origin = sel_island;
                         }
                     }
-                    else if (mode == Mode::TroopOrigin && sel_island) {
-                        const auto tr = view ? view->troops.find(sel_island) : decltype(view->troops.end()){};
-                        if (view && tr != view->troops.end() && tr->second.first == seat) { troop_origin = sel_island; mode = Mode::TroopDest; }
-                        else say("Cliquez sur une île où vous avez des troupes.");
-                    } else if (mode == Mode::TroopDest && sel_island && troop_origin && troop_reach.count(sel_island)) {
-                        send_action(act::move_troops(seat, *troop_origin, sel_island, move_count));
-                    } else if (mode == Mode::TroopDest) say("Île hors de portée (il faut une chaîne de vos flottes).");
+                }
+            }
+            // Clic droit : menu contextuel sur la case visée.
+            if (click && click->button == sf::Mouse::Button::Right && board && view && !ImGui::GetIO().WantCaptureMouse) {
+                if (const auto h = layout.from_screen(*board, sf::Vector2f(click->position))) {
+                    ctx_hex = h;
+                    open_ctx = true;
                 }
             }
         }
         // Portées affichées : recalculées à chaque image (peu coûteux).
         fleet_reach.clear();
         troop_reach.clear();
-        if (board && view && fleet_origin && mode == Mode::FleetPath) {
+        if (board && view && fleet_origin) {
             std::set<iraklia::Hex> enemies, blocked;
             for (const auto& [pos, f] : view->fleets) if (f.first != seat) enemies.insert(pos);
             if (view->kraken) blocked.insert(*view->kraken);
             fleet_reach = iraklia::reachable_in(*board, *fleet_origin, 3, enemies, blocked);
         }
-        if (board && view && troop_origin && mode == Mode::TroopDest) {
+        if (board && view && troop_origin) {
             std::set<iraklia::Hex> own;
             for (const auto& [pos, f] : view->fleets) if (f.first == seat) own.insert(pos);
             troop_reach = iraklia::army_destinations(*board, own, *troop_origin);
@@ -355,7 +349,24 @@ int main(int argc, char** argv) {
             if (ImGui::CollapsingHeader("Actions", ImGuiTreeNodeFlags_DefaultOpen)) {
                 const bool bid_turn = v.phase == "offerings" && v.bidder() == seat;
                 const bool my_turn = v.phase == "actions" && v.actor() == seat;
-                if (sel_hex) ImGui::Text("Sélection : (%d, %d)%s", sel_hex->x, sel_hex->y, sel_island ? (", île " + std::to_string(sel_island)).c_str() : "");
+                if (sel_hex) {
+                    ImGui::Text("Sélection : (%d, %d)%s", sel_hex->x, sel_hex->y, sel_island ? (", île " + std::to_string(sel_island)).c_str() : " - mer");
+                    if (const auto f = v.fleets.find(*sel_hex); f != v.fleets.end())
+                        ImGui::TextColored(imcolor(f->second.first), "  %d flotte(s) du joueur %d%s", f->second.second, f->second.first,
+                                           f->second.first == seat ? " (vous)" : "");
+                    if (sel_island) {
+                        if (const auto o = v.island_owner.find(sel_island); o != v.island_owner.end() && o->second)
+                            ImGui::TextColored(imcolor(o->second), "  Île du joueur %d", o->second);
+                        else ImGui::TextUnformatted("  Île libre");
+                        if (const auto tr = v.troops.find(sel_island); tr != v.troops.end())
+                            ImGui::TextColored(imcolor(tr->second.first), "  %d troupe(s) du joueur %d", tr->second.second, tr->second.first);
+                        if (const auto bs = v.buildings.find(sel_island); bs != v.buildings.end()) {
+                            std::string line = "  Bâtiments :";
+                            for (const auto& b : bs->second) line += " [" + (b ? *b : std::string("libre")) + "]";
+                            ImGui::TextUnformatted(line.c_str());
+                        }
+                    }
+                }
                 if (bid_turn) {
                     ImGui::SetNextItemWidth(80);
                     ImGui::InputInt("Offrande", &bid_amount);
@@ -378,10 +389,10 @@ int main(int argc, char** argv) {
                     count = std::max(1, count);
                     if (god == "poseidon") {
                         if (ImGui::Button("Recruter une flotte (case sélectionnée)") && sel_hex) send_action(act::recruit_fleets(seat, {*sel_hex}));
-                        if (ImGui::Button("Déplacer des flottes…")) { reset_input(); mode = Mode::FleetOrigin; }
+                        ImGui::TextDisabled("Déplacer : clic sur vos flottes, puis clic droit sur la destination.");
                     } else if (god == "ares") {
                         if (ImGui::Button("Recruter une troupe (île sélectionnée)") && sel_island) send_action(act::recruit_troops(seat, {sel_island}));
-                        if (ImGui::Button("Déplacer des troupes…")) { reset_input(); mode = Mode::TroopOrigin; }
+                        ImGui::TextDisabled("Déplacer : clic sur votre île, puis clic droit sur l'île d'arrivée.");
                     } else if (god == "zeus") {
                         if (ImGui::Button("Recruter un prêtre")) send_action(act::recruit_priests(seat, 1));
                         ImGui::SetNextItemWidth(60);
@@ -395,22 +406,6 @@ int main(int argc, char** argv) {
                         ImGui::InputInt("Emplacement", &build_slot);
                         if (ImGui::Button("Construire sur l'île sélectionnée (2 PO)") && sel_island) send_action(act::build(seat, sel_island, build_slot));
                     }
-                    if (mode == Mode::FleetOrigin) ImGui::TextColored({1.f, 0.9f, 0.3f, 1.f}, "1. Cliquez sur une de VOS flottes.");
-                    if (mode == Mode::FleetPath) {
-                        ImGui::TextColored({1.f, 0.9f, 0.3f, 1.f}, "2. Cliquez une case éclairée : le chemin est calculé.");
-                        ImGui::Text("Départ (%d, %d), %zu destination(s) à portée.", fleet_origin->x, fleet_origin->y, fleet_reach.size());
-                        ImGui::SetNextItemWidth(80);
-                        ImGui::InputInt("Flottes à déplacer", &move_count);
-                        move_count = std::max(1, move_count);
-                    }
-                    if (mode == Mode::TroopOrigin) ImGui::TextColored({1.f, 0.9f, 0.3f, 1.f}, "1. Cliquez une île où vous avez des troupes.");
-                    if (mode == Mode::TroopDest) {
-                        ImGui::TextColored({1.f, 0.9f, 0.3f, 1.f}, "2. Cliquez une île éclairée (île %d : %zu possible(s)).", *troop_origin, troop_reach.size());
-                        ImGui::SetNextItemWidth(80);
-                        ImGui::InputInt("Troupes à déplacer", &move_count);
-                        move_count = std::max(1, move_count);
-                    }
-                    if (mode != Mode::None && ImGui::Button("Annuler la saisie")) reset_input();
                     ImGui::Separator();
                     if (god == "apollo") { ImGui::SetNextItemWidth(60); ImGui::InputInt("Île (1er Apollon)", &apollo_island); }
                     if (ImGui::Button("Fin de tour"))
@@ -506,6 +501,62 @@ int main(int argc, char** argv) {
         if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) ImGui::SetScrollHereY(1.f);
         ImGui::End();
 
+        // --- Menu contextuel (clic droit) ---------------------------------------------------------
+        if (open_ctx) { ImGui::OpenPopup("ctx"); open_ctx = false; }
+        if (ImGui::BeginPopup("ctx")) {
+            if (!ctx_hex || !view || !board) ImGui::CloseCurrentPopup();
+            else {
+                const auto& v = *view;
+                const auto* tile = board->tile_at(*ctx_hex);
+                const int isl = tile && tile->land ? tile->island : 0;
+                const bool my_turn = v.phase == "actions" && v.actor() == seat && !(v.battle && v.battle->deciding);
+                const std::string god = v.acting_god().value_or("");
+                if (isl) ImGui::Text("Île %d (%d, %d)", isl, ctx_hex->x, ctx_hex->y);
+                else ImGui::Text("Mer (%d, %d)", ctx_hex->x, ctx_hex->y);
+                ImGui::Separator();
+                int shown = 0;
+                auto item = [&](const std::string& label) { ++shown; return ImGui::MenuItem(label.c_str()); };
+                if (!my_turn) ImGui::TextDisabled("Pas votre tour.");
+                else {
+                    if (god == "poseidon" && fleet_origin && !isl) {
+                        const auto it = fleet_reach.find(*ctx_hex);
+                        if (it != fleet_reach.end()) {
+                            const int n = v.fleets.at(*fleet_origin).second;
+                            std::vector<act::Step> steps;
+                            for (const auto& c : it->second) steps.push_back({c, 0, 0});
+                            if (item("Déplacer ici" + std::string(n > 1 ? " (toute la flotte : " + std::to_string(n) + ")" : "")))
+                                send_action(act::move_fleets(seat, *fleet_origin, n, steps));
+                            if (n > 1 && item("Déplacer ici un seul bateau"))
+                                send_action(act::move_fleets(seat, *fleet_origin, 1, steps));
+                        }
+                    }
+                    if (god == "ares" && troop_origin && isl && isl != *troop_origin && troop_reach.count(isl)) {
+                        const int n = v.troops.at(*troop_origin).second;
+                        if (item("Déplacer les troupes ici" + std::string(n > 1 ? " (toutes : " + std::to_string(n) + ")" : "")))
+                            send_action(act::move_troops(seat, *troop_origin, isl, n));
+                        if (n > 1 && item("Déplacer une seule troupe ici"))
+                            send_action(act::move_troops(seat, *troop_origin, isl, 1));
+                    }
+                    if (god == "poseidon" && !isl && item("Recruter une flotte ici"))
+                        send_action(act::recruit_fleets(seat, {*ctx_hex}));
+                    if (god == "ares" && isl && item("Recruter une troupe ici"))
+                        send_action(act::recruit_troops(seat, {isl}));
+                    if (isl && god != "apollo" && !god.empty()) {
+                        const auto bs = v.buildings.find(isl);
+                        int free_slot = -1;
+                        if (bs != v.buildings.end())
+                            for (std::size_t i = 0; i < bs->second.size(); ++i)
+                                if (!bs->second[i]) { free_slot = static_cast<int>(i); break; }
+                        const char* bname = god == "poseidon" ? "un port" : god == "ares" ? "une forteresse" : god == "zeus" ? "un temple" : "une université";
+                        if (free_slot >= 0 && item(std::string("Construire ") + bname + " ici (2 PO)"))
+                            send_action(act::build(seat, isl, free_slot));
+                    }
+                    if (shown == 0) ImGui::TextDisabled("Aucune action possible ici.");
+                }
+            }
+            ImGui::EndPopup();
+        }
+
         hovered.reset();
         if (board && !ImGui::GetIO().WantCaptureMouse)
             hovered = layout.from_screen(*board, sf::Vector2f(sf::Mouse::getPosition(window)));
@@ -539,11 +590,17 @@ int main(int argc, char** argv) {
                 dot.setFillColor(c);
                 window.draw(dot);
             };
+            if (sel_island && !fleet_origin)  // île sélectionnée : toutes ses cases
+                if (const auto it = board->islands.find(sel_island); it != board->islands.end())
+                    for (const auto& t : it->second.tiles) glow(t, sf::Color(255, 255, 255, 60), 0.55f);
             for (const auto& [cell, path] : fleet_reach) glow(cell, sf::Color(255, 230, 80, 140), 0.45f);
-            if (fleet_origin) glow(*fleet_origin, sf::Color(255, 255, 255, 200), 0.3f);
+            if (fleet_origin) glow(*fleet_origin, sf::Color(255, 255, 255, 90), 0.62f);
             // Aperçu : le chemin vers la case survolée.
             if (const auto hv = hovered ? fleet_reach.find(*hovered) : fleet_reach.end(); hv != fleet_reach.end())
                 for (const auto& c : hv->second) glow(c, sf::Color(255, 255, 255, 230), 0.2f);
+            if (view && troop_origin)
+                if (const auto it = board->islands.find(*troop_origin); it != board->islands.end())
+                    for (const auto& t : it->second.tiles) glow(t, sf::Color(255, 255, 255, 90), 0.62f);
             if (view && troop_origin)
                 for (const int isl : troop_reach)
                     if (const auto it = board->islands.find(isl); it != board->islands.end())
