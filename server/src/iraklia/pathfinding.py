@@ -1,47 +1,16 @@
-"""Déplacements : A* des flottes et accessibilité des armées. Fonctions pures."""
+"""Déplacements : portée des flottes (recherche en largeur) et accessibilité des armées.
+
+Fonctions pures. Le plateau est petit (quelques centaines de cases de mer) : un parcours complet
+coûte quelques millisecondes, donc pas d'A* ; la recherche en largeur donne des plus courts chemins.
+"""
 
 from __future__ import annotations
 
-import heapq
 from collections import deque
 from collections.abc import Collection, Iterable
 
 from .board import Board
 from .hexgrid import Hex
-
-
-def find_path(
-    board: Board, start: Hex, goal: Hex, enemy_fleets: Collection[Hex] = ()
-) -> list[Hex] | None:
-    """Plus court chemin de `start` à `goal` en mer (extrémités incluses), ou None.
-
-    Les flottes ennemies sont des murs, sauf sur la case d'arrivée : on peut s'arrêter sur un
-    ennemi (combat) mais jamais le traverser.
-    """
-    if start not in board.sea or goal not in board.sea:
-        return None
-    walls = set(enemy_fleets) - {goal}
-    if start in walls:
-        return None
-    best = {start: 0}
-    parent: dict[Hex, Hex] = {}
-    queue: list[tuple[int, int, Hex]] = [(start.distance(goal), 0, start)]
-    while queue:
-        _, g, cur = heapq.heappop(queue)
-        if cur == goal:
-            path = [cur]
-            while path[-1] in parent:
-                path.append(parent[path[-1]])
-            return path[::-1]
-        if g > best[cur]:
-            continue
-        for nxt in cur.neighbors():
-            if nxt not in board.sea or nxt in walls or g + 1 >= best.get(nxt, 1 << 30):
-                continue
-            best[nxt] = g + 1
-            parent[nxt] = cur
-            heapq.heappush(queue, (g + 1 + nxt.distance(goal), g + 1, nxt))
-    return None
 
 
 def reachable_in(
@@ -54,7 +23,7 @@ def reachable_in(
     """Cases de mer atteignables en `max_steps` pas au plus, avec un plus court chemin pour chacune
     (départ exclu, arrivée incluse : une case à 3 pas a 3 éléments).
 
-    Mêmes règles que `find_path` : une flotte ennemie arrête le mouvement (on peut y entrer, pas la
+    Une flotte ennemie arrête le mouvement (on peut y entrer, pas la
     traverser). `blocked` (par exemple la case du Kraken) est infranchissable. Sert à guider le
     joueur dans le client ; le client a la même fonction (client/src/pathfinding.hpp).
     """

@@ -35,7 +35,7 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
       un miroir (BFS, testé contre le serveur) et envoie les pas ; le serveur revérifie. Pour les
       longs trajets (Sylphe : 10 cases en tout) et pour n'avoir qu'une seule implémentation, ajouter
       un message `PathQuery` (départ, nombre de pas) -> cases atteignables + chemins, et retirer
-      `client/src/pathfinding.hpp`. L'A* du serveur (`find_path`) n'est plus appelé par le jeu.
+      `client/src/pathfinding.hpp`. (L'A* du serveur a été retiré : le plateau est petit, un parcours complet suffit.)
 
 - [ ] **Piste des créatures** dessinée (3 cartes 4/3/2 PO, noms et effets en français) et
       **consultation de la défausse** (clic sur la pile).

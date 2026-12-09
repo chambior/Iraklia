@@ -99,7 +99,7 @@ puis passe la main. Actions possibles : appeler des créatures, recruter, constr
 
 - **Flottes (Poséidon)** : des flottes d'une même case partent ensemble, avancent de 3 cases au plus,
   peuvent en ramasser ou en laisser en route. Entrer dans une case occupée par une flotte adverse
-  **met fin au mouvement** et lance une bataille navale. (Pathfinding : `find_path`.)
+  **met fin au mouvement** et lance une bataille navale. (Pathfinding : `reachable_in`, recherche en largeur.)
 - **Troupes (Arès)** : de tout ou partie des troupes d'une île vers une autre île **reliée par une
   chaîne de flottes de leur couleur** (`army_destinations`).
   - Débarquer sur une île sans troupe ennemie : on la prend sans combat, **même avec une
