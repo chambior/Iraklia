@@ -28,11 +28,11 @@ Client (Windows, VS 2022 / Build Tools, CMake ≥ 3.24) :
 
 Après avoir installé le serveur et compilé le client (ci-dessus) :
 
-    powershell -ExecutionPolicy Bypass -File tools\dev-game.ps1
+    py tools/dev_game.py
 
-Le script lance le serveur, 4 robots et le client. Dans le client : laissez le serveur et le salon
-(`salle`), entrez un nom, cliquez **Rejoindre** : vous êtes le 5ᵉ joueur et la partie démarre.
-Les robots jouent des coups légaux au hasard avec une pause de 0,6 s (`-BotDelay`). Fermer le client
+Ce script Python (bibliothèque standard seule) lance le serveur, 4 robots et le client. Dans le
+client : laissez le serveur et le salon (`salle`), entrez un nom, cliquez **Rejoindre** : vous êtes le 5ᵉ joueur et la partie démarre.
+Les robots jouent des coups légaux au hasard avec une pause de 0,6 s (`--delay`). Fermer le client
 arrête tout. Les robots se lancent aussi à la main :
 `python -m iraklia.bot --url ws://hôte:39039 --room salle --count 4`.
 
