@@ -205,6 +205,10 @@ int main(int argc, char** argv) {
         int carried = 0;  // bateaux encore dans le groupe
         std::vector<act::Step> steps;
     } session;
+    bool open_part = false;
+    iraklia::Hex part_origin{};
+    int part_total = 0, part_n = 1;
+    std::vector<act::Step> part_steps;
     bool open_confirm_end = false, open_end_from_menu = false;
     bool open_spawn = false, show_discard = false, open_creature_ctx = false;
     int creature_ctx_slot = 0;
@@ -625,31 +629,59 @@ int main(int argc, char** argv) {
         if (session.active && view) {
             ImGui::SetNextWindowPos({kPanel + kTrack + 20.f, 12.f}, ImGuiCond_Always);
             ImGui::Begin("##session", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
-            ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Déplacement en cours : case %zu/3, %d navire(s) dans le groupe", session.steps.size(), session.carried);
-            auto& last = session.steps.back();
-            ImGui::BeginDisabled(session.carried <= 1);
-            if (ImGui::Button("Laisser une unité")) {
-                ++last.drop;
-                --session.carried;
-                if (session.carried <= 1) {  // il ne reste qu'un navire : le trajet se termine tout seul
-                    send_action(act::move_fleets(seat, session.origin, session.count, session.steps));
-                    session = {};
+            ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Déplacement : %d navire(s) emmené(s), case %zu/3", session.carried, session.steps.size());
+            if (session.steps.empty()) {
+                ImGui::TextUnformatted("Clic droit sur une mer voisine (cases éclairées) : « Avancer ici ».");
+            } else {
+                auto& last = session.steps.back();
+                ImGui::BeginDisabled(session.carried <= 1);
+                if (ImGui::Button("Laisser une unité")) {
+                    ++last.drop;
+                    --session.carried;
+                    if (session.carried <= 1) {  // il ne reste qu'un navire : le trajet se termine tout seul
+                        send_action(act::move_fleets(seat, session.origin, session.count, session.steps));
+                        session = {};
+                    }
                 }
-            }
-            ImGui::EndDisabled();
-            if (session.active) {
-                if (last.drop > 0) { ImGui::SameLine(); ImGui::Text("(%d laissée(s) ici)", last.drop); }
-                ImGui::BeginDisabled(session.steps.size() >= 3);
-                ImGui::TextUnformatted(session.steps.size() >= 3 ? "Dernière case atteinte." : "Continuer le chemin : clic droit sur une mer voisine (cases éclairées), « Avancer ici ».");
                 ImGui::EndDisabled();
-                if (ImGui::Button("Finir ici")) {
-                    send_action(act::move_fleets(seat, session.origin, session.count, session.steps));
-                    session = {};
+                if (session.active) {
+                    if (last.drop > 0) { ImGui::SameLine(); ImGui::Text("(%d laissée(s) ici)", last.drop); }
+                    ImGui::TextUnformatted(session.steps.size() >= 3 ? "Dernière case atteinte." : "Continuer : clic droit sur une mer voisine, « Avancer ici ».");
+                    if (ImGui::Button("Finir ici")) {
+                        send_action(act::move_fleets(seat, session.origin, session.count, session.steps));
+                        session = {};
+                    }
+                    ImGui::SameLine();
                 }
-                ImGui::SameLine();
-                if (ImGui::Button("Annuler##session")) session = {};
             }
+            if (session.active && ImGui::Button("Annuler##session")) session = {};
             ImGui::End();
+        }
+
+        // --- Déplacer une partie de la flotte : combien de navires ? -----------------------------------
+        if (open_part) { ImGui::OpenPopup("Déplacer une partie de la flotte"); open_part = false; }
+        if (ImGui::BeginPopupModal("Déplacer une partie de la flotte", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::Text("La flotte compte %d navires. Combien en emmener ?", part_total);
+            ImGui::SetNextItemWidth(120);
+            if (ImGui::BeginCombo("Navires", std::to_string(part_n).c_str())) {
+                for (int k = 1; k < part_total; ++k)
+                    if (ImGui::Selectable(std::to_string(k).c_str(), k == part_n)) part_n = k;
+                ImGui::EndCombo();
+            }
+            if (ImGui::Button("Déplacer jusqu'à la case choisie")) {
+                send_action(act::move_fleets(seat, part_origin, part_n, part_steps));
+                ImGui::CloseCurrentPopup();
+            }
+            if (ImGui::Button("Déplacer en larguant des navires en chemin…")) {
+                session = {};
+                session.active = true;
+                session.origin = part_origin;
+                session.pos = part_origin;
+                session.count = session.carried = part_n;
+                ImGui::CloseCurrentPopup();
+            }
+            if (ImGui::Button("Annuler")) ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
         }
 
         // --- Guide d'appel d'une créature ---------------------------------------------------------------
@@ -813,17 +845,10 @@ int main(int argc, char** argv) {
                             const int n = fl == v.fleets.end() ? 0 : fl->second.second;
                             std::vector<act::Step> steps;
                             for (const auto& c : it->second) steps.push_back({c, 0, 0});
-                            if (n > 0 && item("Déplacer ici" + std::string(n > 1 ? " (toute la flotte : " + std::to_string(n) + ")" : "")))
+                            if (n > 0 && item("Déplacer"))
                                 send_action(act::move_fleets(seat, *fleet_origin, n, steps));
-                            if (n > 1 && item("Déplacer ici un seul bateau"))
-                                send_action(act::move_fleets(seat, *fleet_origin, 1, steps));
-                            if (it->second.size() == 1 && n > 1 && (v.fleets.find(*ctx_hex) == v.fleets.end() || v.fleets.at(*ctx_hex).first == seat) && item("Déplacer en déposant des navires en chemin…")) {
-                                session = {};
-                                session.active = true;
-                                session.origin = *fleet_origin;
-                                session.pos = *ctx_hex;
-                                session.count = session.carried = n;
-                                session.steps.push_back({*ctx_hex, 0, 0});
+                            if (n > 1 && item("Déplacer une partie de la flotte…")) {
+                                part_origin = *fleet_origin; part_total = n; part_n = 1; part_steps = steps; open_part = true;
                             }
                         }
                     }
