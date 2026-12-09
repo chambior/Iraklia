@@ -57,7 +57,8 @@ n'accorde ses faveurs qu'à la plus haute mise.
 - Surenchérir sur un dieu pris exige une mise strictement supérieure. Le joueur délogé reprend son
   pion et doit **immédiatement** miser sur un **autre** dieu, ce qui peut en déloger un troisième,
   etc. Toute la chaîne se résout avant que le joueur suivant ne joue.
-- Mise > 10 : marqueur territoire sur « 10+ », le pion Offrande donne l'excédent (13 = 10+ et 3).
+- Mise > 10 : marqueur territoire sur « +10 », le pion Offrande donne l'excédent (13 = +10 et 3).
+  La mise maximale est donc 20.
 - **Apollon est gratuit** et plusieurs joueurs peuvent le prendre (case 1, puis 2, etc.).
 - Il est **interdit de miser plus que ce qu'on peut payer** (ce serait vérifiable à la fin).
 - Quand tout le monde est placé, chacun paie sa mise, **diminuée de 1 PO par Prêtre**, sans jamais

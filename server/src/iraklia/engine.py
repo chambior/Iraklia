@@ -83,6 +83,10 @@ Action = (
 )
 
 
+# Plateau d'origine : cases 1 à 10 + case « +10 » (marqueur territoire) = 20 au maximum.
+MAX_BID = 20
+
+
 def offering_cost(player: PlayerState, amount: int) -> int:
     """PO réellement payés pour une offrande : −1 par Prêtre, mais jamais moins de 1."""
     return max(1, amount - player.priests)
@@ -209,6 +213,7 @@ def _place_bid(state: GameState, a: PlaceBid) -> tuple[GameState, list[Event]]:
         require(a.amount == 0, "Apollon ne demande aucune offrande")
     else:
         require(a.amount >= 1, "une offrande vaut au moins 1")
+        require(a.amount <= MAX_BID, f"une offrande vaut au plus {MAX_BID}")
         knocked = state.bids.get(a.god)
         require(
             knocked is None or a.amount > knocked.amount,

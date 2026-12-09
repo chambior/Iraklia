@@ -101,6 +101,19 @@ def test_bid_rules() -> None:
     assert state.bids[god].player == second and state.bids[god].amount == 4
 
 
+def test_bid_is_capped_at_20_like_the_physical_track() -> None:
+    state, rng = start()
+    first = state.turn_order[0]
+    god = gods(state)[0]
+    rich = replace(
+        state,
+        players=tuple(replace(p, gold=40) if p.id == first else p for p in state.players),
+    )
+    with pytest.raises(IllegalAction):
+        apply(rich, PlaceBid(first, god, 21), rng)
+    assert apply(rich, PlaceBid(first, god, 20), rng)[0].bids[god].amount == 20
+
+
 def test_unknown_or_hidden_god() -> None:
     state, rng = start()
     state = replace(state, gods_visible=state.gods_visible[:2])

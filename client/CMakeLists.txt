@@ -81,3 +81,9 @@ target_compile_definitions(pathfinding_tests PRIVATE
     STATE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/state_p1.json"
     PATHS_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/paths.json")
 add_test(NAME pathfinding COMMAND pathfinding_tests)
+
+add_executable(track_tests tests/track_tests.cpp src/track_view.cpp src/board_view.cpp)
+target_link_libraries(track_tests PRIVATE iraklia_core SFML::Graphics)
+target_compile_definitions(track_tests PRIVATE
+    STATE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/state_p1.json")
+add_test(NAME track COMMAND track_tests)

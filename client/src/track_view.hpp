@@ -1,6 +1,6 @@
 // Piste des offrandes (dieux x mises), Apollon, ordre du tour et réserve du joueur.
-// Même disposition que le plateau physique : bande verticale à gauche du plateau, dieux en
-// colonnes, mises en lignes, réserve du joueur en bas. Formes simples : aucun asset requis.
+// Même disposition que le plateau physique : bande verticale à gauche du plateau, un dieu par
+// ligne, les mises 1 à 10 puis la case « +10 » en colonnes, réserve du joueur en bas. Formes simples : aucun asset requis.
 #pragma once
 #include "game_view.hpp"
 
@@ -11,17 +11,24 @@
 
 namespace iraklia {
 
-constexpr int kTrackLevels = 10;  // lignes 1..10 ; au-delà de 10, la mise reste sur la ligne 10
+constexpr int kTrackLevels = 10;  // cases 1..10 d'un dieu ; la case « +10 » vient après (mise max 20)
 
-struct TrackHit { std::string god; int amount = 0; };  // Apollon : amount = 0
+// Case de la piste : une case numérotée (`plus10` faux, `amount` = 1..10), la case « +10 » d'un dieu
+// (`plus10` vrai, `amount` = 0) ou Apollon (`god` = "apollo", `amount` = 0).
+struct TrackHit { std::string god; int amount = 0; bool plus10 = false; };
 
 // Case de la piste sous `p`, s'il y en a une.
 std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::Vector2f p);
 
 // `seat` : notre joueur (sa réserve s'affiche en bas). `hover` : case survolée. `can_bid` : c'est
-// à nous de miser (les cases impossibles sont alors grisées).
+// à nous de miser (les cases impossibles sont alors grisées). `plus10_god` : dieu dont on a armé
+// la case « +10 » (la prochaine case numérotée donnera 10 + n).
 void draw_track(sf::RenderTarget& target, const GameView& view, int seat, sf::FloatRect area,
-                const sf::Font* font, bool can_bid, std::optional<TrackHit> hover);
+                const sf::Font* font, bool can_bid, std::optional<TrackHit> hover,
+                const std::optional<std::string>& plus10_god = std::nullopt);
+
+// Mise (1..20) que donne un clic sur la case numérotée `n`, la case « +10 » étant armée ou non.
+inline int bid_amount(int n, bool plus10_armed) { return plus10_armed ? 10 + n : n; }
 
 // Pièces et pions restants en réserve (hors plateau) : utilisé par l'affichage et testé.
 struct Reserve { int fleets = 0; int troops = 0; };

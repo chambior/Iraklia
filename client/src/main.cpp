@@ -21,9 +21,9 @@
 
 namespace {
 
-constexpr unsigned kWidth = 1600, kHeight = 900;
-constexpr float kPanel = 360.f;  // largeur du panneau latéral (px)
-constexpr float kTrack = 300.f;  // largeur de la piste des offrandes (px)
+constexpr unsigned kWidth = 1700, kHeight = 900;
+constexpr float kPanel = 340.f;  // largeur du panneau latéral (px)
+constexpr float kTrack = 480.f;  // largeur de la piste des offrandes (px)
 constexpr float kLog = 150.f;    // hauteur du journal (px)
 
 // Mode hors-ligne : charge une carte JSON et l'enregistre en PNG (vérification visuelle, CI).
@@ -192,12 +192,13 @@ int main(int argc, char** argv) {
     };
     auto my_bid = [&] { return view && view->phase == "offerings" && view->bidder() == seat; };
     std::optional<iraklia::TrackHit> track_hover;
+    std::optional<std::string> plus10_god;  // dieu dont la case « +10 » est armée
     auto send_action = [&](const json& a) {
         say("-> " + a.dump());
         awaiting_reply = true;
         net.send(proto::ActionMsg{a});
     };
-    auto reset_input = [&] { mode = Mode::None; fleet_origin.reset(); troop_origin.reset(); };
+    auto reset_input = [&] { mode = Mode::None; fleet_origin.reset(); troop_origin.reset(); plus10_god.reset(); };
 
     sf::Clock clock;
     while (window.isOpen()) {
@@ -212,8 +213,13 @@ int main(int argc, char** argv) {
             if (click && click->button == sf::Mouse::Button::Left && view && !ImGui::GetIO().WantCaptureMouse) {
                 // Clic sur la piste des offrandes : on mise sur ce dieu à ce niveau.
                 if (const auto hit = iraklia::track_hit(*view, track_area(), sf::Vector2f(click->position))) {
-                    if (my_bid()) send_action(act::place_bid(seat, hit->god, hit->amount));
-                    else say("Ce n'est pas à vous de miser.");
+                    if (!my_bid()) say("Ce n'est pas à vous de miser.");
+                    else if (hit->plus10) plus10_god = plus10_god == hit->god ? std::nullopt : std::optional(hit->god);
+                    else {
+                        const bool armed = plus10_god && *plus10_god == hit->god;
+                        send_action(act::place_bid(seat, hit->god, iraklia::bid_amount(hit->amount, armed)));
+                        plus10_god.reset();
+                    }
                 }
             }
             if (click && click->button == sf::Mouse::Button::Left && board && !ImGui::GetIO().WantCaptureMouse) {
@@ -547,7 +553,7 @@ int main(int argc, char** argv) {
             track_hover.reset();
             if (!ImGui::GetIO().WantCaptureMouse)
                 track_hover = iraklia::track_hit(*view, track_area(), sf::Vector2f(sf::Mouse::getPosition(window)));
-            iraklia::draw_track(window, *view, seat, track_area(), have_font ? &font : nullptr, my_bid(), track_hover);
+            iraklia::draw_track(window, *view, seat, track_area(), have_font ? &font : nullptr, my_bid(), track_hover, plus10_god);
         }
         ImGui::SFML::Render(window);
         if (ui_shot_arg && view) {

@@ -12,24 +12,23 @@ constexpr int kMaxFleets = 8, kMaxTroops = 8;  // docs/rules.md : 8 flottes, 8 t
 constexpr std::array<const char*, 4> kGods = {"zeus", "athena", "poseidon", "ares"};
 
 struct Geo {
-    sf::FloatRect apollo;                       // case d'Apollon (disque)
-    float gods_y = 0, rows_y = 0, row_h = 0;    // en-têtes des dieux, première ligne, hauteur
-    float col_x0 = 0, col_w = 0;                // première colonne de dieu, largeur
-    float reserve_y = 0;                        // haut de la zone de réserve
-    float label_x = 0;                          // colonne des numéros de mise
+    sf::FloatRect apollo;                    // case d'Apollon
+    float rows_y = 0, row_h = 0;             // première ligne de dieu et hauteur d'une ligne
+    float cell_x0 = 0, cell_w = 0;           // première case numérotée, largeur d'une case
+    float portrait_x = 0;                    // centre du portrait du dieu
+    float reserve_y = 0;                     // haut de la zone de réserve
 };
 
 Geo geometry(sf::FloatRect a) {
     Geo g;
     const float pad = 10.f;
     g.apollo = {{a.position.x + pad, a.position.y + pad}, {a.size.x - 2 * pad, 56.f}};
-    g.gods_y = g.apollo.position.y + g.apollo.size.y + 36.f;  // laisse la place à l'ordre du tour
-    g.rows_y = g.gods_y + 52.f;
+    g.rows_y = g.apollo.position.y + g.apollo.size.y + 40.f;  // laisse la place à l'ordre du tour
     g.reserve_y = a.position.y + a.size.y - 190.f;
-    g.row_h = (g.reserve_y - 8.f - g.rows_y) / kTrackLevels;
-    g.label_x = a.position.x + pad;
-    g.col_x0 = a.position.x + pad + 30.f;
-    g.col_w = (a.size.x - 2 * pad - 30.f) / 4.f;
+    g.row_h = std::min(84.f, (g.reserve_y - 8.f - g.rows_y) / 4.f);
+    g.portrait_x = a.position.x + pad + 32.f;
+    g.cell_x0 = a.position.x + pad + 70.f;
+    g.cell_w = (a.size.x - 2 * pad - 70.f) / (kTrackLevels + 1);  // 10 cases + « +10 »
     return g;
 }
 
@@ -79,9 +78,10 @@ void rect(sf::RenderTarget& t, sf::FloatRect r, sf::Color fill, sf::Color line =
     t.draw(s);
 }
 
-sf::Vector2f cell_center(const Geo& g, int god_index, int level) {  // level 1..10
-    return {g.col_x0 + (static_cast<float>(god_index) + 0.5f) * g.col_w,
-            g.rows_y + (static_cast<float>(level) - 0.5f) * g.row_h};
+// Centre de la case `col` (1..10 numérotées, 11 = « +10 ») de la ligne du dieu `god_index`.
+sf::Vector2f cell_center(const Geo& g, int god_index, int col) {
+    return {g.cell_x0 + (static_cast<float>(col) - 0.5f) * g.cell_w,
+            g.rows_y + (static_cast<float>(god_index) + 0.5f) * g.row_h};
 }
 
 bool god_in_play(const GameView& v, const std::string& god) {
@@ -99,20 +99,22 @@ Reserve reserve_of(const GameView& view, int player) {
 
 std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::Vector2f p) {
     const Geo g = geometry(area);
-    if (g.apollo.contains(p)) return TrackHit{"apollo", 0};
+    if (g.apollo.contains(p)) return TrackHit{"apollo", 0, false};
     for (int i = 0; i < 4; ++i) {
         if (!god_in_play(view, kGods[static_cast<std::size_t>(i)])) continue;
-        for (int level = 1; level <= kTrackLevels; ++level) {
-            const auto c = cell_center(g, i, level);
-            if (std::abs(p.x - c.x) <= g.col_w / 2.f && std::abs(p.y - c.y) <= g.row_h / 2.f)
-                return TrackHit{kGods[static_cast<std::size_t>(i)], level};
+        for (int col = 1; col <= kTrackLevels + 1; ++col) {
+            const auto c = cell_center(g, i, col);
+            if (std::abs(p.x - c.x) <= g.cell_w / 2.f && std::abs(p.y - c.y) <= g.row_h / 2.f)
+                return col == kTrackLevels + 1 ? TrackHit{kGods[static_cast<std::size_t>(i)], 0, true}
+                                               : TrackHit{kGods[static_cast<std::size_t>(i)], col, false};
         }
     }
     return std::nullopt;
 }
 
 void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect area,
-                const sf::Font* font, bool can_bid, std::optional<TrackHit> hover) {
+                const sf::Font* font, bool can_bid, std::optional<TrackHit> hover,
+                const std::optional<std::string>& plus10_god) {
     const Geo g = geometry(area);
     const sf::Color wood(44, 32, 26), wood2(62, 46, 36), gold(222, 180, 64);
     rect(t, area, wood, {90, 66, 44});
@@ -123,12 +125,29 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     disc(t, {g.apollo.position.x + 30.f, g.apollo.position.y + 28.f}, 20.f, god_color("apollo"), gold);
     text(t, font, "Apollon", {g.apollo.position.x + 62.f, g.apollo.position.y + 18.f}, 15, gold, true);
     text(t, font, "gratuit", {g.apollo.position.x + 62.f, g.apollo.position.y + 38.f}, 12, {170, 150, 120}, true);
-    float ax = g.apollo.position.x + g.apollo.size.x - 22.f;
-    for (auto it = v.apollo_order.rbegin(); it != v.apollo_order.rend(); ++it, ax -= 30.f) {
-        disc(t, {ax, g.apollo.position.y + 28.f}, 12.f, player_color(*it), sf::Color::White, 1.5f);
-        text(t, font, std::to_string(*it), {ax, g.apollo.position.y + 27.f}, 13);
+    // Cases d'Apollon : l'ordre compte, seul le premier gagne la corne d'abondance.
+    const int slots = std::max<int>(4, static_cast<int>(v.apollo_order.size()));
+    const float sx0 = g.apollo.position.x + 150.f, sw = (g.apollo.size.x - 160.f) / static_cast<float>(slots);
+    for (int i = 0; i < slots; ++i) {
+        const sf::Vector2f c{sx0 + (static_cast<float>(i) + 0.5f) * sw, g.apollo.position.y + 30.f};
+        disc(t, c, 15.f, {26, 20, 18}, i == 0 ? gold : sf::Color(105, 82, 58), i == 0 ? 3.f : 2.f);
+        if (static_cast<std::size_t>(i) < v.apollo_order.size()) {
+            const int pl = v.apollo_order[static_cast<std::size_t>(i)];
+            disc(t, c, 13.f, player_color(pl), sf::Color::White, 1.5f);
+            text(t, font, std::to_string(pl), c, 13);
+        } else {
+            text(t, font, std::to_string(i + 1), c, 12, {120, 100, 70});
+        }
+        if (i == 0) {  // la corne d'abondance : même hexagone doré que sur le plateau
+            sf::CircleShape horn(6.f, 6);
+            horn.setOrigin({6.f, 6.f});
+            horn.setPosition({c.x, c.y - 24.f});
+            horn.setFillColor(gold);
+            horn.setOutlineColor({150, 110, 30});
+            horn.setOutlineThickness(1.5f);
+            t.draw(horn);
+        }
     }
-
     text(t, font, "Ordre du tour", {area.position.x + 12.f, g.apollo.position.y + g.apollo.size.y + 12.f}, 12,
          {170, 150, 120}, true);
     float tx = area.position.x + 112.f;
@@ -141,43 +160,64 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         text(t, font, std::to_string(pl), {tx, g.apollo.position.y + g.apollo.size.y + 11.f}, 12);
     }
 
-    // --- Dieux (en-têtes) et grille des mises --------------------------------------------------
+    // --- Une ligne par dieu : portrait, cases 1..10, case « +10 » --------------------------------
+    const auto me_view = v.player(seat);
+    const int priests = me_view ? me_view->priests : 0;
+    const float cell_r = std::min(g.cell_w, g.row_h) * 0.36f;
     for (int i = 0; i < 4; ++i) {
         const std::string god = kGods[static_cast<std::size_t>(i)];
         const bool in_play = god_in_play(v, god);
-        const float cx = g.col_x0 + (static_cast<float>(i) + 0.5f) * g.col_w;
+        const float cy = g.rows_y + (static_cast<float>(i) + 0.5f) * g.row_h;
+        rect(t, {{area.position.x + 6.f, cy - g.row_h / 2.f + 2.f}, {area.size.x - 12.f, g.row_h - 4.f}},
+             {52, 38, 30}, {80, 60, 42});
         const sf::Color gc = in_play ? god_color(god) : sf::Color(70, 70, 70);
-        disc(t, {cx, g.gods_y + 20.f}, 19.f, gc, gold, 2.5f);
-        text(t, font, god == "athena" ? "At" : god == "ares" ? "Ar" : std::string(god_name(god)).substr(0, 1), {cx, g.gods_y + 19.f}, 18, {30, 20, 40});
-        text(t, font, god_name(god), {cx, g.gods_y + 46.f}, 11, in_play ? sf::Color(230, 220, 200) : sf::Color(110, 110, 110));
+        disc(t, {g.portrait_x, cy - 8.f}, 22.f, gc, gold, 2.5f);
+        text(t, font, god == "athena" ? "At" : god == "ares" ? "Ar" : std::string(god_name(god)).substr(0, 1),
+             {g.portrait_x, cy - 9.f}, 19, {30, 20, 40});
+        text(t, font, god_name(god), {g.portrait_x, cy + 26.f}, 12, in_play ? sf::Color(230, 220, 200) : sf::Color(110, 110, 110));
         if (!in_play) continue;
-        for (int level = 1; level <= kTrackLevels; ++level) {
-            const auto c = cell_center(g, i, level);
-            const auto bid = v.bids.find(god);
-            const bool taken_below = bid != v.bids.end() && level <= bid->second.amount;
-            const auto me = v.player(seat);
-            const bool unaffordable = me && me->gold && level > *me->gold;
-            const bool usable = can_bid && !taken_below && !unaffordable;
-            const bool hot = hover && hover->god == god && hover->amount == level && usable;
-            sf::Color ring = hot ? sf::Color::White : sf::Color(105, 82, 58);
-            sf::Color fill = usable ? sf::Color(26, 20, 18) : sf::Color(34, 28, 25);
-            disc(t, c, std::min(g.col_w, g.row_h) * 0.36f, fill, ring, hot ? 3.f : 2.f);
-            if (hot) disc(t, c, std::min(g.col_w, g.row_h) * 0.22f, god_color(god), god_color(god), 0.f);
+        const auto bid = v.bids.find(god);
+        const bool armed = plus10_god && *plus10_god == god;
+        for (int col = 1; col <= kTrackLevels + 1; ++col) {
+            const auto c = cell_center(g, i, col);
+            const bool is_plus = col == kTrackLevels + 1;
+            const int amount = is_plus ? 0 : bid_amount(col, armed);
+            const bool taken = !is_plus && bid != v.bids.end() && amount <= bid->second.amount;
+            const bool unaffordable = !is_plus && me_view && me_view->gold && std::max(1, amount - priests) > *me_view->gold;
+            const bool usable = can_bid && !taken && !unaffordable;
+            const bool hot = hover && hover->god == god && hover->plus10 == is_plus && (is_plus || hover->amount == col) && (usable || is_plus);
+            const sf::Color ring = (hot || (is_plus && armed)) ? sf::Color::White : sf::Color(105, 82, 58);
+            if (is_plus) {
+                rect(t, {{c.x - cell_r - 1.f, c.y - cell_r - 1.f}, {2 * cell_r + 2.f, 2 * cell_r + 2.f}},
+                     armed ? sf::Color(120, 90, 30) : sf::Color(40, 30, 22), ring);
+                text(t, font, "+10", c, 12, gold);
+                continue;
+            }
+            disc(t, c, cell_r, usable ? sf::Color(26, 20, 18) : sf::Color(36, 30, 27), ring, hot ? 3.f : 2.f);
+            if (!(bid != v.bids.end() && col == std::clamp(bid->second.amount > 10 ? bid->second.amount - 10 : bid->second.amount, 1, 10)))
+                text(t, font, std::to_string(col), c, 11, usable ? sf::Color(210, 180, 110) : sf::Color(90, 76, 60));
         }
-        // Le jeton de mise sur sa ligne (10 si > 10, avec le montant réel au centre).
-        if (const auto bid = v.bids.find(god); bid != v.bids.end()) {
-            const int level = std::clamp(bid->second.amount, 1, kTrackLevels);
-            const auto c = cell_center(g, i, level);
-            const float r = std::min(g.col_w, g.row_h) * 0.42f;
+        // Jetons posés : le pion d'offrande sur sa case, le marqueur territoire sur « +10 » au-delà de 10.
+        if (bid != v.bids.end()) {
+            const int amount = bid->second.amount;
+            const int col = amount > 10 ? amount - 10 : amount;
+            const auto c = cell_center(g, i, std::clamp(col, 1, kTrackLevels));
+            const float r = cell_r * 1.15f;
             disc(t, c, r, player_color(bid->second.player), sf::Color::White, 2.f);
-            text(t, font, std::to_string(bid->second.amount), c, 14);
+            text(t, font, std::to_string(amount), c, 13);
+            if (amount > 10) {
+                const auto pc = cell_center(g, i, kTrackLevels + 1);
+                rect(t, {{pc.x - r * 0.8f, pc.y - r * 0.8f}, {r * 1.6f, r * 1.6f}}, player_color(bid->second.player), sf::Color::White);
+                text(t, font, "+10", pc, 12);
+            }
         }
     }
-    for (int level = 1; level <= kTrackLevels; ++level) {  // numéros des lignes
-        const float y = g.rows_y + (static_cast<float>(level) - 0.5f) * g.row_h;
-        disc(t, {g.label_x + 11.f, y}, 11.f, {70, 52, 32}, gold, 1.5f);
-        text(t, font, level == kTrackLevels ? "10" : std::to_string(level), {g.label_x + 11.f, y - 1.f}, 11, gold);
-    }
+    if (can_bid && plus10_god)
+        text(t, font, "Case +10 armée : cliquez la case numérotée (mise = 10 + n).",
+             {area.position.x + 14.f, g.rows_y + 4.f * g.row_h + 14.f}, 12, {255, 230, 120}, true);
+    else if (can_bid)
+        text(t, font, "Cliquez une case pour miser ; '+10' puis une case pour miser jusqu'à 20.",
+             {area.position.x + 14.f, g.rows_y + 4.f * g.row_h + 14.f}, 11, {190, 170, 130}, true);
 
     // --- Réserve du joueur --------------------------------------------------------------------
     const float ry = g.reserve_y;
