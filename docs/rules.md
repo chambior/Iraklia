@@ -80,8 +80,9 @@ puis passe la main. Actions possibles : appeler des créatures, recruter, constr
 
 - Construire coûte **2 PO** par bâtiment (plusieurs du même type permis, même sur une île).
 - Les actions spéciales de Poséidon, Arès et Zeus se répètent tant qu'on peut payer.
-- Nouvelle flotte : sur une case de mer adjacente à une île du joueur, vide ou occupée seulement par
-  ses flottes. Nouvelle troupe : sur une île du joueur.
+- Nouvelle flotte : sur une case de mer adjacente à une île du joueur, vide, occupée par ses flottes,
+  ou **occupée par un adversaire** : toutes les flottes recrutées dans l'action arrivent alors
+  ensemble sur cette case (une seule case par action) et l'attaquent (bataille navale). Nouvelle troupe : sur une île du joueur.
 - **Apollon** : pas d'action autre que celle-ci. Il joue en dernier. Il donne 1 PO si le joueur a
   plusieurs îles, **4 PO s'il n'en a qu'une**. Le **premier** joueur d'Apollon du cycle place en plus
   un marqueur prospérité sur une île de son choix (+1 PO par cycle, définitif, cumulable).

@@ -10,11 +10,11 @@ from dataclasses import dataclass, replace
 
 from .cards import Building, God
 from .errors import require
-from .events import Built, Event, MetropolisCreated, Recruited
+from .events import BattleStarted, Built, Event, MetropolisCreated, Recruited
 from .hexgrid import Hex
 from .queries import forbidden_sea, owned_islands
 from .slots import Slots, has_metropolis, is_free, with_building, with_metropolis, without
-from .state import GameState, Phase, TurnState
+from .state import Battle, GameState, Phase, TurnState
 
 FLEET_PRICES = (0, 1, 2, 3)
 TROOP_PRICES = (0, 2, 3, 4)
@@ -125,6 +125,7 @@ def recruit_fleets(state: GameState, a: RecruitFleets) -> tuple[GameState, list[
     cost = _price(FLEET_PRICES, state.turn.recruited, len(a.seas))
     require(fleets_in_play(state, a.player) + len(a.seas) <= MAX_FLEETS, "8 flottes au maximum")
     fleets = dict(state.fleets)
+    battle: Battle | None = None
     for pos in a.seas:
         require(pos in state.board.sea, f"{pos} n'est pas une case de mer")
         require(not forbidden_sea(state, pos), f"aucune flotte ne peut accoster en {pos}")
@@ -134,11 +135,21 @@ def recruit_fleets(state: GameState, a: RecruitFleets) -> tuple[GameState, list[
         )
         require(near_own_island, f"{pos} n'est pas voisine d'une île du joueur")
         owner, count = fleets.get(pos, (a.player, 0))
-        require(owner == a.player, f"{pos} est occupée par des flottes adverses")
+        if owner != a.player:
+            # Recruter sur une mer occupée par un adversaire : toutes les flottes recrutées arrivent
+            # ensemble sur cette case et l'attaquent (une seule case par action dans ce cas).
+            require(len(set(a.seas)) == 1, "on n'attaque qu'une case à la fois en recrutant")
+            battle = Battle("sea", pos, a.player, len(a.seas), owner)
+            continue
         fleets[pos] = (a.player, count + 1)
     state = pay(state, a.player, cost)
-    state = replace(state, fleets=fleets, turn=_recruited(state, len(a.seas)))
-    return state, [Recruited(a.player, "fleet", len(a.seas), cost)]
+    state = replace(state, fleets=fleets, battle=battle, turn=_recruited(state, len(a.seas)))
+    events: list[Event] = [Recruited(a.player, "fleet", len(a.seas), cost)]
+    if battle is not None:
+        events.append(
+            BattleStarted("sea", battle.where, a.player, battle.attackers, battle.defender)
+        )
+    return state, events
 
 
 def recruit_troops(state: GameState, a: RecruitTroops) -> tuple[GameState, list[Event]]:

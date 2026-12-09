@@ -160,7 +160,7 @@ def apply(state: GameState, action: Action, rng: random.Random) -> tuple[GameSta
         case EndTurn():
             return _end_turn(state, action, rng)
         case RecruitFleets():
-            return recruit_fleets(state, action)
+            return _fight_if_needed(*recruit_fleets(state, action), rng)
         case RecruitTroops():
             return recruit_troops(state, action)
         case RecruitPriests():

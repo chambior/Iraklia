@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <string>
+#include <vector>
 
 using namespace iraklia;
 
@@ -29,6 +31,14 @@ int main() {
             }
     CHECK(apollo > 0 && plus10 > 0 && numbered > plus10);
     CHECK(!track_hit(view, area, {5.f, 5.f}));  // hors de la piste
+    // Les lignes suivent l'ordre du tirage (gods_visible), de haut en bas.
+    GameView shuffled = view;
+    shuffled.gods_visible = {"ares", "poseidon", "athena", "zeus"};
+    std::vector<std::string> seen;
+    for (float y = 0; y < 750.f; y += 2.f)
+        if (const auto h = track_hit(shuffled, area, {340.f + 10.f + 70.f + 18.f, y}); h && h->god != "apollo" && (seen.empty() || seen.back() != h->god))
+            seen.push_back(h->god);
+    CHECK((seen == std::vector<std::string>{"ares", "poseidon", "athena", "zeus"}));
     // La réserve est calculée depuis l'état : jamais négative, jamais au-delà de 8.
     for (const auto& p : view.players) {
         const auto r = reserve_of(view, p.id);

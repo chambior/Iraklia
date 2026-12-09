@@ -21,6 +21,7 @@ from iraklia.slots import Slots, empty_slots
 from iraklia.state import GameState, Phase, TurnState
 
 from .boards import make_board
+from .dice import Dice
 
 RNG = random.Random(0)
 ME = 1
@@ -94,9 +95,6 @@ def test_fleet_placement_rules() -> None:
         apply(state, RecruitFleets(ME, (far,)), RNG)
     with pytest.raises(IllegalAction):  # pas une case de mer
         apply(state, RecruitFleets(ME, (Hex(0, 1),)), RNG)
-    enemy = replace(state, fleets={**state.fleets, near: (2, 1)})
-    with pytest.raises(IllegalAction):  # occupée par un adversaire
-        apply(enemy, RecruitFleets(ME, (near,)), RNG)
     mine = replace(state, fleets={**state.fleets, near: (ME, 2)})
     after, _ = apply(mine, RecruitFleets(ME, (near,)), RNG)  # sur ses propres flottes : permis
     assert after.fleets[near] == (ME, 3)
@@ -377,3 +375,26 @@ def test_turn_counters_reset_between_turns() -> None:
     assert state.turn.recruited == 2
     state, _ = apply(state, EndTurn(ME), RNG)
     assert state.turn.recruited == 0
+
+
+def test_recruiting_on_an_enemy_sea_attacks_with_all_new_fleets() -> None:
+    """Poséidon peut recruter sur une mer adverse : les flottes arrivent ensemble et attaquent."""
+    from iraklia.events import BattleStarted
+
+    state = acting(God.POSEIDON)
+    near = free_sea_near_my_islands(state)[0]
+    enemy = replace(state, fleets={**state.fleets, near: (2, 1)})
+    after, events = apply(enemy, RecruitFleets(ME, (near, near)), Dice(3, 0, 3, 0))
+    started = [e for e in events if isinstance(e, BattleStarted)]
+    assert started and started[0].attackers == 2 and started[0].defender == 2
+    # Le combat est engagé : les flottes ne sont posées qu'à la victoire (elles sont payées).
+    assert after.player(ME).gold == enemy.player(ME).gold - 1  # 1re gratuite, 2e à 1 PO
+    assert after.battle is not None or after.fleets.get(near, (0, 0))[0] in (ME, 2)
+
+
+def test_attack_by_recruiting_hits_one_sea_only() -> None:
+    state = acting(God.POSEIDON)
+    seas = free_sea_near_my_islands(state)
+    enemy = replace(state, fleets={**state.fleets, seas[0]: (2, 1)})
+    with pytest.raises(IllegalAction):
+        apply(enemy, RecruitFleets(ME, (seas[0], seas[1])), RNG)
