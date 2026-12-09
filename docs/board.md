@@ -16,6 +16,9 @@ Positionnement à l'écran (hexagones « pointe en haut », `s` = rayon) :
 
     px = √3 · s · (x − y/2)        py = 1,5 · s · y        (y vers le bas)
 
+Puis le plateau est **tourné de 60° dans le sens anti-horaire** à l'écran, pour retrouver l'orientation du
+plateau réel (schémas de mise en place du livret) : `px' = px/2 + py·√3/2`, `py' = −px·√3/2 + py/2`.
+
 ## Champs
 
 | Champ     | Contenu |

@@ -10,8 +10,14 @@ namespace iraklia {
 namespace {
 constexpr float kSqrt3 = 1.7320508f;
 
-sf::Vector2f unit_pos(Hex h) { return {kSqrt3 * (static_cast<float>(h.x) - 0.5f * static_cast<float>(h.y)),
-                                       1.5f * static_cast<float>(h.y)}; }
+// Position d'une case pour un rayon de 1, plateau tourné de 60° dans le sens anti-horaire à l'écran
+// pour correspondre à l'orientation du plateau réel (schémas du livret ; voir docs/board.md).
+sf::Vector2f unit_pos(Hex h) {
+    const float x = kSqrt3 * (static_cast<float>(h.x) - 0.5f * static_cast<float>(h.y));
+    const float y = 1.5f * static_cast<float>(h.y);
+    constexpr float c = 0.5f, s = -0.8660254f;  // rotation de -60° (y vers le bas)
+    return {x * c - y * s, x * s + y * c};
+}
 
 sf::Color island_color(int id) {
     static constexpr std::array<sf::Color, 6> palette{{
@@ -92,11 +98,16 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
         }
     }
 
-    // Cornes d'abondance des îles : points dorés sur les premières cases de l'île.
-    for (const auto& [id, isl] : board.islands)
-        for (int i = 0; i < isl.horns && i < static_cast<int>(isl.tiles.size()); ++i)
-            hexagon(target, layout.to_screen(isl.tiles[static_cast<std::size_t>(i)]) + sf::Vector2f{0.f, r * 0.45f},
+    // Cornes d'abondance des îles : une pastille dorée par corne. Il peut y en avoir plus que de
+    // cases (une île d'une case en a 2) : la 2e corne d'une case se place à gauche, la 1re à droite.
+    for (const auto& [id, isl] : board.islands) {
+        const auto n = static_cast<int>(isl.tiles.size());
+        for (int i = 0; i < isl.horns && n > 0; ++i) {
+            const float dx = (i / n == 0 ? 0.5f : -0.5f) * r;
+            hexagon(target, layout.to_screen(isl.tiles[static_cast<std::size_t>(i % n)]) + sf::Vector2f{dx, r * 0.5f},
                     r * 0.2f, {240, 200, 60}, {120, 90, 20}, 1.f);
+        }
+    }
 
     // Armées : carré sur la première case de l'île.
     for (const auto& a : board.armies) {
