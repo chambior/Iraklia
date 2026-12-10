@@ -40,7 +40,7 @@ void hexagon(sf::RenderTarget& t, sf::Vector2f c, float radius, sf::Color fill, 
     t.draw(shape);
 }
 // Textures de terrain répétables (mer, terre), facultatives : repli sur des aplats.
-std::unique_ptr<sf::Texture> g_sea_tex, g_land_tex, g_soldier_tex, g_crest_tex, g_ship_tex, g_sail_tex;
+std::unique_ptr<sf::Texture> g_sea_tex, g_land_tex, g_soldier_tex, g_crest_tex, g_ship_tex, g_sail_tex, g_ingot_tex;
 constexpr float kTileSizes = 6.f;  // une tuile de texture couvre 6 rayons de case : l'échelle suit le zoom du plateau
 
 std::unique_ptr<sf::Texture> load_terrain(const std::string& path) {
@@ -94,7 +94,8 @@ void set_terrain_dir(const std::string& dir) {
     g_crest_tex = load_terrain(dir + "/icon_soldier_crest.png");
     g_ship_tex = load_terrain(dir + "/icon_ship_body.png");  // trirème : coque en couleurs, voile teintée au dessin
     g_sail_tex = load_terrain(dir + "/icon_ship_sail.png");
-    for (auto* t : {g_soldier_tex.get(), g_crest_tex.get(), g_ship_tex.get(), g_sail_tex.get()})
+    g_ingot_tex = load_terrain(dir + "/icon_ingot.png");  // cornes d'abondance
+    for (auto* t : {g_soldier_tex.get(), g_crest_tex.get(), g_ship_tex.get(), g_sail_tex.get(), g_ingot_tex.get()})
         if (t) t->setRepeated(false);
 }
 
@@ -148,7 +149,13 @@ HexLayout HexLayout::fit(const Board& board, sf::Vector2f area, float margin) {
 
 namespace {
 void horn_marker(sf::RenderTarget& t, sf::Vector2f c, float rad) {
-    hexagon(t, c, rad, {240, 200, 60}, {120, 90, 20}, 1.5f);
+    if (!g_ingot_tex) { hexagon(t, c, rad, {240, 200, 60}, {120, 90, 20}, 1.5f); return; }
+    const float side = rad * 2.9f;  // lingot d'or (image carrée, recadrée sur le lingot)
+    sf::RectangleShape sp({side, side});
+    sp.setOrigin({side / 2.f, side / 2.f});
+    sp.setPosition(c);
+    sp.setTexture(g_ingot_tex.get());
+    t.draw(sp);
 }
 }  // namespace
 
@@ -293,7 +300,7 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
 
     for (const auto& t : board.tiles)  // cornes de la mer : dans un coin de la case (un navire au centre ne la cache pas), au-dessus des contours
         if (!t.land && t.horn)
-            hexagon(target, layout.to_screen(t.pos) + sf::Vector2f{r * 0.5f, -r * 0.5f}, r * 0.21f, {240, 200, 60}, {120, 90, 20}, 1.5f);
+            horn_marker(target, layout.to_screen(t.pos) + sf::Vector2f{r * 0.5f, -r * 0.5f}, r * 0.24f);
 
     if (island_horns)
         for (const auto& [id, isl] : board.islands) draw_island_horns(target, board, layout, id, isl.horns, nullptr);

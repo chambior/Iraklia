@@ -149,6 +149,11 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
             side = int(h * 0.2)
             x0 = min(max(cx - side // 2, 0), w - side)
             im.crop((x0, top, x0 + side, top + side)).resize((192, 192), Image.LANCZOS).save(dst / f"{out}.png", optimize=True)
+    # Lingot d'or : cornes d'abondance (revenu) sur le plateau.
+    if (icons / "lingot_or_zimage_seed0.png").exists():
+        with Image.open(icons / "lingot_or_zimage_seed0.png") as im:
+            im = im.convert("RGBA")
+            im.crop(square_box(im.getchannel("A"))).resize((256, 256), Image.LANCZOS).save(dst / "icon_ingot.png", optimize=True)
     # Textures de terrain répétables (ressources/textures) : mer et terre, réduites à 512 px.
     for name, out in (("eau2_seed4", "terrain_sea"), ("olive_seed1", "terrain_land")):
         tex = src.parent / "textures" / f"{name}.png" if src.name != "ressources" else src / "textures" / f"{name}.png"
