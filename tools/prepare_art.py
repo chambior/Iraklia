@@ -34,11 +34,21 @@ DEFAULTS = {"god": {"x": 0.5, "y": 0.4, "zoom": 1.0}, "creature": {"x": 0.5, "y"
 
 
 def square_box(alpha: Image.Image, margin: float = 0.04) -> tuple[int, int, int, int]:
-    """Carré centré sur le contenu visible (canal alpha), avec une petite marge : l'icône est centrée dans sa texture."""
-    l, t, r, b = alpha.point(lambda v: 255 if v > 8 else 0).getbbox() or (0, 0, *alpha.size)
-    side = round(max(r - l, b - t) * (1 + 2 * margin))
-    cx, cy = (l + r) // 2, (t + b) // 2
-    return cx - side // 2, cy - side // 2, cx - side // 2 + side, cy - side // 2 + side
+    """Carré centré sur le centre de masse du contenu visible (canal alpha), assez grand pour tout contenir.
+
+    Le centre de masse donne le centre optique : une longue crête ou une queue ne décale pas l'icône.
+    """
+    import numpy as np
+
+    a = np.asarray(alpha, dtype=np.float32)
+    ys, xs = np.nonzero(a > 128)
+    if xs.size == 0:
+        return 0, 0, *alpha.size
+    wgt = a / 255.0
+    cy = float((wgt.sum(axis=1) * np.arange(a.shape[0])).sum() / wgt.sum())
+    cx = float((wgt.sum(axis=0) * np.arange(a.shape[1])).sum() / wgt.sum())
+    half = max(cx - xs.min(), xs.max() - cx, cy - ys.min(), ys.max() - cy) * (1 + margin)
+    return round(cx - half), round(cy - half), round(cx + half), round(cy + half)
 
 
 def split_helmet(path: Path, dst: Path) -> None:
