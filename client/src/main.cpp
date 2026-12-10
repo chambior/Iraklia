@@ -28,6 +28,15 @@ constexpr unsigned kWidth = 1700, kHeight = 900;
 constexpr float kPanelW = 340.f;  // largeur du panneau latéral (px)
 constexpr float kTrackMin = 480.f;  // largeur minimale de la piste des offrandes (px) ; elle grandit avec la fenêtre
 constexpr float kLogH = 150.f;    // hauteur du journal (px)
+// Petite icône de bâtiment (port, fortress, temple, university, metropolis) dans une fenêtre ImGui ; renvoie faux sans image.
+bool building_icon(const std::string& kind, float size = 22.f, bool same_line = true) {
+    const auto* tex = iraklia::art_texture("building_" + kind);
+    if (!tex) return false;
+    ImGui::Image(*tex, {size, size});
+    if (same_line) ImGui::SameLine();
+    return true;
+}
+
 constexpr float kEndBar = 52.f;  // bandeau sous le plateau pour « Fin de tour » (px)
 
 // Mode hors-ligne : charge une carte JSON et l'enregistre en PNG (vérification visuelle, CI).
@@ -768,9 +777,11 @@ int main(int argc, char** argv) {
                         if (const auto tr = v.troops.find(sel_island); tr != v.troops.end())
                             ImGui::TextColored(imcolor(tr->second.first), "  %d troupe(s) du joueur %d", tr->second.second, tr->second.first);
                         if (const auto bs = v.buildings.find(sel_island); bs != v.buildings.end()) {
-                            std::string line = "  Bâtiments :";
-                            for (const auto& b : bs->second) line += " [" + (b ? *b : std::string("libre")) + "]";
-                            ImGui::TextUnformatted(line.c_str());
+                            ImGui::TextUnformatted("  Bâtiments :");
+                            for (const auto& b : bs->second) {
+                                ImGui::SameLine();
+                                if (!b || !building_icon(*b, 24.f, false)) ImGui::TextDisabled("[%s]", b ? b->c_str() : "libre");
+                            }
                         }
                     }
                 }
@@ -956,7 +967,7 @@ int main(int argc, char** argv) {
         }
 
         // --- Métropole : choix (obligatoire) de l'île, après le 4e bâtiment ou le 4e philosophe -----------
-        if (metro.active && !(view && view->phase == "actions" && view->actor() == seat && !view->battle)) metro = {};
+        if (metro.active && ui_shot_phase != "metro" && !(view && view->phase == "actions" && view->actor() == seat && !view->battle)) metro = {};
         if (metro.active && view) {
             const auto islands = metro_islands();
             if (metro.target != 0 && std::find(islands.begin(), islands.end(), metro.target) == islands.end()) metro.target = 0;
@@ -975,7 +986,7 @@ int main(int argc, char** argv) {
                 ImGui::Separator();
                 ImGui::TextUnformatted("Bâtiments retirés (en blanc sur le plateau) :");
                 for (const auto& [k, label] : kKinds)
-                    if (cand[k].size() == 1) ImGui::BulletText("%s : île %d, empl. %d", label, cand[k][0].first, cand[k][0].second);
+                    if (cand[k].size() == 1) { building_icon(k); ImGui::Text("%s : île %d, empl. %d", label, cand[k][0].first, cand[k][0].second); }
             }
             if (need_remove) {
                 ImGui::Separator();
@@ -985,9 +996,11 @@ int main(int argc, char** argv) {
                     if (list.size() < 2) continue;
                     int& chosen = metro.pick[k];
                     chosen = std::clamp(chosen, 0, static_cast<int>(list.size()) - 1);
-                    for (std::size_t c = 0; c < list.size(); ++c)
+                    for (std::size_t c = 0; c < list.size(); ++c) {
+                        building_icon(k);
                         if (ImGui::RadioButton((std::string(label) + " : île " + std::to_string(list[c].first) + ", empl. " + std::to_string(list[c].second) + "##" + k + std::to_string(c)).c_str(), chosen == static_cast<int>(c)))
                             chosen = static_cast<int>(c);
+                    }
                 }
             }
             ImGui::Separator();
@@ -1031,6 +1044,10 @@ int main(int argc, char** argv) {
             ImGui::EndPopup();
         }
 
+        if (ui_shot_phase == "metro" && view && board && !metro.active) {  // démo pour les captures : fenêtre de la Métropole
+            for (const auto& [i2, owner] : view->island_owner)
+                if (owner == seat) { metro = {}; metro.active = true; metro.island = i2; metro.slot = 0; metro.kind = "port"; break; }
+        }
         if (ui_shot_phase == "combat" && view && board && !view->battle) {  // démo pour les captures (le combat est réinjecté à chaque mise à jour)
             iraklia::BattleInfo b;
             b.kind = "sea";
@@ -1217,14 +1234,16 @@ int main(int argc, char** argv) {
                     const auto bs = view->buildings.find(pending.island_a);
                     if (bs != view->buildings.end() && pending.step == 1) {
                         for (std::size_t i = 0; i < bs->second.size(); ++i)
-                            if (bs->second[i] && *bs->second[i] != "metropolis" && ImGui::Button((*bs->second[i] + "##c" + std::to_string(i)).c_str())) {
-                                pending.island_b = static_cast<int>(i); pending.step = 2;
+                            if (bs->second[i] && *bs->second[i] != "metropolis") {
+                                building_icon(*bs->second[i], 26.f);
+                                if (ImGui::Button((*bs->second[i] + "##c" + std::to_string(i)).c_str())) { pending.island_b = static_cast<int>(i); pending.step = 2; }
                             }
                     } else if (pending.step == 2) {
                         ImGui::Text("Emplacement %d : remplacer par…", pending.island_b);
                         for (const auto& [key, label] : kBuildings) {
                             const auto cur = bs != view->buildings.end() ? bs->second[static_cast<std::size_t>(pending.island_b)] : std::nullopt;
                             if (cur && *cur == key) continue;
+                            building_icon(key, 26.f);
                             if (!ImGui::Button(label)) continue;
                             std::set<std::string> kinds{key};  // types présents après le remplacement
                             for (const auto& [i2, owner] : view->island_owner)
@@ -1496,6 +1515,7 @@ int main(int argc, char** argv) {
                         const char* bname = god == "poseidon" ? "un port" : god == "ares" ? "une forteresse" : god == "zeus" ? "un temple" : "une université";
                         if (free_slot >= 0) {
                             ++shown;
+                            building_icon(god == "poseidon" ? "port" : god == "ares" ? "fortress" : god == "zeus" ? "temple" : "university", 20.f);
                             if (ImGui::MenuItem((std::string("Construire ") + bname + " ici (" + std::to_string(iraklia::kBuildCost) + " PO)").c_str(), nullptr, false, gold >= iraklia::kBuildCost))
                             {
                                 // Les 4 types réunis donnent une Métropole : on la place sur cette île.
@@ -1886,7 +1906,7 @@ int main(int argc, char** argv) {
 
         ImGui::SFML::Render(window);
         if (ui_shot_arg && view) {
-            const bool mine = ui_shot_phase == "combat" ? view->battle.has_value() : view->phase == ui_shot_phase &&
+            const bool mine = (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
                               ((view->phase == "offerings" && view->bidder() == seat) ||
                                (view->phase == "actions" && view->actor() == seat));
             frames_since_my_turn = mine ? frames_since_my_turn + 1 : 0;

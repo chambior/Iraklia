@@ -25,7 +25,7 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 
 - [ ] **Configuration de partie** (salon) : extensions (Hadès, Titans, Monuments) et règles optionnelles.
       Par défaut : règles du livret français. Options envisagées, aucune n'est faite : réserve de
-      18 Prêtres (édition anglaise, 16 de base), mise maximale de 10 à 2 joueurs (règle de table).
+      nombre exact de Prêtres réglable (16 de base, 18 dans l'édition anglaise), mise maximale de 10 à 2 joueurs (règle de table).
 - [x] Cartes et règles pour 2, 3 et 4 joueurs (créations originales, `tools/make_maps.py`).
 - [ ] Plateaux 2/3/4 joueurs fidèles au livret (p. 7-8), si on le souhaite.
 - [ ] Questions de règle ouvertes : « accost » de Polyphème, Kraken contre ses propres flottes,
