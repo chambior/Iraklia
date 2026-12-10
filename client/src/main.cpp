@@ -40,7 +40,9 @@ int screenshot(const std::string& board_path, const std::string& out_path,
         sf::RenderTexture rt({kWidth, kHeight});
         rt.clear(sf::Color(18, 52, 86));
         const sf::Vector2f area{static_cast<float>(kWidth), static_cast<float>(kHeight)};
-        const auto layout = iraklia::HexLayout::fit(board, area);
+        const auto layout = iraklia::HexLayout::fit(board, area, 64.f);
+        for (const char* dir : {"client/assets/art", "assets/art", "../client/assets/art", "../../client/assets/art", "../../../client/assets/art"})
+            if (std::filesystem::exists(dir)) { iraklia::set_terrain_dir(dir); break; }
         if (state_path) {
             std::ifstream sin(*state_path);
             if (!sin) { std::fprintf(stderr, "état introuvable : %s\n", state_path->c_str()); return 1; }
@@ -49,8 +51,15 @@ int screenshot(const std::string& board_path, const std::string& out_path,
             const bool have_font = font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
                                    font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
             iraklia::draw_game(rt, board, view, layout, have_font ? &font : nullptr);
-        } else {
-            iraklia::draw_board(rt, board, layout);
+        } else {  // configuration de départ de la carte, dessinée comme en partie
+            iraklia::GameView view;
+            for (const auto& [id, isl] : board.islands) if (isl.owner > 0) view.island_owner[id] = isl.owner;
+            for (const auto& arm : board.armies) view.troops[arm.island] = {arm.player, 1};
+            for (const auto& f : board.fleets) ++view.fleets[f.pos].second, view.fleets[f.pos].first = f.player;
+            sf::Font font;
+            const bool have_font = font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
+                                   font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+            iraklia::draw_game(rt, board, view, layout, have_font ? &font : nullptr);
         }
         rt.display();
         return rt.getTexture().copyToImage().saveToFile(out_path) ? 0 : 1;
