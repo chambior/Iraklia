@@ -32,7 +32,7 @@ struct Geo {
 Geo geometry(sf::FloatRect a) {
     Geo g;
     const float pad = 10.f;
-    g.reserve_y = a.position.y + a.size.y - 52.f;
+    g.reserve_y = a.position.y + a.size.y - 60.f;
     g.cards_y = a.position.y + 8.f;
     g.card_h = 150.f;
     g.piles_x = a.position.x + a.size.x - pad - 84.f;
@@ -317,9 +317,16 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const bool have = static_cast<std::size_t>(i) < v.creature_track.size() && v.creature_track[static_cast<std::size_t>(i)];
         rect(t, r, have ? sf::Color(70, 54, 86) : sf::Color(36, 28, 24), hot ? sf::Color::White : sf::Color(110, 86, 130));
         const int price = i == 0 ? 4 : i == 1 ? 3 : 2;
-        disc(t, {r.position.x + 16.f, r.position.y + 16.f}, 12.f, gold, {150, 110, 30}, 1.5f);
-        text(t, font, std::to_string(price), {r.position.x + 16.f, r.position.y + 15.f}, 13, {30, 20, 10});
-        if (!have) { text(t, font, "vide", {r.position.x + r.size.x / 2.f, r.position.y + r.size.y / 2.f}, 12, {110, 100, 90}); continue; }
+        const auto draw_price = [&] {  // prix : pièce avec le chiffre dessus (disque doré si l'icône manque)
+            if (const auto* coin = art("icon_coin")) {
+                draw_art(t, *coin, {{r.position.x + 2.f, r.position.y + 2.f}, {30.f, 30.f}}, false);
+                text(t, font, std::to_string(price), {r.position.x + 17.f, r.position.y + 16.f}, 15, {20, 14, 8});
+            } else {
+                disc(t, {r.position.x + 16.f, r.position.y + 16.f}, 12.f, gold, {150, 110, 30}, 1.5f);
+                text(t, font, std::to_string(price), {r.position.x + 16.f, r.position.y + 15.f}, 13, {30, 20, 10});
+            }
+        };
+        if (!have) { draw_price(); text(t, font, "vide", {r.position.x + r.size.x / 2.f, r.position.y + r.size.y / 2.f}, 12, {110, 100, 90}); continue; }
         const auto& id = *v.creature_track[static_cast<std::size_t>(i)];
         const auto* info = creature_info(id);
         if (const auto* tex = art(id)) {
@@ -328,13 +335,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - 27.f}, 14, sf::Color::White, false, true);
             text(t, font, info && info->figurine ? "figurine" : "effet immédiat", {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - 11.f}, 11,
                  info && info->figurine ? sf::Color(220, 170, 255) : sf::Color(200, 200, 180));
-            if (const auto* coin = art("icon_coin")) {  // prix : pièce avec le chiffre dessus
-                draw_art(t, *coin, {{r.position.x + 2.f, r.position.y + 2.f}, {30.f, 30.f}}, false);
-                text(t, font, std::to_string(price), {r.position.x + 17.f, r.position.y + 16.f}, 15, {20, 14, 8});
-            } else {
-                disc(t, {r.position.x + 16.f, r.position.y + 16.f}, 12.f, gold, {150, 110, 30}, 1.5f);
-                text(t, font, std::to_string(price), {r.position.x + 16.f, r.position.y + 15.f}, 13, {30, 20, 10});
-            }
+            draw_price();
             continue;
         }
         text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + 48.f}, 14, sf::Color::White, false, true);
@@ -494,7 +495,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
 
     // --- Réserve du joueur --------------------------------------------------------------------
     const float ry = g.reserve_y;
-    rect(t, {{area.position.x + 8.f, ry}, {area.size.x - 16.f, 44.f}}, {52, 62, 38}, {110, 126, 78});
+    rect(t, {{area.position.x + 8.f, ry}, {area.size.x - 16.f, 52.f}}, {52, 62, 38}, {110, 126, 78});
     const auto me = v.player(seat);
     const Reserve res = reserve_of(v, seat);
     struct Item { std::string name; std::string value; sf::Color color; };
@@ -508,29 +509,29 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     const float slot_w = (area.size.x - 16.f) / static_cast<float>(items.size());
     for (std::size_t i = 0; i < items.size(); ++i) {
         const float x0 = area.position.x + 8.f + static_cast<float>(i) * slot_w;
-        const float cy = ry + 22.f;
-        const float cx = x0 + 18.f;
+        const float cy = ry + 26.f;
+        const float cx = x0 + 26.f;
         const auto& it = items[i];
         if (i == 0) {                                                                // pièce
-            if (const auto* coin = art("icon_coin")) draw_art(t, *coin, {{cx - 14.f, cy - 14.f}, {28.f, 28.f}}, false);
-            else disc(t, {cx, cy}, 11.f, it.color, {150, 110, 30});
+            if (const auto* coin = art("icon_coin")) draw_art(t, *coin, {{cx - 23.f, cy - 23.f}, {46.f, 46.f}}, false);
+            else disc(t, {cx, cy}, 20.f, it.color, {150, 110, 30});
         }
         else if (i == 1) {                                                           // flotte : triangle
             sf::ConvexShape sh(3);
-            sh.setPoint(0, {cx, cy - 11.f}); sh.setPoint(1, {cx + 11.f, cy + 9.f}); sh.setPoint(2, {cx - 11.f, cy + 9.f});
+            sh.setPoint(0, {cx, cy - 22.f}); sh.setPoint(1, {cx + 22.f, cy + 18.f}); sh.setPoint(2, {cx - 22.f, cy + 18.f});
             sh.setFillColor(it.color); sh.setOutlineColor(sf::Color::White); sh.setOutlineThickness(1.f);
             t.draw(sh);
         } else if (i == 2) {                                                         // troupe : casque dans un rond de la couleur du joueur
-            disc(t, {cx, cy}, 11.f, {30, 26, 24}, it.color, 2.5f);
-            sf::RectangleShape h({20.f, 20.f});
-            h.setOrigin({10.f, 10.f});
+            disc(t, {cx, cy}, 22.f, {30, 26, 24}, it.color, 3.f);
+            sf::RectangleShape h({40.f, 40.f});
+            h.setOrigin({20.f, 20.f});
             h.setPosition({cx, cy});
             if (const auto* body = art("icon_soldier_body")) { h.setTexture(body); t.draw(h); }
             if (const auto* crest = art("icon_soldier_crest")) { h.setTexture(crest); h.setFillColor(it.color); t.draw(h); }
         }
-        else disc(t, {cx, cy}, 10.f, it.color, {60, 60, 60});                        // prêtre / philosophe
-        text(t, font, it.value, {x0 + 44.f, cy - 6.f}, 14, sf::Color::White, true);
-        text(t, font, it.name, {x0 + 44.f, cy + 10.f}, 10, {200, 210, 180}, true);
+        else disc(t, {cx, cy}, 20.f, it.color, {60, 60, 60}, 2.f);                        // prêtre / philosophe
+        text(t, font, it.value, {x0 + 54.f, cy - 8.f}, 16, sf::Color::White, true);
+        text(t, font, it.name, {x0 + 54.f, cy + 12.f}, 10, {200, 210, 180}, true);
     }
 }
 

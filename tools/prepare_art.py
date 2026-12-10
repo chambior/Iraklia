@@ -33,6 +33,14 @@ OUT_W = {"god": 360, "creature": 480}
 DEFAULTS = {"god": {"x": 0.5, "y": 0.4, "zoom": 1.0}, "creature": {"x": 0.5, "y": 0.28, "zoom": 1.5}}
 
 
+def square_box(alpha: Image.Image, margin: float = 0.04) -> tuple[int, int, int, int]:
+    """Carré centré sur le contenu visible (canal alpha), avec une petite marge : l'icône est centrée dans sa texture."""
+    l, t, r, b = alpha.point(lambda v: 255 if v > 8 else 0).getbbox() or (0, 0, *alpha.size)
+    side = round(max(r - l, b - t) * (1 + 2 * margin))
+    cx, cy = (l + r) // 2, (t + b) // 2
+    return cx - side // 2, cy - side // 2, cx - side // 2 + side, cy - side // 2 + side
+
+
 def split_helmet(path: Path, dst: Path) -> None:
     """Casque en deux calques en niveaux de gris : le corps, et la crête (pixels rouges de l'original).
 
@@ -50,8 +58,9 @@ def split_helmet(path: Path, dst: Path) -> None:
     value = np.minimum(np.maximum(np.maximum(r, g), b) * 1.35, 255)  # éclaircie : la teinte doit ressortir ; crête : valeur max, sinon le rouge sombre noircirait la teinte
     body = np.stack([grey] * 3 + [alpha * (1 - w)], axis=-1)
     crest = np.stack([value] * 3 + [alpha * w], axis=-1)
+    box = square_box(Image.fromarray(alpha.astype("uint8"), "L"))  # même cadrage pour les deux calques
     for name, arr in (("icon_soldier_body", body), ("icon_soldier_crest", crest)):
-        Image.fromarray(arr.clip(0, 255).astype("uint8"), "RGBA").resize((256, 256), Image.LANCZOS).save(
+        Image.fromarray(arr.clip(0, 255).astype("uint8"), "RGBA").crop(box).resize((256, 256), Image.LANCZOS).save(
             dst / f"{name}.png", optimize=True)
 
 
@@ -82,7 +91,8 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
         split_helmet(icons / "casque_corinthien_zimage.png", dst)
     if (icons / "piece_athena_zimage_seed2.png").exists():
         with Image.open(icons / "piece_athena_zimage_seed2.png") as im:
-            im.convert("RGBA").resize((256, 256), Image.LANCZOS).save(dst / "icon_coin.png", optimize=True)
+            im = im.convert("RGBA")
+            im.crop(square_box(im.getchannel("A"))).resize((256, 256), Image.LANCZOS).save(dst / "icon_coin.png", optimize=True)
     # Textures de terrain répétables (ressources/textures) : mer et terre, réduites à 512 px.
     for name, out in (("eau2_seed4", "terrain_sea"), ("olive_seed1", "terrain_land")):
         tex = src.parent / "textures" / f"{name}.png" if src.name != "ressources" else src / "textures" / f"{name}.png"
