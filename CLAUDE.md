@@ -1,6 +1,8 @@
 # Iraklia — notes pour l'agent
 
 - Serveur : `cd server && .venv\Scripts\activate && pytest && mypy && ruff check .`
+- Cœur C++ (`core/`) : `cmake -S core -B build-core -G "Visual Studio 17 2022" && cmake --build build-core --config Release && ctest --test-dir build-core -C Release`. Module Python : ajouter `-DIRAKLIA_BUILD_PYTHON=ON -DPython_EXECUTABLE=<python du venv>` et construire la cible `iraklia_core`. Voir `docs/adr/0003-coeur-cpp.md`.
+- Toute règle changée dans `server/src/iraklia` doit l'être aussi dans `core/` (jalons portés) ; régénérer les traces avec `cd server && python -m tests.core_trace`, puis relancer les tests du cœur.
 - Client : `cmake -S client -B build -G "Visual Studio 17 2022" && cmake --build build --config Release && ctest --test-dir build -C Release`
 - Capture hors-ligne du plateau : `build\bin\Release\iraklia-client.exe --board server/src/iraklia/maps/5p.json --screenshot out.png`
 - Capture d'une partie « avec un peu de tout » : `py tools/demo_state.py server/src/iraklia/maps/5p.json demo.json` puis `build\bin\Release\iraklia-client.exe --board server/src/iraklia/maps/5p.json --state demo.json --screenshot out.png` (à refaire après chaque changement visuel du plateau).

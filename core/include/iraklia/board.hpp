@@ -1,0 +1,60 @@
+#pragma once
+
+// Plateau : données immuables, partagées par tous les états d'une partie (l'état ne les copie pas).
+// Les cases de mer sont numérotées une fois pour toutes (`SeaIndex`) : l'état les adresse par
+// indice, jamais par coordonnées.
+
+#include <array>
+#include <bitset>
+#include <compare>
+#include <cstdint>
+#include <optional>
+#include <utility>
+#include <vector>
+
+#include "iraklia/types.hpp"
+
+namespace iraklia {
+
+/// Case hexagonale (mêmes coordonnées que `hexgrid.py` et docs/board.md).
+struct Hex {
+    std::int16_t x = 0;
+    std::int16_t y = 0;
+
+    friend constexpr auto operator<=>(const Hex&, const Hex&) = default;
+
+    [[nodiscard]] constexpr std::array<Hex, 6> neighbors() const noexcept {
+        constexpr std::array<std::pair<int, int>, 6> offsets{
+            {{1, 0}, {1, 1}, {0, 1}, {-1, 0}, {-1, -1}, {0, -1}}};
+        std::array<Hex, 6> out{};
+        for (std::size_t i = 0; i < 6; ++i) {
+            out[i] = Hex{static_cast<std::int16_t>(x + offsets[i].first),
+                         static_cast<std::int16_t>(y + offsets[i].second)};
+        }
+        return out;
+    }
+};
+
+struct Island {
+    IslandId id = 0;
+    std::uint8_t horns = 0;  // cornes d'abondance (revenu)
+    PlayerId owner = 0;      // propriétaire de départ, 0 si neutre
+    std::uint8_t size = 0;   // nombre de cases = nombre d'emplacements de bâtiment
+    std::array<Hex, kMaxSlots> tiles{};
+};
+
+struct Board {
+    std::uint8_t players = 0;
+    std::vector<Hex> sea;               // triées : l'indice est le SeaIndex
+    std::bitset<kMaxSea> horns_at_sea;  // cases de mer avec une corne (commerce maritime)
+    std::array<Island, kMaxIslands> islands{};  // indexé par identifiant (la case 0 est vide)
+    std::vector<IslandId> island_ids;           // identifiants présents, croissants
+    std::vector<std::pair<Hex, IslandId>> land;  // case de terre -> île, triée par case
+    std::vector<std::pair<PlayerId, SeaIndex>> fleets;  // flottes de départ
+    std::vector<std::pair<PlayerId, IslandId>> armies;  // armées de départ
+
+    [[nodiscard]] std::optional<SeaIndex> sea_index(Hex hex) const noexcept;
+    [[nodiscard]] IslandId island_at(Hex hex) const noexcept;  // 0 si ce n'est pas de la terre
+};
+
+}  // namespace iraklia

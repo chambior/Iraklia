@@ -1,0 +1,47 @@
+# ADR 0003 — Cœur de règles en C++
+
+**Statut** : accepté (jalon 0 réalisé : offrandes et début de cycle)
+
+**Pourquoi** : les bots à recherche (MCTS) et un éventuel entraînement demandent des millions de
+coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le client, le serveur
+(module Python) et les bots supprime aussi les copies des règles que le client recopie
+(coûts, pathfinding : `server/tests/test_client_mirrors.py`).
+
+**Décisions**
+
+- **Bibliothèque `core/`** : C++23, sans dépendance graphique ni réseau (nlohmann/json seulement,
+  pour charger les cartes). Linux et Windows (MSVC, GCC, Clang), avertissements en erreurs.
+- **État plat** (`State`) : trivialement copiable, sans pointeur ni octet de remplissage
+  (`static_assert`), ≈ 310 octets. Joueurs, îles, cases de mer sont des indices ; le plateau
+  (`Board`) est immuable et vit à part. On copie l'état à chaque coup (pas de défaire/refaire).
+  Les accès passent par les champs et fonctions de `engine.hpp` pour pouvoir compacter plus tard.
+- **Actions et événements** : valeurs étiquetées de taille fixe (`Tagged`), charge utile POD copiée
+  par `memcpy`. Pas de `std::variant` ni de classes virtuelles. Une action = 64 octets (une ligne de
+  cache), un événement = 48. Listes à capacité maximale (`SmallVec`), sans allocation.
+- **Erreurs sans exception** : `ErrorCode apply(board, state, action, rng, sink)`. Chaque
+  gestionnaire valide tout, puis modifie : une action illégale laisse l'état intact. Pour essayer un
+  coup, on l'applique à une copie.
+- **Hasard injecté** (`Rng`) : `Pcg32Rng` pour jouer ; `ReplayRng` rejoue les tirages enregistrés
+  côté Python (le Mersenne Twister de Python n'est pas reproductible ici).
+- **Événements par un puits** (`EventSink`) : `NullSink` pour la recherche (les événements
+  disparaissent à la compilation), `EventLog` pour garder la liste.
+- **Isofonctionnalité** : les tests Python sont portés en Catch2, et des **traces** de parties Python
+  (`server/tests/core_trace.py` → `core/tests/data/*.json`) sont rejouées coup par coup : mêmes états
+  (instantané canonique), mêmes événements. Les traces sont régénérées par
+  `python -m tests.core_trace` ; un test pytest vérifie qu'elles sont à jour.
+- **Python** : module `iraklia_core` (nanobind, `bindings/`). Python orchestre, C++ boucle : les
+  opérations lourdes ne traversent pas la frontière à chaque coup.
+
+**Divergences assumées avec le moteur Python**
+
+- `OfferingsPaid.payments` est trié par joueur (Python suit l'ordre d'insertion des offrandes).
+- Zéphyr (Sylphe) restera fidèle aux règles de Poséidon (ramassage et dépôt en route) : sa charge
+  utile est la plus grosse, d'où les 64 octets par action.
+
+**Jalons**
+
+0. Plateau, état, hasard, événements, `new_game`, offrandes, début de cycle ✔
+1. Phase d'actions : `EndTurn`, Apollon, fin de cycle, victoire, plusieurs cycles.
+2. Recruter, construire, déplacer, combats. 3. Créatures. 4. Génération directe des coups légaux
+   (remplace le filtrage par essai de `server/src/iraklia/legal.py`). 5. Le serveur et le client
+   passent au cœur C++ ; le moteur Python est retiré.
