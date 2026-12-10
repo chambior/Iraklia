@@ -267,6 +267,8 @@ int main(int argc, char** argv) {
     int part_total = 0, part_n = 1;
     std::vector<act::Step> part_steps;
     bool open_confirm_end = false, open_end_from_menu = false;
+    std::vector<std::string> server_errors;  // refus du serveur, montrés dans une fenêtre jusqu'à validation
+    bool open_errors = false;
     bool open_spawn = false, show_discard = false, open_creature_ctx = false;
     int creature_ctx_slot = 0;
     std::optional<iraklia::CreatureHit> creature_hover;
@@ -640,6 +642,8 @@ int main(int argc, char** argv) {
             } else if (const auto* err = std::get_if<proto::Error>(&*e.msg)) {
                 say("ERREUR : " + err->reason);
                 awaiting_reply = false;
+                server_errors.push_back(err->reason.empty() ? "Le serveur a refusé la demande (sans précision)." : err->reason);
+                open_errors = true;
             }
         }
 
@@ -1715,6 +1719,19 @@ int main(int argc, char** argv) {
             ImGui::PopStyleColor(2);
         }
         if (open_end_from_menu) { ask_end_turn(); open_end_from_menu = false; }
+        // --- Refus du serveur : fenêtre bien visible, à valider ------------------------------------------
+        if (open_errors) { ImGui::OpenPopup("Action refusée"); open_errors = false; }
+        ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) / 2.f, static_cast<float>(window.getSize().y) / 3.f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+        ImGui::SetNextWindowSizeConstraints({360.f, 0.f}, {560.f, 400.f});
+        if (ImGui::BeginPopupModal("Action refusée", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::TextColored({1.f, 0.45f, 0.4f, 1.f}, "Le serveur a refusé cette action :");
+            ImGui::PushTextWrapPos(520.f);
+            for (const auto& e : server_errors) { ImGui::Separator(); ImGui::TextWrapped("%s", e.c_str()); }
+            ImGui::PopTextWrapPos();
+            ImGui::Separator();
+            if (ImGui::Button("OK", {120.f, 0.f}) || ImGui::IsKeyPressed(ImGuiKey_Enter)) { server_errors.clear(); ImGui::CloseCurrentPopup(); }
+            ImGui::EndPopup();
+        }
         if (open_confirm_end) { ImGui::OpenPopup("Terminer le tour ?"); open_confirm_end = false; }
         if (ImGui::BeginPopupModal("Terminer le tour ?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             if (!can_end_turn) ImGui::CloseCurrentPopup();
