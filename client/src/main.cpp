@@ -1589,7 +1589,8 @@ int main(int argc, char** argv) {
                         int free_slot = -1;
                         if (bs != v.buildings.end())
                             for (std::size_t i = 0; i < bs->second.size(); ++i)
-                                if (!bs->second[i]) { free_slot = static_cast<int>(i); break; }
+                                // L'emplacement 1 est bloqué par une Métropole qui occupe aussi l'emplacement 0 (miroir de slots.is_blocked).
+                                if (!bs->second[i] && !(i == 1 && bs->second[0] && *bs->second[0] == "metropolis")) { free_slot = static_cast<int>(i); break; }
                         const char* bname = god == "poseidon" ? "un port" : god == "ares" ? "une forteresse" : god == "zeus" ? "un temple" : "une université";
                         if (free_slot >= 0) {
                             ++shown;
@@ -1606,6 +1607,9 @@ int main(int argc, char** argv) {
                                     metro = {}; metro.active = true; metro.island = isl; metro.slot = free_slot; metro.kind = kind;
                                 } else send_action(act::build(seat, isl, free_slot));
                             }
+                        } else if (bs != v.buildings.end()) {
+                            ++shown;
+                            ImGui::TextDisabled("Aucun emplacement libre sur cette île.");
                         }
                     }
                     // Apollon : le premier joueur pose la corne d'abondance sur l'une de ses îles.
