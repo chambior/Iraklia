@@ -23,7 +23,8 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 
 ## Règles et contenu
 
-- [ ] Cartes pour 3 et 4 joueurs (plateaux du livret, p. 7-8) ; mode 2 joueurs.
+- [x] Cartes et règles pour 2, 3 et 4 joueurs (créations originales, `tools/make_maps.py`).
+- [ ] Plateaux 2/3/4 joueurs fidèles au livret (p. 7-8), si on le souhaite.
 - [ ] Questions de règle ouvertes : « accost » de Polyphème, Kraken contre ses propres flottes,
       Méduse et la retraite du défenseur, dernière île avec Métropole, Apollon à 2 joueurs.
 - [ ] Extensions (`extensions.md`) : Hadès, Titans, Monuments (règles non lues).

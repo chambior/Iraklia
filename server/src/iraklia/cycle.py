@@ -80,7 +80,7 @@ def arrange_gods(
     """Dieux visibles (dans l'ordre de la piste) et dieux face cachée pour ce cycle."""
     if players >= 5:
         return shuffled(MAIN_GODS, rng), ()
-    if players == 4:
+    if players in (2, 4):  # le jeu à 2 joueurs se joue comme à 4 (livret p. 6)
         if not previous_hidden:
             order = shuffled(MAIN_GODS, rng)
             return order[:3], order[3:]

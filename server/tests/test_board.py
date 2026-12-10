@@ -8,8 +8,8 @@ from iraklia.hexgrid import Hex
 PLAYER_COUNTS = available_maps()
 
 
-def test_at_least_the_five_player_map_exists() -> None:
-    assert 5 in PLAYER_COUNTS
+def test_a_map_exists_for_every_player_count() -> None:
+    assert PLAYER_COUNTS == [2, 3, 4, 5]
 
 
 @pytest.mark.parametrize("players", PLAYER_COUNTS)
@@ -51,7 +51,7 @@ def test_five_player_map_facts() -> None:
 
 def test_missing_map() -> None:
     with pytest.raises(MapError):
-        load_map(2)
+        load_map(6)
 
 
 def test_rejects_bad_maps() -> None:
@@ -64,3 +64,15 @@ def test_rejects_bad_maps() -> None:
     broken["fleets"][0]["x"], broken["fleets"][0]["y"] = 0, 1  # sur une île
     with pytest.raises(MapError):
         Board.from_dict(broken)
+
+
+@pytest.mark.parametrize("players", [2, 3, 4])
+def test_generated_maps_are_fair_at_the_start(players: int) -> None:
+    """Chaque joueur : 2 îles, 2 flottes, 2 armées, et 2 PO de revenu (livret)."""
+    board = load_map(players)
+    for player in range(1, players + 1):
+        mine = [i for i in board.islands.values() if i.owner == player]
+        assert len(mine) == 2
+        assert sum(i.horns for i in mine) == 2
+        assert sum(1 for p, _ in board.fleets if p == player) == 2
+        assert sum(1 for p, _ in board.armies if p == player) == 2

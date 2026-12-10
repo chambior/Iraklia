@@ -13,6 +13,7 @@ from iraklia.engine import (
     metropolis_count,
     new_game,
     offering_cost,
+    offerings_cost,
 )
 from iraklia.events import (
     ActionsStarted,
@@ -371,3 +372,92 @@ def test_richest_wins_when_several_players_have_two_metropolises() -> None:
     state = replace(state, players=tuple(players))
     state = play_cycle(state, rng)
     assert state.phase is Phase.FINISHED and state.winners == (4,)
+
+
+# --- 2 joueurs (livret p. 6) ----------------------------------------------------------------
+
+
+def start_two(seed: int = 3) -> tuple[GameState, random.Random]:
+    rng = random.Random(seed)
+    state, _ = new_game(load_map(2), rng)
+    return state, rng
+
+
+def test_two_player_game_gives_each_player_two_offering_pawns() -> None:
+    state, _ = start_two()
+    assert sorted(state.turn_order) == [1, 1, 2, 2]
+    assert len(gods(state)) == 3  # comme à 4 joueurs : un dieu face cachée
+
+
+def test_two_player_offerings_are_paid_together_with_one_priest_discount() -> None:
+    player = PlayerState(1, 20, priests=1)
+    assert offerings_cost(player, [3, 4]) == 6  # 7 PO − 1 pour la totalité
+    assert offerings_cost(replace(player, priests=9), [3, 4]) == 2  # au moins 1 PO par offrande
+    assert offerings_cost(player, []) == 0
+    assert offerings_cost(player, [5]) == offering_cost(player, 5)
+
+
+def test_two_player_bids_must_all_be_payable_and_can_knock_oneself() -> None:
+    state, rng = start_two()
+    state = replace(state, players=tuple(replace(p, gold=6) for p in state.players))
+    first = state.turn_order[state.bid_cursor]
+    zeus, athena, *_ = gods(state)
+    state = apply(state, PlaceBid(first, zeus, 4), rng)[0]
+    # un joueur ne peut pas promettre plus que ce qu'il possède au total
+    while state.turn_order[state.bid_cursor] != first:
+        state = apply(state, PlaceBid(state.turn_order[state.bid_cursor], God.APOLLO, 0), rng)[0]
+    with pytest.raises(IllegalAction):
+        apply(state, PlaceBid(first, athena, 3), rng)  # 4 + 3 > 6
+    state, events = apply(state, PlaceBid(first, zeus, 5), rng)  # surenchère sur son propre pion
+    assert any(isinstance(e, BidDisplaced) and e.player == first for e in events)
+    assert state.displaced is not None and state.displaced[0] == first
+
+
+def test_two_player_game_runs_and_pays_each_player_once() -> None:
+    state, rng = start_two()
+    zeus, athena, *_ = gods(state)
+    gold = {p.id: p.gold for p in state.players}
+    for god, amount in ((zeus, 2), (athena, 3)):
+        player = state.turn_order[state.bid_cursor]
+        state = apply(state, PlaceBid(player, god, amount), rng)[0]
+    while state.phase is Phase.OFFERINGS:
+        player = state.displaced[0] if state.displaced else state.turn_order[state.bid_cursor]
+        state = apply(state, PlaceBid(player, God.APOLLO, 0), rng)[0]
+    assert len(state.action_order) == 4
+    spent = {pid: gold[pid] - state.player(pid).gold for pid in gold}
+    assert sum(spent.values()) == 5  # 2 + 3 PO, quels que soient les joueurs
+
+
+def test_two_player_game_ends_with_three_metropolises() -> None:
+    state, rng = start_two()
+    islands = [i for i, o in state.island_owner.items() if o == 1][:2]
+    neutral = next(i for i, o in state.island_owner.items() if o == 0)
+    buildings = dict(state.buildings)
+    for island in (*islands, neutral):
+        buildings[island] = with_metropolis(buildings[island])
+    two = replace(state, buildings=buildings, island_owner={**state.island_owner, neutral: 1})
+    assert metropolis_count(two, 1) == 3
+    finished = replace(two, phase=Phase.ACTIONS, action_order=((1, God.APOLLO),), action_cursor=0)
+    ended, events = apply(finished, EndTurn(1, apollo_island=islands[0]), rng)
+    assert ended.phase is Phase.FINISHED and any(isinstance(e, GameWon) for e in events)
+
+
+def test_two_apollo_pawns_of_one_player_give_income_twice_but_one_marker() -> None:
+    state, rng = start_two()
+    owned = [i for i, o in state.island_owner.items() if o == 1]
+    state = replace(
+        state,
+        phase=Phase.ACTIONS,
+        action_order=((1, God.APOLLO), (1, God.APOLLO)),
+        apollo_order=(1, 1),
+        action_cursor=0,
+    )
+    state, _ = apply(state, EndTurn(1, apollo_island=owned[0]), rng)
+    assert state.extra_prosperity == {owned[0]: 1}
+    with pytest.raises(IllegalAction):
+        apply(state, EndTurn(1, apollo_island=owned[0]), rng)  # pas de 2e marqueur
+    before = state.player(1).gold
+    state, events = apply(state, EndTurn(1), rng)
+    assert any(isinstance(e, ApolloIncome) and e.player == 1 for e in events)
+    assert state.extra_prosperity == {owned[0]: 1}
+    assert state.cycle == 2 and state.player(1).gold > before  # revenu d'Apollon + revenu du cycle

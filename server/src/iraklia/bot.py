@@ -86,7 +86,8 @@ class Bot:
         god = v["action_order"][v["action_cursor"]][1]
         owned = [i for i, o in _pairs(v["island_owner"]).items() if o == me]
         end: dict[str, Any] = {"_": "EndTurn", "player": me}
-        if god == "apollo" and v["apollo_order"][:1] == [me] and owned:
+        first_apollo = next((i for i, (_, g) in enumerate(v["action_order"]) if g == "apollo"), -1)
+        if god == "apollo" and first_apollo == v["action_cursor"] and owned:
             end["apollo_island"] = self.rng.choice(owned)
         if not owned or self._acts >= MAX_ACTIONS_PER_TURN:
             return [end]

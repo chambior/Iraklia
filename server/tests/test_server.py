@@ -46,7 +46,7 @@ async def test_get_board() -> None:
             reply = decode(await _recv(ws))
             assert isinstance(reply, BoardMessage)
             assert Board.from_dict(reply.board).players == 5
-            await ws.send(encode(GetBoard(2)))
+            await ws.send(encode(GetBoard(1)))
             assert isinstance(decode(await _recv(ws)), Error)
     finally:
         srv.close()

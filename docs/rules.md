@@ -63,7 +63,13 @@ n'accorde ses faveurs qu'à la plus haute mise.
 - Il est **interdit de miser plus que ce qu'on peut payer** (ce serait vérifiable à la fin).
 - Quand tout le monde est placé, chacun paie sa mise, **diminuée de 1 PO par Prêtre**, sans jamais
   descendre sous 1 PO (sauf Apollon, gratuit).
-- À 2 joueurs, chacun a 2 pions et mise sur 2 dieux ; il peut déloger son propre pion.
+- **À 2 joueurs** (livret p. 6) : chacun a 2 pions Offrande ; les 4 pions sont mélangés dans
+  l'ordre du tour ; on joue comme à 4 joueurs (3 dieux visibles, le 4e face cachée et en tête au
+  cycle suivant). Un joueur peut déloger son propre pion. Il doit pouvoir payer **la totalité** de
+  ses offrandes ; chaque Prêtre économise 1 PO sur ce total (dans le code : jamais moins de 1 PO par
+  offrande payée — interprétation). Chaque pion sur Apollon rapporte son revenu, mais seul le
+  premier pion Apollon du cycle pose le marqueur de prospérité. La partie se termine à
+  **3 Métropoles** au lieu de 2.
 
 ## 5. Actions des dieux
 
@@ -217,9 +223,9 @@ Confirmés sur le jeu physique :
 Encore ouvert :
 1. **Dernière île et Métropole** : seule la situation « le conquérant a déjà une Métropole et l'île
    visée en a une » est décrite ; d'autres cas gagnants sont-ils permis ?
-2. **Revenu à 2 joueurs** (Apollon) : mêmes montants que dans le jeu à plus de joueurs ?
-3. **Mise en place à 2 joueurs** et plateaux à 3 et 4 joueurs : cartes à redessiner (voir
-   `docs/board.md`) ; le moteur ne gère pour l'instant que 3 à 5 joueurs.
+2. **Jeu à 2 joueurs** : Prêtres sur la totalité des offrandes (minimum 1 PO par offrande ?) ;
+   revenu d'Apollon par pion ou par joueur ; les plateaux 2/3/4 joueurs sont des créations
+   originales, pas la reproduction exacte du livret (voir `docs/board.md`).
 
 ## 8. Pour les extensions
 

@@ -1,8 +1,6 @@
 import random
 from dataclasses import replace
 
-import pytest
-
 from iraklia.board import load_map
 from iraklia.cards import ALL_CREATURES, MAIN_GODS, Creature, God
 from iraklia.cycle import arrange_gods, income, refresh_creatures
@@ -140,7 +138,10 @@ def test_three_players_pairs_alternate_then_reshuffle() -> None:
     assert sorted((*third_visible, *third_hidden)) == sorted(MAIN_GODS)
 
 
-def test_two_players_not_supported_yet() -> None:
-    with pytest.raises(NotImplementedError):
-        arrange_gods(1, 2, (), (), random.Random(0))
+def test_two_players_use_the_four_player_rotation() -> None:
+    visible, hidden = arrange_gods(1, 2, (), (), random.Random(0))
+    assert len(visible) == 3 and len(hidden) == 1
+    next_visible, next_hidden = arrange_gods(2, 2, visible, hidden, random.Random(1))
+    assert next_visible[0] == hidden[0]  # le dieu caché ouvre le cycle suivant
+    assert sorted((*next_visible, *next_hidden)) == sorted(MAIN_GODS)
     assert God.APOLLO not in MAIN_GODS

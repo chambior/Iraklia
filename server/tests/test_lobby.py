@@ -41,7 +41,7 @@ def test_room_validation() -> None:
         with pytest.raises(LobbyError):
             Room(bad_id, 5)
     with pytest.raises(LobbyError):
-        Room("ok", 2)  # pas de carte à 2 joueurs
+        Room("ok", 1)  # pas de carte à 1 joueur
     with pytest.raises(LobbyError):
         Room("ok", 9)
 

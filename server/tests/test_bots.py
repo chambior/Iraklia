@@ -1,25 +1,28 @@
-"""Cinq robots jouent contre le vrai serveur WebSocket : la partie doit avancer."""
+"""Des robots jouent contre le vrai serveur WebSocket : la partie doit avancer."""
 
 import asyncio
 import random
+
+import pytest
 
 from iraklia import server
 from iraklia.bot import Bot
 
 
-async def test_five_bots_play_several_cycles() -> None:
+@pytest.mark.parametrize("count", [2, 3, 4, 5])
+async def test_bots_play_several_cycles_on_every_map(count: int) -> None:
     hub_server = await server.start("127.0.0.1", 0)
     port = hub_server.sockets[0].getsockname()[1]
     url = f"ws://127.0.0.1:{port}"
-    bots = [Bot(f"b{i}", random.Random(i)) for i in range(5)]
-    tasks = [asyncio.create_task(b.run(url, "test")) for b in bots]
+    bots = [Bot(f"b{i}", random.Random(i)) for i in range(count)]
+    tasks = [asyncio.create_task(b.run(url, "test", count)) for b in bots]
     try:
         for _ in range(100):  # jusqu'à 10 s
             await asyncio.sleep(0.1)
             cycles = [b.view["cycle"] for b in bots if b.view]
-            if len(cycles) == 5 and min(cycles) >= 5:
+            if len(cycles) == count and min(cycles) >= 5:
                 break
-        assert {b.seat for b in bots} == {1, 2, 3, 4, 5}
+        assert {b.seat for b in bots} == set(range(1, count + 1))
         assert all(b.view is not None and b.view["cycle"] >= 5 for b in bots)
         # une vue ne contient que l'or du joueur lui-même
         for b in bots:

@@ -92,11 +92,22 @@ def offering_cost(player: PlayerState, amount: int) -> int:
     return max(1, amount - player.priests)
 
 
+def offerings_cost(player: PlayerState, amounts: list[int]) -> int:
+    """Coût total des offrandes d'un joueur (Apollon exclu).
+
+    Avec une seule offrande, c'est `offering_cost`. À 2 joueurs, un joueur en fait deux et les
+    Prêtres économisent PO sur la *totalité* des offrandes (livret p. 6), sans descendre sous
+    1 PO par offrande.
+    """
+    if not amounts:
+        return 0
+    return max(len(amounts), sum(amounts) - player.priests)
+
+
 def new_game(board: Board, rng: random.Random) -> tuple[GameState, list[Event]]:
     """Crée la partie et lance le premier cycle."""
     count = board.players
-    if count < 3:
-        raise NotImplementedError("Le jeu à 2 joueurs n'est pas encore géré")
+    require(count >= 2, "il faut au moins 2 joueurs")
     owner = {i.id: i.owner for i in board.islands.values()}
     for player, island in board.armies:
         owner[island] = player
@@ -117,7 +128,9 @@ def new_game(board: Board, rng: random.Random) -> tuple[GameState, list[Event]]:
         gods_visible=(),
         gods_hidden=(),
     )
-    return _begin_cycle(state, shuffled(range(1, count + 1), rng), rng)
+    # À 2 joueurs, chacun a deux pions Offrande : 4 places dans l'ordre du tour, tirées au sort.
+    pawns = list(range(1, count + 1)) * (2 if count == 2 else 1)
+    return _begin_cycle(state, shuffled(pawns, rng), rng)
 
 
 def _begin_cycle(
@@ -219,9 +232,13 @@ def _place_bid(state: GameState, a: PlaceBid) -> tuple[GameState, list[Event]]:
             knocked is None or a.amount > knocked.amount,
             "il faut surenchérir sur l'offrande en cours",
         )
+        # Toutes les offrandes du joueur doivent rester payables (une seule, sauf à 2 joueurs).
+        others = [
+            b.amount for g, b in state.bids.items() if b.player == a.player and g is not a.god
+        ]
         require(
-            offering_cost(player, a.amount) <= player.gold,
-            "offrande supérieure à ce que le joueur peut payer",
+            offerings_cost(player, [*others, a.amount]) <= player.gold,
+            "offrandes supérieures à ce que le joueur peut payer",
         )
 
     events: list[Event] = [BidPlaced(a.player, a.god, a.amount)]
@@ -249,12 +266,15 @@ def _place_bid(state: GameState, a: PlaceBid) -> tuple[GameState, list[Event]]:
 def _close_offerings(state: GameState) -> tuple[GameState, list[Event]]:
     payments: list[tuple[int, int]] = []
     players = list(state.players)
-    for bid in state.bids.values():
-        cost = offering_cost(players[bid.player - 1], bid.amount)
-        players[bid.player - 1] = replace(
-            players[bid.player - 1], gold=players[bid.player - 1].gold - cost
+    amounts: dict[int, list[int]] = {}
+    for bid in state.bids.values():  # un joueur paie le total de ses offrandes d'un seul coup
+        amounts.setdefault(bid.player, []).append(bid.amount)
+    for player_id, paid in amounts.items():
+        cost = offerings_cost(players[player_id - 1], paid)
+        players[player_id - 1] = replace(
+            players[player_id - 1], gold=players[player_id - 1].gold - cost
         )
-        payments.append((bid.player, cost))
+        payments.append((player_id, cost))
     order = tuple((state.bids[g].player, g) for g in state.gods_visible if g in state.bids)
     order += tuple((p, God.APOLLO) for p in state.apollo_order)
     state = replace(state, players=tuple(players), phase=Phase.ACTIONS, action_order=order)
@@ -287,7 +307,8 @@ def _end_turn(state: GameState, a: EndTurn, rng: random.Random) -> tuple[GameSta
 
 def _apollo_income(state: GameState, a: EndTurn) -> tuple[GameState, list[Event]]:
     owned = [i for i, owner in state.island_owner.items() if owner == a.player]
-    first = state.apollo_order[0] == a.player
+    first_entry = next(i for i, (_, g) in enumerate(state.action_order) if g is God.APOLLO)
+    first = first_entry == state.action_cursor  # seul le premier pion Apollon gagne le marqueur
     if first and owned:
         require(
             a.apollo_island in owned, "le premier joueur d'Apollon doit choisir l'une de ses îles"
@@ -338,4 +359,5 @@ __all__ = [
     "metropolis_count",
     "new_game",
     "offering_cost",
+    "offerings_cost",
 ]
