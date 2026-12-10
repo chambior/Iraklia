@@ -21,7 +21,7 @@ constexpr std::array<const char*, 4> kGods = {"zeus", "athena", "poseidon", "are
 struct Geo {
     sf::FloatRect apollo;                    // case d'Apollon
     float cards_y = 0, card_h = 0, order_y = 0;  // cartes créatures et ligne de l'ordre du tour
-    float card_w = 0, piles_x = 0;
+    float card_w = 0, piles_x = 0, cards_x = 0, order_x = 0;  // l'ordre du tour est une colonne à gauche des cartes
     float rows_y = 0, row_h = 0;             // première ligne de dieu et hauteur d'une ligne
     float cell_x0 = 0, cell_w = 0;           // première case numérotée, largeur d'une case
     float portrait_x = 0;                    // bord droit du portrait du dieu
@@ -34,11 +34,13 @@ Geo geometry(sf::FloatRect a) {
     const float pad = 10.f;
     g.reserve_y = a.position.y + a.size.y - 52.f;
     g.cards_y = a.position.y + 8.f;
-    g.card_h = 96.f;
+    g.card_h = 150.f;
     g.piles_x = a.position.x + a.size.x - pad - 84.f;
-    g.card_w = (g.piles_x - 8.f - (a.position.x + pad) - 12.f) / 3.f;
-    g.order_y = g.cards_y + g.card_h + 22.f;
-    g.rows_y = g.order_y + 22.f;  // les créatures, puis l'ordre du tour, puis les dieux
+    g.order_x = a.position.x + pad + 12.f;
+    g.cards_x = a.position.x + pad + 32.f;
+    g.card_w = (g.piles_x - 8.f - g.cards_x - 12.f) / 3.f;
+    g.order_y = g.cards_y;
+    g.rows_y = g.cards_y + g.card_h + 10.f;  // les créatures, puis l'ordre du tour, puis les dieux
     g.row_h = std::min(150.f, (g.reserve_y - 8.f - 24.f - g.rows_y) / 5.f);
     // Apollon : une ligne comme les dieux, sous les quatre autres.
     g.apollo = {{a.position.x + 6.f, g.rows_y + 4.f * g.row_h + 2.f}, {a.size.x - 12.f, g.row_h - 4.f}};
@@ -49,11 +51,11 @@ Geo geometry(sf::FloatRect a) {
     return g;
 }
 
-sf::FloatRect card_rect(const Geo& g, sf::FloatRect a, int slot) {
-    return {{a.position.x + 10.f + static_cast<float>(slot) * (g.card_w + 6.f), g.cards_y}, {g.card_w, g.card_h}};
+sf::FloatRect card_rect(const Geo& g, sf::FloatRect /*a*/, int slot) {
+    return {{g.cards_x + static_cast<float>(slot) * (g.card_w + 6.f), g.cards_y}, {g.card_w, g.card_h}};
 }
-sf::FloatRect draw_pile_rect(const Geo& g) { return {{g.piles_x, g.cards_y}, {84.f, 44.f}}; }
-sf::FloatRect discard_pile_rect(const Geo& g) { return {{g.piles_x, g.cards_y + 52.f}, {84.f, 44.f}}; }
+sf::FloatRect draw_pile_rect(const Geo& g) { return {{g.piles_x, g.cards_y}, {84.f, (g.card_h - 8.f) / 2.f}}; }
+sf::FloatRect discard_pile_rect(const Geo& g) { return {{g.piles_x, g.cards_y + (g.card_h + 8.f) / 2.f}, {84.f, (g.card_h - 8.f) / 2.f}}; }
 
 sf::Color god_color(const std::string& god) {
     if (god == "zeus") return {150, 100, 215};
@@ -364,16 +366,15 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             t.draw(horn);
         }
     }
-    text(t, font, "Ordre du tour", {area.position.x + 12.f, g.order_y}, 12,
-         {170, 150, 120}, true);
-    float tx = area.position.x + 112.f;
+    // Ordre du tour : colonne de pastilles à gauche des cartes, de haut en bas.
     const auto bidder = v.bidder(), actor = v.actor();
-    for (std::size_t i = 0; i < v.turn_order.size(); ++i, tx += 28.f) {
+    const float step = std::min(28.f, (g.card_h - 12.f) / static_cast<float>(std::max<std::size_t>(v.turn_order.size(), 1)));
+    for (std::size_t i = 0; i < v.turn_order.size(); ++i) {
         const int pl = v.turn_order[i];
         const bool now = (bidder && *bidder == pl) || (!bidder && actor && *actor == pl);
-        disc(t, {tx, g.order_y}, 11.f, player_color(pl),
-             now ? sf::Color(120, 255, 120) : sf::Color(30, 30, 30), now ? 3.f : 1.5f);
-        text(t, font, std::to_string(pl), {tx, g.order_y - 1.f}, 12);
+        const sf::Vector2f c{g.order_x, g.cards_y + 12.f + static_cast<float>(i) * step};
+        disc(t, c, 11.f, player_color(pl), now ? sf::Color(120, 255, 120) : sf::Color(30, 30, 30), now ? 3.f : 1.5f);
+        text(t, font, std::to_string(pl), {c.x, c.y - 1.f}, 12);
     }
 
     // --- Une ligne par dieu : portrait, cases 1..10, case « +10 » --------------------------------
