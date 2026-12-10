@@ -512,6 +512,34 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         text(t, font, "Cliquez une case pour miser ; '+10' puis une case pour miser jusqu'à 20.",
              {area.position.x + 14.f, g.apollo.position.y + g.apollo.size.y + 16.f}, 11, {190, 170, 130}, true);
 
+    // --- Prêtres et philosophes des autres joueurs : une ligne au-dessus de la réserve --------------
+    {
+        std::vector<const PlayerInfo*> others;
+        for (const auto& pl : v.players) if (pl.id != seat) others.push_back(&pl);
+        if (!others.empty()) {
+            const float y0 = g.reserve_y - 30.f, h = 26.f;
+            const float w = area.size.x - 16.f, slot = w / static_cast<float>(others.size());
+            rect(t, {{area.position.x + 8.f, y0}, {w, h}}, {34, 30, 28}, {70, 62, 52});
+            for (std::size_t k = 0; k < others.size(); ++k) {
+                const float x = area.position.x + 8.f + static_cast<float>(k) * slot + 10.f, cy = y0 + h / 2.f;
+                disc(t, {x + 7.f, cy}, 8.f, player_color(others[k]->id), sf::Color(20, 20, 20), 1.5f);
+                float cx = x + 22.f;
+                for (const bool priest : {true, false}) {
+                    if (const auto* bust = art(priest ? "icon_priest" : "icon_philosopher")) {
+                        sf::CircleShape face(9.f);
+                        face.setOrigin({9.f, 9.f});
+                        face.setPosition({cx + 9.f, cy});
+                        face.setTexture(bust);
+                        t.draw(face);
+                    }
+                    text(t, font, std::to_string(priest ? others[k]->priests : others[k]->philosophers), {cx + 29.f, cy}, 13,
+                         priest ? sf::Color(235, 235, 235) : sf::Color(190, 150, 235));
+                    cx += 44.f;
+                }
+            }
+        }
+    }
+
     // --- Réserve du joueur --------------------------------------------------------------------
     const float ry = g.reserve_y;
     rect(t, {{area.position.x + 8.f, ry}, {area.size.x - 16.f, 52.f}}, {52, 62, 38}, {110, 126, 78});
