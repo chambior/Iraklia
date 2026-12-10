@@ -1551,7 +1551,24 @@ int main(int argc, char** argv) {
                     }
                     if (!found) ImGui::TextDisabled(combat.options.empty() ? "Aucune retraite possible." : "Retraite : clic droit sur une case éclairée en jaune.");
                 } else if (!my_turn) ImGui::TextDisabled("Pas votre tour.");
-                else {
+                else if (god == "poseidon" && session.active) {  // déplacement avancé en cours : seulement « Avancer ici »
+                    bool offered = false;
+                    if (!isl && session.steps.size() < 3) {
+                        std::set<iraklia::Hex> enemies, blocked;
+                        for (const auto& [pos, f] : v.fleets) if (f.first != seat) enemies.insert(pos);
+                        if (v.kraken) blocked.insert(*v.kraken);
+                        offered = iraklia::reachable_in(*board, session.pos, 1, enemies, blocked).count(*ctx_hex) > 0;
+                        if (offered && item("Avancer ici")) {
+                            session.steps.push_back({*ctx_hex, 0, 0});
+                            session.pos = *ctx_hex;
+                            if (enemies.count(*ctx_hex)) {  // entrer chez un ennemi termine le trajet : bataille navale
+                                send_action(act::move_fleets(seat, session.origin, session.count, session.steps));
+                                session = {};
+                            }
+                        }
+                    }
+                    if (!offered) ImGui::TextDisabled("Déplacement en cours : cliquez une mer voisine éclairée (ou Finir / Annuler).");
+                } else {
                     if (god == "poseidon" && fleet_origin && !isl) {
                         const auto it = fleet_reach.find(*ctx_hex);
                         if (it != fleet_reach.end()) {
@@ -1563,19 +1580,6 @@ int main(int argc, char** argv) {
                                 send_action(act::move_fleets(seat, *fleet_origin, n, steps));
                             if (n > 1 && item("Déplacement avancé…")) {
                                 part_origin = *fleet_origin; part_total = n; part_n = 1; part_steps = steps; open_part = true;
-                            }
-                        }
-                    }
-                    if (god == "poseidon" && session.active && !isl && session.steps.size() < 3) {
-                        std::set<iraklia::Hex> enemies, blocked;
-                        for (const auto& [pos, f] : v.fleets) if (f.first != seat) enemies.insert(pos);
-                        if (v.kraken) blocked.insert(*v.kraken);
-                        if (iraklia::reachable_in(*board, session.pos, 1, enemies, blocked).count(*ctx_hex) && item("Avancer ici")) {
-                            session.steps.push_back({*ctx_hex, 0, 0});
-                            session.pos = *ctx_hex;
-                            if (enemies.count(*ctx_hex)) {  // entrer chez un ennemi termine le trajet : bataille navale
-                                send_action(act::move_fleets(seat, session.origin, session.count, session.steps));
-                                session = {};
                             }
                         }
                     }
