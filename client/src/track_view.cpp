@@ -6,6 +6,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <memory>
 #include <tuple>
 
 namespace iraklia {
@@ -63,6 +67,49 @@ const char* god_name(const std::string& god) {
     if (god == "poseidon") return "Poséidon";
     if (god == "ares") return "Arès";
     return "Apollon";
+}
+
+// Illustrations (<dossier>/<id>.png, facultatives) : chargées à la demande, repli sur les formes.
+std::string g_art_dir;
+const sf::Texture* art(const std::string& id) {
+    static std::map<std::string, std::unique_ptr<sf::Texture>> cache;
+    if (g_art_dir.empty()) return nullptr;
+    auto it = cache.find(id);
+    if (it == cache.end()) {
+        const std::string path = g_art_dir + "/" + id + ".png";
+        std::unique_ptr<sf::Texture> tex;
+        if (std::filesystem::exists(path)) {
+            tex = std::make_unique<sf::Texture>();
+            tex->setSmooth(true);
+            if (!tex->loadFromFile(path)) tex.reset();
+        }
+        it = cache.emplace(id, std::move(tex)).first;
+    }
+    return it->second.get();
+}
+
+// Dessine le haut de l'illustration (le visage) dans `r`, sans déformation.
+void draw_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r, bool circle, float dim = 1.f) {
+    const auto ts = tex.getSize();
+    const int w = static_cast<int>(ts.x);
+    const int h = std::min(static_cast<int>(ts.y), static_cast<int>(static_cast<float>(w) * r.size.y / r.size.x));
+    const sf::IntRect crop({0, static_cast<int>(static_cast<float>(ts.y) * 0.02f)}, {w, h});
+    const auto shade = static_cast<std::uint8_t>(255.f * dim);
+    if (circle) {
+        sf::CircleShape c(r.size.x / 2.f, 48);
+        c.setPosition(r.position);
+        c.setTexture(&tex);
+        c.setTextureRect(crop);
+        c.setFillColor({shade, shade, shade});
+        t.draw(c);
+    } else {
+        sf::RectangleShape q(r.size);
+        q.setPosition(r.position);
+        q.setTexture(&tex);
+        q.setTextureRect(crop);
+        q.setFillColor({shade, shade, shade});
+        t.draw(q);
+    }
 }
 
 const sf::Font* g_title_font = nullptr;  // police des titres (Cinzel), si chargée
@@ -138,6 +185,7 @@ Reserve reserve_of(const GameView& view, int player) {
     return {std::max(0, kMaxFleets - fleets), std::max(0, kMaxTroops - troops)};
 }
 
+void set_art_dir(const std::string& dir) { g_art_dir = dir; }
 void set_title_font(const sf::Font* font) { g_title_font = font; }
 void set_text_font(const sf::Font* font) { g_text_font = font; }
 
@@ -195,6 +243,16 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         if (!have) { text(t, font, "vide", {r.position.x + r.size.x / 2.f, r.position.y + r.size.y / 2.f}, 12, {110, 100, 90}); continue; }
         const auto& id = *v.creature_track[static_cast<std::size_t>(i)];
         const auto* info = creature_info(id);
+        if (const auto* tex = art(id)) {
+            draw_art(t, *tex, {{r.position.x + 2.f, r.position.y + 2.f}, {r.size.x - 4.f, r.size.y - 4.f}}, false);
+            rect(t, {{r.position.x + 2.f, r.position.y + r.size.y - 38.f}, {r.size.x - 4.f, 36.f}}, sf::Color(20, 14, 26, 205), sf::Color::Transparent);
+            text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - 27.f}, 14, sf::Color::White, false, true);
+            text(t, font, info && info->figurine ? "figurine" : "effet immédiat", {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - 11.f}, 11,
+                 info && info->figurine ? sf::Color(220, 170, 255) : sf::Color(200, 200, 180));
+            disc(t, {r.position.x + 16.f, r.position.y + 16.f}, 12.f, gold, {150, 110, 30}, 1.5f);
+            text(t, font, std::to_string(price), {r.position.x + 16.f, r.position.y + 15.f}, 13, {30, 20, 10});
+            continue;
+        }
         text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + 48.f}, 14, sf::Color::White, false, true);
         text(t, font, info && info->figurine ? "figurine" : "effet immédiat", {r.position.x + r.size.x / 2.f, r.position.y + 70.f}, 11,
              info && info->figurine ? sf::Color(220, 170, 255) : sf::Color(190, 190, 170));
@@ -216,6 +274,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
          acting == "apollo" ? active : (apollo_hover && can_bid ? sf::Color::White : gold));
     if (acting == "apollo") rect(t, {{g.apollo.position.x + 2.f, g.apollo.position.y + 2.f}, {g.apollo.size.x - 4.f, g.apollo.size.y - 4.f}}, sf::Color::Transparent, active);
     disc(t, {g.apollo.position.x + 30.f, g.apollo.position.y + 28.f}, 20.f, god_color("apollo"), gold);
+    if (const auto* tex = art("apollo")) draw_art(t, *tex, {{g.apollo.position.x + 12.f, g.apollo.position.y + 10.f}, {36.f, 36.f}}, true);
     text(t, font, "Apollon", {g.apollo.position.x + 62.f, g.apollo.position.y + 18.f}, 15, gold, true, true);
     text(t, font, "gratuit", {g.apollo.position.x + 62.f, g.apollo.position.y + 38.f}, 12, {170, 150, 120}, true);
     // Cases d'Apollon : l'ordre compte, seul le premier gagne la corne d'abondance.
@@ -272,8 +331,12 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         }
         const sf::Color gc = in_play ? god_color(god) : sf::Color(70, 70, 70);
         disc(t, {g.portrait_x, cy - 8.f}, 22.f, gc, gold, 2.5f);
-        text(t, font, god == "athena" ? "At" : god == "ares" ? "Ar" : std::string(god_name(god)).substr(0, 1),
-             {g.portrait_x, cy - 9.f}, 19, {30, 20, 40});
+        if (const auto* tex = art(god)) {
+            draw_art(t, *tex, {{g.portrait_x - 20.f, cy - 28.f}, {40.f, 40.f}}, true, in_play ? 1.f : 0.4f);
+        } else {
+            text(t, font, god == "athena" ? "At" : god == "ares" ? "Ar" : std::string(god_name(god)).substr(0, 1),
+                 {g.portrait_x, cy - 9.f}, 19, {30, 20, 40});
+        }
         text(t, font, god_name(god), {g.portrait_x, cy + 26.f}, 12, in_play ? sf::Color(230, 220, 200) : sf::Color(110, 110, 110), false, true);
         if (!in_play) continue;
         const auto bid = v.bids.find(god);

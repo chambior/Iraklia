@@ -58,3 +58,12 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 - [ ] Retours visuels : dés de combat, animations, sons.
 - [ ] Dédupliquer les interfaces (panneau ImGui, piste, journal) une fois l'UI stabilisée.
 - [ ] Valider à la main le déplacement guidé des flottes et des armées.
+
+## Illustrations
+
+- Les 22 images fournies dans `ressources/` (dieux, créatures, Hadès) sont réduites par
+  `py tools/prepare_art.py` vers `client/assets/art/<id>.png`. Le client les affiche sur la piste
+  (portraits des dieux, cartes de créatures) et retombe sur des formes simples si elles manquent.
+- Les deux dossiers sont ignorés par git : tant que la provenance et la licence des images ne sont
+  pas établies, elles ne sont pas publiées. Zeus n'a pas d'image (disque coloré en repli).
+- À faire : utiliser les cartes dans les fenêtres de créature (guide, défausse, survol), et Hadès avec l'extension.

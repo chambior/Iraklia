@@ -20,3 +20,7 @@ docs/Aide_de_jeu*
 iraklia-session.json
 imgui.ini
 logs/
+
+# Illustrations locales (provenance à établir) : voir tools/prepare_art.py
+ressources/
+client/assets/art/
