@@ -189,7 +189,7 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
         if (!t.land) {
             if (g_sea_tex) hexagon_textured(target, c, r, *g_sea_tex, layout.origin, {175, 190, 210}, sea_line, -1.f);
             else hexagon(target, c, r, sea, sea_line, -1.f);
-            if (t.horn) hexagon(target, c, r * 0.25f, {240, 200, 60}, {120, 90, 20}, 1.f);
+            if (t.horn) hexagon(target, c + sf::Vector2f{r * 0.5f, -r * 0.5f}, r * 0.21f, {240, 200, 60}, {120, 90, 20}, 1.5f);  // dans un coin : un navire au centre ne la cache pas
         } else {
             sf::Color outline{60, 50, 30};
             if (const auto it = board.islands.find(t.island); with_start_pieces && it != board.islands.end() && it->second.owner > 0)
