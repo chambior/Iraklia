@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <limits>
 #include <memory>
+#include <vector>
 
 namespace iraklia {
 
@@ -199,6 +200,43 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
         }
     }
 
+    // Bord du plateau : un trait clair sur chaque arête qui n'a pas de case voisine, pour délimiter la zone de jeu
+    // sur la mer qui l'entoure (ombre portée sombre dessous).
+    {
+        std::vector<sf::Vector2f> centers;
+        centers.reserve(board.tiles.size());
+        for (const auto& t : board.tiles) centers.push_back(layout.to_screen(t.pos));
+        sf::VertexArray edges(sf::PrimitiveType::Triangles);
+        const float w = std::max(3.f, r * 0.12f);
+        const auto seg = [&](sf::Vector2f a, sf::Vector2f b, float width, sf::Color col) {
+            const sf::Vector2f d = b - a;
+            const float len = std::sqrt(d.x * d.x + d.y * d.y);
+            const sf::Vector2f n{-d.y / len * width / 2.f, d.x / len * width / 2.f};
+            const sf::Vector2f e = d / len * (width / 2.f);  // prolonge un peu : pas de trou aux sommets
+            const sf::Vector2f p0 = a - e, p1 = b + e;
+            for (const auto& v : {p0 + n, p0 - n, p1 + n, p1 - n, p0 - n, p1 + n}) edges.append({v, col});
+        };
+        for (std::size_t i = 0; i < centers.size(); ++i) {
+            for (int k = 0; k < 6; ++k) {
+                const float ang = (-60.f + 60.f * static_cast<float>(k)) * 3.14159265f / 180.f;
+                const sf::Vector2f probe = centers[i] + sf::Vector2f{std::cos(ang), std::sin(ang)} * (kSqrt3 * r);
+                bool inside = false;
+                for (const auto& c2 : centers) {
+                    const sf::Vector2f dd = c2 - probe;
+                    if (dd.x * dd.x + dd.y * dd.y < r * r * 0.09f) { inside = true; break; }
+                }
+                if (inside) continue;
+                const auto corner = [&](int j) {
+                    const float a2 = (-90.f + 60.f * static_cast<float>(j)) * 3.14159265f / 180.f;
+                    return centers[i] + sf::Vector2f{std::cos(a2), std::sin(a2)} * r;
+                };
+                seg(corner(k) + sf::Vector2f{0.f, 2.f}, corner((k + 1) % 6) + sf::Vector2f{0.f, 2.f}, w + 3.f, {0, 0, 0, 120});
+                seg(corner(k), corner((k + 1) % 6), w, {236, 214, 150, 235});
+            }
+        }
+        target.draw(edges);
+    }
+
     if (island_horns)
         for (const auto& [id, isl] : board.islands) draw_island_horns(target, board, layout, id, isl.horns, nullptr);
 
@@ -294,11 +332,11 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
     for (const auto& [id, army] : view.troops) {
         const auto it = board.islands.find(id);
         if (it == board.islands.end() || it->second.tiles.empty()) continue;
-        const auto c = layout.to_screen(it->second.tiles.front()) - sf::Vector2f{0.f, r * 0.2f};
+        const auto c = layout.to_screen(it->second.tiles.front()) + sf::Vector2f{-r * 0.2f, -r * 0.25f};  // petit, dans un coin : la place reste pour les bâtiments
         if (g_soldier_tex) {  // casque en niveaux de gris incrusté dans un rond de la couleur du joueur, effectif en pastille
-            hexagon_disc(target, c, r * 0.58f, {30, 26, 24}, player_color(army.first), std::max(2.5f, r * 0.1f));  // fond sombre, anneau du joueur
-            sf::RectangleShape icon({r * 1.2f, r * 1.2f});
-            icon.setOrigin({r * 0.6f, r * 0.6f});
+            hexagon_disc(target, c, r * 0.36f, {30, 26, 24}, player_color(army.first), std::max(2.f, r * 0.07f));  // fond sombre, anneau du joueur
+            sf::RectangleShape icon({r * 0.75f, r * 0.75f});
+            icon.setOrigin({r * 0.375f, r * 0.375f});
             icon.setPosition(c);
             icon.setTexture(g_soldier_tex.get());
             target.draw(icon);
@@ -307,9 +345,9 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
                 icon.setFillColor(player_color(army.first));
                 target.draw(icon);
             }
-            const sf::Vector2f badge = c + sf::Vector2f{r * 0.45f, r * 0.45f};
-            hexagon_disc(target, badge, r * 0.24f, {20, 16, 14});
-            if (font) label(target, *font, std::to_string(army.second), badge, static_cast<unsigned>(std::max(9.f, r * 0.4f)), sf::Color::White);
+            const sf::Vector2f badge = c + sf::Vector2f{r * 0.3f, r * 0.3f};
+            hexagon_disc(target, badge, r * 0.17f, {20, 16, 14});
+            if (font) label(target, *font, std::to_string(army.second), badge, static_cast<unsigned>(std::max(8.f, r * 0.3f)), sf::Color::White);
         } else {
             sf::RectangleShape sq({r * 0.7f, r * 0.7f});
             sq.setOrigin({r * 0.35f, r * 0.35f});
