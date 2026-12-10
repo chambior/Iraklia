@@ -45,12 +45,13 @@ void hexagon(sf::RenderTarget& t, sf::Vector2f c, float radius, sf::Color fill, 
 // Textures de terrain répétables (mer, terre), facultatives : repli sur des aplats.
 // Images d'îles entières : une par forme (cases en rayons, relatives à la case 0), posées tournées/retournées.
 struct IslandSprite {
-    std::unique_ptr<sf::Texture> tex, rim;  // rim : bande intérieure du contour (blanche), teintée à la couleur du joueur
+    std::unique_ptr<sf::Texture> tex, rim, gray;  // rim : bande intérieure du contour (blanche), teintée à la couleur du joueur
     std::vector<sf::Vector2f> tiles;
     sf::Vector2f origin;  // centre de la case 0 dans l'image, en pixels
     float radius = 80.f;  // rayon d'une case dans l'image
 };
 std::vector<IslandSprite> g_island_sprites;
+std::map<std::string, std::unique_ptr<sf::Texture>> g_building_tex;  // port, fortress, temple, university, metropolis
 struct IslandFit { const IslandSprite* sprite; sf::Vector2f anchor; float angle; bool mirror; };
 
 // Cherche pour l'île (positions écran en rayons) une image dont les cases coïncident, à rotation de 60° et miroir près.
@@ -114,6 +115,17 @@ void draw_island_rims(sf::RenderTarget& target, const Board& board, const HexLay
     };
     for (const auto& [id, f] : island_fits(board)) {
         const auto o = owners.find(id);
+        if ((o == owners.end() || o->second <= 0) && f.sprite->gray) {  // île sans propriétaire : léger filtre décolorant
+            sf::Sprite g(*f.sprite->gray);
+            const float k = layout.size / f.sprite->radius;
+            g.setOrigin(f.sprite->origin);
+            g.setScale({f.mirror ? -k : k, k});
+            g.setRotation(sf::degrees(f.angle));
+            g.setPosition({layout.origin.x + layout.size * f.anchor.x, layout.origin.y + layout.size * f.anchor.y});
+            g.setColor(sf::Color(255, 255, 255, 150));
+            target.draw(g);
+            continue;
+        }
         if (o == owners.end() || o->second <= 0 || !f.sprite->rim) continue;
         sf::Sprite sp(*f.sprite->rim);
         const float k = layout.size / f.sprite->radius;
@@ -177,6 +189,9 @@ sf::Color mix(sf::Color a, sf::Color b, float k) {
 void set_terrain_dir(const std::string& dir) {
     g_sea_tex = load_terrain(dir + "/terrain_sea.png");
     g_land_tex = load_terrain(dir + "/terrain_land.png");
+    g_building_tex.clear();
+    for (const char* b : {"port", "fortress", "temple", "university", "metropolis"})
+        if (auto t = load_terrain(dir + "/building_" + b + ".png")) { t->setRepeated(false); g_building_tex[b] = std::move(t); }
     g_island_sprites.clear();
     if (std::ifstream in(dir + "/islands.json"); in) {
         try {
@@ -189,6 +204,10 @@ void set_terrain_dir(const std::string& dir) {
                 rim_file.insert(rim_file.size() - 4, "_rim");
                 sp.rim = load_terrain(dir + "/" + rim_file);
                 if (sp.rim) sp.rim->setRepeated(false);
+                std::string gray_file = j.at("file").get<std::string>();
+                gray_file.insert(gray_file.size() - 4, "_gray");
+                sp.gray = load_terrain(dir + "/" + gray_file);
+                if (sp.gray) sp.gray->setRepeated(false);
                 for (const auto& t : j.at("tiles")) sp.tiles.push_back({t[0].get<float>(), t[1].get<float>()});
                 sp.origin = {j.at("origin")[0].get<float>(), j.at("origin")[1].get<float>()};
                 sp.radius = j.at("radius").get<float>();
@@ -511,7 +530,14 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
                 }
                 target.draw(fan);
             }
-            if (font && slots != view.buildings.end() && i < slots->second.size() && slots->second[i])
+            if (slots != view.buildings.end() && i < slots->second.size() && slots->second[i] && g_building_tex.count(*slots->second[i])) {
+                const float side = r * (*slots->second[i] == "metropolis" ? 1.5f : 1.25f);
+                sf::RectangleShape icon({side, side});
+                icon.setOrigin({side / 2.f, side / 2.f});
+                icon.setPosition(c + sf::Vector2f{0.f, r * 0.12f});
+                icon.setTexture(g_building_tex[*slots->second[i]].get());
+                target.draw(icon);
+            } else if (font && slots != view.buildings.end() && i < slots->second.size() && slots->second[i])
                 label(target, *font, std::string(1, building_letter(*slots->second[i])),
                       c + sf::Vector2f{0.f, r * 0.45f}, text_size, sf::Color::White);
         }

@@ -181,6 +181,21 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
         with Image.open(icons / "lingot_or_zimage_seed0.png") as im:
             im = im.convert("RGBA")
             im.crop(square_box(im.getchannel("A"))).resize((256, 256), Image.LANCZOS).save(dst / "icon_ingot.png", optimize=True)
+    # Bâtiments (ressources/icones) : recadrés sur le dessin, centrés dans un carré de 192 px.
+    for fr, out in (("port", "port"), ("forteresse", "fortress"), ("temple", "temple"),
+                    ("universite", "university"), ("metropole", "metropolis")):
+        hits = sorted(icons.glob(f"{fr}_*.png")) if icons.exists() else []
+        if not hits:
+            continue
+        with Image.open(hits[0]) as im:
+            im = im.convert("RGBA")
+            box = im.getchannel("A").point(lambda v: 255 if v > 16 else 0).getbbox()
+            im = im.crop(box)
+            side = max(im.size)
+            im = im.resize((round(im.width * 184 / side), round(im.height * 184 / side)), Image.LANCZOS)
+            canvas = Image.new("RGBA", (192, 192), (0, 0, 0, 0))
+            canvas.alpha_composite(im, ((192 - im.width) // 2, (192 - im.height) // 2))
+            canvas.save(dst / f"building_{out}.png", optimize=True)
     # Îles entières (ressources/iles) : une image par forme, réduites de moitié ; le client les pose,
     # tournées/retournées si besoin, sur les îles dont la forme correspond (shapes.json = cases en rayons).
     iles = (src if src.name == "ressources" else src.parent) / "iles"
@@ -204,6 +219,9 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
                 small = Image.merge("RGBA", (*rgb.split(), small.getchannel("A")))
             small.save(out_dir / f"{key}.png", optimize=True)
             rim_mask(small).save(out_dir / f"{key}_rim.png", optimize=True)
+            # Variante décolorée, posée à moitié opaque sur les îles sans propriétaire.
+            grey = ImageEnhance.Color(small.convert("RGB")).enhance(0.15)
+            Image.merge("RGBA", (*grey.split(), small.getchannel("A"))).save(out_dir / f"{key}_gray.png", optimize=True)
             shapes.append({
                 "file": f"islands/{key}.png", "radius": half,
                 "origin": [sh["origin_px"][0] / 2, sh["origin_px"][1] / 2],
