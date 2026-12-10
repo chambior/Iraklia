@@ -560,7 +560,15 @@ int main(int argc, char** argv) {
         const auto* t = board->tile_at(h);
         const int isl = t && t->land ? t->island : 0;
         const std::string& id = pending.id;
-        if (id == "harpy") {
+        if (id == "sphinx") {  // clic sur une de vos flottes ou armées : une unité de plus à revendre (retour à 0 après le maximum)
+            if (const auto f = view->fleets.find(h); f != view->fleets.end() && f->second.first == seat) {
+                int& n = pending.sph_fleets[h];
+                n = n >= f->second.second ? 0 : n + 1;
+            } else if (const auto tr = view->troops.find(isl); isl && tr != view->troops.end() && tr->second.first == seat) {
+                int& n = pending.sph_troops[isl];
+                n = n >= tr->second.second ? 0 : n + 1;
+            } else say("Sphinx : cliquez une de vos flottes ou armées pour la revendre (ou saisissez les nombres).");
+        } else if (id == "harpy") {
             const auto tr = view->troops.find(isl);
             if (isl && tr != view->troops.end() && tr->second.first != seat) buy(act::harpy_effect(isl));
             else say("Harpie : cliquez une île où un adversaire a des troupes.");
@@ -1144,6 +1152,12 @@ int main(int argc, char** argv) {
             ImGui::EndPopup();
         }
 
+        if (ui_shot_phase == "sphinx" && view && board && !pending.active) {  // démo pour les captures : Sphinx avec une sélection
+            pending = {}; pending.active = true; pending.id = "sphinx";
+            int k = 0;
+            for (const auto& [cell, f] : view->fleets) if (f.first == seat && k++ == 0) pending.sph_fleets[cell] = 1;
+            for (const auto& [i2, tr] : view->troops) if (tr.first == seat) { pending.sph_troops[i2] = 1; break; }
+        }
         if (ui_shot_phase == "metro" && view && board && !metro.active) {  // démo pour les captures : fenêtre de la Métropole
             for (const auto& [i2, owner] : view->island_owner)
                 if (owner == seat) { metro = {}; metro.active = true; metro.island = i2; metro.slot = 0; metro.kind = "port"; break; }
@@ -1367,7 +1381,7 @@ int main(int argc, char** argv) {
                     }
                 }
             } else if (id == "sphinx") {
-                ImGui::TextUnformatted("Revendre à 2 PO l'unité :");
+                ImGui::TextUnformatted("Revendre à 2 PO l'unité (clic sur le plateau : +1 ; en rouge = revendu) :");
                 const auto me = view->player(seat);
                 for (const auto& [cell, f] : view->fleets)
                     if (f.first == seat) {
@@ -1423,7 +1437,7 @@ int main(int argc, char** argv) {
             if (ImGui::Button("Annuler")) pending = {};
             ImGui::End();
         }
-        if (pending.active && !(view && view->phase == "actions" && view->actor() == seat)) pending = {};
+        if (pending.active && ui_shot_phase != "sphinx" && !(view && view->phase == "actions" && view->actor() == seat)) pending = {};
 
         // --- Défausse des créatures (clic sur la pile) -------------------------------------------------
         if (show_discard && view) {
@@ -1745,6 +1759,41 @@ int main(int argc, char** argv) {
                 for (const int i2 : metro_islands())
                     if (const auto it = board->islands.find(i2); it != board->islands.end())
                         for (const auto& t : it->second.tiles) glow(t, i2 == metro.target ? sf::Color(255, 255, 255, 150) : sf::Color(255, 230, 80, 120), 0.55f);
+            if (pending.active && pending.id == "sphinx" && view) {  // Sphinx : unités revendables (clair), unités choisies (rouge, avec le nombre)
+                const auto badge = [&](sf::Vector2f c, int n) {
+                    sf::CircleShape d(layout.size * 0.3f, 24);
+                    d.setOrigin({layout.size * 0.3f, layout.size * 0.3f});
+                    d.setPosition(c + sf::Vector2f{layout.size * 0.45f, layout.size * 0.45f});
+                    d.setFillColor(sf::Color(220, 50, 40));
+                    d.setOutlineColor(sf::Color::White);
+                    d.setOutlineThickness(2.f);
+                    window.draw(d);
+                    if (have_font) {
+                        sf::Text txt(font, "-" + std::to_string(n), static_cast<unsigned>(std::max(10.f, layout.size * 0.36f)));
+                        txt.setStyle(sf::Text::Bold);
+                        const auto b = txt.getLocalBounds();
+                        txt.setOrigin({b.position.x + b.size.x / 2.f, b.position.y + b.size.y / 2.f});
+                        txt.setPosition(d.getPosition());
+                        window.draw(txt);
+                    }
+                };
+                for (const auto& [cell, f] : view->fleets) {
+                    if (f.first != seat) continue;
+                    const auto it = pending.sph_fleets.find(cell);
+                    const int n = it == pending.sph_fleets.end() ? 0 : it->second;
+                    glow(cell, n > 0 ? sf::Color(255, 70, 50, 150) : sf::Color(255, 255, 255, 70), 0.55f);
+                    if (n > 0) badge(layout.to_screen(cell), n);
+                }
+                for (const auto& [isl2, tr] : view->troops) {
+                    if (tr.first != seat) continue;
+                    const auto it = pending.sph_troops.find(isl2);
+                    const int n = it == pending.sph_troops.end() ? 0 : it->second;
+                    if (const auto bi = board->islands.find(isl2); bi != board->islands.end() && !bi->second.tiles.empty()) {
+                        for (const auto& tile : bi->second.tiles) glow(tile, n > 0 ? sf::Color(255, 70, 50, 130) : sf::Color(255, 255, 255, 50), 0.55f);
+                        if (n > 0) badge(layout.to_screen(bi->second.tiles.front()), n);
+                    }
+                }
+            }
             if (pending.active && pending.id == "sylph" && pending.syl_has_origin && view) {  // Zéphyr : portée de la flotte choisie
                 std::set<iraklia::Hex> enemies, blocked;
                 for (const auto& [pos, fl] : view->fleets) if (fl.first != seat) enemies.insert(pos);
@@ -2040,7 +2089,7 @@ int main(int argc, char** argv) {
 
         ImGui::SFML::Render(window);
         if (ui_shot_arg && view) {
-            const bool mine = ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
+            const bool mine = ui_shot_phase == "sphinx" ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
                               ((view->phase == "offerings" && view->bidder() == seat) ||
                                (view->phase == "actions" && view->actor() == seat));
             frames_since_my_turn = mine ? frames_since_my_turn + 1 : 0;
