@@ -119,6 +119,33 @@ def crop_box(size: tuple[int, int], c: dict[str, float], aspect: float) -> tuple
     return left, top, left + cw, top + ch
 
 
+def rim_mask(img: "Image.Image", width: int = 9, feather: float = 3.0) -> "Image.Image":
+    """Bande de `width` px juste à l'intérieur du contour de l'île, adoucie sur `feather` px.
+
+    Le contour est le gradient de Sobel du canal alpha ; la bande va de ce bord vers l'intérieur
+    (érosion de la forme), puis on la floute. Résultat : blanc, alpha = bande. Le client la teinte
+    à la couleur du joueur.
+    """
+    import numpy as np
+    from PIL import ImageFilter
+
+    # La terre est la partie opaque : l'image a autour un halo d'écume semi-transparent qu'on ignore.
+    alpha = img.getchannel("A").point(lambda v: 255 if v >= 235 else 0)
+    a = np.asarray(alpha.filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32) / 255.0
+    pad = np.pad(a, 1, mode="edge")
+    gx = (pad[:-2, 2:] + 2 * pad[1:-1, 2:] + pad[2:, 2:]) - (pad[:-2, :-2] + 2 * pad[1:-1, :-2] + pad[2:, :-2])
+    gy = (pad[2:, :-2] + 2 * pad[2:, 1:-1] + pad[2:, 2:]) - (pad[:-2, :-2] + 2 * pad[:-2, 1:-1] + pad[:-2, 2:])
+    edge = np.clip(np.hypot(gx, gy) / 4.0, 0.0, 1.0) * (a > 0.5)  # le trait de bord, côté intérieur
+    edge_img = Image.fromarray((edge * 255).astype("uint8"))
+    band = edge_img.filter(ImageFilter.MaxFilter(2 * width + 1))  # épaissit le trait vers l'intérieur
+    inside = alpha.point(lambda v: 255 if v > 127 else 0)
+    band = Image.fromarray(np.minimum(np.asarray(band), np.asarray(inside)))
+    band = band.filter(ImageFilter.GaussianBlur(feather))
+    out = Image.new("RGBA", img.size, (255, 255, 255, 0))
+    out.putalpha(Image.fromarray(np.minimum(np.asarray(band), np.asarray(alpha))))
+    return out
+
+
 def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
     dst.mkdir(parents=True, exist_ok=True)
     # Icônes (ressources/icones) : soldat en niveaux de gris (teinté ensuite par le client), pièce en couleur.
@@ -169,7 +196,9 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
                 continue
             with Image.open(img) as im:
                 w, h = im.size
-                im.convert("RGBA").resize((w // 2, h // 2), Image.LANCZOS).save(out_dir / f"{key}.png", optimize=True)
+                small = im.convert("RGBA").resize((w // 2, h // 2), Image.LANCZOS)
+            small.save(out_dir / f"{key}.png", optimize=True)
+            rim_mask(small).save(out_dir / f"{key}_rim.png", optimize=True)
             shapes.append({
                 "file": f"islands/{key}.png", "radius": half,
                 "origin": [sh["origin_px"][0] / 2, sh["origin_px"][1] / 2],

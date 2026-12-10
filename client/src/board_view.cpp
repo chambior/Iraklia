@@ -45,7 +45,7 @@ void hexagon(sf::RenderTarget& t, sf::Vector2f c, float radius, sf::Color fill, 
 // Textures de terrain répétables (mer, terre), facultatives : repli sur des aplats.
 // Images d'îles entières : une par forme (cases en rayons, relatives à la case 0), posées tournées/retournées.
 struct IslandSprite {
-    std::unique_ptr<sf::Texture> tex;
+    std::unique_ptr<sf::Texture> tex, rim;  // rim : bande intérieure du contour (blanche), teintée à la couleur du joueur
     std::vector<sf::Vector2f> tiles;
     sf::Vector2f origin;  // centre de la case 0 dans l'image, en pixels
     float radius = 80.f;  // rayon d'une case dans l'image
@@ -80,6 +80,52 @@ std::optional<IslandFit> fit_island(const std::vector<sf::Vector2f>& island) {
             }
     }
     return std::nullopt;
+}
+
+// Ajustements d'images calculés une fois par plateau (les formes ne changent pas en cours de partie).
+const std::map<int, IslandFit>& island_fits(const Board& board) {
+    static std::map<int, IslandFit> cache;
+    static const Board* cached_for = nullptr;
+    static std::size_t cached_tiles = 0, cached_sprites = 0;
+    if (cached_for != &board || cached_tiles != board.tiles.size() || cached_sprites != g_island_sprites.size()) {
+        cache.clear();
+        cached_for = &board; cached_tiles = board.tiles.size(); cached_sprites = g_island_sprites.size();
+        if (!g_island_sprites.empty())
+            for (const auto& [id, isl] : board.islands) {
+                std::vector<sf::Vector2f> pts;
+                for (const auto& h : isl.tiles) pts.push_back(unit_pos(h));
+                if (const auto f = fit_island(pts)) cache.emplace(id, *f);
+            }
+    }
+    return cache;
+}
+
+// Bande teintée à la couleur du propriétaire, juste à l'intérieur du contour de l'île.
+void draw_island_rims(sf::RenderTarget& target, const Board& board, const HexLayout& layout, const std::map<int, int>& owners) {
+    const auto player_rgb = [](int p) {
+        switch (p) {
+            case 1: return sf::Color(138, 64, 200);
+            case 2: return sf::Color(236, 200, 40);
+            case 3: return sf::Color(60, 110, 220);
+            case 4: return sf::Color(210, 55, 55);
+            case 5: return sf::Color(60, 170, 80);
+            default: return sf::Color(200, 200, 200);
+        }
+    };
+    for (const auto& [id, f] : island_fits(board)) {
+        const auto o = owners.find(id);
+        if (o == owners.end() || o->second <= 0 || !f.sprite->rim) continue;
+        sf::Sprite sp(*f.sprite->rim);
+        const float k = layout.size / f.sprite->radius;
+        sp.setOrigin(f.sprite->origin);
+        sp.setScale({f.mirror ? -k : k, k});
+        sp.setRotation(sf::degrees(f.angle));
+        sp.setPosition({layout.origin.x + layout.size * f.anchor.x, layout.origin.y + layout.size * f.anchor.y});
+        auto col = player_rgb(o->second);
+        col.a = 190;
+        sp.setColor(col);
+        target.draw(sp);
+    }
 }
 
 std::unique_ptr<sf::Texture> g_sea_tex, g_land_tex, g_soldier_tex, g_crest_tex, g_ship_tex, g_sail_tex, g_ingot_tex;
@@ -139,6 +185,10 @@ void set_terrain_dir(const std::string& dir) {
                 sp.tex = load_terrain(dir + "/" + j.at("file").get<std::string>());
                 if (!sp.tex) continue;
                 sp.tex->setRepeated(false);
+                std::string rim_file = j.at("file").get<std::string>();
+                rim_file.insert(rim_file.size() - 4, "_rim");
+                sp.rim = load_terrain(dir + "/" + rim_file);
+                if (sp.rim) sp.rim->setRepeated(false);
                 for (const auto& t : j.at("tiles")) sp.tiles.push_back({t[0].get<float>(), t[1].get<float>()});
                 sp.origin = {j.at("origin")[0].get<float>(), j.at("origin")[1].get<float>()};
                 sp.radius = j.at("radius").get<float>();
@@ -297,13 +347,7 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
     }
 
     // Îles dont la forme a une image : dessinées d'un bloc après les cases, sans la texture répétée.
-    std::map<int, IslandFit> fits;
-    if (!g_island_sprites.empty())
-        for (const auto& [id, isl] : board.islands) {
-            std::vector<sf::Vector2f> pts;
-            for (const auto& h : isl.tiles) pts.push_back(unit_pos(h));
-            if (const auto f = fit_island(pts)) fits.emplace(id, *f);
-        }
+    const auto& fits = island_fits(board);
     for (const auto& t : board.tiles) {
         const auto c = layout.to_screen(t.pos);
         if (t.land && fits.count(t.island)) continue;
@@ -324,6 +368,11 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
         sp.setRotation(sf::degrees(f.angle));
         sp.setPosition({layout.origin.x + r * f.anchor.x, layout.origin.y + r * f.anchor.y});
         target.draw(sp);
+    }
+    if (with_start_pieces) {
+        std::map<int, int> owners;
+        for (const auto& [id, isl] : board.islands) owners[id] = isl.owner;
+        draw_island_rims(target, board, layout, owners);
     }
 
     // Bord du plateau : un trait clair sur chaque arête qui n'a pas de case voisine, pour délimiter la zone de jeu
@@ -353,7 +402,7 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
             };
             for (std::size_t i = 0; i < centers.size(); ++i) {
                 const auto& ti = board.tiles[i];
-                if (!ti.land) continue;
+                if (!ti.land || fits.count(ti.island)) continue;  // une île avec image a son propre contour
                 sf::Color outline{60, 50, 30};
                 if (const auto it = board.islands.find(ti.island); with_start_pieces && it != board.islands.end() && it->second.owner > 0)
                     outline = player_color(it->second.owner);
@@ -439,6 +488,10 @@ char building_letter(const std::string& b) {
 void draw_game(sf::RenderTarget& target, const Board& board, const GameView& view,
                const HexLayout& layout, const sf::Font* font, std::optional<Hex> highlight) {
     draw_board(target, board, layout, std::nullopt, false, false);
+    {
+        std::map<int, int> owners(view.island_owner.begin(), view.island_owner.end());
+        draw_island_rims(target, board, layout, owners);
+    }
     const float r = layout.size;
     const auto text_size = static_cast<unsigned>(std::max(9.f, r * 0.55f));
 
@@ -448,7 +501,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         const auto slots = view.buildings.find(id);
         for (std::size_t i = 0; i < isl.tiles.size(); ++i) {
             const auto c = layout.to_screen(isl.tiles[i]);
-            if (owner > 0) {  // voile dégradé à la couleur du propriétaire : transparent au centre, plus dense au bord
+            if (owner > 0 && !island_fits(board).count(id)) {  // voile dégradé à la couleur du propriétaire : transparent au centre, plus dense au bord
                 const auto pc = player_color(owner);
                 sf::VertexArray fan(sf::PrimitiveType::TriangleFan, 8);
                 fan[0] = {c, sf::Color(pc.r, pc.g, pc.b, 0)};
