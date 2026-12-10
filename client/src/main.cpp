@@ -147,7 +147,7 @@ int main(int argc, char** argv) {
         return std::nullopt;
     };
     for (const char* dir : {"client/assets/art", "assets/art", "../client/assets/art", "../../client/assets/art", "../../../client/assets/art"})
-        if (std::filesystem::exists(dir)) { iraklia::set_art_dir(dir); break; }
+        if (std::filesystem::exists(dir)) { iraklia::set_art_dir(dir); iraklia::set_terrain_dir(dir); break; }
     sf::Font font, text_font, title_font;  // font : police système (chiffres lisibles) ; Marcellus : mots
     const bool have_font = font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
                            font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");

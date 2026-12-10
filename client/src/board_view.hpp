@@ -6,6 +6,7 @@
 #include <SFML/Graphics.hpp>
 
 #include <optional>
+#include <string>
 
 namespace iraklia {
 
@@ -19,6 +20,9 @@ struct HexLayout {
     // Ajuste `size` et `origin` pour que tout le plateau tienne dans `area`.
     static HexLayout fit(const Board& board, sf::Vector2f area, float margin = 24.f);
 };
+
+// Dossier des textures de terrain (terrain_sea.png, terrain_land.png, répétables) ; facultatif.
+void set_terrain_dir(const std::string& dir);
 
 // `with_start_pieces` : dessine les pions de départ de la carte (mode hors-ligne) ; en partie, on
 // utilise plutôt draw_game qui dessine l'état courant.

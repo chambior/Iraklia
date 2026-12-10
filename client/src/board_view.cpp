@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <filesystem>
 #include <limits>
+#include <memory>
 
 namespace iraklia {
 
@@ -35,7 +38,47 @@ void hexagon(sf::RenderTarget& t, sf::Vector2f c, float radius, sf::Color fill, 
     shape.setOutlineThickness(thickness);
     t.draw(shape);
 }
+// Textures de terrain répétables (mer, terre), facultatives : repli sur des aplats.
+std::unique_ptr<sf::Texture> g_sea_tex, g_land_tex;
+constexpr float kTileSizes = 6.f;  // une tuile de texture couvre 6 rayons de case : l'échelle suit le zoom du plateau
+
+std::unique_ptr<sf::Texture> load_terrain(const std::string& path) {
+    if (!std::filesystem::exists(path)) return nullptr;
+    auto tex = std::make_unique<sf::Texture>();
+    if (!tex->loadFromFile(path)) return nullptr;
+    tex->setSmooth(true);
+    tex->setRepeated(true);
+    (void)tex->generateMipmap();
+    return tex;
+}
+
+// Hexagone texturé : la texture est ancrée au plateau (origine du layout), donc continue d'une case à l'autre.
+void hexagon_textured(sf::RenderTarget& t, sf::Vector2f c, float radius, const sf::Texture& tex, sf::Vector2f origin,
+                      sf::Color tint, sf::Color outline, float thickness) {
+    sf::CircleShape shape(radius, 6);
+    shape.setOrigin({radius, radius});
+    shape.setPosition(c);
+    shape.setTexture(&tex);
+    const float px = static_cast<float>(tex.getSize().x) / (kTileSizes * radius);  // pixels de texture par pixel d'écran
+    const float w = kSqrt3 * radius, h = 2.f * radius;
+    shape.setTextureRect(sf::IntRect({static_cast<int>(std::floor((c.x - w / 2.f - origin.x) * px)), static_cast<int>(std::floor((c.y - radius - origin.y) * px))},
+                                     {static_cast<int>(std::round(w * px)), static_cast<int>(std::round(h * px))}));
+    shape.setFillColor(tint);
+    shape.setOutlineColor(outline);
+    shape.setOutlineThickness(thickness);
+    t.draw(shape);
+}
+
+sf::Color mix(sf::Color a, sf::Color b, float k) {
+    const auto m = [&](std::uint8_t x, std::uint8_t y) { return static_cast<std::uint8_t>(static_cast<float>(x) + (static_cast<float>(y) - static_cast<float>(x)) * k); };
+    return {m(a.r, b.r), m(a.g, b.g), m(a.b, b.b)};
+}
 }  // namespace
+
+void set_terrain_dir(const std::string& dir) {
+    g_sea_tex = load_terrain(dir + "/terrain_sea.png");
+    g_land_tex = load_terrain(dir + "/terrain_land.png");
+}
 
 sf::Color player_color(int player) {
     switch (player) {
@@ -117,13 +160,16 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
     for (const auto& t : board.tiles) {
         const auto c = layout.to_screen(t.pos);
         if (!t.land) {
-            hexagon(target, c, r, sea, sea_line, -1.f);
+            if (g_sea_tex) hexagon_textured(target, c, r, *g_sea_tex, layout.origin, {175, 190, 210}, sea_line, -1.f);
+            else hexagon(target, c, r, sea, sea_line, -1.f);
             if (t.horn) hexagon(target, c, r * 0.25f, {240, 200, 60}, {120, 90, 20}, 1.f);
         } else {
             sf::Color outline{60, 50, 30};
             if (const auto it = board.islands.find(t.island); it != board.islands.end() && it->second.owner > 0)
                 outline = player_color(it->second.owner);
-            hexagon(target, c, r, island_color(t.island), outline, -std::max(2.f, r * 0.12f));
+            if (g_land_tex)  // terre : texture commune, teintée légèrement par île pour les distinguer
+                hexagon_textured(target, c, r, *g_land_tex, layout.origin, mix(sf::Color::White, island_color(t.island), 0.45f), outline, -std::max(2.f, r * 0.12f));
+            else hexagon(target, c, r, island_color(t.island), outline, -std::max(2.f, r * 0.12f));
         }
     }
 

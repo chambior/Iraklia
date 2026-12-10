@@ -54,6 +54,12 @@ def crop_box(size: tuple[int, int], c: dict[str, float], aspect: float) -> tuple
 
 def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
     dst.mkdir(parents=True, exist_ok=True)
+    # Textures de terrain répétables (ressources/textures) : mer et terre, réduites à 512 px.
+    for name, out in (("eau2_seed4", "terrain_sea"), ("olive_seed1", "terrain_land")):
+        tex = src.parent / "textures" / f"{name}.png" if src.name != "ressources" else src / "textures" / f"{name}.png"
+        if tex.exists():
+            with Image.open(tex) as im:
+                im.convert("RGB").resize((512, 512), Image.LANCZOS).save(dst / f"{out}.png", optimize=True)
     crops = json.loads(crops_file.read_text(encoding="utf-8")) if crops_file.exists() else {}
     cells: list[tuple[str, Image.Image, Image.Image]] = []
     for f in sorted(src.glob("*_x2*.png")):
