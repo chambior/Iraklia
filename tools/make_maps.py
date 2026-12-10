@@ -2,10 +2,11 @@
 
 Usage : py tools/make_maps.py [dossier de sortie]   (défaut : server/src/iraklia/maps)
 
-Les cartes 3 et 4 joueurs de l'ancien format .pcm étaient irrécupérables ; ces plateaux sont des
-mises en place originales d'Iraklia, inspirées des schémas du livret (voir docs/board.md).
-Règles de conception, vérifiées ici :
-  * chaque joueur démarre avec 2 îles, 2 flottes et 2 armées (une par île), et 2 PO de revenu ;
+Ces plateaux reproduisent les schémas de mise en place du livret de règles (p. 7-8, voir docs/board.md) :
+formes des îles, flottes et armées de départ relevées case par case sur les schémas ; seules les cornes
+d'abondance des îles, illisibles sous les pions, suivent la règle ci-dessous. Vérifié ici :
+  * chaque joueur démarre avec 2 îles, 2 flottes et 2 armées (une par île), et 2 PO de revenu
+    (cornes de ses îles + corne en mer sous ses flottes) ;
   * des îles de 1 case valent 2 cornes, de 2 cases 1 corne, de 3 cases ou plus aucune ;
   * deux îles ne se touchent jamais, la mer est d'un seul tenant ;
   * chaque flotte de départ est en mer, voisine d'une île de son propriétaire.
@@ -20,10 +21,6 @@ from typing import Any
 
 Cell = tuple[int, int]
 NEIGHBORS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1))
-
-
-def mirror(cells: list[Cell], size: int) -> list[Cell]:
-    return [(size - x, size - y) for x, y in cells]
 
 
 def build(
@@ -59,8 +56,9 @@ def build(
     for p in range(1, players + 1):
         mine = [i for i, o in owner_of.items() if o == p]
         assert len(mine) == 2, f"joueur {p} : {len(mine)} îles"
-        assert sum(isl["horns"] for isl in out_islands if isl["owner"] == p) == 2, f"revenu du joueur {p}"
         own_fleets = [c for q, c in fleets if q == p]
+        income = sum(isl["horns"] for isl in out_islands if isl["owner"] == p) + sum(c in sea_horns for c in own_fleets)
+        assert income == 2, f"revenu du joueur {p} : {income} PO"
         assert len(own_fleets) == 2, f"joueur {p} : {len(own_fleets)} flottes"
         for c in own_fleets:
             assert c in cells and c not in land, f"flotte hors mer : {c}"
@@ -87,65 +85,81 @@ def build(
     }
 
 
-def hexagon(r: int) -> set[Cell]:
-    return {(x, y) for x in range(2 * r + 1) for y in range(2 * r + 1) if abs(x - y) <= r}
+def tile(row: int, col: int, a: int, b: int) -> Cell:
+    """Case lue sur le schéma du livret (ligne, colonne de la grille en quinconce) -> coordonnées d'Iraklia.
+
+    Les schémas (livret p. 7-8) sont une grille de cercles, lignes impaires décalées vers la droite ;
+    x = q + a, y = q + ligne + b avec q = colonne - ligne // 2 (axiale). (a, b) place l'origine.
+    """
+    q = col - (row - (row & 1)) // 2
+    return q + a, q + row + b
 
 
-def strip() -> set[Cell]:
-    """Plateau en « amande » des parties à 2 et 3 joueurs."""
-    return {c for c in hexagon(4) if abs(c[0] - c[1]) <= 3}
+def almond_cells() -> set[Cell]:
+    """Plateau à 2 et 3 joueurs : 47 cases (11 lignes de 2 à 7 cases), carré 7x7 sans deux coins."""
+    return {(x, y) for x in range(7) for y in range(7) if abs(x - y) <= 5}
 
 
-# --- 4 joueurs : hexagone de rayon 4, symétrie centrale (joueur 1 <-> 3, 2 <-> 4) ----------------
+def hexagon_4p() -> set[Cell]:
+    """Plateau à 4 joueurs : hexagone irrégulier de 69 cases (côtés de 4 et 6 cases), 11 lignes."""
+    rows = {-8: (-3, 0), -7: (-4, 0), -6: (-4, 1), -5: (-5, 1), -4: (-5, 2), -3: (-6, 2),
+            -2: (-5, 2), -1: (-5, 1), 0: (-4, 1), 1: (-4, 0), 2: (-3, 0)}
+    return {tile(r, c, 4, 7) for r, (lo, hi) in rows.items() for c in range(lo, hi + 1)}
+
+
+# Cases d'angle : le livret y dessine une flèche, c'est la corne de commerce maritime (cases « h » des anciens .pcm).
+CORNERS_4P = {(0, 0), (0, 5), (3, 8), (5, 0), (8, 3), (8, 8)}
+CORNERS_ALMOND = {(0, 0), (1, 6), (6, 1), (6, 6)}
+
+
+# --- 4 joueurs (livret p. 7) --------------------------------------------------------------------
 def four() -> dict[str, Any]:
-    half: list[tuple[list[Cell], int]] = [
-        ([(1, 1), (1, 2)], 1),
-        ([(3, 0), (3, 1)], 1),
-        ([(5, 2), (5, 3)], 2),
-        ([(7, 3), (7, 4)], 2),
-    ]
-    isl = list(half) + [(mirror(t, 8), o + 2) for t, o in half]
-    isl += [([(3, 3)], 0), ([(5, 5)], 0)]
-    return build(
-        4,
-        hexagon(4),
-        isl,
-        {(0, 0), (4, 0), (8, 4), (8, 8), (4, 8), (0, 4)},
-        [(1, (2, 1)), (1, (0, 2)), (2, (6, 3)), (2, (6, 2)), (3, (6, 7)), (3, (8, 6)), (4, (2, 5)), (4, (2, 6))],
-    )
+    islands = {
+        4: [[(-7, -4), (-7, -3), (-6, -4), (-6, -3)], [(-2, 0)]],  # rouge
+        1: [[(-6, 0), (-6, 1)], [(-2, -5), (-1, -5), (-1, -4)]],  # noir
+        2: [[(-5, -2), (-4, -1)], [(0, -2), (1, -3), (1, -2)]],  # jaune
+        3: [[(-4, -4)], [(-2, 2), (-1, 1), (0, 1), (1, 0)]],  # bleu
+        0: [[(-3, -3), (-2, -2)], [(-4, 1)]],  # neutres
+    }
+    ships = [(4, -7, -2), (4, -3, 0), (1, -5, 0), (1, -3, -6), (2, -3, -2), (2, 2, -3), (3, -3, -4), (3, 0, 0)]
+    return from_schema(4, hexagon_4p(), CORNERS_4P, 4, 7, islands, ships)
 
 
-def almond(players: int) -> dict[str, Any]:
-    """3 joueurs ; à 2 joueurs, mêmes îles : le joueur 3 devient neutre et les places 1 et 3 jouent."""
-    base: list[tuple[list[Cell], int]] = [
-        ([(1, 0), (2, 0)], 1),
-        ([(0, 2), (0, 3)], 1),
-        ([(4, 2), (5, 2)], 2),
-        ([(6, 4), (7, 4)], 2),
-        ([(6, 7), (7, 7)], 3),
-        ([(3, 5), (3, 6)], 3),
-        ([(3, 3)], 0),
-        ([(5, 5)], 0),
-    ]
-    fleets = [
-        (1, (1, 1)), (1, (1, 3)), (2, (4, 3)), (2, (6, 3)), (3, (5, 7)), (3, (4, 5)),
-    ]
-    if players == 2:
-        seat = {0: 0, 1: 1, 2: 0, 3: 2}  # le joueur du milieu s'efface
-        base = [(t, seat[o]) for t, o in base]
-        fleets = [(seat[p], c) for p, c in fleets if seat[p]]
-    return build(
-        players,
-        strip(),
-        base,
-        {(0, 0), (3, 0), (8, 8), (5, 8), (8, 5), (1, 4)},
-        fleets,
-    )
+# --- 3 et 2 joueurs (livret p. 8) ---------------------------------------------------------------
+def three() -> dict[str, Any]:
+    islands = {
+        2: [[(-4, 2)], [(1, 5), (2, 5), (3, 4), (4, 4)]],  # jaune
+        1: [[(-3, 3), (-3, 4)], [(0, 1), (1, 0), (1, 1)]],  # noir
+        3: [[(-2, 2), (-1, 2)], [(3, 1), (4, 2), (5, 2)]],  # bleu
+        0: [[(-1, 4)], [(1, 3)]],
+    }
+    ships = [(2, -3, 2), (2, 1, 4), (1, -2, 4), (1, 0, 0), (3, 0, 3), (3, 5, 3)]
+    return from_schema(3, almond_cells(), CORNERS_ALMOND, 0, 0, islands, ships)
+
+
+def two() -> dict[str, Any]:
+    islands = {
+        2: [[(-8, -2)], [(-3, 1), (-2, 1), (-1, 0), (0, 0)]],  # jaune
+        1: [[(-7, -1), (-7, 0)], [(-1, -3), (0, -2), (1, -2)]],  # noir
+        0: [[(-6, -2), (-5, -2)], [(-5, 0)], [(-4, -3), (-3, -4), (-3, -3)], [(-3, -1)]],
+    }
+    ships = [(2, -8, -1), (2, -4, 1), (1, -6, 0), (1, 1, -1)]
+    return from_schema(2, almond_cells(), CORNERS_ALMOND, 2, 6, islands, ships)
+
+
+def from_schema(players: int, cells: set[Cell], corners: set[Cell], a: int, b: int,
+                islands: dict[int, list[list[tuple[int, int]]]], ships: list[tuple[int, int, int]]) -> dict[str, Any]:
+    isl = []
+    for owner, groups in islands.items():
+        for g in groups:
+            isl.append(([tile(r, c, a, b) for r, c in g], owner))
+    fleets = [(p, tile(r, c, a, b)) for p, r, c in ships]
+    return build(players, cells, isl, corners, fleets)
 
 
 def main(dst: str) -> None:
     out = Path(dst)
-    for players, board in ((2, almond(2)), (3, almond(3)), (4, four())):
+    for players, board in ((2, two()), (3, three()), (4, four())):
         path = out / f"{players}p.json"
         path.write_text(dump(board), encoding="utf-8", newline="\n")
         print(path, len(board["tiles"]), "cases,", len(board["islands"]), "îles")

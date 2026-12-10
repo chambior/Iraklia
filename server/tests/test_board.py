@@ -68,11 +68,13 @@ def test_rejects_bad_maps() -> None:
 
 @pytest.mark.parametrize("players", [2, 3, 4])
 def test_generated_maps_are_fair_at_the_start(players: int) -> None:
-    """Chaque joueur : 2 îles, 2 flottes, 2 armées, et 2 PO de revenu (livret)."""
+    """Chaque joueur : 2 îles, 2 flottes, 2 armées, et 2 PO de revenu (livret p. 7-8)."""
     board = load_map(players)
     for player in range(1, players + 1):
         mine = [i for i in board.islands.values() if i.owner == player]
         assert len(mine) == 2
-        assert sum(i.horns for i in mine) == 2
-        assert sum(1 for p, _ in board.fleets if p == player) == 2
+        mine_fleets = [h for p, h in board.fleets if p == player]
+        assert len(mine_fleets) == 2
+        # revenu : cornes des îles + corne en mer sous une flotte (commerce maritime)
+        assert sum(i.horns for i in mine) + sum(h in board.horns_at_sea for h in mine_fleets) == 2
         assert sum(1 for p, _ in board.armies if p == player) == 2

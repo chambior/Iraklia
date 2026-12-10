@@ -40,21 +40,27 @@ Joueurs : 1 violet, 2 jaune, 3 bleu, 4 rouge, 5 vert.
 
 - **5 joueurs** : 91 cases (hexagone de rayon 5), 13 îles, 2 flottes par joueur. Issue de l'ancien
   format `.pcm` via `tools/convert_pcm.py`.
-- **4 joueurs** : hexagone de rayon 4 (61 cases), 10 îles (8 de joueurs, 2 neutres à 2 cornes),
-  symétrie centrale.
+- **4 joueurs** : hexagone irrégulier de 69 cases (côtés de 4 et 6 cases, 11 lignes), 10 îles
+  (8 de joueurs, 2 neutres), 6 cornes en mer aux six angles.
 
   ![Carte à 4 joueurs](img/map4.png)
 
-- **3 joueurs** et **2 joueurs** : plateau en « amande » (51 cases), 8 îles. À 2 joueurs ce sont
-  les mêmes îles : les places 1 et 2 sont les anciens joueurs 1 et 3 ; les îles du joueur du milieu
+- **3 joueurs** et **2 joueurs** : plateau en « amande » de 47 cases (11 lignes de 2 à 7 cases), 4 cornes
+  en mer aux angles, 8 îles. À 2 joueurs, les îles du livret sont différentes de celles à 3 : le noir
+  garde sa petite île et reçoit l'île en chaîne du bas, le troisième joueur disparaît et ses îles
   deviennent neutres.
 
   ![Carte à 3 joueurs](img/map3.png) ![Carte à 2 joueurs](img/map2.png)
 
-Les cartes à 2, 3 et 4 joueurs sont des **mises en place originales** d'Iraklia, inspirées des
-schémas du livret (p. 7-8) : les anciens fichiers `.pcm` à 3 et 4 joueurs étaient irrécupérables
-(numéros d'îles décalés entre la grille et la table, tailles incohérentes). Elles sont décrites
-dans `tools/make_maps.py`, qui les génère (`py tools/make_maps.py`) et vérifie à chaque fois :
-2 îles, 2 flottes (en mer, voisines de leurs îles), 2 armées et 2 PO de revenu par joueur ; des
-îles qui ne se touchent pas ; une mer d'un seul tenant. Îles de 1 case = 2 cornes, de 2 cases =
-1 corne, de 3 cases ou plus = aucune.
+Les cartes à 2, 3 et 4 joueurs **reproduisent les schémas de mise en place du livret de règles**
+(p. 7-8) : l'ossature (cases du plateau et cornes d'angle) vient des anciens `.pcm`, dont le contour
+est exact (47 et 69 cases) ; les îles, flottes et armées de départ ont été relevées case par case
+sur les schémas (grille détectée sur l'image, vérifiée sur la carte à 5 joueurs : 30 cases d'île sur
+30 identiques). Elles sont décrites dans `tools/make_maps.py`, qui les génère
+(`py tools/make_maps.py`) et vérifie à chaque fois : 2 îles, 2 flottes (en mer, voisines de leurs
+îles), 2 armées et 2 PO de revenu par joueur (cornes de ses îles + corne en mer sous ses flottes) ;
+des îles qui ne se touchent pas ; une mer d'un seul tenant. Les cornes des îles, cachées sous les
+pions sur les schémas, suivent une règle : île de 1 case = 2 cornes, de 2 cases = 1 corne, de 3 cases
+ou plus = aucune (ce qui retombe sur 2 PO par joueur).
+
+Les livrets de règles sont conservés en local dans `docs/private/regles/` (ignoré par git).
