@@ -1004,13 +1004,13 @@ int main(int argc, char** argv) {
             ImGui::End();
         }
 
-        // --- Déplacer une partie de la flotte : combien de navires ? -----------------------------------
-        if (open_part) { ImGui::OpenPopup("Déplacer une partie de la flotte"); open_part = false; }
-        if (ImGui::BeginPopupModal("Déplacer une partie de la flotte", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::Text("La flotte compte %d navires. Combien en emmener ?", part_total);
+        // --- Déplacement avancé (flotte) : combien de navires, et larguer en chemin ? -----------------------------------
+        if (open_part) { ImGui::OpenPopup("Déplacement avancé##flotte"); open_part = false; }
+        if (ImGui::BeginPopupModal("Déplacement avancé##flotte", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::Text("La flotte compte %d navires. Combien en emmener ? (tous, ou une partie : les autres restent)", part_total);
             ImGui::SetNextItemWidth(120);
             if (ImGui::BeginCombo("Navires", std::to_string(part_n).c_str())) {
-                for (int k = 1; k < part_total; ++k)
+                for (int k = 1; k <= part_total; ++k)
                     if (ImGui::Selectable(std::to_string(k).c_str(), k == part_n)) part_n = k;
                 ImGui::EndCombo();
             }
@@ -1100,13 +1100,13 @@ int main(int argc, char** argv) {
             ImGui::End();
         }
 
-        // --- Déplacer une partie de l'armée : combien de troupes ? -----------------------------------
-        if (open_tpart) { ImGui::OpenPopup("Déplacer une partie de l'armée"); open_tpart = false; }
-        if (ImGui::BeginPopupModal("Déplacer une partie de l'armée", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::Text("L'armée compte %d troupes. Combien en emmener ? (les autres restent sur place)", tpart_total);
+        // --- Déplacement avancé (armée) : combien de troupes ? -----------------------------------
+        if (open_tpart) { ImGui::OpenPopup("Déplacement avancé##armée"); open_tpart = false; }
+        if (ImGui::BeginPopupModal("Déplacement avancé##armée", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::Text("L'armée compte %d troupes. Combien en emmener ? (toutes, ou une partie : les autres restent)", tpart_total);
             ImGui::SetNextItemWidth(120);
             if (ImGui::BeginCombo("Troupes", std::to_string(tpart_n).c_str())) {
-                for (int k = 1; k < tpart_total; ++k)
+                for (int k = 1; k <= tpart_total; ++k)
                     if (ImGui::Selectable(std::to_string(k).c_str(), k == tpart_n)) tpart_n = k;
                 ImGui::EndCombo();
             }
@@ -1515,7 +1515,7 @@ int main(int argc, char** argv) {
                             for (const auto& c : it->second) steps.push_back({c, 0, 0});
                             if (n > 0 && item("Déplacer"))
                                 send_action(act::move_fleets(seat, *fleet_origin, n, steps));
-                            if (n > 1 && item("Déplacer une partie de la flotte…")) {
+                            if (n > 1 && item("Déplacement avancé…")) {
                                 part_origin = *fleet_origin; part_total = n; part_n = 1; part_steps = steps; open_part = true;
                             }
                         }
@@ -1538,7 +1538,7 @@ int main(int argc, char** argv) {
                         const int n = tl == v.troops.end() ? 0 : tl->second.second;
                         if (n > 0 && item("Déplacer"))
                             send_action(act::move_troops(seat, *troop_origin, isl, n));
-                        if (n > 1 && item("Déplacer une partie de l'armée…")) {  // les autres restent sur place
+                        if (n > 1 && item("Déplacement avancé…")) {  // les autres restent sur place
                             tpart_origin = *troop_origin; tpart_dest = isl; tpart_total = n; tpart_n = 1; open_tpart = true;
                         }
                     }
