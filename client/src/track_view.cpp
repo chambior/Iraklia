@@ -321,8 +321,12 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const auto draw_price = [&] {  // prix : pièce avec le chiffre dessus (disque doré si l'icône manque)
             if (const auto* coin = art("icon_coin")) {  // pile de pièces, une par PO : de haut en bas, chacune démarre à mi-hauteur de la précédente, la plus basse dessus
                 constexpr float kCoin = 32.f;
-                for (int k = 0; k < price; ++k)
-                    draw_art(t, *coin, {{r.position.x + 3.f, r.position.y + 3.f + static_cast<float>(k) * kCoin / 2.f}, {kCoin, kCoin}}, false);
+                for (int k = 0; k < price; ++k) {
+                    const sf::Vector2f cc{r.position.x + 3.f + kCoin / 2.f, r.position.y + 3.f + static_cast<float>(k) * kCoin / 2.f + kCoin / 2.f};
+                    for (int ring = 4; ring >= 1; --ring)  // léger assombrissement autour de la pièce : halo doux en anneaux translucides
+                        disc(t, cc + sf::Vector2f{0.f, 1.5f}, kCoin / 2.f + static_cast<float>(ring) * 2.2f, sf::Color(8, 5, 12, 34), sf::Color::Transparent, 0.f);
+                    draw_art(t, *coin, {{cc.x - kCoin / 2.f, cc.y - kCoin / 2.f}, {kCoin, kCoin}}, false);
+                }
             } else {
                 disc(t, {r.position.x + 16.f, r.position.y + 16.f}, 12.f, gold, {150, 110, 30}, 1.5f);
                 text(t, font, std::to_string(price), {r.position.x + 16.f, r.position.y + 15.f}, 13, {30, 20, 10});
