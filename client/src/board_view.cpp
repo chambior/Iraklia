@@ -198,12 +198,9 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
             else hexagon(target, c, r, sea, sea_line, -1.f);
             if (t.horn) hexagon(target, c + sf::Vector2f{r * 0.5f, -r * 0.5f}, r * 0.21f, {240, 200, 60}, {120, 90, 20}, 1.5f);  // dans un coin : un navire au centre ne la cache pas
         } else {
-            sf::Color outline{60, 50, 30};
-            if (const auto it = board.islands.find(t.island); with_start_pieces && it != board.islands.end() && it->second.owner > 0)
-                outline = player_color(it->second.owner);
             if (g_land_tex)  // terre : texture commune, teintée légèrement par île pour les distinguer
-                hexagon_textured(target, c, r, *g_land_tex, layout.origin, mix(sf::Color::White, island_color(t.island), 0.45f), outline, -std::max(2.f, r * 0.12f));
-            else hexagon(target, c, r, island_color(t.island), outline, -std::max(2.f, r * 0.12f));
+                hexagon_textured(target, c, r, *g_land_tex, layout.origin, mix(sf::Color::White, island_color(t.island), 0.45f), sf::Color::Transparent, 0.f);
+            else hexagon(target, c, r, island_color(t.island), sf::Color::Transparent, 0.f);
         }
     }
 
@@ -223,6 +220,35 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
             const sf::Vector2f p0 = a - e, p1 = b + e;
             for (const auto& v : {p0 + n, p0 - n, p1 + n, p1 - n, p0 - n, p1 + n}) edges.append({v, col});
         };
+        // Contour des îles : seulement le périmètre de chaque île (pas de trait entre ses cases), fin, tracé vers l'intérieur.
+        {
+            const float wi = std::max(1.f, r * 0.06f);
+            const auto find_tile = [&](sf::Vector2f probe) -> int {
+                for (std::size_t j = 0; j < centers.size(); ++j) {
+                    const sf::Vector2f dd = centers[j] - probe;
+                    if (dd.x * dd.x + dd.y * dd.y < r * r * 0.09f) return static_cast<int>(j);
+                }
+                return -1;
+            };
+            for (std::size_t i = 0; i < centers.size(); ++i) {
+                const auto& ti = board.tiles[i];
+                if (!ti.land) continue;
+                sf::Color outline{60, 50, 30};
+                if (const auto it = board.islands.find(ti.island); with_start_pieces && it != board.islands.end() && it->second.owner > 0)
+                    outline = player_color(it->second.owner);
+                for (int k = 0; k < 6; ++k) {
+                    const float ang = (-60.f + 60.f * static_cast<float>(k)) * 3.14159265f / 180.f;
+                    const sf::Vector2f dir{std::cos(ang), std::sin(ang)};
+                    const int j = find_tile(centers[i] + dir * (kSqrt3 * r));
+                    if (j >= 0 && board.tiles[static_cast<std::size_t>(j)].land && board.tiles[static_cast<std::size_t>(j)].island == ti.island) continue;
+                    const auto corner = [&](int c) {
+                        const float a2 = (-90.f + 60.f * static_cast<float>(c)) * 3.14159265f / 180.f;
+                        return centers[i] + sf::Vector2f{std::cos(a2), std::sin(a2)} * r - dir * (wi / 2.f);
+                    };
+                    seg(corner(k), corner((k + 1) % 6), wi, outline);
+                }
+            }
+        }
         for (std::size_t i = 0; i < centers.size(); ++i) {
             for (int k = 0; k < 6; ++k) {
                 const float ang = (-60.f + 60.f * static_cast<float>(k)) * 3.14159265f / 180.f;
