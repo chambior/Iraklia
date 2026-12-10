@@ -105,5 +105,28 @@ inline json kraken_effect(Hex start, const std::vector<Hex>& path = {}) {
     for (const auto& h : path) list.push_back(hex(h));
     return effect("KrakenEffect", {{"start", hex(start)}, {"path", list}});
 }
+inline json cyclops_effect(int island, int slot, const std::string& building,
+                           std::optional<int> metropolis_island = std::nullopt) {
+    json j = effect("CyclopsEffect", {{"island", island}, {"slot", slot}, {"building", building}});
+    if (metropolis_island) j["metropolis_island"] = *metropolis_island;
+    return j;
+}
+// Une entrée par flotte / troupe revendue.
+inline json sphinx_effect(const std::vector<Hex>& fleets, const std::vector<int>& troops, int priests, int philosophers) {
+    json f = json::array();
+    for (const auto& h : fleets) f.push_back(hex(h));
+    return effect("SphinxEffect", {{"fleets", f}, {"troops", troops}, {"priests", priests}, {"philosophers", philosophers}});
+}
+// `moves` : actions MoveFleets complètes (voir move_fleets), 10 cases au total.
+inline json sylph_effect(const std::vector<json>& moves) { return effect("SylphEffect", {{"moves", moves}}); }
+inline json chimera_effect(const std::string& pick, json inner) {
+    return effect("ChimeraEffect", {{"pick", pick}, {"effect", std::move(inner)}});
+}
+// `pushes` : (origine, destination) ; destination nulle si la flotte ne peut aller nulle part.
+inline json polyphemus_effect(int island, const std::vector<std::pair<Hex, std::optional<Hex>>>& pushes) {
+    json list = json::array();
+    for (const auto& [from, to] : pushes) list.push_back(json::array({hex(from), to ? hex(*to) : json(nullptr)}));
+    return effect("PolyphemusEffect", {{"island", island}, {"pushes", list}});
+}
 
 }  // namespace iraklia::actions

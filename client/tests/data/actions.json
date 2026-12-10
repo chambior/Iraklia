@@ -24,5 +24,10 @@
  {"name": "buy_medusa", "action": {"_": "BuyCreature", "player": 2, "slot": 0, "effect": {"_": "FigurineEffect", "creature": "medusa", "island": 7}}},
  {"name": "buy_pegasus", "action": {"_": "BuyCreature", "player": 2, "slot": 1, "effect": {"_": "PegasusEffect", "origin": 1, "destination": 2, "count": 2}}},
  {"name": "buy_siren", "action": {"_": "BuyCreature", "player": 2, "slot": 2, "effect": {"_": "SirenEffect", "target": [3, 4], "take_from": [5, 6]}}},
- {"name": "buy_kraken", "action": {"_": "BuyCreature", "player": 2, "slot": 0, "effect": {"_": "KrakenEffect", "start": [3, 4], "path": [[4, 4], [5, 5]]}}}
+ {"name": "buy_kraken", "action": {"_": "BuyCreature", "player": 2, "slot": 0, "effect": {"_": "KrakenEffect", "start": [3, 4], "path": [[4, 4], [5, 5]]}}},
+ {"name": "buy_cyclops", "action": {"_": "BuyCreature", "player": 2, "slot": 1, "effect": {"_": "CyclopsEffect", "island": 3, "slot": 0, "building": "port"}}},
+ {"name": "buy_sphinx", "action": {"_": "BuyCreature", "player": 2, "slot": 2, "effect": {"_": "SphinxEffect", "fleets": [[3, 4]], "troops": [5, 6], "priests": 1, "philosophers": 0}}},
+ {"name": "buy_sylph", "action": {"_": "BuyCreature", "player": 2, "slot": 0, "effect": {"_": "SylphEffect", "moves": [{"_": "MoveFleets", "player": 2, "origin": [3, 4], "count": 1, "steps": [{"_": "FleetStep", "to": [4, 4], "pickup": 0, "drop": 0}]}]}}},
+ {"name": "buy_chimera", "action": {"_": "BuyCreature", "player": 2, "slot": 1, "effect": {"_": "ChimeraEffect", "pick": "harpy", "effect": {"_": "HarpyEffect", "island": 5}}}},
+ {"name": "buy_polyphemus", "action": {"_": "BuyCreature", "player": 2, "slot": 2, "effect": {"_": "PolyphemusEffect", "island": 4, "pushes": [[[1, 2], [2, 2]], [[3, 3], null]]}}}
 ]
