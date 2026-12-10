@@ -452,7 +452,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 rect(t, {{c.x - cell_r - 1.f, c.y - cell_r - 1.f}, {2 * cell_r + 2.f, 2 * cell_r + 2.f}},
                      armed ? sf::Color(120, 90, 30) : plus_ok ? sf::Color(40, 30, 22) : sf::Color(30, 25, 22),
                      plus_ok || armed ? ring : sf::Color(70, 56, 42));
-                text(t, font, "+10", c, 16, plus_ok || armed ? gold : sf::Color(90, 76, 60));
+                text(t, font, "+10", c, 14, plus_ok || armed ? gold : sf::Color(90, 76, 60));
                 continue;
             }
             disc(t, c, cell_r, usable ? sf::Color(26, 20, 18, 190) : sf::Color(36, 30, 27, 190), ring, hot ? 3.f : 2.f);
@@ -485,7 +485,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             if (amount > 10) {
                 const auto pc = cell_center(g, i, kTrackLevels + 1);
                 rect(t, {{pc.x - r * 0.8f, pc.y - r * 0.8f}, {r * 1.6f, r * 1.6f}}, player_color(bid->second.player), sf::Color::White);
-                text(t, font, "+10", pc, 16);
+                text(t, font, "+10", pc, 14);
             }
         }
     }
