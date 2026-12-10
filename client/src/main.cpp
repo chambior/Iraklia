@@ -1016,11 +1016,7 @@ int main(int argc, char** argv) {
                 ImGui::BeginDisabled(session.carried <= 1);
                 if (ImGui::Button("Laisser une unité")) {
                     ++last.drop;
-                    --session.carried;
-                    if (session.carried <= 1) {  // il ne reste qu'un navire : le trajet se termine tout seul
-                        send_action(act::move_fleets(seat, session.origin, session.count, session.steps));
-                        session = {};
-                    }
+                    --session.carried;  // le dernier navire emmené continue : « Finir ici » ou « Avancer ici » (3 cases au plus)
                 }
                 ImGui::EndDisabled();
                 if (session.active) {
