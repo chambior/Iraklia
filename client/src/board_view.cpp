@@ -230,8 +230,11 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
                     const float a2 = (-90.f + 60.f * static_cast<float>(j)) * 3.14159265f / 180.f;
                     return centers[i] + sf::Vector2f{std::cos(a2), std::sin(a2)} * r;
                 };
-                seg(corner(k) + sf::Vector2f{0.f, 2.f}, corner((k + 1) % 6) + sf::Vector2f{0.f, 2.f}, w + 3.f, {0, 0, 0, 120});
-                seg(corner(k), corner((k + 1) % 6), w, {236, 214, 150, 235});
+                // Le trait est entièrement hors des cases : décalé vers l'extérieur de la moitié de son épaisseur.
+                const sf::Vector2f out{std::cos(ang), std::sin(ang)};
+                const sf::Vector2f shift = out * (w / 2.f);
+                seg(corner(k) + shift + sf::Vector2f{0.f, 2.f}, corner((k + 1) % 6) + shift + sf::Vector2f{0.f, 2.f}, w + 3.f, {0, 0, 0, 120});
+                seg(corner(k) + shift, corner((k + 1) % 6) + shift, w, {236, 214, 150, 235});
             }
         }
         target.draw(edges);
