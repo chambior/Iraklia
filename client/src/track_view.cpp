@@ -328,8 +328,13 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - 27.f}, 14, sf::Color::White, false, true);
             text(t, font, info && info->figurine ? "figurine" : "effet immédiat", {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - 11.f}, 11,
                  info && info->figurine ? sf::Color(220, 170, 255) : sf::Color(200, 200, 180));
-            disc(t, {r.position.x + 16.f, r.position.y + 16.f}, 12.f, gold, {150, 110, 30}, 1.5f);
-            text(t, font, std::to_string(price), {r.position.x + 16.f, r.position.y + 15.f}, 13, {30, 20, 10});
+            if (const auto* coin = art("icon_coin")) {  // prix : pièce avec le chiffre dessus
+                draw_art(t, *coin, {{r.position.x + 2.f, r.position.y + 2.f}, {30.f, 30.f}}, false);
+                text(t, font, std::to_string(price), {r.position.x + 17.f, r.position.y + 16.f}, 15, {20, 14, 8});
+            } else {
+                disc(t, {r.position.x + 16.f, r.position.y + 16.f}, 12.f, gold, {150, 110, 30}, 1.5f);
+                text(t, font, std::to_string(price), {r.position.x + 16.f, r.position.y + 15.f}, 13, {30, 20, 10});
+            }
             continue;
         }
         text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + 48.f}, 14, sf::Color::White, false, true);
@@ -506,7 +511,10 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const float cy = ry + 22.f;
         const float cx = x0 + 18.f;
         const auto& it = items[i];
-        if (i == 0) disc(t, {cx, cy}, 11.f, it.color, {150, 110, 30});                // pièce
+        if (i == 0) {                                                                // pièce
+            if (const auto* coin = art("icon_coin")) draw_art(t, *coin, {{cx - 14.f, cy - 14.f}, {28.f, 28.f}}, false);
+            else disc(t, {cx, cy}, 11.f, it.color, {150, 110, 30});
+        }
         else if (i == 1) {                                                           // flotte : triangle
             sf::ConvexShape sh(3);
             sh.setPoint(0, {cx, cy - 11.f}); sh.setPoint(1, {cx + 11.f, cy + 9.f}); sh.setPoint(2, {cx - 11.f, cy + 9.f});

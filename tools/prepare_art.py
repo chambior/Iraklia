@@ -54,6 +54,16 @@ def crop_box(size: tuple[int, int], c: dict[str, float], aspect: float) -> tuple
 
 def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
     dst.mkdir(parents=True, exist_ok=True)
+    # Icônes (ressources/icones) : soldat en niveaux de gris (teinté ensuite par le client), pièce en couleur.
+    icons = (src.parent if src.name != "ressources" else src) / "icones"
+    if (icons / "casque_corinthien_zimage.png").exists():
+        with Image.open(icons / "casque_corinthien_zimage.png") as im:
+            im = im.convert("RGBA")
+            grey = Image.merge("RGBA", (*(im.convert("L"),) * 3, im.getchannel("A")))
+            grey.resize((256, 256), Image.LANCZOS).save(dst / "icon_soldier.png", optimize=True)
+    if (icons / "piece_athena_zimage_seed2.png").exists():
+        with Image.open(icons / "piece_athena_zimage_seed2.png") as im:
+            im.convert("RGBA").resize((256, 256), Image.LANCZOS).save(dst / "icon_coin.png", optimize=True)
     # Textures de terrain répétables (ressources/textures) : mer et terre, réduites à 512 px.
     for name, out in (("eau2_seed4", "terrain_sea"), ("olive_seed1", "terrain_land")):
         tex = src.parent / "textures" / f"{name}.png" if src.name != "ressources" else src / "textures" / f"{name}.png"

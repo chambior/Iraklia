@@ -39,7 +39,7 @@ void hexagon(sf::RenderTarget& t, sf::Vector2f c, float radius, sf::Color fill, 
     t.draw(shape);
 }
 // Textures de terrain répétables (mer, terre), facultatives : repli sur des aplats.
-std::unique_ptr<sf::Texture> g_sea_tex, g_land_tex;
+std::unique_ptr<sf::Texture> g_sea_tex, g_land_tex, g_soldier_tex;
 constexpr float kTileSizes = 6.f;  // une tuile de texture couvre 6 rayons de case : l'échelle suit le zoom du plateau
 
 std::unique_ptr<sf::Texture> load_terrain(const std::string& path) {
@@ -69,6 +69,16 @@ void hexagon_textured(sf::RenderTarget& t, sf::Vector2f c, float radius, const s
     t.draw(shape);
 }
 
+void hexagon_disc(sf::RenderTarget& t, sf::Vector2f c, float radius, sf::Color fill) {
+    sf::CircleShape d(radius, 48);
+    d.setOrigin({radius, radius});
+    d.setPosition(c);
+    d.setFillColor(fill);
+    d.setOutlineColor(sf::Color::White);
+    d.setOutlineThickness(1.5f);
+    t.draw(d);
+}
+
 sf::Color mix(sf::Color a, sf::Color b, float k) {
     const auto m = [&](std::uint8_t x, std::uint8_t y) { return static_cast<std::uint8_t>(static_cast<float>(x) + (static_cast<float>(y) - static_cast<float>(x)) * k); };
     return {m(a.r, b.r), m(a.g, b.g), m(a.b, b.b)};
@@ -78,6 +88,12 @@ sf::Color mix(sf::Color a, sf::Color b, float k) {
 void set_terrain_dir(const std::string& dir) {
     g_sea_tex = load_terrain(dir + "/terrain_sea.png");
     g_land_tex = load_terrain(dir + "/terrain_land.png");
+    if (const auto p = dir + "/icon_soldier.png"; std::filesystem::exists(p)) {  // icône des armées (niveaux de gris)
+        g_soldier_tex = std::make_unique<sf::Texture>();
+        g_soldier_tex->setSmooth(true);
+        if (!g_soldier_tex->loadFromFile(p)) g_soldier_tex.reset();
+        else (void)g_soldier_tex->generateMipmap();
+    }
 }
 
 sf::Color player_color(int player) {
@@ -269,14 +285,27 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         const auto it = board.islands.find(id);
         if (it == board.islands.end() || it->second.tiles.empty()) continue;
         const auto c = layout.to_screen(it->second.tiles.front()) - sf::Vector2f{0.f, r * 0.2f};
-        sf::RectangleShape sq({r * 0.7f, r * 0.7f});
-        sq.setOrigin({r * 0.35f, r * 0.35f});
-        sq.setPosition(c);
-        sq.setFillColor(player_color(army.first));
-        sq.setOutlineColor(sf::Color::White);
-        sq.setOutlineThickness(1.5f);
-        target.draw(sq);
-        if (font) label(target, *font, std::to_string(army.second), c, text_size, sf::Color::White);
+        if (g_soldier_tex) {  // casque en niveaux de gris incrusté dans un rond de la couleur du joueur, effectif en pastille
+            hexagon_disc(target, c, r * 0.5f, player_color(army.first));
+            sf::RectangleShape icon({r * 0.95f, r * 0.95f});
+            icon.setOrigin({r * 0.475f, r * 0.475f});
+            icon.setPosition(c);
+            icon.setTexture(g_soldier_tex.get());
+            icon.setFillColor({255, 255, 255, 215});
+            target.draw(icon);
+            const sf::Vector2f badge = c + sf::Vector2f{r * 0.38f, r * 0.38f};
+            hexagon_disc(target, badge, r * 0.24f, {20, 16, 14});
+            if (font) label(target, *font, std::to_string(army.second), badge, static_cast<unsigned>(std::max(9.f, r * 0.4f)), sf::Color::White);
+        } else {
+            sf::RectangleShape sq({r * 0.7f, r * 0.7f});
+            sq.setOrigin({r * 0.35f, r * 0.35f});
+            sq.setPosition(c);
+            sq.setFillColor(player_color(army.first));
+            sq.setOutlineColor(sf::Color::White);
+            sq.setOutlineThickness(1.5f);
+            target.draw(sq);
+            if (font) label(target, *font, std::to_string(army.second), c, text_size, sf::Color::White);
+        }
     }
 
     for (const auto& [pos, fleet] : view.fleets) {
