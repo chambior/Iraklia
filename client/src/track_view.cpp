@@ -520,7 +520,17 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             sh.setPoint(0, {cx, cy - 11.f}); sh.setPoint(1, {cx + 11.f, cy + 9.f}); sh.setPoint(2, {cx - 11.f, cy + 9.f});
             sh.setFillColor(it.color); sh.setOutlineColor(sf::Color::White); sh.setOutlineThickness(1.f);
             t.draw(sh);
-        } else if (i == 2) rect(t, {{cx - 9.f, cy - 9.f}, {18.f, 18.f}}, it.color, sf::Color::White);  // troupe
+        } else if (i == 2) {                                                         // troupe : casque dans un rond de la couleur du joueur
+            disc(t, {cx, cy}, 11.f, it.color, sf::Color::White, 1.5f);
+            if (const auto* helm = art("icon_soldier")) {
+                sf::RectangleShape h({20.f, 20.f});
+                h.setOrigin({10.f, 10.f});
+                h.setPosition({cx, cy});
+                h.setTexture(helm);
+                h.setFillColor({255, 255, 255, 215});
+                t.draw(h);
+            }
+        }
         else disc(t, {cx, cy}, 10.f, it.color, {60, 60, 60});                        // prêtre / philosophe
         text(t, font, it.value, {x0 + 44.f, cy - 6.f}, 14, sf::Color::White, true);
         text(t, font, it.name, {x0 + 44.f, cy + 10.f}, 10, {200, 210, 180}, true);

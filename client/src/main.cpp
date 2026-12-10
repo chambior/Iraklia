@@ -260,7 +260,7 @@ int main(int argc, char** argv) {
     auto refit = [&] {
         if (!board) return;
         const auto size = sf::Vector2f(window.getSize());
-        layout = iraklia::HexLayout::fit(*board, {size.x - panel_w() - track_w(), size.y - log_h() - kEndBar}, 30.f);
+        layout = iraklia::HexLayout::fit(*board, {size.x - panel_w() - track_w(), size.y - log_h() - kEndBar}, 64.f);
         layout.origin.x += panel_w() + track_w();  // le plateau occupe la zone à droite du panneau
     };
     auto track_area = [&] {

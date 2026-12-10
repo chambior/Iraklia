@@ -173,6 +173,17 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
     const float r = layout.size;
     const sf::Color sea{24, 70, 118}, sea_line{44, 100, 150};
 
+    if (g_sea_tex) {  // la mer s'étend à toute la zone de jeu, même texture et même ancrage que les cases
+        const auto size = sf::Vector2f(target.getView().getSize());
+        const float px = static_cast<float>(g_sea_tex->getSize().x) / (kTileSizes * r);
+        sf::RectangleShape bg(size);
+        bg.setTexture(g_sea_tex.get());
+        bg.setTextureRect(sf::IntRect({static_cast<int>(std::floor(-layout.origin.x * px)), static_cast<int>(std::floor(-layout.origin.y * px))},
+                                      {static_cast<int>(size.x * px), static_cast<int>(size.y * px)}));
+        bg.setFillColor({140, 154, 178});  // un peu plus sombre que les cases : le plateau reste lisible
+        target.draw(bg);
+    }
+
     for (const auto& t : board.tiles) {
         const auto c = layout.to_screen(t.pos);
         if (!t.land) {
@@ -181,7 +192,7 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
             if (t.horn) hexagon(target, c, r * 0.25f, {240, 200, 60}, {120, 90, 20}, 1.f);
         } else {
             sf::Color outline{60, 50, 30};
-            if (const auto it = board.islands.find(t.island); it != board.islands.end() && it->second.owner > 0)
+            if (const auto it = board.islands.find(t.island); with_start_pieces && it != board.islands.end() && it->second.owner > 0)
                 outline = player_color(it->second.owner);
             if (g_land_tex)  // terre : texture commune, teintée légèrement par île pour les distinguer
                 hexagon_textured(target, c, r, *g_land_tex, layout.origin, mix(sf::Color::White, island_color(t.island), 0.45f), outline, -std::max(2.f, r * 0.12f));
@@ -263,10 +274,10 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
             if (owner > 0) {  // voile dégradé à la couleur du propriétaire : transparent au centre, plus dense au bord
                 const auto pc = player_color(owner);
                 sf::VertexArray fan(sf::PrimitiveType::TriangleFan, 8);
-                fan[0] = {c, sf::Color(pc.r, pc.g, pc.b, 25)};
+                fan[0] = {c, sf::Color(pc.r, pc.g, pc.b, 12)};
                 for (int k = 0; k <= 6; ++k) {
                     const float a = (-90.f + 60.f * static_cast<float>(k % 6)) * 3.14159265f / 180.f;
-                    fan[static_cast<std::size_t>(k) + 1] = {c + sf::Vector2f{std::cos(a), std::sin(a)} * r, sf::Color(pc.r, pc.g, pc.b, 150)};
+                    fan[static_cast<std::size_t>(k) + 1] = {c + sf::Vector2f{std::cos(a), std::sin(a)} * r, sf::Color(pc.r, pc.g, pc.b, 105)};
                 }
                 target.draw(fan);
             }
