@@ -535,7 +535,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                         t.draw(face);
                     }
                     text(t, font, std::to_string(priest ? others[k]->priests : others[k]->philosophers), {cx + 29.f, cy}, 13,
-                         priest ? sf::Color(235, 235, 235) : sf::Color(190, 150, 235));
+                         priest ? sf::Color(190, 150, 235) : sf::Color(235, 235, 235));
                     cx += 44.f;
                 }
             }
@@ -552,8 +552,8 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         {"PO", me && me->gold ? std::to_string(*me->gold) : "?", gold},
         {"Flottes", std::to_string(res.fleets) + "/" + std::to_string(kMaxFleets), player_color(seat)},
         {"Troupes", std::to_string(res.troops) + "/" + std::to_string(kMaxTroops), player_color(seat)},
-        {"Prêtres", me ? std::to_string(me->priests) : "?", {235, 235, 235}},
-        {"Philos.", me ? std::to_string(me->philosophers) : "?", {170, 120, 220}},
+        {"Prêtres", me ? std::to_string(me->priests) : "?", {170, 120, 220}},
+        {"Philos.", me ? std::to_string(me->philosophers) : "?", {235, 235, 235}},
     }};
     const float slot_w = (area.size.x - 16.f) / static_cast<float>(items.size());
     for (std::size_t i = 0; i < items.size(); ++i) {
