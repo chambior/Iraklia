@@ -191,6 +191,15 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
             im = im.convert("RGBA")
             box = im.getchannel("A").point(lambda v: 255 if v > 16 else 0).getbbox()
             im = im.crop(box)
+            if out == "temple":  # toit (tuiles rouges) et dorures passés au violet : se distingue de l'université
+                import numpy as np
+                hsv = np.asarray(im.convert("RGB").convert("HSV")).copy()
+                h, sat, val = hsv[..., 0].astype(int), hsv[..., 1], hsv[..., 2]
+                warm = ((h <= 46) | (h >= 234)) & (sat > 90) & (val > 70)  # rouge, orange, or
+                hsv[..., 0] = np.where(warm, 196, hsv[..., 0])  # ~277° : violet
+                hsv[..., 1] = np.where(warm, np.minimum(255, sat * 1.15), sat).astype("uint8")
+                rgb = Image.fromarray(hsv, "HSV").convert("RGB")
+                im = Image.merge("RGBA", (*rgb.split(), im.getchannel("A")))
             side = max(im.size)
             im = im.resize((round(im.width * 184 / side), round(im.height * 184 / side)), Image.LANCZOS)
             canvas = Image.new("RGBA", (192, 192), (0, 0, 0, 0))

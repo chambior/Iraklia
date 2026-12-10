@@ -272,6 +272,18 @@ bool plus10_available(const GameView& v, int seat, const std::string& god) {
 }
 
 namespace {
+// Fond de la case d'un dieu : le bois sombre légèrement teinté (Arès orange, Zeus violet, Athéna blanc, Apollon jaune, Poséidon cyan).
+sf::Color god_back(const std::string& god, sf::Color base) {
+    sf::Color tint = base;
+    if (god == "ares") tint = {255, 140, 40};
+    else if (god == "zeus") tint = {170, 90, 230};
+    else if (god == "athena") tint = {245, 245, 245};
+    else if (god == "apollo") tint = {255, 220, 60};
+    else if (god == "poseidon") tint = {50, 210, 230};
+    const auto m = [](int a, int b) { return static_cast<std::uint8_t>(a + (b - a) * 0.17f); };
+    return {m(base.r, tint.r), m(base.g, tint.g), m(base.b, tint.b)};
+}
+
 int apollo_slots(const GameView& v) { return std::max<int>(4, static_cast<int>(v.apollo_order.size())); }
 float apollo_radius(const Geo& g) { return std::min(g.cell_w, g.row_h) * 0.373f; }
 sf::Vector2f apollo_center(const Geo& g, const GameView& v, int i) {
@@ -361,7 +373,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
 
     // --- Apollon (gratuit) et ordre du tour --------------------------------------------------
     const bool apollo_hover = hover && hover->god == "apollo";
-    rect(t, g.apollo, acting == "apollo" ? sf::Color(40, 80, 40) : wood2,
+    rect(t, g.apollo, acting == "apollo" ? sf::Color(40, 80, 40) : god_back("apollo", wood2),
          acting == "apollo" ? active : (apollo_hover && can_bid ? sf::Color::White : sf::Color(80, 60, 42)));
     if (acting == "apollo") rect(t, {{g.apollo.position.x + 2.f, g.apollo.position.y + 2.f}, {g.apollo.size.x - 4.f, g.apollo.size.y - 4.f}}, sf::Color::Transparent, active);
     {
@@ -422,7 +434,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const bool is_acting = acting == god;
         const sf::FloatRect row({area.position.x + 8.f, cy - g.row_h / 2.f + 2.f}, {area.size.x - 16.f, g.row_h - 4.f});
         const bool selected = can_bid && hover && hover->god == god && in_play;  // dieu visé : même liseré fin, en blanc
-        rect(t, row, is_acting ? sf::Color(48, 70, 40) : sf::Color(52, 38, 30), is_acting ? active : selected ? sf::Color::White : sf::Color(80, 60, 42));
+        rect(t, row, is_acting ? sf::Color(48, 70, 40) : god_back(god, sf::Color(52, 38, 30)), is_acting ? active : selected ? sf::Color::White : sf::Color(80, 60, 42));
         if (is_acting) {  // double contour + étiquette : on voit tout de suite qui joue
             rect(t, {{row.position.x + 2.f, row.position.y + 2.f}, {row.size.x - 4.f, row.size.y - 4.f}}, sf::Color::Transparent, active);
             const auto who = v.actor();
