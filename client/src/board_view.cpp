@@ -246,7 +246,7 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
             else hexagon(target, c, r, sea, sea_line, -1.f);
         } else {
             if (g_land_tex)  // terre : texture commune, teintée légèrement par île pour les distinguer
-                hexagon_textured(target, c, r, *g_land_tex, layout.origin, mix(sf::Color::White, island_color(t.island), 0.45f), sf::Color::Transparent, 0.f);
+                hexagon_textured(target, c, r, *g_land_tex, layout.origin, mix(sf::Color::White, island_color(t.island), 0.2f), sf::Color::Transparent, 0.f);
             else hexagon(target, c, r, island_color(t.island), sf::Color::Transparent, 0.f);
         }
     }
@@ -376,10 +376,10 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
             if (owner > 0) {  // voile dégradé à la couleur du propriétaire : transparent au centre, plus dense au bord
                 const auto pc = player_color(owner);
                 sf::VertexArray fan(sf::PrimitiveType::TriangleFan, 8);
-                fan[0] = {c, sf::Color(pc.r, pc.g, pc.b, 12)};
+                fan[0] = {c, sf::Color(pc.r, pc.g, pc.b, 0)};
                 for (int k = 0; k <= 6; ++k) {
                     const float a = (-90.f + 60.f * static_cast<float>(k % 6)) * 3.14159265f / 180.f;
-                    fan[static_cast<std::size_t>(k) + 1] = {c + sf::Vector2f{std::cos(a), std::sin(a)} * r, sf::Color(pc.r, pc.g, pc.b, 105)};
+                    fan[static_cast<std::size_t>(k) + 1] = {c + sf::Vector2f{std::cos(a), std::sin(a)} * r, sf::Color(pc.r, pc.g, pc.b, 38)};
                 }
                 target.draw(fan);
             }
