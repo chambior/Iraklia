@@ -18,7 +18,7 @@ inline constexpr CreatureInfo kCreatures[] = {
     {"chimera", "Chimère", false, "Prend une carte de la défausse et applique son effet, puis remélange."},
     {"cyclops", "Cyclope", false, "Remplace un de nos bâtiments par un autre type."},
     {"sphinx", "Sphinx", false, "Revend flottes, troupes, Prêtres, Philosophes à 2 PO l'unité."},
-    {"sylph", "Sylphe", false, "Déplace nos flottes de 10 cases au total, sans Poséidon."},
+    {"sylph", "Zéphyr", false, "Déplace nos flottes de 10 cases au total, sans Poséidon."},
     {"minotaur", "Minotaure", true, "Compte comme 2 troupes pour défendre l'île et ne bat jamais en retraite."},
     {"griffin", "Griffon", false, "Vole la moitié des PO d'un joueur, qui montre sa fortune."},
     {"medusa", "Méduse", true, "Les troupes de l'île ne peuvent pas être déplacées."},
@@ -26,7 +26,7 @@ inline constexpr CreatureInfo kCreatures[] = {
     {"harpy", "Harpie", false, "Retire une troupe du plateau (rendue à son propriétaire)."},
     {"polyphemus", "Polyphème", true, "Repousse les flottes adjacentes à l'île ; aucune flotte ne peut y accoster."},
     {"fates", "Les Grées", false, "Touche de nouveau ses revenus."},
-    {"satyr", "Satyre", false, "Vole un Philosophe au joueur de son choix."},
+    {"satyr", "Pan", false, "Vole un Philosophe au joueur de son choix."},
     {"dryad", "Dryade", false, "Vole un Prêtre au joueur de son choix."},
     {"kraken", "Kraken", true, "Détruit les flottes d'une case de mer (+1 case par PO de plus) et l'interdit."},
 };

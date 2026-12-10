@@ -72,7 +72,7 @@ def move_fleets(state: GameState, a: MoveFleets) -> tuple[GameState, list[Event]
 
 
 def fleet_group_move(state: GameState, a: MoveFleets) -> tuple[GameState, list[Event]]:
-    """Déplace un groupe de flottes (sans limite de pas ni coût) : cœur de Poséidon et du Sylphe."""
+    """Déplace un groupe de flottes (sans limite de pas ni coût) : cœur de Poséidon et de Zéphyr."""
     require(len(a.steps) >= 1, "un déplacement fait au moins une case")
     here = state.fleets.get(a.origin)
     require(here is not None and here[0] == a.player, "aucune flotte du joueur à l'origine")

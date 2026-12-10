@@ -171,9 +171,9 @@ n'en plus trouver. Apollon ne permet pas d'en appeler.
 | **Harpie** | Retire une troupe du plateau (rendue à son propriétaire). |
 | **Griffon** | Vole la moitié (arrondie à l'inférieur) des PO d'un joueur, qui doit **montrer sa fortune** à tous. |
 | **Les Grées** | Touche de nouveau ses revenus, comme au début du cycle. |
-| **Satyre** | Vole un Philosophe au joueur de son choix. |
+| **Pan** (`satyr`) | Vole un Philosophe au joueur de son choix. |
 | **Dryade** | Vole un Prêtre au joueur de son choix. |
-| **Sylphe** | Déplace nos flottes de **10 cases au total** ; seul moyen de bouger ses flottes sans Poséidon. |
+| **Zéphyr** (`sylph`) | Déplace nos flottes de **10 cases au total** ; seul moyen de bouger ses flottes sans Poséidon. |
 
 Dans le moteur (`creatures.py`) : `BuyCreature(player, slot, effect)` où `effect` est la classe de
 paramètres propre à la créature (cible, île, emplacement...). La **réduction de Temple** (−1 PO par

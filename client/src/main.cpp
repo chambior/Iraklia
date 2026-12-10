@@ -229,7 +229,7 @@ int main(int argc, char** argv) {
         std::map<iraklia::Hex, int> sph_fleets;
         std::map<int, int> sph_troops;
         int sph_priests = 0, sph_philos = 0;
-        // Sylphe : déplacements déjà prêts (actions MoveFleets) et déplacement en cours
+        // Zéphyr : déplacements déjà prêts (actions MoveFleets) et déplacement en cours
         std::vector<json> syl_moves;
         int syl_used = 0, syl_count = 1;
         bool syl_has_origin = false;
@@ -523,7 +523,7 @@ int main(int argc, char** argv) {
             } else if (f != view->fleets.end() && f->second.first == seat) {
                 pending.syl_has_origin = true; pending.syl_origin = pending.syl_pos = h;
                 pending.syl_count = f->second.second; pending.syl_steps.clear();
-            } else say(pending.syl_has_origin ? "Sylphe : case hors de portée (cases éclairées seulement)." : "Sylphe : cliquez d'abord une de vos flottes.");
+            } else say(pending.syl_has_origin ? "Zéphyr : case hors de portée (cases éclairées seulement)." : "Zéphyr : cliquez d'abord une de vos flottes.");
         } else if (id == "satyr" && pending.step == 1) {
             if (isl && view->island_owner.count(isl) && view->island_owner.at(isl) == seat) buy(act::satyr_effect(pending.target, isl));
             else say("Cliquez une de vos îles pour la Métropole.");
@@ -1612,7 +1612,7 @@ int main(int argc, char** argv) {
                 for (const int i2 : metro_islands())
                     if (const auto it = board->islands.find(i2); it != board->islands.end())
                         for (const auto& t : it->second.tiles) glow(t, i2 == metro.target ? sf::Color(255, 255, 255, 150) : sf::Color(255, 230, 80, 120), 0.55f);
-            if (pending.active && pending.id == "sylph" && pending.syl_has_origin && view) {  // Sylphe : portée de la flotte choisie
+            if (pending.active && pending.id == "sylph" && pending.syl_has_origin && view) {  // Zéphyr : portée de la flotte choisie
                 std::set<iraklia::Hex> enemies, blocked;
                 for (const auto& [pos, fl] : view->fleets) if (fl.first != seat) enemies.insert(pos);
                 if (view->kraken) blocked.insert(*view->kraken);

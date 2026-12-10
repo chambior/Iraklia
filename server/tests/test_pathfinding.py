@@ -153,7 +153,7 @@ def test_paths_are_shortest_on_the_real_5_player_map() -> None:
 
 
 def test_reachable_in_gives_shortest_paths_for_long_ranges_too() -> None:
-    """Portée 10 (Sylphe) : chaque chemin est un plus court chemin, comme l'A* du serveur."""
+    """Portée 10 (Zéphyr) : chaque chemin est un plus court chemin, comme l'A* du serveur."""
     from iraklia.board import load_map
 
     board = load_map(5)
