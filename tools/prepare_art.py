@@ -1,4 +1,4 @@
-"""Prépare les illustrations : `ressources/*_x2.png` -> `client/assets/art/<id>.png`.
+"""Prépare les illustrations : `ressources/sans_fond/*_x2.png` (sinon `ressources/*_x2.png`) -> `client/assets/art/<id>.png`.
 
 Chaque image est recadrée selon `tools/art_crops.json` : `{"id": {"x": 0.5, "y": 0.25, "zoom": 1.4}}`
 (x, y : centre du cadrage en fraction de l'image ; zoom 1 = toute la largeur). Les créatures sortent
@@ -33,6 +33,13 @@ OUT_W = {"god": 360, "creature": 480}
 DEFAULTS = {"god": {"x": 0.5, "y": 0.4, "zoom": 1.0}, "creature": {"x": 0.5, "y": 0.28, "zoom": 1.5}}
 
 
+def flat(im: Image.Image) -> Image.Image:
+    """Aperçu RGB : les images détourées sont posées sur un fond brun comme celui de la piste."""
+    im = im.convert("RGBA")
+    bg = Image.new("RGBA", im.size, (52, 38, 30, 255))
+    return Image.alpha_composite(bg, im).convert("RGB")
+
+
 def crop_box(size: tuple[int, int], c: dict[str, float], aspect: float) -> tuple[float, float, float, float]:
     """Rectangle (gauche, haut, droite, bas) en pixels source, borné à l'image."""
     w, h = size
@@ -63,10 +70,10 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
                 w = OUT_W[kind]
                 im.crop(tuple(round(v) for v in box)).resize((w, round(w / ASPECT[kind])), Image.LANCZOS).save(
                     dst / f"{key}.png", optimize=True)
-            thumb = im.convert("RGB").resize((160, round(160 * im.height / im.width)))
+            thumb = flat(im).resize((160, round(160 * im.height / im.width)))
             k = 160 / im.width
             ImageDraw.Draw(thumb).rectangle([v * k for v in box], outline=(255, 40, 40), width=2)
-            cells.append((key, thumb, Image.open(dst / f"{key}.png").convert("RGB").resize((144, round(144 / ASPECT[kind])))))
+            cells.append((key, thumb, flat(Image.open(dst / f"{key}.png")).resize((144, round(144 / ASPECT[kind])))))
     # Planche-contact : source + cadre rouge, résultat, nom.
     cols, cw, chh = 4, 330, 250
     sheet = Image.new("RGB", (cols * cw, ((len(cells) + cols - 1) // cols) * chh), (30, 26, 24))
@@ -83,4 +90,5 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
 
 if __name__ == "__main__":
     root = Path(__file__).resolve().parent.parent
-    sys.exit(main(root / "ressources", root / "client" / "assets" / "art", root / "tools" / "art_crops.json", set(sys.argv[1:])))
+    cutouts = root / "ressources" / "sans_fond"  # images détourées : prioritaires si présentes
+    sys.exit(main(cutouts if cutouts.is_dir() else root / "ressources", root / "client" / "assets" / "art", root / "tools" / "art_crops.json", set(sys.argv[1:])))
