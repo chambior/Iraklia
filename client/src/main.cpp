@@ -1685,6 +1685,14 @@ int main(int argc, char** argv) {
         hovered.reset();
         if (board && !ImGui::GetIO().WantCaptureMouse)
             hovered = layout.from_screen(*board, sf::Vector2f(sf::Mouse::getPosition(window)));
+        if (ui_shot_phase == "hover" && view && board && !hovered) {  // démo pour les captures : une île à bâtiments, l'infobulle à côté
+            for (const auto& [i2, owner] : view->island_owner) {
+                const auto bs = view->buildings.find(i2);
+                const auto it = board->islands.find(i2);
+                if (owner > 0 && bs != view->buildings.end() && it != board->islands.end() && bs->second.size() >= 2) { hovered = it->second.tiles.back(); break; }
+            }
+            if (hovered) ImGui::SetNextWindowPos({layout.to_screen(*hovered).x + 20.f, layout.to_screen(*hovered).y + 10.f});
+        }
         if (hovered && board) {
             const auto* t = board->tile_at(*hovered);
             ImGui::BeginTooltip();
@@ -1696,9 +1704,27 @@ int main(int argc, char** argv) {
                     ImGui::Text("%d flotte(s) du joueur %d", f->second.second, f->second.first);
                 if (t && t->land) {
                     if (const auto o = view->island_owner.find(t->island); o != view->island_owner.end() && o->second)
-                        ImGui::Text("Propriétaire : joueur %d", o->second);
+                        ImGui::TextColored(imcolor(o->second), "Propriétaire : joueur %d%s", o->second, o->second == seat ? " (vous)" : "");
                     if (const auto tr = view->troops.find(t->island); tr != view->troops.end())
                         ImGui::Text("%d troupe(s) du joueur %d", tr->second.second, tr->second.first);
+                    // Bâtiments de l'île, un emplacement par case ; celui de la case survolée est marqué d'une flèche.
+                    if (const auto bs = view->buildings.find(t->island); bs != view->buildings.end()) {
+                        static const std::map<std::string, const char*> kNames = {{"port", "Port"}, {"fortress", "Forteresse"}, {"temple", "Temple"},
+                                                                                   {"university", "Université"}, {"metropolis", "Métropole"}};
+                        int here = -1;
+                        if (const auto it = board->islands.find(t->island); it != board->islands.end())
+                            for (std::size_t k = 0; k < it->second.tiles.size(); ++k) if (it->second.tiles[k] == *hovered) here = static_cast<int>(k);
+                        ImGui::Separator();
+                        for (std::size_t k = 0; k < bs->second.size(); ++k) {
+                            const auto& b = bs->second[k];
+                            const bool blocked = !b && k == 1 && bs->second[0] && *bs->second[0] == "metropolis";
+                            ImGui::TextUnformatted(static_cast<int>(k) == here ? ">" : " ");
+                            ImGui::SameLine();
+                            if (b && building_icon(*b, 22.f)) ImGui::TextUnformatted(kNames.count(*b) ? kNames.at(*b) : b->c_str());
+                            else if (b) ImGui::TextUnformatted(b->c_str());
+                            else ImGui::TextDisabled(blocked ? "occupé par la Métropole" : "emplacement libre");
+                        }
+                    }
                 }
             }
             ImGui::EndTooltip();
@@ -2014,7 +2040,7 @@ int main(int argc, char** argv) {
 
         ImGui::SFML::Render(window);
         if (ui_shot_arg && view) {
-            const bool mine = (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
+            const bool mine = ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
                               ((view->phase == "offerings" && view->bidder() == seat) ||
                                (view->phase == "actions" && view->actor() == seat));
             frames_since_my_turn = mine ? frames_since_my_turn + 1 : 0;
