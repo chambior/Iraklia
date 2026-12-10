@@ -6,6 +6,7 @@ from iraklia.cards import Building, God
 from iraklia.combat import DICE, Retreat, Stand, defense_bonus, valid_retreats
 from iraklia.engine import EndTurn, IllegalAction, apply
 from iraklia.events import AssaultResolved, BattleEnded, Event, RetreatOffered
+from iraklia.hexgrid import Hex
 from iraklia.movement import FleetStep, MoveFleets, MoveTroops
 from iraklia.state import Battle, GameState
 
@@ -156,3 +157,18 @@ def test_no_retreat_means_the_fight_goes_on_automatically() -> None:
     state = replace(state, island_owner={1: ME, 2: FOE, 3: FOE})
     state, _ = apply(state, MoveTroops(ME, 1, 2, 1), Dice(3, 0))
     assert state.battle is None
+
+
+def test_sea_retreat_never_goes_to_a_cell_where_no_fleet_may_stop() -> None:
+    """Livret : zone adjacente vide ou contrôlée ; le Kraken interdit sa case à toute flotte."""
+    from dataclasses import replace
+
+    state, _ = sea_battle(0, 3)  # l'attaquant perd 1, le défenseur doit décider
+    battle = state.battle
+    assert battle is not None
+    options = valid_retreats(state, battle, FOE)
+    assert options
+    cell = options[0]
+    assert isinstance(cell, Hex)
+    blocked = replace(state, kraken=cell)
+    assert cell not in valid_retreats(blocked, battle, FOE)

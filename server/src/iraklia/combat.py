@@ -21,7 +21,7 @@ from .events import (
 )
 from .hexgrid import Hex
 from .pathfinding import army_destinations
-from .queries import figurine_on, minotaur_units
+from .queries import figurine_on, forbidden_sea, minotaur_units
 from .slots import count
 from .state import Battle, GameState, Phase
 
@@ -81,7 +81,9 @@ def valid_retreats(state: GameState, battle: Battle, player: int) -> list[Hex | 
         return [
             n
             for n in battle.where.neighbors()
-            if n in state.board.sea and state.fleets.get(n, (player, 0))[0] == player
+            if n in state.board.sea
+            and state.fleets.get(n, (player, 0))[0] == player
+            and not forbidden_sea(state, n)  # ni le Kraken ni le rivage d'un Polyphème
         ]
     assert isinstance(battle.where, int)
     if player == battle.defender:
