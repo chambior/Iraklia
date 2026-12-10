@@ -24,9 +24,9 @@
 namespace {
 
 constexpr unsigned kWidth = 1700, kHeight = 900;
-constexpr float kPanel = 340.f;  // largeur du panneau latéral (px)
+constexpr float kPanelW = 340.f;  // largeur du panneau latéral (px)
 constexpr float kTrackMin = 480.f;  // largeur minimale de la piste des offrandes (px) ; elle grandit avec la fenêtre
-constexpr float kLog = 150.f;    // hauteur du journal (px)
+constexpr float kLogH = 150.f;    // hauteur du journal (px)
 constexpr float kEndBar = 52.f;  // bandeau sous le plateau pour « Fin de tour » (px)
 
 // Mode hors-ligne : charge une carte JSON et l'enregistre en PNG (vérification visuelle, CI).
@@ -115,6 +115,7 @@ ImVec4 imcolor(int p) {
 int main(int argc, char** argv) {
     std::optional<std::string> board_arg, shot_arg, state_arg, ui_shot_arg, url_arg;
     unsigned win_w = kWidth, win_h = kHeight;
+    bool hide_panels = false;
     std::string ui_shot_phase = "offerings";  // --ui-shot-phase offerings|actions
     // Options de développement : --auto-join <url> <salon> <nom> rejoint tout seul ;
     // --ui-shot <fichier> enregistre la fenêtre quand c'est à nous de jouer, puis quitte.
@@ -124,6 +125,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i + 1 < argc; ++i) {
         if (!std::strcmp(argv[i], "--ui-shot")) ui_shot_arg = argv[i + 1];
         if (!std::strcmp(argv[i], "--url")) url_arg = argv[i + 1];
+        if (!std::strcmp(argv[i], "--hide-panels")) hide_panels = true;  // panneau et journal repliés (tests)
         if (!std::strcmp(argv[i], "--size")) std::sscanf(argv[i + 1], "%ux%u", &win_w, &win_h);  // taille de fenêtre (tests)
         if (!std::strcmp(argv[i], "--ui-shot-phase")) ui_shot_phase = argv[i + 1];
         if (!std::strcmp(argv[i], "--board")) board_arg = argv[i + 1];
@@ -251,15 +253,18 @@ int main(int argc, char** argv) {
         if (log.size() > 200) log.erase(log.begin());
         if (logfile) { logfile << s << '\n'; logfile.flush(); }
     };
+    bool panel_open = !hide_panels, log_open = !hide_panels;  // panneau de gauche et journal repliables (F2 / F3)
+    auto panel_w = [&] { return panel_open ? kPanelW : 0.f; };
+    auto log_h = [&] { return log_open ? kLogH : 0.f; };
     auto track_w = [&] { return std::clamp(static_cast<float>(window.getSize().x) * 0.30f, kTrackMin, 680.f); };
     auto refit = [&] {
         if (!board) return;
         const auto size = sf::Vector2f(window.getSize());
-        layout = iraklia::HexLayout::fit(*board, {size.x - kPanel - track_w(), size.y - kLog - kEndBar}, 30.f);
-        layout.origin.x += kPanel + track_w();  // le plateau occupe la zone à droite du panneau
+        layout = iraklia::HexLayout::fit(*board, {size.x - panel_w() - track_w(), size.y - log_h() - kEndBar}, 30.f);
+        layout.origin.x += panel_w() + track_w();  // le plateau occupe la zone à droite du panneau
     };
     auto track_area = [&] {
-        return sf::FloatRect({kPanel, 0.f}, {track_w(), static_cast<float>(window.getSize().y) - kLog});
+        return sf::FloatRect({panel_w(), 0.f}, {track_w(), static_cast<float>(window.getSize().y) - log_h()});
     };
     auto my_bid = [&] { return view && view->phase == "offerings" && view->bidder() == seat; };
     std::optional<iraklia::TrackHit> track_hover;
@@ -407,6 +412,11 @@ int main(int argc, char** argv) {
         while (const auto event = window.pollEvent()) {
             ImGui::SFML::ProcessEvent(window, *event);
             if (event->is<sf::Event::Closed>()) window.close();
+            if (const auto* key = event->getIf<sf::Event::KeyPressed>();
+                key && (key->code == sf::Keyboard::Key::F2 || key->code == sf::Keyboard::Key::F3)) {
+                (key->code == sf::Keyboard::Key::F2 ? panel_open : log_open) ^= true;
+                refit();
+            }
             if (const auto* key = event->getIf<sf::Event::KeyPressed>(); key && key->code == sf::Keyboard::Key::F11) {
                 fullscreen = !fullscreen;  // plein écran bureau <-> fenêtre ; ImGui repart sur le nouveau contexte
                 ImGui::SFML::Shutdown();
@@ -572,8 +582,8 @@ int main(int argc, char** argv) {
 
         // --- Panneau latéral (fixe) ------------------------------------------------------------
         const auto ws = window.getSize();
-        ImGui::SetNextWindowPos({0.f, 0.f});
-        ImGui::SetNextWindowSize({kPanel, static_cast<float>(ws.y)});
+        ImGui::SetNextWindowPos({panel_open ? 0.f : -kPanelW - 20.f, 0.f});  // replié : hors de l'écran
+        ImGui::SetNextWindowSize({kPanelW, static_cast<float>(ws.y)});
         ImGui::Begin("Iraklia", nullptr,
                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
                          ImGuiWindowFlags_NoTitleBar);
@@ -758,19 +768,29 @@ int main(int argc, char** argv) {
         ImGui::End();
 
         // --- Journal (bas de l'écran, à droite du panneau) ---------------------------------------
-        ImGui::SetNextWindowPos({kPanel, static_cast<float>(ws.y) - kLog});
-        ImGui::SetNextWindowSize({static_cast<float>(ws.x) - kPanel, kLog});
+        ImGui::SetNextWindowPos({panel_w(), log_open ? static_cast<float>(ws.y) - kLogH : static_cast<float>(ws.y) + 20.f});
+        ImGui::SetNextWindowSize({static_cast<float>(ws.x) - panel_w(), kLogH});
         ImGui::Begin("Journal", nullptr,
                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
         for (const auto& l : log) ImGui::TextWrapped("%s", l.c_str());
         if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) ImGui::SetScrollHereY(1.f);
         ImGui::End();
 
+        // Boutons de repli (coin haut droit) : panneau de gauche et journal.
+        ImGui::SetNextWindowPos({static_cast<float>(ws.x) - 8.f, 6.f}, ImGuiCond_Always, {1.f, 0.f});
+        ImGui::SetNextWindowBgAlpha(0.35f);
+        ImGui::Begin("##panels", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                              ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoFocusOnAppearing);
+        if (ImGui::SmallButton(panel_open ? "Panneau [F2] -" : "Panneau [F2] +")) { panel_open = !panel_open; refit(); }
+        ImGui::SameLine();
+        if (ImGui::SmallButton(log_open ? "Journal [F3] -" : "Journal [F3] +")) { log_open = !log_open; refit(); }
+        ImGui::End();
+
         // --- Déplacement case par case : lâcher / ramasser -----------------------------------------
         if (session.active && !(view && view->phase == "actions" && view->actor() == seat && view->acting_god() == std::optional<std::string>("poseidon")))
             session = {};
         if (session.active && view) {
-            ImGui::SetNextWindowPos({kPanel + track_w() + 20.f, 12.f}, ImGuiCond_Always);
+            ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Always);
             ImGui::Begin("##session", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
             ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Déplacement : %d navire(s) emmené(s), case %zu/3", session.carried, session.steps.size());
             if (session.steps.empty()) {
@@ -855,7 +875,7 @@ int main(int argc, char** argv) {
         }
         hover_option = -1;
         if (combat.show && view) {
-            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, 12.f}, ImGuiCond_Always, {1.f, 0.f});
+            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, 40.f}, ImGuiCond_Always, {1.f, 0.f});
             ImGui::SetNextWindowSize({440.f, 0.f});
             bool open = true;
             ImGui::Begin("Combat", &open, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
@@ -932,7 +952,7 @@ int main(int argc, char** argv) {
 
         // --- Guide d'appel d'une créature ---------------------------------------------------------------
         if (pending.active && view) {
-            ImGui::SetNextWindowPos({kPanel + track_w() + 20.f, 12.f}, ImGuiCond_Always);
+            ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Always);
             ImGui::Begin("##appel", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
             const std::string& id = pending.id;
             ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Appel : %s (%d PO)", iraklia::creature_name(id).c_str(), creature_price(pending.slot));
@@ -1087,7 +1107,7 @@ int main(int argc, char** argv) {
 
         // --- Défausse des créatures (clic sur la pile) -------------------------------------------------
         if (show_discard && view) {
-            ImGui::SetNextWindowPos({kPanel + 20.f, 120.f}, ImGuiCond_Appearing);
+            ImGui::SetNextWindowPos({panel_w() + 20.f, 120.f}, ImGuiCond_Appearing);
             ImGui::SetNextWindowSize({420.f, 340.f}, ImGuiCond_Appearing);
             if (ImGui::Begin("Défausse des créatures", &show_discard)) {
                 if (view->creature_discard.empty()) ImGui::TextDisabled("La défausse est vide.");
@@ -1407,7 +1427,7 @@ int main(int argc, char** argv) {
             else open_confirm_end = true;
         };
         if (can_end_turn) {
-            const float strip_y = static_cast<float>(window.getSize().y) - kLog - kEndBar;
+            const float strip_y = static_cast<float>(window.getSize().y) - log_h() - kEndBar;
             ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, strip_y + kEndBar / 2.f}, ImGuiCond_Always, {1.f, 0.5f});
             ImGui::PushStyleColor(ImGuiCol_WindowBg, {0.f, 0.f, 0.f, 0.f});
             ImGui::PushStyleColor(ImGuiCol_Border, {0.f, 0.f, 0.f, 0.f});
