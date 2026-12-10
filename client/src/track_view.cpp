@@ -319,9 +319,10 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         rect(t, r, have ? sf::Color(70, 54, 86) : sf::Color(36, 28, 24), hot ? sf::Color::White : sf::Color(110, 86, 130));
         const int price = i == 0 ? 4 : i == 1 ? 3 : 2;
         const auto draw_price = [&] {  // prix : pièce avec le chiffre dessus (disque doré si l'icône manque)
-            if (const auto* coin = art("icon_coin")) {
-                draw_art(t, *coin, {{r.position.x + 2.f, r.position.y + 2.f}, {30.f, 30.f}}, false);
-                text(t, font, std::to_string(price), {r.position.x + 17.f, r.position.y + 16.f}, 15, {20, 14, 8});
+            if (const auto* coin = art("icon_coin")) {  // pile de pièces, une par PO : de haut en bas, chacune démarre à mi-hauteur de la précédente, la plus basse dessus
+                constexpr float kCoin = 32.f;
+                for (int k = 0; k < price; ++k)
+                    draw_art(t, *coin, {{r.position.x + 3.f, r.position.y + 3.f + static_cast<float>(k) * kCoin / 2.f}, {kCoin, kCoin}}, false);
             } else {
                 disc(t, {r.position.x + 16.f, r.position.y + 16.f}, 12.f, gold, {150, 110, 30}, 1.5f);
                 text(t, font, std::to_string(price), {r.position.x + 16.f, r.position.y + 15.f}, 13, {30, 20, 10});
