@@ -30,7 +30,7 @@ plateau réel (schémas de mise en place du livret) : `px' = px/2 + py·√3/2`,
 | `fleets`  | `{player, x, y}` : flottes de départ (sur des cases de mer) |
 | `armies`  | `{player, island}` : armées de départ |
 
-Joueurs : 1 noir, 2 jaune, 3 bleu, 4 rouge, 5 vert.
+Joueurs : 1 violet, 2 jaune, 3 bleu, 4 rouge, 5 vert.
 
 ## Cartes disponibles
 

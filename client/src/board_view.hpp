@@ -41,7 +41,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
 
 sf::Color player_color(int player);
 
-// Fond des médaillons d'armée et de flotte : sombre, ou clair pour un joueur très sombre (le noir reste noir).
+// Fond des médaillons d'armée et de flotte : sombre, ou clair pour une couleur très sombre.
 sf::Color emblem_back(sf::Color c);
 
 }  // namespace iraklia

@@ -109,12 +109,11 @@ const char* god_label(const std::string& g) {
 }
 
 const char* player_name(int p) {
-    static const char* names[] = {"?", "noir", "jaune", "bleu", "rouge", "vert"};
+    static const char* names[] = {"?", "violet", "jaune", "bleu", "rouge", "vert"};
     return p >= 1 && p <= 5 ? names[p] : names[0];
 }
 
 ImVec4 imcolor(int p) {
-    if (p == 1) return {0.78f, 0.78f, 0.82f, 1.f};  // le noir serait illisible sur fond sombre
     const auto c = iraklia::player_color(p);
     return {c.r / 255.f, c.g / 255.f, c.b / 255.f, 1.f};
 }

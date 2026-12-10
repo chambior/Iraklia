@@ -100,12 +100,12 @@ void set_terrain_dir(const std::string& dir) {
 
 sf::Color emblem_back(sf::Color c) {
     const float lum = 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
-    return lum < 90.f ? sf::Color(226, 220, 208) : sf::Color(30, 26, 24);  // joueur noir : fond clair, sinon la crête noire disparaîtrait
+    return lum < 70.f ? sf::Color(226, 220, 208) : sf::Color(30, 26, 24);  // couleur très sombre : fond clair, sinon la crête disparaîtrait
 }
 
 sf::Color player_color(int player) {
     switch (player) {
-        case 1: return {20, 20, 24};     // noir (les morts-vivants sont gris : le noir doit rester noir)
+        case 1: return {138, 64, 200};   // violet (le noir est laissé aux morts-vivants, gris sur fond noir)
         case 2: return {236, 200, 40};   // jaune
         case 3: return {60, 110, 220};   // bleu
         case 4: return {210, 55, 55};    // rouge
