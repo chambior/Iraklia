@@ -33,6 +33,28 @@ OUT_W = {"god": 360, "creature": 480}
 DEFAULTS = {"god": {"x": 0.5, "y": 0.4, "zoom": 1.0}, "creature": {"x": 0.5, "y": 0.28, "zoom": 1.5}}
 
 
+def split_helmet(path: Path, dst: Path) -> None:
+    """Casque en deux calques en niveaux de gris : le corps, et la crête (pixels rouges de l'original).
+
+    Le client dessine le corps tel quel et la crête multipliée par la couleur du joueur : la
+    luminosité (canal max) est conservée, donc les traits sombres restent sombres.
+    """
+    import numpy as np
+
+    with Image.open(path) as im:
+        a = np.asarray(im.convert("RGBA"), dtype=np.float32)
+    r, g, b, alpha = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+    redness = (r - np.maximum(g, b)) / 255.0
+    w = np.clip((redness - 0.3) / 0.15, 0.0, 1.0)  # 0 = corps, 1 = crête (transition douce)
+    grey = 0.299 * r + 0.587 * g + 0.114 * b
+    value = np.minimum(np.maximum(np.maximum(r, g), b) * 1.35, 255)  # éclaircie : la teinte doit ressortir ; crête : valeur max, sinon le rouge sombre noircirait la teinte
+    body = np.stack([grey] * 3 + [alpha * (1 - w)], axis=-1)
+    crest = np.stack([value] * 3 + [alpha * w], axis=-1)
+    for name, arr in (("icon_soldier_body", body), ("icon_soldier_crest", crest)):
+        Image.fromarray(arr.clip(0, 255).astype("uint8"), "RGBA").resize((256, 256), Image.LANCZOS).save(
+            dst / f"{name}.png", optimize=True)
+
+
 def flat(im: Image.Image) -> Image.Image:
     """Aperçu RGB : les images détourées sont posées sur un fond brun comme celui de la piste."""
     im = im.convert("RGBA")
@@ -57,10 +79,7 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
     # Icônes (ressources/icones) : soldat en niveaux de gris (teinté ensuite par le client), pièce en couleur.
     icons = (src.parent if src.name != "ressources" else src) / "icones"
     if (icons / "casque_corinthien_zimage.png").exists():
-        with Image.open(icons / "casque_corinthien_zimage.png") as im:
-            im = im.convert("RGBA")
-            grey = Image.merge("RGBA", (*(im.convert("L"),) * 3, im.getchannel("A")))
-            grey.resize((256, 256), Image.LANCZOS).save(dst / "icon_soldier.png", optimize=True)
+        split_helmet(icons / "casque_corinthien_zimage.png", dst)
     if (icons / "piece_athena_zimage_seed2.png").exists():
         with Image.open(icons / "piece_athena_zimage_seed2.png") as im:
             im.convert("RGBA").resize((256, 256), Image.LANCZOS).save(dst / "icon_coin.png", optimize=True)

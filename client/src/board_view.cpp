@@ -39,7 +39,7 @@ void hexagon(sf::RenderTarget& t, sf::Vector2f c, float radius, sf::Color fill, 
     t.draw(shape);
 }
 // Textures de terrain répétables (mer, terre), facultatives : repli sur des aplats.
-std::unique_ptr<sf::Texture> g_sea_tex, g_land_tex, g_soldier_tex;
+std::unique_ptr<sf::Texture> g_sea_tex, g_land_tex, g_soldier_tex, g_crest_tex;
 constexpr float kTileSizes = 6.f;  // une tuile de texture couvre 6 rayons de case : l'échelle suit le zoom du plateau
 
 std::unique_ptr<sf::Texture> load_terrain(const std::string& path) {
@@ -69,13 +69,13 @@ void hexagon_textured(sf::RenderTarget& t, sf::Vector2f c, float radius, const s
     t.draw(shape);
 }
 
-void hexagon_disc(sf::RenderTarget& t, sf::Vector2f c, float radius, sf::Color fill) {
+void hexagon_disc(sf::RenderTarget& t, sf::Vector2f c, float radius, sf::Color fill, sf::Color line = sf::Color::White, float thickness = 1.5f) {
     sf::CircleShape d(radius, 48);
     d.setOrigin({radius, radius});
     d.setPosition(c);
     d.setFillColor(fill);
-    d.setOutlineColor(sf::Color::White);
-    d.setOutlineThickness(1.5f);
+    d.setOutlineColor(line);
+    d.setOutlineThickness(thickness);
     t.draw(d);
 }
 
@@ -88,12 +88,11 @@ sf::Color mix(sf::Color a, sf::Color b, float k) {
 void set_terrain_dir(const std::string& dir) {
     g_sea_tex = load_terrain(dir + "/terrain_sea.png");
     g_land_tex = load_terrain(dir + "/terrain_land.png");
-    if (const auto p = dir + "/icon_soldier.png"; std::filesystem::exists(p)) {  // icône des armées (niveaux de gris)
-        g_soldier_tex = std::make_unique<sf::Texture>();
-        g_soldier_tex->setSmooth(true);
-        if (!g_soldier_tex->loadFromFile(p)) g_soldier_tex.reset();
-        else (void)g_soldier_tex->generateMipmap();
-    }
+    // Icône des armées : corps du casque en gris, crête à part (teintée à la couleur du joueur au dessin).
+    g_soldier_tex = load_terrain(dir + "/icon_soldier_body.png");
+    g_crest_tex = load_terrain(dir + "/icon_soldier_crest.png");
+    for (auto* t : {g_soldier_tex.get(), g_crest_tex.get()})
+        if (t) t->setRepeated(false);
 }
 
 sf::Color player_color(int player) {
@@ -297,14 +296,18 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         if (it == board.islands.end() || it->second.tiles.empty()) continue;
         const auto c = layout.to_screen(it->second.tiles.front()) - sf::Vector2f{0.f, r * 0.2f};
         if (g_soldier_tex) {  // casque en niveaux de gris incrusté dans un rond de la couleur du joueur, effectif en pastille
-            hexagon_disc(target, c, r * 0.5f, player_color(army.first));
-            sf::RectangleShape icon({r * 0.95f, r * 0.95f});
-            icon.setOrigin({r * 0.475f, r * 0.475f});
+            hexagon_disc(target, c, r * 0.58f, {30, 26, 24}, player_color(army.first), std::max(2.5f, r * 0.1f));  // fond sombre, anneau du joueur
+            sf::RectangleShape icon({r * 1.2f, r * 1.2f});
+            icon.setOrigin({r * 0.6f, r * 0.6f});
             icon.setPosition(c);
             icon.setTexture(g_soldier_tex.get());
-            icon.setFillColor({255, 255, 255, 215});
             target.draw(icon);
-            const sf::Vector2f badge = c + sf::Vector2f{r * 0.38f, r * 0.38f};
+            if (g_crest_tex) {  // la crête prend la couleur du joueur (multiplication de la texture claire)
+                icon.setTexture(g_crest_tex.get());
+                icon.setFillColor(player_color(army.first));
+                target.draw(icon);
+            }
+            const sf::Vector2f badge = c + sf::Vector2f{r * 0.45f, r * 0.45f};
             hexagon_disc(target, badge, r * 0.24f, {20, 16, 14});
             if (font) label(target, *font, std::to_string(army.second), badge, static_cast<unsigned>(std::max(9.f, r * 0.4f)), sf::Color::White);
         } else {
