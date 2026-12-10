@@ -56,10 +56,14 @@ struct IslandFit { const IslandSprite* sprite; sf::Vector2f anchor; float angle;
 
 // Cherche pour l'île (positions écran en rayons) une image dont les cases coïncident, à rotation de 60° et miroir près.
 std::optional<IslandFit> fit_island(const std::vector<sf::Vector2f>& island) {
+    // D'abord l'image exacte (ni rotation ni miroir) : la lumière et le sens de la texture sont alors ceux d'origine ;
+    // seulement ensuite les images tournées ou retournées.
+    for (int pass = 0; pass < 2; ++pass)
     for (const auto& sp : g_island_sprites) {
         if (sp.tiles.size() != island.size()) continue;
         for (int mirror = 0; mirror < 2; ++mirror)
             for (int k = 0; k < 6; ++k) {
+                if ((pass == 0) != (mirror == 0 && k == 0)) continue;
                 const float a = static_cast<float>(k) * 3.14159265f / 3.f, ca = std::cos(a), sa = std::sin(a);
                 std::vector<sf::Vector2f> t;
                 for (auto p : sp.tiles) {
