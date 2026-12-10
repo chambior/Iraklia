@@ -220,12 +220,24 @@ Confirmés sur le jeu physique :
 - **Sirène** : « flotte isolée » = la seule flotte de ce joueur dans sa case.
 - **Apollon** : revenus de 1 PO (plusieurs îles) ou 4 PO (une seule île).
 
-Encore ouvert :
-1. **Dernière île et Métropole** : seule la situation « le conquérant a déjà une Métropole et l'île
-   visée en a une » est décrite ; d'autres cas gagnants sont-ils permis ?
-2. **Jeu à 2 joueurs** : Prêtres sur la totalité des offrandes (minimum 1 PO par offrande ?) ;
-   revenu d'Apollon par pion ou par joueur ; les plateaux 2/3/4 joueurs sont des créations
-   originales, pas la reproduction exacte du livret (voir `docs/board.md`).
+Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`, résumés des cartes) :
+- **Dernière île** : le livret dit « sauf si l'attaquant prouve qu'il peut gagner la partie en
+  réussissant la conquête » ; la Métropole n'est qu'un exemple. Seul le nombre de Métropoles fait
+  gagner, donc la condition du moteur (`can_attack_last_island` : Métropoles du conquérant + celle de
+  l'île visée ≥ 2, ou 3 à 2 joueurs) couvre tous les cas.
+- **Méduse** : « les troupes de l'île ne peuvent pas être déplacées, mais on peut y en déplacer ».
+  Une retraite est un déplacement : elle est donc interdite aux troupes de l'île (comportement actuel).
+- **Polyphème** : les flottes adjacentes sont repoussées d'une case, par le joueur qui joue la carte,
+  dans l'ordre et la direction de son choix ; deux couleurs ne partagent pas une case ; un déplacement
+  impossible détruit la flotte ; aucune flotte n'accoste tant qu'il est là (comportement actuel).
+- **Kraken** : « chaque flotte rencontrée est détruite », sans distinction de couleur : vos propres
+  flottes comprises (comportement actuel).
+- **Apollon à 2 joueurs** : chaque pion Apollon rapporte son revenu (c'est un tour d'action
+  distinct) ; un seul marqueur de prospérité par cycle. Le livret ne précise pas le cas d'un joueur
+  qui poserait ses deux pions sur Apollon : on le laisse autorisé. À confirmer au jeu physique.
+- **Prêtres à 2 joueurs** : le livret ne donne pas de minimum ; le moteur garde 1 PO par offrande
+  payée (interprétation, à confirmer au jeu physique).
+- **Plateaux 2/3/4 joueurs** : reconstitués d'après les plans du livret (voir `docs/board.md`).
 
 ## 8. Pour les extensions
 
