@@ -276,7 +276,8 @@ int apollo_slots(const GameView& v) { return std::max<int>(4, static_cast<int>(v
 float apollo_radius(const Geo& g) { return std::min(g.cell_w, g.row_h) * 0.373f; }
 sf::Vector2f apollo_center(const Geo& g, const GameView& v, int i) {
     const float sw = g.cell_w * 11.f / static_cast<float>(std::max(apollo_slots(v), 6));
-    return {g.cell_x0 + (static_cast<float>(i) + 0.5f) * sw, g.apollo.position.y + g.apollo.size.y / 2.f + 4.f};
+    const float left = g.cell_x0 + (g.cell_w * 11.f - sw * static_cast<float>(apollo_slots(v))) / 2.f;  // centré dans la zone des cases
+    return {left + (static_cast<float>(i) + 0.5f) * sw, g.apollo.position.y + g.apollo.size.y / 2.f + 4.f};
 }
 }  // namespace
 
