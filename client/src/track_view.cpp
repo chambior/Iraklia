@@ -31,19 +31,19 @@ struct Geo {
 Geo geometry(sf::FloatRect a) {
     Geo g;
     const float pad = 10.f;
-    g.reserve_y = a.position.y + a.size.y - 190.f;
+    g.reserve_y = a.position.y + a.size.y - 52.f;
     g.cards_y = a.position.y + 8.f;
     g.card_h = 96.f;
     g.piles_x = a.position.x + a.size.x - pad - 84.f;
     g.card_w = (g.piles_x - 8.f - (a.position.x + pad) - 12.f) / 3.f;
     g.order_y = g.cards_y + g.card_h + 22.f;
     g.rows_y = g.order_y + 22.f;  // les créatures, puis l'ordre du tour, puis les dieux
-    g.row_h = std::min(84.f, (g.reserve_y - 8.f - 56.f - 30.f - g.rows_y) / 4.f);
+    g.row_h = std::min(120.f, (g.reserve_y - 8.f - 56.f - 30.f - g.rows_y) / 4.f);
     // Apollon sous les quatre dieux.
     g.apollo = {{a.position.x + pad, g.rows_y + 4.f * g.row_h + 8.f}, {a.size.x - 2 * pad, 56.f}};
     g.portrait_x = a.position.x + pad + 32.f;
-    g.cell_x0 = a.position.x + pad + 70.f;
-    g.cell_w = (a.size.x - 2 * pad - 70.f) / (kTrackLevels + 1);  // 10 cases + « +10 »
+    g.cell_x0 = a.position.x + pad;
+    g.cell_w = (a.size.x - 2 * pad) / (kTrackLevels + 1);  // 10 cases + « +10 »
     return g;
 }
 
@@ -110,6 +110,27 @@ void draw_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r, bool
         q.setFillColor({shade, shade, shade});
         t.draw(q);
     }
+}
+
+// Illustration en bande : visage en haut, opacité pleine sur 30 % de la largeur puis fondu jusqu'à 0 au bord droit.
+void draw_fade_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r, float dim) {
+    const auto ts = tex.getSize();
+    const float tw = static_cast<float>(ts.x);
+    const float th = std::min(static_cast<float>(ts.y), tw * r.size.y / r.size.x);
+    const float ty = static_cast<float>(ts.y) * 0.02f;
+    const auto shade = static_cast<std::uint8_t>(255.f * dim);
+    sf::VertexArray va(sf::PrimitiveType::TriangleStrip, 8);
+    for (int i = 0; i < 4; ++i) {
+        const float f = static_cast<float>(i) / 3.f;                 // 0..1 sur la largeur
+        const float alpha = f <= 0.3f ? 1.f : 1.f - (f - 0.3f) / 0.7f;
+        const sf::Color c(shade, shade, shade, static_cast<std::uint8_t>(255.f * alpha));
+        const float x = r.position.x + f * r.size.x;
+        va[static_cast<std::size_t>(2 * i)] = {{x, r.position.y}, c, {f * tw, ty}};
+        va[static_cast<std::size_t>(2 * i + 1)] = {{x, r.position.y + r.size.y}, c, {f * tw, ty + th}};
+    }
+    sf::RenderStates st;
+    st.texture = &tex;
+    t.draw(va, st);
 }
 
 const sf::Font* g_title_font = nullptr;  // police des titres (Cinzel), si chargée
@@ -315,7 +336,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     // --- Une ligne par dieu : portrait, cases 1..10, case « +10 » --------------------------------
     const auto me_view = v.player(seat);
     const int priests = me_view ? me_view->priests : 0;
-    const float cell_r = std::min(g.cell_w, g.row_h) * 0.36f;
+    const float cell_r = std::min(g.cell_w, g.row_h) * 0.43f;
     const auto draw_rows = row_gods(v);
     for (int i = 0; i < 4; ++i) {
         const std::string god = draw_rows[static_cast<std::size_t>(i)];
@@ -329,15 +350,17 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             const auto who = v.actor();
             text(t, font, who && *who == seat ? "À VOUS" : "joue", {row.position.x + row.size.x - 36.f, row.position.y + 10.f}, 12, active);
         }
-        const sf::Color gc = in_play ? god_color(god) : sf::Color(70, 70, 70);
-        disc(t, {g.portrait_x, cy - 8.f}, 22.f, gc, gold, 2.5f);
+        // Portrait pleine hauteur, fondu vers la droite : il s'efface entre les cases 1 et 2, qui restent lisibles dessus.
+        const float art_w = g.cell_w * 2.6f;
+        const sf::FloatRect art_r({row.position.x + 2.f, row.position.y + 2.f}, {art_w, row.size.y - 4.f});
         if (const auto* tex = art(god)) {
-            draw_art(t, *tex, {{g.portrait_x - 20.f, cy - 28.f}, {40.f, 40.f}}, true, in_play ? 1.f : 0.4f);
+            draw_fade_art(t, *tex, art_r, in_play ? 1.f : 0.35f);
         } else {
-            text(t, font, god == "athena" ? "At" : god == "ares" ? "Ar" : std::string(god_name(god)).substr(0, 1),
-                 {g.portrait_x, cy - 9.f}, 19, {30, 20, 40});
+            disc(t, {art_r.position.x + 26.f, cy}, 22.f, in_play ? god_color(god) : sf::Color(70, 70, 70), gold, 2.5f);
+            text(t, font, std::string(god_name(god)).substr(0, 1), {art_r.position.x + 26.f, cy - 1.f}, 19, {30, 20, 40});
         }
-        text(t, font, god_name(god), {g.portrait_x, cy + 26.f}, 12, in_play ? sf::Color(230, 220, 200) : sf::Color(110, 110, 110), false, true);
+        text(t, font, god_name(god), {row.position.x + 8.f, row.position.y + row.size.y - 12.f}, 13,
+             in_play ? sf::Color(240, 232, 214) : sf::Color(120, 120, 120), true, true);
         if (!in_play) continue;
         const auto bid = v.bids.find(god);
         const bool armed = plus10_god && *plus10_god == god;
@@ -358,7 +381,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 text(t, font, "+10", c, 12, plus_ok || armed ? gold : sf::Color(90, 76, 60));
                 continue;
             }
-            disc(t, c, cell_r, usable ? sf::Color(26, 20, 18) : sf::Color(36, 30, 27), ring, hot ? 3.f : 2.f);
+            disc(t, c, cell_r, usable ? sf::Color(26, 20, 18, 190) : sf::Color(36, 30, 27, 190), ring, hot ? 3.f : 2.f);
             if (!(bid != v.bids.end() && col == std::clamp(bid->second.amount > 10 ? bid->second.amount - 10 : bid->second.amount, 1, 10)))
                 text(t, font, std::to_string(col), c, 11, usable ? sf::Color(210, 180, 110) : sf::Color(90, 76, 60));
         }
@@ -401,9 +424,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
 
     // --- Réserve du joueur --------------------------------------------------------------------
     const float ry = g.reserve_y;
-    rect(t, {{area.position.x + 8.f, ry}, {area.size.x - 16.f, 182.f}}, {52, 62, 38}, {110, 126, 78});
-    text(t, font, std::string("Votre réserve - joueur ") + std::to_string(seat),
-         {area.position.x + 18.f, ry + 14.f}, 13, {225, 230, 205}, true, true);
+    rect(t, {{area.position.x + 8.f, ry}, {area.size.x - 16.f, 44.f}}, {52, 62, 38}, {110, 126, 78});
     const auto me = v.player(seat);
     const Reserve res = reserve_of(v, seat);
     struct Item { std::string name; std::string value; sf::Color color; };
@@ -414,20 +435,22 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         {"Prêtres", me ? std::to_string(me->priests) : "?", {235, 235, 235}},
         {"Philos.", me ? std::to_string(me->philosophers) : "?", {170, 120, 220}},
     }};
+    const float slot_w = (area.size.x - 16.f) / static_cast<float>(items.size());
     for (std::size_t i = 0; i < items.size(); ++i) {
-        const float cx = area.position.x + 18.f + (static_cast<float>(i % 3) + 0.5f) * ((area.size.x - 36.f) / 3.f);
-        const float cy = ry + 62.f + static_cast<float>(i / 3) * 74.f;
+        const float x0 = area.position.x + 8.f + static_cast<float>(i) * slot_w;
+        const float cy = ry + 22.f;
+        const float cx = x0 + 18.f;
         const auto& it = items[i];
-        if (i == 0) disc(t, {cx, cy}, 20.f, it.color, {150, 110, 30});               // pièce
+        if (i == 0) disc(t, {cx, cy}, 11.f, it.color, {150, 110, 30});                // pièce
         else if (i == 1) {                                                           // flotte : triangle
-            sf::ConvexShape s(3);
-            s.setPoint(0, {cx, cy - 20.f}); s.setPoint(1, {cx + 20.f, cy + 16.f}); s.setPoint(2, {cx - 20.f, cy + 16.f});
-            s.setFillColor(it.color); s.setOutlineColor(sf::Color::White); s.setOutlineThickness(1.5f);
-            t.draw(s);
-        } else if (i == 2) rect(t, {{cx - 16.f, cy - 16.f}, {32.f, 32.f}}, it.color, sf::Color::White);  // troupe
-        else disc(t, {cx, cy}, 17.f, it.color, {60, 60, 60});                        // prêtre / philosophe
-        text(t, font, it.value, {cx, i == 1 ? cy + 6.f : cy}, 16, (i == 0 || i == 3) ? sf::Color(30, 20, 10) : sf::Color::White);
-        text(t, font, it.name, {cx, cy + 32.f}, 12, {225, 230, 205});
+            sf::ConvexShape sh(3);
+            sh.setPoint(0, {cx, cy - 11.f}); sh.setPoint(1, {cx + 11.f, cy + 9.f}); sh.setPoint(2, {cx - 11.f, cy + 9.f});
+            sh.setFillColor(it.color); sh.setOutlineColor(sf::Color::White); sh.setOutlineThickness(1.f);
+            t.draw(sh);
+        } else if (i == 2) rect(t, {{cx - 9.f, cy - 9.f}, {18.f, 18.f}}, it.color, sf::Color::White);  // troupe
+        else disc(t, {cx, cy}, 10.f, it.color, {60, 60, 60});                        // prêtre / philosophe
+        text(t, font, it.value, {x0 + 44.f, cy - 6.f}, 14, sf::Color::White, true);
+        text(t, font, it.name, {x0 + 44.f, cy + 10.f}, 10, {200, 210, 180}, true);
     }
 }
 
