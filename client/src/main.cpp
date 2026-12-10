@@ -1256,7 +1256,15 @@ int main(int argc, char** argv) {
                         if (free_slot >= 0) {
                             ++shown;
                             if (ImGui::MenuItem((std::string("Construire ") + bname + " ici (" + std::to_string(iraklia::kBuildCost) + " PO)").c_str(), nullptr, false, gold >= iraklia::kBuildCost))
-                                send_action(act::build(seat, isl, free_slot));
+                            {
+                                // Les 4 types réunis donnent une Métropole : on la place sur cette île.
+                                const std::string kind = god == "poseidon" ? "port" : god == "ares" ? "fortress" : god == "zeus" ? "temple" : "university";
+                                std::set<std::string> kinds{kind};
+                                for (const auto& [i2, slots] : v.buildings)
+                                    if (owner_of(i2) == seat) for (const auto& b : slots) if (b) kinds.insert(*b);
+                                const bool complete = kinds.count("port") && kinds.count("fortress") && kinds.count("temple") && kinds.count("university");
+                                send_action(act::build(seat, isl, free_slot, complete ? std::optional<int>(isl) : std::nullopt));
+                            }
                         }
                     }
                     // Apollon : le premier joueur pose la corne d'abondance sur l'une de ses îles.

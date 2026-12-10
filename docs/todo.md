@@ -49,7 +49,8 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 - [ ] Piste des offrandes : faite. Reste : ordre des actions sur la piste, piste des créatures
       (espace libre sous les dieux), retrait des anciens boutons de mise du panneau de gauche.
 - [x] Interface d'achat des 17 créatures (clic droit sur la carte > Appeler). Limite : la Métropole
-      créée par un Cyclope (4 types réunis) passe encore par la saisie JSON.
+      créée par un Cyclope (4 types réunis) passe encore par la saisie JSON ; la construction
+      normale la place automatiquement (le cas de bâtiments en double passe par le JSON).
 - [ ] Journal lisible (événements en phrases au lieu du JSON).
 - [ ] Illustrations originales (dieux, créatures, bâtiments) à créer avec des amis ; prévoir un
       dossier d'assets du projet avec repli sur les formes actuelles.
