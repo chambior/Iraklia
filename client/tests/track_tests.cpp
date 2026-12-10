@@ -36,7 +36,7 @@ int main() {
     shuffled.gods_visible = {"ares", "poseidon", "athena", "zeus"};
     std::vector<std::string> seen;
     for (float y = 0; y < 750.f; y += 2.f)
-        if (const auto h = track_hit(shuffled, area, {340.f + 10.f + 70.f + 18.f, y}); h && h->god != "apollo" && (seen.empty() || seen.back() != h->god))
+        if (const auto h = track_hit(shuffled, area, {480.f, y}); h && h->god != "apollo" && (seen.empty() || seen.back() != h->god))
             seen.push_back(h->god);
     CHECK((seen == std::vector<std::string>{"ares", "poseidon", "athena", "zeus"}));
     // La réserve est calculée depuis l'état : jamais négative, jamais au-delà de 8.
