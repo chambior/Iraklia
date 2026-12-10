@@ -1,15 +1,23 @@
-"""Réduit les illustrations de `ressources/` en `client/assets/art/<id>.png` (360 px de large ; le canal alpha des images détourées est conservé).
+"""Prépare les illustrations : `ressources/*_x2.png` -> `client/assets/art/<id>.png`.
 
-Les images sources (1664x2432) sont trop lourdes pour le client ; l'identifiant de sortie est celui
-du protocole (`siren`, `apollo`, ...). Le dossier de sortie est ignoré par git : la provenance des
-illustrations n'est pas établie, elles restent locales (voir docs/todo.md).
+Chaque image est recadrée selon `tools/art_crops.json` : `{"id": {"x": 0.5, "y": 0.25, "zoom": 1.4}}`
+(x, y : centre du cadrage en fraction de l'image ; zoom 1 = toute la largeur). Les créatures sortent
+en 6:5 (cartes de la piste), les dieux en 3:4 (bandes de portrait). Sans entrée, un cadrage par
+défaut est utilisé. Une planche-contact `client/assets/art/_contact.png` montre, pour chaque image,
+la source avec son cadre rouge et le résultat : on ajuste le JSON, on relance, on regarde.
+
+Le dossier de sortie est ignoré par git : la provenance des illustrations n'est pas établie.
+Le canal alpha des images détourées est conservé.
+
+    py tools/prepare_art.py [id ...]     # sans id : tout
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 NAMES = {
     "apollon": "apollo", "zeus": "zeus", "ares": "ares", "athena": "athena", "poseidon": "poseidon",
@@ -19,24 +27,60 @@ NAMES = {
     "harpie_c": "harpy", "polypheme": "polyphemus", "grees": "fates", "satyre": "satyr",
     "dryade": "dryad", "kraken": "kraken",
 }
+GODS = {"apollo", "zeus", "ares", "athena", "poseidon", "hades"}
+ASPECT = {"god": 3 / 4, "creature": 6 / 5}  # largeur / hauteur de sortie
+OUT_W = {"god": 360, "creature": 480}
+DEFAULTS = {"god": {"x": 0.5, "y": 0.4, "zoom": 1.0}, "creature": {"x": 0.5, "y": 0.28, "zoom": 1.5}}
 
 
-def main(src: Path, dst: Path) -> int:
+def crop_box(size: tuple[int, int], c: dict[str, float], aspect: float) -> tuple[float, float, float, float]:
+    """Rectangle (gauche, haut, droite, bas) en pixels source, borné à l'image."""
+    w, h = size
+    cw = w / max(c["zoom"], 1.0)
+    ch = cw / aspect
+    if ch > h:  # image trop courte pour ce cadrage : on réduit
+        ch, cw = h, h * aspect
+    left = min(max(c["x"] * w - cw / 2, 0), w - cw)
+    top = min(max(c["y"] * h - ch / 2, 0), h - ch)
+    return left, top, left + cw, top + ch
+
+
+def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
     dst.mkdir(parents=True, exist_ok=True)
-    n = 0
+    crops = json.loads(crops_file.read_text(encoding="utf-8")) if crops_file.exists() else {}
+    cells: list[tuple[str, Image.Image, Image.Image]] = []
     for f in sorted(src.glob("*_x2.png")):
         key = NAMES.get(f.name.removesuffix("_x2.png"))
         if key is None:
             print("ignoré :", f.name)
             continue
+        kind = "god" if key in GODS else "creature"
+        c = {**DEFAULTS[kind], **crops.get(key, {})}
         with Image.open(f) as im:
-            im.convert("RGBA" if "A" in im.getbands() else "RGB").resize((360, round(360 * im.height / im.width)), Image.LANCZOS).save(
-                dst / f"{key}.png", optimize=True)
-        n += 1
-    print(n, "illustrations ->", dst)
+            im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
+            box = crop_box(im.size, c, ASPECT[kind])
+            if not only or key in only:
+                w = OUT_W[kind]
+                im.crop(tuple(round(v) for v in box)).resize((w, round(w / ASPECT[kind])), Image.LANCZOS).save(
+                    dst / f"{key}.png", optimize=True)
+            thumb = im.convert("RGB").resize((160, round(160 * im.height / im.width)))
+            k = 160 / im.width
+            ImageDraw.Draw(thumb).rectangle([v * k for v in box], outline=(255, 40, 40), width=2)
+            cells.append((key, thumb, Image.open(dst / f"{key}.png").convert("RGB").resize((144, round(144 / ASPECT[kind])))))
+    # Planche-contact : source + cadre rouge, résultat, nom.
+    cols, cw, chh = 4, 330, 250
+    sheet = Image.new("RGB", (cols * cw, ((len(cells) + cols - 1) // cols) * chh), (30, 26, 24))
+    d = ImageDraw.Draw(sheet)
+    for i, (key, thumb, out) in enumerate(cells):
+        x, y = (i % cols) * cw, (i // cols) * chh
+        sheet.paste(thumb.crop((0, 0, 160, min(thumb.height, chh - 24))), (x + 4, y + 4))
+        sheet.paste(out, (x + 172, y + 4))
+        d.text((x + 172, y + 4 + out.height + 6), key, fill=(255, 255, 255))
+    sheet.save(dst / "_contact.png")
+    print(len(cells), "illustrations ->", dst, "(planche : _contact.png)")
     return 0
 
 
 if __name__ == "__main__":
     root = Path(__file__).resolve().parent.parent
-    sys.exit(main(root / "ressources", root / "client" / "assets" / "art"))
+    sys.exit(main(root / "ressources", root / "client" / "assets" / "art", root / "tools" / "art_crops.json", set(sys.argv[1:])))

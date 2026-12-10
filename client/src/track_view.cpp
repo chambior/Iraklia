@@ -91,11 +91,11 @@ const sf::Texture* art(const std::string& id) {
 }
 
 // Dessine le haut de l'illustration (le visage) dans `r`, sans déformation.
-void draw_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r, bool circle, float dim = 1.f) {
+void draw_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r, bool circle, float dim = 1.f) {  // cadrage centré : l'image est déjà recadrée par prepare_art
     const auto ts = tex.getSize();
     const int w = static_cast<int>(ts.x);
     const int h = std::min(static_cast<int>(ts.y), static_cast<int>(static_cast<float>(w) * r.size.y / r.size.x));
-    const sf::IntRect crop({0, static_cast<int>(static_cast<float>(ts.y) * 0.02f)}, {w, h});
+    const sf::IntRect crop({0, (static_cast<int>(ts.y) - h) / 2}, {w, h});
     const auto shade = static_cast<std::uint8_t>(255.f * dim);
     if (circle) {
         sf::CircleShape c(r.size.x / 2.f, 48);
@@ -141,7 +141,7 @@ void draw_fade_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r,
     const auto ts = tex.getSize();
     const float tw = static_cast<float>(ts.x);
     const float th = std::min(static_cast<float>(ts.y), tw * r.size.y / r.size.x);
-    const float ty = static_cast<float>(ts.y) * 0.02f;
+    const float ty = (static_cast<float>(ts.y) - th) / 2.f;
     const auto shade = static_cast<std::uint8_t>(255.f * dim);
     constexpr int kN = 16;
     sf::VertexArray va(sf::PrimitiveType::TriangleStrip, 2 * (kN + 1));

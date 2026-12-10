@@ -64,6 +64,7 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 - Les 22 images fournies dans `ressources/` (dieux, créatures, Hadès) sont réduites par
   `py tools/prepare_art.py` vers `client/assets/art/<id>.png`. Le client les affiche sur la piste
   (portraits des dieux, cartes de créatures) et retombe sur des formes simples si elles manquent.
+- Le cadrage de chaque image est dans `tools/art_crops.json` (`x`, `y` = centre en fraction de l'image, `zoom` ≥ 1) ; `prepare_art.py` produit aussi la planche-contact `client/assets/art/_contact.png`.
 - Les deux dossiers sont ignorés par git : tant que la provenance et la licence des images ne sont
   pas établies, elles ne sont pas publiées. Zeus n'a pas d'image (disque coloré en repli).
 - À faire : utiliser les cartes dans les fenêtres de créature (guide, défausse, survol), et Hadès avec l'extension.
