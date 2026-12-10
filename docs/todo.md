@@ -46,8 +46,9 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 - [ ] **Piste des créatures** dessinée (3 cartes 4/3/2 PO, noms et effets en français) et
       **consultation de la défausse** (clic sur la pile).
 - [ ] Déplacement case par case : fait pour les flottes (clic droit > « Avancer case par case… »,
-      boutons lâcher / ramasser, valider). Reste : regrouper les flottes immobiles en fin de tour
-      si on veut un affichage fusionné, et valider à la main avec de vrais clics.
+      boutons lâcher / ramasser, valider). Le regroupement marche déjà : une flotte
+      qui s'arrête sur une case amie s'y fusionne (serveur : `test_move_part_of_the_fleets_and_merge_with_friends`).
+      Reste : valider à la main avec de vrais clics.
 - [ ] Menu clic droit : étendre aux autres actions (prêtres, philosophes, créatures, Métropole,
       retraite, choix de l'île d'Apollon...). Fait : déplacer, recruter, construire.
 
