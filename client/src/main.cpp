@@ -436,19 +436,23 @@ int main(int argc, char** argv) {
         } else if (id == "polyphemus") {
             if (isl) buy(act::polyphemus_effect(isl, polyphemus_pushes(isl))); else say("Cliquez l'île où poser Polyphème.");
         } else if (id == "sylph") {
+            // Comme Poséidon : on choisit une flotte, la zone atteignable (10 cases au total, ennemis inclus) s'éclaire,
+            // puis on clique la destination ; le chemin le plus court est pris.
             const auto f = view->fleets.find(h);
-            if (!pending.syl_has_origin) {
-                if (f != view->fleets.end() && f->second.first == seat) {
-                    pending.syl_has_origin = true; pending.syl_origin = pending.syl_pos = h;
-                    pending.syl_count = f->second.second; pending.syl_steps.clear();
-                } else say("Sylphe : cliquez d'abord une de vos flottes.");
-            } else {
-                bool adjacent = false;
-                for (int i = 0; i < 6; ++i) adjacent = adjacent || iraklia::Hex{pending.syl_pos.x + kNx[i], pending.syl_pos.y + kNy[i]} == h;
-                if (t && !t->land && adjacent && pending.syl_used + static_cast<int>(pending.syl_steps.size()) < 10) {
-                    pending.syl_steps.push_back({h, 0, 0}); pending.syl_pos = h;
-                } else say("Sylphe : cliquez une case de mer voisine (10 cases au total).");
-            }
+            std::set<iraklia::Hex> enemies, blocked;
+            for (const auto& [pos, fl] : view->fleets) if (fl.first != seat) enemies.insert(pos);
+            if (view->kraken) blocked.insert(*view->kraken);
+            const auto reach = pending.syl_has_origin
+                                   ? iraklia::reachable_in(*board, pending.syl_origin, 10 - pending.syl_used, enemies, blocked)
+                                   : std::map<iraklia::Hex, iraklia::Path>{};
+            if (const auto it = reach.find(h); it != reach.end()) {
+                pending.syl_steps.clear();
+                for (const auto& c : it->second) pending.syl_steps.push_back({c, 0, 0});
+                pending.syl_pos = h;
+            } else if (f != view->fleets.end() && f->second.first == seat) {
+                pending.syl_has_origin = true; pending.syl_origin = pending.syl_pos = h;
+                pending.syl_count = f->second.second; pending.syl_steps.clear();
+            } else say(pending.syl_has_origin ? "Sylphe : case hors de portée (cases éclairées seulement)." : "Sylphe : cliquez d'abord une de vos flottes.");
         } else if (id == "satyr" && pending.step == 1) {
             if (isl && view->island_owner.count(isl) && view->island_owner.at(isl) == seat) buy(act::satyr_effect(pending.target, isl));
             else say("Cliquez une de vos îles pour la Métropole.");
@@ -1207,16 +1211,15 @@ int main(int argc, char** argv) {
             } else if (id == "sylph") {
                 const int budget = 10 - pending.syl_used - static_cast<int>(pending.syl_steps.size());
                 ImGui::Text("Cases restantes : %d / 10 — déplacements prêts : %d", budget, static_cast<int>(pending.syl_moves.size()));
-                if (!pending.syl_has_origin) ImGui::TextUnformatted("Cliquez une de vos flottes, puis les cases de mer voisines une à une.");
+                if (!pending.syl_has_origin) ImGui::TextUnformatted("Cliquez une de vos flottes : les cases atteignables s'éclairent.");
                 else {
                     const auto f = view->fleets.find(pending.syl_origin);
                     const int have = f != view->fleets.end() ? f->second.second : 1;
                     ImGui::Text("Flotte en (%d,%d), maintenant en (%d,%d)", pending.syl_origin.x, pending.syl_origin.y, pending.syl_pos.x, pending.syl_pos.y);
-                    if (pending.syl_steps.empty()) {
-                        ImGui::SetNextItemWidth(110);
-                        ImGui::InputInt("Navires", &pending.syl_count);
-                        pending.syl_count = std::clamp(pending.syl_count, 1, std::max(1, have));
-                    }
+                    if (pending.syl_steps.empty()) ImGui::TextUnformatted("Cliquez la case de destination (jaune : libre, rouge : flotte ennemie).");
+                    ImGui::SetNextItemWidth(110);
+                    ImGui::InputInt("Navires emmenés", &pending.syl_count);
+                    pending.syl_count = std::clamp(pending.syl_count, 1, std::max(1, have));
                     if (!pending.syl_steps.empty() && ImGui::Button("Valider ce déplacement")) {
                         pending.syl_moves.push_back(act::move_fleets(seat, pending.syl_origin, pending.syl_count, pending.syl_steps));
                         pending.syl_used += static_cast<int>(pending.syl_steps.size());
@@ -1507,6 +1510,18 @@ int main(int argc, char** argv) {
                 for (const int i2 : metro_islands())
                     if (const auto it = board->islands.find(i2); it != board->islands.end())
                         for (const auto& t : it->second.tiles) glow(t, i2 == metro.target ? sf::Color(255, 255, 255, 150) : sf::Color(255, 230, 80, 120), 0.55f);
+            if (pending.active && pending.id == "sylph" && pending.syl_has_origin && view) {  // Sylphe : portée de la flotte choisie
+                std::set<iraklia::Hex> enemies, blocked;
+                for (const auto& [pos, fl] : view->fleets) if (fl.first != seat) enemies.insert(pos);
+                if (view->kraken) blocked.insert(*view->kraken);
+                const auto reach = iraklia::reachable_in(*board, pending.syl_origin, 10 - pending.syl_used, enemies, blocked);
+                glow(pending.syl_origin, sf::Color(255, 255, 255, 120), 0.55f);
+                for (const auto& [cell, path] : reach)
+                    glow(cell, enemies.count(cell) ? sf::Color(255, 80, 60, 150) : sf::Color(255, 230, 80, 110), 0.45f);
+                if (const auto hv = hovered ? reach.find(*hovered) : reach.end(); hv != reach.end())
+                    for (const auto& c : hv->second) glow(c, sf::Color(255, 255, 255, 230), 0.2f);
+                for (const auto& st : pending.syl_steps) glow(st.to, sf::Color(120, 255, 140, 190), st.to == pending.syl_pos ? 0.5f : 0.3f);
+            }
             if (sel_island && !fleet_origin)  // île sélectionnée : toutes ses cases
                 if (const auto it = board->islands.find(sel_island); it != board->islands.end())
                     for (const auto& t : it->second.tiles) glow(t, sf::Color(255, 255, 255, 60), 0.55f);
