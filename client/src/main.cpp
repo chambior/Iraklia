@@ -980,7 +980,7 @@ int main(int argc, char** argv) {
             ImGui::EndPopup();
         }
 
-        if (ui_shot_phase == "combat" && view && board && !view->battle && combat.lines.empty()) {  // démo pour les captures
+        if (ui_shot_phase == "combat" && view && board && !view->battle) {  // démo pour les captures (le combat est réinjecté à chaque mise à jour)
             iraklia::BattleInfo b;
             b.kind = "sea";
             b.sea_where = view->fleets.empty() ? iraklia::Hex{0, 0} : view->fleets.begin()->first;
@@ -988,6 +988,7 @@ int main(int argc, char** argv) {
             view->battle = b;
             combat.show = true; combat.kind = "sea"; combat.where = json::array({b.sea_where->x, b.sea_where->y});
             combat.attacker = b.attacker; combat.defender = b.defender;
+            combat.lines.clear(); combat.options.clear();
             combat.lines.push_back({b.attacker, b.defender, 2, 1, 1, 3, 2, 3, 1});
             combat.lines.push_back({b.attacker, b.defender, 0, 1, 1, 3, 1, 2, 1});
             for (const auto& d : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}}) {
@@ -1325,7 +1326,23 @@ int main(int argc, char** argv) {
                 ImGui::Separator();
                 int shown = 0;
                 auto item = [&](const std::string& label) { ++shown; return ImGui::MenuItem(label.c_str()); };
-                if (!my_turn) ImGui::TextDisabled("Pas votre tour.");
+                const bool deciding = v.battle && v.battle->deciding && *v.battle->deciding == seat;
+                if (deciding) {  // clic droit pendant un combat : continuer ou battre en retraite vers la case/île visée
+                    ++shown;
+                    ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Combat : votre décision");
+                    if (ImGui::MenuItem("Continuer le combat (tenir bon)")) send_action(act::stand(seat));
+                    bool found = false;
+                    for (const auto& o : combat.options) {
+                        const bool here = o.is_array() ? (iraklia::Hex{o.at(0).get<int>(), o.at(1).get<int>()} == *ctx_hex) : (isl != 0 && o.get<int>() == isl);
+                        if (!here) continue;
+                        found = true;
+                        if (ImGui::MenuItem("Battre en retraite ici")) {
+                            if (o.is_array()) send_action(act::retreat_sea(seat, {o.at(0).get<int>(), o.at(1).get<int>()}));
+                            else send_action(act::retreat_land(seat, o.get<int>()));
+                        }
+                    }
+                    if (!found) ImGui::TextDisabled(combat.options.empty() ? "Aucune retraite possible." : "Retraite : clic droit sur une case éclairée en jaune.");
+                } else if (!my_turn) ImGui::TextDisabled("Pas votre tour.");
                 else {
                     if (god == "poseidon" && fleet_origin && !isl) {
                         const auto it = fleet_reach.find(*ctx_hex);
@@ -1554,6 +1571,60 @@ int main(int argc, char** argv) {
                         else if (const auto it = board->islands.find(o.get<int>()); it != board->islands.end())
                             for (const auto& t : it->second.tiles) glow(t, c, 0.5f);
                     }
+            }
+            if (view && view->battle && have_font) {  // forces en présence et derniers dés, au-dessus de la case de combat
+                const auto& b = *view->battle;
+                sf::Vector2f c{0.f, 0.f};
+                int defenders = 0;
+                if (b.kind == "sea" && b.sea_where) {
+                    c = layout.to_screen(*b.sea_where);
+                    if (const auto f = view->fleets.find(*b.sea_where); f != view->fleets.end()) defenders = f->second.second;
+                } else if (const auto it = board->islands.find(b.island); it != board->islands.end() && !it->second.tiles.empty()) {
+                    for (const auto& t : it->second.tiles) c += layout.to_screen(t);
+                    c /= static_cast<float>(it->second.tiles.size());
+                    if (const auto tr = view->troops.find(b.island); tr != view->troops.end()) defenders = tr->second.second;
+                }
+                const bool have_die = !combat.lines.empty();
+                const float rad = std::max(16.f, layout.size * 0.6f);
+                const auto badge = [&](sf::Vector2f at, int player, int count, int die) {
+                    sf::CircleShape disc(rad);
+                    disc.setOrigin({rad, rad});
+                    disc.setPosition(at);
+                    disc.setFillColor(iraklia::emblem_back(iraklia::player_color(player)));
+                    disc.setOutlineColor(iraklia::player_color(player));
+                    disc.setOutlineThickness(3.f);
+                    window.draw(disc);
+                    sf::Text n(font, std::to_string(count), static_cast<unsigned>(rad * 1.1f));
+                    n.setStyle(sf::Text::Bold);
+                    n.setFillColor(sf::Color::White);
+                    if (iraklia::emblem_back(iraklia::player_color(player)).r > 150) n.setFillColor(sf::Color(30, 26, 24));
+                    const auto nb = n.getLocalBounds();
+                    n.setPosition({at.x - nb.position.x - nb.size.x / 2.f, at.y - nb.position.y - nb.size.y / 2.f});
+                    window.draw(n);
+                    if (die > 0) {  // dé du dernier assaut sous le disque
+                        sf::RectangleShape sq({rad * 0.9f, rad * 0.9f});
+                        sq.setOrigin({rad * 0.45f, rad * 0.45f});
+                        sq.setPosition({at.x, at.y + rad * 1.25f});
+                        sq.setFillColor(sf::Color(240, 238, 228));
+                        sq.setOutlineColor(iraklia::player_color(player));
+                        sq.setOutlineThickness(2.5f);
+                        window.draw(sq);
+                        sf::Text d(font, std::to_string(die), static_cast<unsigned>(rad * 0.75f));
+                        d.setFillColor(sf::Color(20, 20, 20));
+                        const auto db = d.getLocalBounds();
+                        d.setPosition({at.x - db.position.x - db.size.x / 2.f, at.y + rad * 1.25f - db.position.y - db.size.y / 2.f});
+                        window.draw(d);
+                    }
+                };
+                const sf::Vector2f top{c.x, c.y - layout.size * 1.5f - rad};
+                badge({top.x - rad * 1.7f, top.y}, b.attacker, b.attackers, have_die ? combat.lines.back().a_roll : 0);
+                badge({top.x + rad * 1.7f, top.y}, b.defender, defenders, have_die ? combat.lines.back().d_roll : 0);
+                sf::Text vs(font, "VS", static_cast<unsigned>(rad * 0.6f));
+                vs.setFillColor(sf::Color(255, 120, 100));
+                vs.setStyle(sf::Text::Bold);
+                const auto vb = vs.getLocalBounds();
+                vs.setPosition({top.x - vb.position.x - vb.size.x / 2.f, top.y - vb.position.y - vb.size.y / 2.f});
+                window.draw(vs);
             }
             if (fleet_origin) glow(*fleet_origin, sf::Color(255, 255, 255, 90), 0.62f);
             if (session.active) {  // chemin déjà parcouru : points et trait

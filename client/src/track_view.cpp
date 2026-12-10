@@ -31,7 +31,7 @@ struct Geo {
 
 Geo geometry(sf::FloatRect a) {
     Geo g;
-    const float pad = 10.f;
+    const float pad = 8.f;  // marge commune : cartes, dieux et réserve partagent les mêmes bords gauche et droit
     g.reserve_y = a.position.y + a.size.y - 60.f;
     g.cards_y = a.position.y + 8.f;
     g.card_h = 150.f;
@@ -43,7 +43,7 @@ Geo geometry(sf::FloatRect a) {
     g.rows_y = g.cards_y + g.card_h + 10.f;  // les créatures, puis l'ordre du tour, puis les dieux
     g.row_h = std::min(150.f, (g.reserve_y - 8.f - 24.f - g.rows_y) / 5.f);
     // Apollon : une ligne comme les dieux, sous les quatre autres.
-    g.apollo = {{a.position.x + 6.f, g.rows_y + 4.f * g.row_h + 2.f}, {a.size.x - 12.f, g.row_h - 4.f}};
+    g.apollo = {{a.position.x + 8.f, g.rows_y + 4.f * g.row_h + 2.f}, {a.size.x - 16.f, g.row_h - 4.f}};
     g.art_w = 0.22f * (a.size.x - 2 * pad);  // zone du portrait, à gauche ; les cases commencent après
     g.portrait_x = a.position.x + pad + g.art_w;
     g.cell_x0 = a.position.x + pad + g.art_w + 4.f;
@@ -420,7 +420,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const bool in_play = god_in_play(v, god);
         const float cy = g.rows_y + (static_cast<float>(i) + 0.5f) * g.row_h;
         const bool is_acting = acting == god;
-        const sf::FloatRect row({area.position.x + 6.f, cy - g.row_h / 2.f + 2.f}, {area.size.x - 12.f, g.row_h - 4.f});
+        const sf::FloatRect row({area.position.x + 8.f, cy - g.row_h / 2.f + 2.f}, {area.size.x - 16.f, g.row_h - 4.f});
         const bool selected = can_bid && hover && hover->god == god && in_play;  // dieu visé : même liseré fin, en blanc
         rect(t, row, is_acting ? sf::Color(48, 70, 40) : sf::Color(52, 38, 30), is_acting ? active : selected ? sf::Color::White : sf::Color(80, 60, 42));
         if (is_acting) {  // double contour + étiquette : on voit tout de suite qui joue
