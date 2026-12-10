@@ -598,6 +598,7 @@ int main(int argc, char** argv) {
         }
     };
     auto reset_input = [&] { plus10_god.reset(); };
+    auto clear_selection = [&] { sel_hex.reset(); sel_island = 0; fleet_origin.reset(); troop_origin.reset(); };
 
     bool fullscreen = false;
     sf::Clock clock;
@@ -659,6 +660,10 @@ int main(int argc, char** argv) {
                     if (mt && mt->land && std::find(ok.begin(), ok.end(), mt->island) != ok.end()) metro.target = mt->island;
                 }
                 else if (h && pending.active) pending_click(*h);
+                else if (!h && !pending.active) {  // clic hors du plateau de jeu (mer assombrie) : on désélectionne
+                    const auto ta = track_area();
+                    if (!ta.contains(sf::Vector2f(click->position))) clear_selection();
+                }
                 else if (h) {
                     sel_hex = h;
                     const auto* t = board->tile_at(*h);
@@ -742,6 +747,7 @@ int main(int argc, char** argv) {
                         log.push_back(describe_event(ev));
                         if (log.size() > 200) log.erase(log.begin());
                         const std::string type = ev.value("_", "");
+                        if (type == "TurnEnded" && ev.value("player", 0) == seat) clear_selection();  // fin de mon tour : plus de sélection
                         if (type == "BattleStarted") {
                             combat = {};
                             combat.show = true;
