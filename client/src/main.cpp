@@ -198,7 +198,7 @@ int main(int argc, char** argv) {
     bool open_ctx = false;
     std::optional<iraklia::Hex> hovered, sel_hex;
     int sel_island = 0;
-    int bid_amount = 1, apollo_island = 0;
+    int apollo_island = 0;
     std::optional<iraklia::Hex> fleet_origin;
     std::optional<int> troop_origin;
     std::map<iraklia::Hex, iraklia::Path> fleet_reach;  // destinations possibles de la flotte choisie
@@ -280,6 +280,43 @@ int main(int argc, char** argv) {
         log.push_back(s);
         if (log.size() > 200) log.erase(log.begin());
         if (logfile) { logfile << s << '\n'; logfile.flush(); }
+    };
+    // Journal lisible : les événements du serveur en français ; le JSON brut reste dans logs/client.log.
+    auto describe_event = [&](const json& ev) -> std::string {
+        const std::string t = ev.value("_", "");
+        const auto who = [&](int p) { return "joueur " + std::to_string(p) + (p == seat ? " (vous)" : ""); };
+        const int pl = ev.value("player", 0);
+        const auto unit = [](const std::string& u, int n) {
+            if (u == "fleet") return n > 1 ? "flottes" : "flotte";
+            if (u == "troop") return n > 1 ? "troupes" : "troupe";
+            if (u == "priest") return n > 1 ? "prêtres" : "prêtre";
+            return n > 1 ? "philosophes" : "philosophe";
+        };
+        if (t == "CycleStarted") return "=== Cycle " + std::to_string(ev.value("cycle", 0)) + " ===";
+        if (t == "BidPlaced") return who(pl) + " mise " + std::to_string(ev.value("amount", 0)) + " sur " + std::string(god_label(ev.value("god", "")));
+        if (t == "BidDisplaced") return "  la mise sur " + std::string(god_label(ev.value("god", ""))) + " du " + who(pl) + " est dépassée";
+        if (t == "OfferingsPaid") return "Offrandes payées.";
+        if (t == "ActionsStarted") return "Les dieux agissent.";
+        if (t == "IncomeReceived") return who(pl) + " touche " + std::to_string(ev.value("amount", 0)) + " PO";
+        if (t == "ApolloIncome") return who(pl) + " reçoit " + std::to_string(ev.value("amount", 0)) + " PO d'Apollon";
+        if (t == "Recruited") return who(pl) + " recrute " + std::to_string(ev.value("count", 0)) + " " + unit(ev.value("unit", ""), ev.value("count", 0));
+        if (t == "Built") return who(pl) + " construit " + ev.value("building", "") + " sur l'île " + std::to_string(ev.value("island", 0));
+        if (t == "MetropolisCreated") return who(pl) + " fonde une Métropole sur l'île " + std::to_string(ev.value("island", 0)) + " !";
+        if (t == "FleetsMoved") return who(pl) + " déplace ses flottes";
+        if (t == "TroopsMoved") return who(pl) + " envoie " + std::to_string(ev.value("count", 0)) + " troupe(s) de l'île " + std::to_string(ev.value("origin", 0)) + " vers l'île " + std::to_string(ev.value("destination", 0));
+        if (t == "IslandCaptured") return who(pl) + " prend l'île " + std::to_string(ev.value("island", 0));
+        if (t == "BattleStarted") return "COMBAT : " + who(ev.value("attacker", 0)) + " attaque " + who(ev.value("defender", 0));
+        if (t == "AssaultResolved") return "  assaut : dés " + std::to_string(ev.value("attacker_roll", 0)) + " contre " + std::to_string(ev.value("defender_roll", 0)) + ", reste " + std::to_string(ev.value("attackers_left", 0)) + " contre " + std::to_string(ev.value("defenders_left", 0));
+        if (t == "BattleEnded") {
+            const auto w = ev.find("winner");
+            return (w != ev.end() && w->is_number()) ? "Combat terminé : victoire du " + who(w->get<int>()) : std::string("Combat terminé : personne ne l'emporte");
+        }
+        if (t == "RetreatOffered") return "  retraite possible pour le " + who(pl);
+        if (t == "CreatureBought") return who(pl) + " achète " + iraklia::creature_name(ev.value("creature", "")) + " (" + std::to_string(ev.value("cost", 0)) + " PO)";
+        if (t == "TrackReplaced") return who(pl) + " remplace " + iraklia::creature_name(ev.value("discarded", "")) + " par " + iraklia::creature_name(ev.value("drawn", ""));
+        if (t == "TurnEnded") return who(pl) + " termine son tour";
+        if (t == "GameWon") return "VICTOIRE !";
+        return t;
     };
     bool panel_open = !hide_panels, log_open = !hide_panels;  // panneau de gauche et journal repliables ensemble (F1)
     auto panel_w = [&] { return panel_open ? kPanelW : 0.f; };
@@ -619,7 +656,9 @@ int main(int argc, char** argv) {
                     view = iraklia::game_view_from_json(u->state);
                     started = true;
                     for (const auto& ev : u->events) {
-                        say(ev.dump().substr(0, 160));
+                        if (logfile) logfile << ev.dump() << '\n';
+                        log.push_back(describe_event(ev));
+                        if (log.size() > 200) log.erase(log.begin());
                         const std::string type = ev.value("_", "");
                         if (type == "BattleStarted") {
                             combat = {};
@@ -731,13 +770,7 @@ int main(int argc, char** argv) {
                         }
                     }
                 }
-                if (bid_turn) {
-                    ImGui::SetNextItemWidth(80);
-                    ImGui::InputInt("Offrande", &bid_amount);
-                    for (const auto& g : v.gods_visible)
-                        if (ImGui::Button((std::string("Miser sur ") + god_label(g)).c_str())) send_action(act::place_bid(seat, g, bid_amount));
-                    if (ImGui::Button("Apollon (gratuit)")) send_action(act::place_bid(seat, "apollo", 0));
-                }
+                if (bid_turn) ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "À vous de miser : cliquez une case de la piste d'un dieu.");
                 if (v.battle) {
                     ImGui::TextColored({1.f, 0.4f, 0.4f, 1.f}, "Combat en cours : voir la fenêtre « Combat ».");
                 } else if (my_turn) {
@@ -831,17 +864,6 @@ int main(int argc, char** argv) {
                                            "%s%s", current ? "> " : "  ", line.c_str());
                     }
                 }
-                ImGui::SeparatorText("Dieux (dans l'ordre de la piste)");
-                for (const auto& g : v.gods_visible) {
-                    const auto it = v.bids.find(g);
-                    if (it != v.bids.end()) ImGui::TextColored(imcolor(it->second.player), "%s : %d (joueur %d)", god_label(g), it->second.amount, it->second.player);
-                    else ImGui::Text("%s : libre", god_label(g));
-                }
-                ImGui::TextDisabled("Apollon joue en dernier ; il est gratuit.");
-                ImGui::SeparatorText("Créatures (4 / 3 / 2 PO)");
-                for (std::size_t i = 0; i < v.creature_track.size(); ++i)
-                    ImGui::Text("%zu. %s", i, v.creature_track[i] ? v.creature_track[i]->c_str() : "-");
-                ImGui::Text("Pioche : %d, défausse : %zu", v.creature_draw, v.creature_discard.size());
                 if (v.battle) ImGui::TextColored({1.f, 0.4f, 0.4f, 1.f}, "COMBAT %s : %d contre %d (%d attaquant(s))",
                                                  v.battle->kind == "sea" ? "naval" : "terrestre", v.battle->attacker, v.battle->defender, v.battle->attackers);
             }
