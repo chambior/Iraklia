@@ -108,7 +108,7 @@ void draw_island_rims(sf::RenderTarget& target, const Board& board, const HexLay
             case 2: return sf::Color(236, 200, 40);
             case 3: return sf::Color(60, 110, 220);
             case 4: return sf::Color(210, 55, 55);
-            case 5: return sf::Color(60, 170, 80);
+            case 5: return sf::Color(30, 200, 70);
             default: return sf::Color(200, 200, 200);
         }
     };
@@ -122,7 +122,7 @@ void draw_island_rims(sf::RenderTarget& target, const Board& board, const HexLay
         sp.setRotation(sf::degrees(f.angle));
         sp.setPosition({layout.origin.x + layout.size * f.anchor.x, layout.origin.y + layout.size * f.anchor.y});
         auto col = player_rgb(o->second);
-        col.a = 190;
+        col.a = 225;
         sp.setColor(col);
         target.draw(sp);
     }

@@ -197,6 +197,11 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
             with Image.open(img) as im:
                 w, h = im.size
                 small = im.convert("RGBA").resize((w // 2, h // 2), Image.LANCZOS)
+                # Saturation relevée (surtout les verts) ; la bande de bord est calculée sur l'alpha, donc inchangée.
+                from PIL import ImageEnhance
+                rgb = ImageEnhance.Color(small.convert("RGB")).enhance(1.35)
+                rgb = ImageEnhance.Contrast(rgb).enhance(1.05)
+                small = Image.merge("RGBA", (*rgb.split(), small.getchannel("A")))
             small.save(out_dir / f"{key}.png", optimize=True)
             rim_mask(small).save(out_dir / f"{key}_rim.png", optimize=True)
             shapes.append({
