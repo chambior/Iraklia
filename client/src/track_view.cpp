@@ -320,7 +320,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     }
     // Cases d'Apollon : l'ordre compte, seul le premier gagne la corne d'abondance.
     const int slots = std::max<int>(4, static_cast<int>(v.apollo_order.size()));
-    const float apollo_r = std::min(g.cell_w, g.row_h) * 0.46f;
+    const float apollo_r = std::min(g.cell_w, g.row_h) * 0.414f;
     const float sx0 = g.cell_x0, sw = g.cell_w * 11.f / static_cast<float>(std::max(slots, 6));
     for (int i = 0; i < slots; ++i) {
         const sf::Vector2f c{sx0 + (static_cast<float>(i) + 0.5f) * sw, g.apollo.position.y + g.apollo.size.y / 2.f + 4.f};
@@ -328,9 +328,9 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         if (static_cast<std::size_t>(i) < v.apollo_order.size()) {
             const int pl = v.apollo_order[static_cast<std::size_t>(i)];
             disc(t, c, apollo_r - 2.f, player_color(pl), sf::Color::White, 1.5f);
-            text(t, font, std::to_string(pl), c, 13);
+            text(t, font, std::to_string(pl), c, 17);
         } else {
-            text(t, font, std::to_string(i + 1), c, 12, {120, 100, 70});
+            text(t, font, std::to_string(i + 1), c, 16, {120, 100, 70});
         }
         if (i == 0) {  // la corne d'abondance : même hexagone doré que sur le plateau
             sf::CircleShape horn(6.f, 6);
@@ -357,7 +357,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     // --- Une ligne par dieu : portrait, cases 1..10, case « +10 » --------------------------------
     const auto me_view = v.player(seat);
     const int priests = me_view ? me_view->priests : 0;
-    const float cell_r = std::min(g.cell_w, g.row_h) * 0.46f;
+    const float cell_r = std::min(g.cell_w, g.row_h) * 0.414f;
     const auto draw_rows = row_gods(v);
     for (int i = 0; i < 4; ++i) {
         const std::string god = draw_rows[static_cast<std::size_t>(i)];
@@ -399,12 +399,12 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 rect(t, {{c.x - cell_r - 1.f, c.y - cell_r - 1.f}, {2 * cell_r + 2.f, 2 * cell_r + 2.f}},
                      armed ? sf::Color(120, 90, 30) : plus_ok ? sf::Color(40, 30, 22) : sf::Color(30, 25, 22),
                      plus_ok || armed ? ring : sf::Color(70, 56, 42));
-                text(t, font, "+10", c, 12, plus_ok || armed ? gold : sf::Color(90, 76, 60));
+                text(t, font, "+10", c, 16, plus_ok || armed ? gold : sf::Color(90, 76, 60));
                 continue;
             }
             disc(t, c, cell_r, usable ? sf::Color(26, 20, 18, 190) : sf::Color(36, 30, 27, 190), ring, hot ? 3.f : 2.f);
             if (!(bid != v.bids.end() && col == std::clamp(bid->second.amount > 10 ? bid->second.amount - 10 : bid->second.amount, 1, 10)))
-                text(t, font, std::to_string(col), c, 11, usable ? sf::Color(210, 180, 110) : sf::Color(90, 76, 60));
+                text(t, font, std::to_string(col), c, 14, usable ? sf::Color(210, 180, 110) : sf::Color(90, 76, 60));
         }
         // Le joueur délogé doit rejouer : son pion reste à sa place (fantôme) pour montrer le dieu
         // qu'il ne peut pas reprendre et la mise à battre pour y revenir.
@@ -415,7 +415,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             auto ghost = player_color(v.displaced->first);
             ghost.a = 110;
             disc(t, c, r, ghost, player_color(v.displaced->first), 3.f);
-            text(t, font, std::to_string(amount), c, 13, {255, 255, 255, 190});
+            text(t, font, std::to_string(amount), c, 17, {255, 255, 255, 190});
             if (amount > 10) {
                 const auto pc = cell_center(g, i, kTrackLevels + 1);
                 rect(t, {{pc.x - r * 0.8f, pc.y - r * 0.8f}, {r * 1.6f, r * 1.6f}}, ghost, player_color(v.displaced->first));
@@ -428,11 +428,11 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             const auto c = cell_center(g, i, std::clamp(col, 1, kTrackLevels));
             const float r = cell_r * 1.15f;
             disc(t, c, r, player_color(bid->second.player), sf::Color::White, 2.f);
-            text(t, font, std::to_string(amount), c, 13);
+            text(t, font, std::to_string(amount), c, 17);
             if (amount > 10) {
                 const auto pc = cell_center(g, i, kTrackLevels + 1);
                 rect(t, {{pc.x - r * 0.8f, pc.y - r * 0.8f}, {r * 1.6f, r * 1.6f}}, player_color(bid->second.player), sf::Color::White);
-                text(t, font, "+10", pc, 12);
+                text(t, font, "+10", pc, 16);
             }
         }
     }
