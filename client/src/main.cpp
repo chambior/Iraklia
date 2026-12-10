@@ -316,6 +316,19 @@ int main(int argc, char** argv) {
         }
         return free_ones.empty() ? mine : free_ones;
     };
+    // Bâtiments de base de chaque type (île, emplacement), y compris celui qu'on vient de poser : candidats au retrait.
+    auto metro_candidates = [&]() {
+        std::map<std::string, std::vector<std::pair<int, int>>> cand;
+        if (!view || metro.philosopher) return cand;
+        for (const auto& [i2, owner] : view->island_owner) {
+            if (owner != seat) continue;
+            if (const auto bs = view->buildings.find(i2); bs != view->buildings.end())
+                for (std::size_t sl = 0; sl < bs->second.size(); ++sl)
+                    if (bs->second[sl] && *bs->second[sl] != "metropolis") cand[*bs->second[sl]].emplace_back(i2, static_cast<int>(sl));
+        }
+        cand[metro.kind].emplace_back(metro.island, metro.slot);
+        return cand;
+    };
     // Zeus / Athéna : une unité de plus (4 PO). Le 4e philosophe devient une Métropole : choix de l'île d'abord.
     auto recruit_mind = [&](const std::string& god) {
         if (!view) return;
@@ -916,16 +929,7 @@ int main(int argc, char** argv) {
             if (metro.target != 0 && std::find(islands.begin(), islands.end(), metro.target) == islands.end()) metro.target = 0;
             if (metro.target == 0 && islands.size() == 1) metro.target = islands.front();
             static const std::pair<const char*, const char*> kKinds[] = {{"port", "Port"}, {"fortress", "Forteresse"}, {"temple", "Temple"}, {"university", "Université"}};
-            std::map<std::string, std::vector<std::pair<int, int>>> cand;  // bâtiments d'un type, dont celui qu'on vient de poser
-            if (!metro.philosopher) {
-                for (const auto& [i2, owner] : view->island_owner) {
-                    if (owner != seat) continue;
-                    if (const auto bs = view->buildings.find(i2); bs != view->buildings.end())
-                        for (std::size_t sl = 0; sl < bs->second.size(); ++sl)
-                            if (bs->second[sl] && *bs->second[sl] != "metropolis") cand[*bs->second[sl]].emplace_back(i2, static_cast<int>(sl));
-                }
-                cand[metro.kind].emplace_back(metro.island, metro.slot);
-            }
+            auto cand = metro_candidates();  // bâtiments d'un type, dont celui qu'on vient de poser
             ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Always);
             ImGui::Begin("##metropole", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
             ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, metro.philosopher ? "4e philosophe : une Métropole apparaît" : "Les 4 bâtiments sont réunis : une Métropole apparaît");
@@ -934,6 +938,12 @@ int main(int argc, char** argv) {
                 if (ImGui::RadioButton(("Île " + std::to_string(i2)).c_str(), metro.target == i2)) metro.target = i2;
             bool need_remove = false;
             for (const auto& [k, label] : kKinds) if (cand[k].size() > 1) need_remove = true;
+            if (!metro.philosopher) {  // récapitulatif : ce qui sera retiré (surligné en blanc sur le plateau)
+                ImGui::Separator();
+                ImGui::TextUnformatted("Bâtiments retirés (en blanc sur le plateau) :");
+                for (const auto& [k, label] : kKinds)
+                    if (cand[k].size() == 1) ImGui::BulletText("%s : île %d, empl. %d", label, cand[k][0].first, cand[k][0].second);
+            }
             if (need_remove) {
                 ImGui::Separator();
                 ImGui::TextUnformatted("Plusieurs bâtiments d'un même type : lequel retirer ?");
@@ -1652,6 +1662,45 @@ int main(int argc, char** argv) {
                 for (const int isl : troop_reach)
                     if (const auto it = board->islands.find(isl); it != board->islands.end())
                         for (const auto& t : it->second.tiles) glow(t, sf::Color(255, 230, 80, 150), 0.5f);
+        }
+        if (board && view && metro.active) {  // Métropole : tout est grisé sauf l'île choisie et les bâtiments retenus
+            static sf::RenderTexture mask;
+            if (mask.getSize() != window.getSize()) (void)mask.resize(window.getSize());
+            mask.clear(sf::Color(8, 6, 14, 185));
+            const sf::BlendMode erase(sf::BlendMode::Factor::Zero, sf::BlendMode::Factor::OneMinusSrcAlpha, sf::BlendMode::Equation::Add,
+                                      sf::BlendMode::Factor::Zero, sf::BlendMode::Factor::OneMinusSrcAlpha, sf::BlendMode::Equation::Add);
+            const float hr = layout.size * 1.03f;
+            const auto hex_at = [&](iraklia::Hex h, sf::Color fill, sf::Color line, float w) {
+                sf::CircleShape hx(hr, 6);
+                hx.setOrigin({hr, hr});
+                hx.setPosition(layout.to_screen(h));
+                hx.setFillColor(fill);
+                hx.setOutlineColor(line);
+                hx.setOutlineThickness(w);
+                return hx;
+            };
+            std::vector<iraklia::Hex> lit_islands, lit_buildings;
+            const auto islands_of = [&](int id, std::vector<iraklia::Hex>& out) {
+                if (const auto it = board->islands.find(id); it != board->islands.end()) out.insert(out.end(), it->second.tiles.begin(), it->second.tiles.end());
+            };
+            if (metro.target) islands_of(metro.target, lit_islands);
+            else for (const int i2 : metro_islands()) islands_of(i2, lit_islands);
+            if (!metro.philosopher) {
+                auto cand = metro_candidates();
+                for (const char* k : {"port", "fortress", "temple", "university"}) {
+                    const auto& list = cand[k];
+                    if (list.empty()) continue;
+                    const auto [i2, sl] = list[static_cast<std::size_t>(std::clamp(metro.pick[k], 0, static_cast<int>(list.size()) - 1))];
+                    if (const auto it = board->islands.find(i2); it != board->islands.end() && static_cast<std::size_t>(sl) < it->second.tiles.size())
+                        lit_buildings.push_back(it->second.tiles[static_cast<std::size_t>(sl)]);
+                }
+            }
+            for (const auto& h : lit_islands) mask.draw(hex_at(h, sf::Color::White, sf::Color::Transparent, 0.f), erase);
+            for (const auto& h : lit_buildings) mask.draw(hex_at(h, sf::Color::White, sf::Color::Transparent, 0.f), erase);
+            mask.display();
+            window.draw(sf::Sprite(mask.getTexture()));
+            for (const auto& h : lit_islands) window.draw(hex_at(h, sf::Color::Transparent, sf::Color(255, 220, 90, 230), 3.f));
+            for (const auto& h : lit_buildings) window.draw(hex_at(h, sf::Color::Transparent, sf::Color(255, 255, 255, 255), 4.f));
         }
         if (view) {
             iraklia::draw_track(window, *view, seat, track_area(), have_font ? &font : nullptr, my_bid(), track_hover, plus10_god, creature_hover);
