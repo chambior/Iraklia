@@ -23,7 +23,11 @@ struct HexLayout {
 // `with_start_pieces` : dessine les pions de départ de la carte (mode hors-ligne) ; en partie, on
 // utilise plutôt draw_game qui dessine l'état courant.
 void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& layout,
-                std::optional<Hex> highlight = std::nullopt, bool with_start_pieces = true);
+                std::optional<Hex> highlight = std::nullopt, bool with_start_pieces = true, bool island_horns = true);
+
+// Cornes d'abondance d'une île : jusqu'à 3 en éventail, puis la dernière porte le total (`font` nul : sans nombre).
+void draw_island_horns(sf::RenderTarget& target, const Board& board, const HexLayout& layout, int island, int count,
+                       const sf::Font* font);
 
 // Plateau + état de partie : propriétaires, bâtiments, troupes, flottes, Kraken, combat en cours.
 // `font` peut être nul (les nombres et lettres sont alors omis).

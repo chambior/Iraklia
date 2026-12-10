@@ -80,8 +80,36 @@ HexLayout HexLayout::fit(const Board& board, sf::Vector2f area, float margin) {
     return l;
 }
 
+namespace {
+void horn_marker(sf::RenderTarget& t, sf::Vector2f c, float rad) {
+    hexagon(t, c, rad, {240, 200, 60}, {120, 90, 20}, 1.5f);
+}
+}  // namespace
+
+// Cornes d'une île, empilées en éventail dans le coin haut-droit d'une case ; au-delà de 3, la dernière
+// porte le nombre total.
+void draw_island_horns(sf::RenderTarget& target, const Board& board, const HexLayout& layout, int island, int count,
+                       const sf::Font* font) {
+    const auto it = board.islands.find(island);
+    if (count <= 0 || it == board.islands.end() || it->second.tiles.empty()) return;
+    const auto& tiles = it->second.tiles;
+    const float r = layout.size;
+    const auto c = layout.to_screen(tiles.size() > 1 ? tiles.back() : tiles.front()) + sf::Vector2f{r * 0.45f, -r * 0.45f};
+    const int shown = std::min(count, 3);
+    const float rad = r * 0.24f, step = r * 0.2f;
+    for (int i = shown - 1; i >= 0; --i) horn_marker(target, c - sf::Vector2f{step * static_cast<float>(i), 0.f}, rad);
+    if (count > 3 && font) {
+        sf::Text txt(*font, std::to_string(count), static_cast<unsigned>(std::max(9.f, r * 0.42f)));
+        txt.setFillColor({40, 28, 6});
+        const auto b = txt.getLocalBounds();
+        txt.setOrigin({std::round(b.position.x + b.size.x / 2.f), std::round(b.position.y + b.size.y / 2.f)});
+        txt.setPosition({std::round(c.x), std::round(c.y)});
+        target.draw(txt);
+    }
+}
+
 void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& layout,
-                std::optional<Hex> highlight, bool with_start_pieces) {
+                std::optional<Hex> highlight, bool with_start_pieces, bool island_horns) {
     const float r = layout.size;
     const sf::Color sea{24, 70, 118}, sea_line{44, 100, 150};
 
@@ -98,16 +126,8 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
         }
     }
 
-    // Cornes d'abondance des îles : une pastille dorée par corne. Il peut y en avoir plus que de
-    // cases (une île d'une case en a 2) : la 2e corne d'une case se place à gauche, la 1re à droite.
-    for (const auto& [id, isl] : board.islands) {
-        const auto n = static_cast<int>(isl.tiles.size());
-        for (int i = 0; i < isl.horns && n > 0; ++i) {
-            const float dx = (i / n == 0 ? 0.5f : -0.5f) * r;
-            hexagon(target, layout.to_screen(isl.tiles[static_cast<std::size_t>(i % n)]) + sf::Vector2f{dx, r * 0.5f},
-                    r * 0.2f, {240, 200, 60}, {120, 90, 20}, 1.f);
-        }
-    }
+    if (island_horns)
+        for (const auto& [id, isl] : board.islands) draw_island_horns(target, board, layout, id, isl.horns, nullptr);
 
     // Armées : carré sur la première case de l'île.
     for (const auto& a : board.armies) {
@@ -166,7 +186,7 @@ char building_letter(const std::string& b) {
 
 void draw_game(sf::RenderTarget& target, const Board& board, const GameView& view,
                const HexLayout& layout, const sf::Font* font, std::optional<Hex> highlight) {
-    draw_board(target, board, layout, std::nullopt, false);
+    draw_board(target, board, layout, std::nullopt, false, false);
     const float r = layout.size;
     const auto text_size = static_cast<unsigned>(std::max(9.f, r * 0.55f));
 
@@ -176,12 +196,25 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         const auto slots = view.buildings.find(id);
         for (std::size_t i = 0; i < isl.tiles.size(); ++i) {
             const auto c = layout.to_screen(isl.tiles[i]);
-            if (owner > 0)  // liseré à la couleur du propriétaire
-                hexagon(target, c, r, sf::Color::Transparent, player_color(owner), -std::max(3.f, r * 0.2f));
+            if (owner > 0) {  // voile dégradé à la couleur du propriétaire : transparent au centre, plus dense au bord
+                const auto pc = player_color(owner);
+                sf::VertexArray fan(sf::PrimitiveType::TriangleFan, 8);
+                fan[0] = {c, sf::Color(pc.r, pc.g, pc.b, 25)};
+                for (int k = 0; k <= 6; ++k) {
+                    const float a = (-90.f + 60.f * static_cast<float>(k % 6)) * 3.14159265f / 180.f;
+                    fan[static_cast<std::size_t>(k) + 1] = {c + sf::Vector2f{std::cos(a), std::sin(a)} * r, sf::Color(pc.r, pc.g, pc.b, 150)};
+                }
+                target.draw(fan);
+            }
             if (font && slots != view.buildings.end() && i < slots->second.size() && slots->second[i])
                 label(target, *font, std::string(1, building_letter(*slots->second[i])),
                       c + sf::Vector2f{0.f, r * 0.45f}, text_size, sf::Color::White);
         }
+    }
+
+    for (const auto& [id, isl] : board.islands) {  // cornes au-dessus du voile : de départ + marqueurs d'Apollon
+        const auto extra = view.extra_prosperity.find(id);
+        draw_island_horns(target, board, layout, id, isl.horns + (extra == view.extra_prosperity.end() ? 0 : extra->second), font);
     }
 
     for (const auto& [id, army] : view.troops) {
