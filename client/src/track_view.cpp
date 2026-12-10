@@ -394,13 +394,14 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     }
     // Ordre du tour : colonne de pastilles à gauche des cartes, de haut en bas.
     const auto bidder = v.bidder(), actor = v.actor();
-    const float step = std::min(28.f, (g.card_h - 12.f) / static_cast<float>(std::max<std::size_t>(v.turn_order.size(), 1)));
+    const float margin = 14.f;  // les pastilles s'étalent sur toute la hauteur des cartes, première en haut, dernière en bas
+    const float step = v.turn_order.size() > 1 ? (g.card_h - 2.f * margin) / static_cast<float>(v.turn_order.size() - 1) : 0.f;
     for (std::size_t i = 0; i < v.turn_order.size(); ++i) {
         const int pl = v.turn_order[i];
         const bool now = (bidder && *bidder == pl) || (!bidder && actor && *actor == pl);
-        const sf::Vector2f c{g.order_x, g.cards_y + 12.f + static_cast<float>(i) * step};
-        disc(t, c, 11.f, player_color(pl), now ? sf::Color(120, 255, 120) : sf::Color(30, 30, 30), now ? 3.f : 1.5f);
-        text(t, font, std::to_string(pl), {c.x, c.y - 1.f}, 12);
+        const sf::Vector2f c{g.order_x, g.cards_y + margin + static_cast<float>(i) * step};
+        disc(t, c, 13.f, player_color(pl), now ? sf::Color(120, 255, 120) : sf::Color(30, 30, 30), now ? 3.f : 1.5f);
+        text(t, font, std::to_string(pl), {c.x, c.y - 1.f}, 14);
     }
 
     // --- Une ligne par dieu : portrait, cases 1..10, case « +10 » --------------------------------
@@ -524,7 +525,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 sp.setPosition({cx, cy});
                 sp.setTexture(hull);
                 t.draw(sp);
-                if (const auto* sail = art("icon_ship_sail")) { sp.setTexture(sail); sp.setFillColor(emblem_tint(it.color)); t.draw(sp); }
+                if (const auto* sail = art("icon_ship_sail")) { sp.setTexture(sail); sp.setFillColor(it.color); t.draw(sp); }
             } else {
                 sf::ConvexShape sh(3);
                 sh.setPoint(0, {cx, cy - 22.f}); sh.setPoint(1, {cx + 22.f, cy + 18.f}); sh.setPoint(2, {cx - 22.f, cy + 18.f});
@@ -532,12 +533,12 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 t.draw(sh);
             }
         } else if (i == 2) {                                                         // troupe : casque dans un rond de la couleur du joueur
-            disc(t, {cx, cy}, 22.f, {30, 26, 24}, it.color, 3.f);
+            disc(t, {cx, cy}, 22.f, emblem_back(it.color), it.color, 3.f);
             sf::RectangleShape h({40.f, 40.f});
             h.setOrigin({20.f, 20.f});
             h.setPosition({cx, cy});
             if (const auto* body = art("icon_soldier_body")) { h.setTexture(body); t.draw(h); }
-            if (const auto* crest = art("icon_soldier_crest")) { h.setTexture(crest); h.setFillColor(emblem_tint(it.color)); t.draw(h); }
+            if (const auto* crest = art("icon_soldier_crest")) { h.setTexture(crest); h.setFillColor(it.color); t.draw(h); }
         }
         else disc(t, {cx, cy}, 20.f, it.color, {60, 60, 60}, 2.f);                        // prêtre / philosophe
         text(t, font, it.value, {x0 + 54.f, cy - 8.f}, 16, sf::Color::White, true);

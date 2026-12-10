@@ -98,16 +98,14 @@ void set_terrain_dir(const std::string& dir) {
         if (t) t->setRepeated(false);
 }
 
-sf::Color emblem_tint(sf::Color c) {
+sf::Color emblem_back(sf::Color c) {
     const float lum = 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
-    if (lum >= 90.f) return c;
-    const float k = 0.55f * (1.f - lum / 90.f) + 0.25f;  // plus la couleur est sombre, plus on tire vers le gris clair
-    return mix(c, {200, 200, 205}, k);
+    return lum < 90.f ? sf::Color(226, 220, 208) : sf::Color(30, 26, 24);  // joueur noir : fond clair, sinon la crête noire disparaîtrait
 }
 
 sf::Color player_color(int player) {
     switch (player) {
-        case 1: return {45, 45, 50};     // noir
+        case 1: return {20, 20, 24};     // noir (les morts-vivants sont gris : le noir doit rester noir)
         case 2: return {236, 200, 40};   // jaune
         case 3: return {60, 110, 220};   // bleu
         case 4: return {210, 55, 55};    // rouge
@@ -346,7 +344,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         if (it == board.islands.end() || it->second.tiles.empty()) continue;
         const auto c = layout.to_screen(it->second.tiles.front()) + sf::Vector2f{-r * 0.2f, -r * 0.25f};  // petit, dans un coin : la place reste pour les bâtiments
         if (g_soldier_tex) {  // casque en niveaux de gris incrusté dans un rond de la couleur du joueur, effectif en pastille
-            hexagon_disc(target, c, r * 0.36f, {30, 26, 24}, player_color(army.first), std::max(2.f, r * 0.07f));  // fond sombre, anneau du joueur
+            hexagon_disc(target, c, r * 0.36f, emblem_back(player_color(army.first)), player_color(army.first), std::max(2.f, r * 0.07f));  // fond sombre, anneau du joueur
             sf::RectangleShape icon({r * 0.75f, r * 0.75f});
             icon.setOrigin({r * 0.375f, r * 0.375f});
             icon.setPosition(c);
@@ -354,7 +352,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
             target.draw(icon);
             if (g_crest_tex) {  // la crête prend la couleur du joueur (multiplication de la texture claire)
                 icon.setTexture(g_crest_tex.get());
-                icon.setFillColor(emblem_tint(player_color(army.first)));
+                icon.setFillColor(player_color(army.first));
                 target.draw(icon);
             }
             const sf::Vector2f badge = c + sf::Vector2f{r * 0.3f, r * 0.3f};
@@ -375,7 +373,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
     for (const auto& [pos, fleet] : view.fleets) {
         const auto c = layout.to_screen(pos);
         if (g_ship_tex) {  // trirème dans un rond sombre à anneau du joueur, voile à sa couleur, effectif en pastille
-            hexagon_disc(target, c, r * 0.5f, {30, 26, 24}, player_color(fleet.first), std::max(2.f, r * 0.08f));
+            hexagon_disc(target, c, r * 0.5f, emblem_back(player_color(fleet.first)), player_color(fleet.first), std::max(2.f, r * 0.08f));
             sf::RectangleShape icon({r * 0.95f, r * 0.95f});
             icon.setOrigin({r * 0.475f, r * 0.475f});
             icon.setPosition(c);
@@ -383,7 +381,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
             target.draw(icon);
             if (g_sail_tex) {
                 icon.setTexture(g_sail_tex.get());
-                icon.setFillColor(emblem_tint(player_color(fleet.first)));
+                icon.setFillColor(player_color(fleet.first));
                 target.draw(icon);
             }
             const sf::Vector2f badge = c + sf::Vector2f{r * 0.38f, r * 0.38f};
