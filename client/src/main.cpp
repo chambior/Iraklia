@@ -1019,6 +1019,17 @@ int main(int argc, char** argv) {
                     --session.carried;  // le dernier navire emmené continue : « Finir ici » ou « Avancer ici » (3 cases au plus)
                 }
                 ImGui::EndDisabled();
+                int available = 0;  // navires amis ramassables ici : ceux de la case, moins ceux qu'on emmène, plus ceux laissés plus tôt
+                if (const auto f = view->fleets.find(last.to); f != view->fleets.end() && f->second.first == seat) available = f->second.second;
+                if (last.to == session.origin) available -= session.count;
+                for (std::size_t k = 0; k + 1 < session.steps.size(); ++k)
+                    if (session.steps[k].to == last.to) available += session.steps[k].drop - session.steps[k].pickup;
+                available -= last.pickup;
+                ImGui::SameLine();
+                ImGui::BeginDisabled(available <= 0);
+                if (ImGui::Button("Ramasser une unité")) { ++last.pickup; ++session.carried; }
+                ImGui::EndDisabled();
+                if (last.pickup > 0) { ImGui::SameLine(); ImGui::Text("(%d ramassée(s))", last.pickup); }
                 if (session.active) {
                     if (last.drop > 0) { ImGui::SameLine(); ImGui::Text("(%d laissée(s) ici)", last.drop); }
                     ImGui::TextUnformatted(session.steps.size() >= 3 ? "Dernière case atteinte." : "Continuer : clic droit sur une mer voisine, « Avancer ici ».");
