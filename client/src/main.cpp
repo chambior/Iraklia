@@ -41,7 +41,7 @@ constexpr float kEndBar = 52.f;  // bandeau sous le plateau pour « Fin de tour 
 
 // Mode hors-ligne : charge une carte JSON et l'enregistre en PNG (vérification visuelle, CI).
 int screenshot(const std::string& board_path, const std::string& out_path,
-               const std::optional<std::string>& state_path) {
+               const std::optional<std::string>& state_path, float perspective = 0.f) {
     try {
         std::ifstream in(board_path);
         if (!in) { std::fprintf(stderr, "carte introuvable : %s\n", board_path.c_str()); return 1; }
@@ -71,6 +71,29 @@ int screenshot(const std::string& board_path, const std::string& out_path,
             iraklia::draw_game(rt, board, view, layout, have_font ? &font : nullptr);
         }
         rt.display();
+        if (perspective > 0.f) {  // aperçu : l'image du plateau est déformée en perspective (haut plus étroit, plus lointain)
+            sf::RenderTexture out({kWidth, kHeight});
+            out.clear(sf::Color(8, 20, 38));
+            constexpr int kN = 48;
+            const float W = static_cast<float>(kWidth), H = static_cast<float>(kHeight);
+            const auto warp = [&](float x, float y) {  // x, y dans [0,1] -> position de destination dans [0,1]
+                const float w = 1.f + perspective * (1.f - y);
+                const float top = 1.f - 1.f / (1.f + perspective);
+                const float yy = (1.f - (1.f - y) / w - top) / (1.f - top);
+                return sf::Vector2f{0.5f + (x - 0.5f) / w, yy};
+            };
+            sf::VertexArray mesh(sf::PrimitiveType::Triangles);
+            for (int i = 0; i < kN; ++i)
+                for (int j = 0; j < kN; ++j) {
+                    const float x0 = static_cast<float>(i) / kN, x1 = static_cast<float>(i + 1) / kN;
+                    const float y0 = static_cast<float>(j) / kN, y1 = static_cast<float>(j + 1) / kN;
+                    const auto v = [&](float x, float y) { const auto d = warp(x, y); return sf::Vertex{{d.x * W, d.y * H}, sf::Color::White, {x * W, y * H}}; };
+                    for (const auto& q : {v(x0, y0), v(x1, y0), v(x0, y1), v(x1, y0), v(x1, y1), v(x0, y1)}) mesh.append(q);
+                }
+            out.draw(mesh, sf::RenderStates(&rt.getTexture()));
+            out.display();
+            return out.getTexture().copyToImage().saveToFile(out_path) ? 0 : 1;
+        }
         return rt.getTexture().copyToImage().saveToFile(out_path) ? 0 : 1;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "erreur : %s\n", e.what());
@@ -198,6 +221,7 @@ void apply_theme() {
 
 int main(int argc, char** argv) {
     std::optional<std::string> board_arg, shot_arg, state_arg, ui_shot_arg, url_arg;
+    float perspective_arg = 0.f;
     unsigned win_w = kWidth, win_h = kHeight;
     bool hide_panels = false;
     std::string ui_shot_phase = "offerings";  // --ui-shot-phase offerings|actions
@@ -215,8 +239,9 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--board")) board_arg = argv[i + 1];
         if (!std::strcmp(argv[i], "--screenshot")) shot_arg = argv[i + 1];
         if (!std::strcmp(argv[i], "--state")) state_arg = argv[i + 1];
+        if (!std::strcmp(argv[i], "--perspective")) perspective_arg = std::strtof(argv[i + 1], nullptr);  // aperçu (captures hors-ligne)
     }
-    if (board_arg && shot_arg) return screenshot(*board_arg, *shot_arg, state_arg);
+    if (board_arg && shot_arg) return screenshot(*board_arg, *shot_arg, state_arg, perspective_arg);
 
     sf::ContextSettings ctx;
     ctx.antiAliasingLevel = 8;  // lissage des cercles et contours
