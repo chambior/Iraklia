@@ -25,7 +25,7 @@ namespace {
 
 constexpr unsigned kWidth = 1700, kHeight = 900;
 constexpr float kPanel = 340.f;  // largeur du panneau latéral (px)
-constexpr float kTrack = 480.f;  // largeur de la piste des offrandes (px)
+constexpr float kTrackMin = 480.f;  // largeur minimale de la piste des offrandes (px) ; elle grandit avec la fenêtre
 constexpr float kLog = 150.f;    // hauteur du journal (px)
 constexpr float kEndBar = 52.f;  // bandeau sous le plateau pour « Fin de tour » (px)
 
@@ -114,6 +114,7 @@ ImVec4 imcolor(int p) {
 
 int main(int argc, char** argv) {
     std::optional<std::string> board_arg, shot_arg, state_arg, ui_shot_arg, url_arg;
+    unsigned win_w = kWidth, win_h = kHeight;
     std::string ui_shot_phase = "offerings";  // --ui-shot-phase offerings|actions
     // Options de développement : --auto-join <url> <salon> <nom> rejoint tout seul ;
     // --ui-shot <fichier> enregistre la fenêtre quand c'est à nous de jouer, puis quitte.
@@ -123,6 +124,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i + 1 < argc; ++i) {
         if (!std::strcmp(argv[i], "--ui-shot")) ui_shot_arg = argv[i + 1];
         if (!std::strcmp(argv[i], "--url")) url_arg = argv[i + 1];
+        if (!std::strcmp(argv[i], "--size")) std::sscanf(argv[i + 1], "%ux%u", &win_w, &win_h);  // taille de fenêtre (tests)
         if (!std::strcmp(argv[i], "--ui-shot-phase")) ui_shot_phase = argv[i + 1];
         if (!std::strcmp(argv[i], "--board")) board_arg = argv[i + 1];
         if (!std::strcmp(argv[i], "--screenshot")) shot_arg = argv[i + 1];
@@ -132,7 +134,7 @@ int main(int argc, char** argv) {
 
     sf::ContextSettings ctx;
     ctx.antiAliasingLevel = 8;  // lissage des cercles et contours
-    sf::RenderWindow window(sf::VideoMode({kWidth, kHeight}), "Iraklia", sf::Style::Default, sf::State::Windowed, ctx);
+    sf::RenderWindow window(sf::VideoMode({win_w, win_h}), "Iraklia", sf::Style::Default, sf::State::Windowed, ctx);
     window.setFramerateLimit(60);
     if (!ImGui::SFML::Init(window)) return 1;
     // Polices du jeu (licence OFL, voir client/assets/fonts) : Marcellus pour le texte, Cinzel pour
@@ -249,14 +251,15 @@ int main(int argc, char** argv) {
         if (log.size() > 200) log.erase(log.begin());
         if (logfile) { logfile << s << '\n'; logfile.flush(); }
     };
+    auto track_w = [&] { return std::clamp(static_cast<float>(window.getSize().x) * 0.30f, kTrackMin, 680.f); };
     auto refit = [&] {
         if (!board) return;
         const auto size = sf::Vector2f(window.getSize());
-        layout = iraklia::HexLayout::fit(*board, {size.x - kPanel - kTrack, size.y - kLog - kEndBar}, 30.f);
-        layout.origin.x += kPanel + kTrack;  // le plateau occupe la zone à droite du panneau
+        layout = iraklia::HexLayout::fit(*board, {size.x - kPanel - track_w(), size.y - kLog - kEndBar}, 30.f);
+        layout.origin.x += kPanel + track_w();  // le plateau occupe la zone à droite du panneau
     };
     auto track_area = [&] {
-        return sf::FloatRect({kPanel, 0.f}, {kTrack, static_cast<float>(window.getSize().y) - kLog});
+        return sf::FloatRect({kPanel, 0.f}, {track_w(), static_cast<float>(window.getSize().y) - kLog});
     };
     auto my_bid = [&] { return view && view->phase == "offerings" && view->bidder() == seat; };
     std::optional<iraklia::TrackHit> track_hover;
@@ -398,11 +401,23 @@ int main(int argc, char** argv) {
     };
     auto reset_input = [&] { plus10_god.reset(); };
 
+    bool fullscreen = false;
     sf::Clock clock;
     while (window.isOpen()) {
         while (const auto event = window.pollEvent()) {
             ImGui::SFML::ProcessEvent(window, *event);
             if (event->is<sf::Event::Closed>()) window.close();
+            if (const auto* key = event->getIf<sf::Event::KeyPressed>(); key && key->code == sf::Keyboard::Key::F11) {
+                fullscreen = !fullscreen;  // plein écran bureau <-> fenêtre ; ImGui repart sur le nouveau contexte
+                ImGui::SFML::Shutdown();
+                if (fullscreen) window.create(sf::VideoMode::getDesktopMode(), "Iraklia", sf::Style::Default, sf::State::Fullscreen, ctx);
+                else window.create(sf::VideoMode({kWidth, kHeight}), "Iraklia", sf::Style::Default, sf::State::Windowed, ctx);
+                window.setFramerateLimit(60);
+                (void)ImGui::SFML::Init(window);
+                window.setView(sf::View(sf::FloatRect({0.f, 0.f}, sf::Vector2f(window.getSize()))));
+                refit();
+                break;
+            }
             if (event->is<sf::Event::Resized>()) {
                 window.setView(sf::View(sf::FloatRect({0.f, 0.f}, sf::Vector2f(window.getSize()))));
                 refit();
@@ -755,7 +770,7 @@ int main(int argc, char** argv) {
         if (session.active && !(view && view->phase == "actions" && view->actor() == seat && view->acting_god() == std::optional<std::string>("poseidon")))
             session = {};
         if (session.active && view) {
-            ImGui::SetNextWindowPos({kPanel + kTrack + 20.f, 12.f}, ImGuiCond_Always);
+            ImGui::SetNextWindowPos({kPanel + track_w() + 20.f, 12.f}, ImGuiCond_Always);
             ImGui::Begin("##session", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
             ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Déplacement : %d navire(s) emmené(s), case %zu/3", session.carried, session.steps.size());
             if (session.steps.empty()) {
@@ -917,7 +932,7 @@ int main(int argc, char** argv) {
 
         // --- Guide d'appel d'une créature ---------------------------------------------------------------
         if (pending.active && view) {
-            ImGui::SetNextWindowPos({kPanel + kTrack + 20.f, 12.f}, ImGuiCond_Always);
+            ImGui::SetNextWindowPos({kPanel + track_w() + 20.f, 12.f}, ImGuiCond_Always);
             ImGui::Begin("##appel", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
             const std::string& id = pending.id;
             ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Appel : %s (%d PO)", iraklia::creature_name(id).c_str(), creature_price(pending.slot));

@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image
 
 NAMES = {
-    "apollon": "apollo", "ares": "ares", "athena": "athena", "poseidon": "poseidon",
+    "apollon": "apollo", "zeus": "zeus", "ares": "ares", "athena": "athena", "poseidon": "poseidon",
     "hades": "hades", "sirene": "siren", "pegase": "pegasus", "geant": "giant",
     "chimere": "chimera", "cyclope": "cyclops", "sphinx": "sphinx", "sylphe": "sylph",
     "minotaure": "minotaur", "griffon": "griffin", "meduse": "medusa", "chiron": "chiron",

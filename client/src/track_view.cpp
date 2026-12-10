@@ -24,7 +24,8 @@ struct Geo {
     float card_w = 0, piles_x = 0;
     float rows_y = 0, row_h = 0;             // première ligne de dieu et hauteur d'une ligne
     float cell_x0 = 0, cell_w = 0;           // première case numérotée, largeur d'une case
-    float portrait_x = 0;                    // centre du portrait du dieu
+    float portrait_x = 0;                    // bord droit du portrait du dieu
+    float art_w = 0;                         // largeur de la zone du portrait
     float reserve_y = 0;                     // haut de la zone de réserve
 };
 
@@ -38,12 +39,13 @@ Geo geometry(sf::FloatRect a) {
     g.card_w = (g.piles_x - 8.f - (a.position.x + pad) - 12.f) / 3.f;
     g.order_y = g.cards_y + g.card_h + 22.f;
     g.rows_y = g.order_y + 22.f;  // les créatures, puis l'ordre du tour, puis les dieux
-    g.row_h = std::min(120.f, (g.reserve_y - 8.f - 56.f - 30.f - g.rows_y) / 4.f);
-    // Apollon sous les quatre dieux.
-    g.apollo = {{a.position.x + pad, g.rows_y + 4.f * g.row_h + 8.f}, {a.size.x - 2 * pad, 56.f}};
-    g.portrait_x = a.position.x + pad + 32.f;
-    g.cell_x0 = a.position.x + pad;
-    g.cell_w = (a.size.x - 2 * pad) / (kTrackLevels + 1);  // 10 cases + « +10 »
+    g.row_h = std::min(150.f, (g.reserve_y - 8.f - 24.f - g.rows_y) / 5.f);
+    // Apollon : une ligne comme les dieux, sous les quatre autres.
+    g.apollo = {{a.position.x + 6.f, g.rows_y + 4.f * g.row_h + 2.f}, {a.size.x - 12.f, g.row_h - 4.f}};
+    g.art_w = 0.22f * (a.size.x - 2 * pad);  // zone du portrait, à gauche ; les cases commencent après
+    g.portrait_x = a.position.x + pad + g.art_w;
+    g.cell_x0 = a.position.x + pad + g.art_w + 4.f;
+    g.cell_w = (a.size.x - 2 * pad - g.art_w - 4.f) / (kTrackLevels + 1);  // 10 cases + « +10 »
     return g;
 }
 
@@ -119,14 +121,14 @@ void draw_fade_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r,
     const float th = std::min(static_cast<float>(ts.y), tw * r.size.y / r.size.x);
     const float ty = static_cast<float>(ts.y) * 0.02f;
     const auto shade = static_cast<std::uint8_t>(255.f * dim);
-    sf::VertexArray va(sf::PrimitiveType::TriangleStrip, 8);
-    for (int i = 0; i < 4; ++i) {
-        const float f = static_cast<float>(i) / 3.f;                 // 0..1 sur la largeur
-        const float alpha = f <= 0.3f ? 1.f : 1.f - (f - 0.3f) / 0.7f;
-        const sf::Color c(shade, shade, shade, static_cast<std::uint8_t>(255.f * alpha));
+    constexpr std::array<float, 3> cols = {0.f, 0.82f, 1.f};  // opaque, puis un fondu court au bord droit
+    sf::VertexArray va(sf::PrimitiveType::TriangleStrip, 6);
+    for (std::size_t i = 0; i < cols.size(); ++i) {
+        const float f = cols[i];
+        const sf::Color c(shade, shade, shade, i + 1 == cols.size() ? 0 : 255);
         const float x = r.position.x + f * r.size.x;
-        va[static_cast<std::size_t>(2 * i)] = {{x, r.position.y}, c, {f * tw, ty}};
-        va[static_cast<std::size_t>(2 * i + 1)] = {{x, r.position.y + r.size.y}, c, {f * tw, ty + th}};
+        va[2 * i] = {{x, r.position.y}, c, {f * tw, ty}};
+        va[2 * i + 1] = {{x, r.position.y + r.size.y}, c, {f * tw, ty + th}};
     }
     sf::RenderStates st;
     st.texture = &tex;
@@ -152,6 +154,21 @@ void text(sf::RenderTarget& t, const sf::Font* body, const std::string& s, sf::V
     const auto b = txt.getLocalBounds();
     txt.setOrigin({std::round(b.position.x + (left ? 0.f : b.size.x / 2.f)), std::round(b.position.y + b.size.y / 2.f)});
     txt.setPosition({std::round(center.x), std::round(center.y)});  // pixels entiers : texte net
+    t.draw(txt);
+}
+
+// Texte aligné à droite sur `right_x`, avec une ombre pour rester lisible sur une illustration.
+void text_right(sf::RenderTarget& t, const sf::Font* body, const std::string& s, sf::Vector2f right_mid, unsigned size, sf::Color color, bool title = false) {
+    const sf::Font* font = title && g_title_font ? g_title_font : g_text_font ? g_text_font : body;
+    if (!font) return;
+    sf::Text txt(*font, sf::String::fromUtf8(s.begin(), s.end()), size);
+    const auto b = txt.getLocalBounds();
+    txt.setOrigin({std::round(b.position.x + b.size.x), std::round(b.position.y + b.size.y / 2.f)});
+    txt.setFillColor({0, 0, 0, 220});
+    txt.setPosition({std::round(right_mid.x) + 1.f, std::round(right_mid.y) + 1.f});
+    t.draw(txt);
+    txt.setFillColor(color);
+    txt.setPosition({std::round(right_mid.x), std::round(right_mid.y)});
     t.draw(txt);
 }
 
@@ -294,19 +311,23 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     rect(t, g.apollo, acting == "apollo" ? sf::Color(40, 80, 40) : wood2,
          acting == "apollo" ? active : (apollo_hover && can_bid ? sf::Color::White : gold));
     if (acting == "apollo") rect(t, {{g.apollo.position.x + 2.f, g.apollo.position.y + 2.f}, {g.apollo.size.x - 4.f, g.apollo.size.y - 4.f}}, sf::Color::Transparent, active);
-    disc(t, {g.apollo.position.x + 30.f, g.apollo.position.y + 28.f}, 20.f, god_color("apollo"), gold);
-    if (const auto* tex = art("apollo")) draw_art(t, *tex, {{g.apollo.position.x + 12.f, g.apollo.position.y + 10.f}, {36.f, 36.f}}, true);
-    text(t, font, "Apollon", {g.apollo.position.x + 62.f, g.apollo.position.y + 18.f}, 15, gold, true, true);
-    text(t, font, "gratuit", {g.apollo.position.x + 62.f, g.apollo.position.y + 38.f}, 12, {170, 150, 120}, true);
+    {
+        const sf::FloatRect ar({g.apollo.position.x + 2.f, g.apollo.position.y + 2.f}, {g.art_w, g.apollo.size.y - 4.f});
+        if (const auto* tex = art("apollo")) draw_fade_art(t, *tex, ar, 1.f);
+        rect(t, {{ar.position.x, ar.position.y + ar.size.y - 38.f}, {ar.size.x * 0.82f, 38.f}}, sf::Color(15, 10, 8, 150), sf::Color::Transparent);
+        text_right(t, font, "Apollon", {ar.position.x + ar.size.x - 6.f, ar.position.y + ar.size.y - 26.f}, 14, gold, true);
+        text_right(t, font, "gratuit", {ar.position.x + ar.size.x - 6.f, ar.position.y + ar.size.y - 10.f}, 11, {200, 180, 150});
+    }
     // Cases d'Apollon : l'ordre compte, seul le premier gagne la corne d'abondance.
     const int slots = std::max<int>(4, static_cast<int>(v.apollo_order.size()));
-    const float sx0 = g.apollo.position.x + 150.f, sw = (g.apollo.size.x - 160.f) / static_cast<float>(slots);
+    const float apollo_r = std::min(g.cell_w, g.row_h) * 0.46f;
+    const float sx0 = g.cell_x0, sw = g.cell_w * 11.f / static_cast<float>(std::max(slots, 6));
     for (int i = 0; i < slots; ++i) {
-        const sf::Vector2f c{sx0 + (static_cast<float>(i) + 0.5f) * sw, g.apollo.position.y + 30.f};
-        disc(t, c, 15.f, {26, 20, 18}, i == 0 ? gold : sf::Color(105, 82, 58), i == 0 ? 3.f : 2.f);
+        const sf::Vector2f c{sx0 + (static_cast<float>(i) + 0.5f) * sw, g.apollo.position.y + g.apollo.size.y / 2.f + 4.f};
+        disc(t, c, apollo_r, {26, 20, 18}, i == 0 ? gold : sf::Color(105, 82, 58), i == 0 ? 3.f : 2.f);
         if (static_cast<std::size_t>(i) < v.apollo_order.size()) {
             const int pl = v.apollo_order[static_cast<std::size_t>(i)];
-            disc(t, c, 13.f, player_color(pl), sf::Color::White, 1.5f);
+            disc(t, c, apollo_r - 2.f, player_color(pl), sf::Color::White, 1.5f);
             text(t, font, std::to_string(pl), c, 13);
         } else {
             text(t, font, std::to_string(i + 1), c, 12, {120, 100, 70});
@@ -314,7 +335,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         if (i == 0) {  // la corne d'abondance : même hexagone doré que sur le plateau
             sf::CircleShape horn(6.f, 6);
             horn.setOrigin({6.f, 6.f});
-            horn.setPosition({c.x, c.y - 24.f});
+            horn.setPosition({c.x, c.y - apollo_r - 6.f});
             horn.setFillColor(gold);
             horn.setOutlineColor({150, 110, 30});
             horn.setOutlineThickness(1.5f);
@@ -336,7 +357,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     // --- Une ligne par dieu : portrait, cases 1..10, case « +10 » --------------------------------
     const auto me_view = v.player(seat);
     const int priests = me_view ? me_view->priests : 0;
-    const float cell_r = std::min(g.cell_w, g.row_h) * 0.43f;
+    const float cell_r = std::min(g.cell_w, g.row_h) * 0.46f;
     const auto draw_rows = row_gods(v);
     for (int i = 0; i < 4; ++i) {
         const std::string god = draw_rows[static_cast<std::size_t>(i)];
@@ -350,17 +371,17 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             const auto who = v.actor();
             text(t, font, who && *who == seat ? "À VOUS" : "joue", {row.position.x + row.size.x - 36.f, row.position.y + 10.f}, 12, active);
         }
-        // Portrait pleine hauteur, fondu vers la droite : il s'efface entre les cases 1 et 2, qui restent lisibles dessus.
-        const float art_w = g.cell_w * 2.6f;
-        const sf::FloatRect art_r({row.position.x + 2.f, row.position.y + 2.f}, {art_w, row.size.y - 4.f});
+        // Portrait pleine hauteur à gauche (fondu court sur son bord droit), nom aligné à droite de cette zone ;
+        // les cases commencent après, sans rien recouvrir.
+        const sf::FloatRect art_r({row.position.x + 2.f, row.position.y + 2.f}, {g.art_w, row.size.y - 4.f});
         if (const auto* tex = art(god)) {
             draw_fade_art(t, *tex, art_r, in_play ? 1.f : 0.35f);
         } else {
-            disc(t, {art_r.position.x + 26.f, cy}, 22.f, in_play ? god_color(god) : sf::Color(70, 70, 70), gold, 2.5f);
-            text(t, font, std::string(god_name(god)).substr(0, 1), {art_r.position.x + 26.f, cy - 1.f}, 19, {30, 20, 40});
+            disc(t, {art_r.position.x + art_r.size.x / 2.f, cy}, 22.f, in_play ? god_color(god) : sf::Color(70, 70, 70), gold, 2.5f);
         }
-        text(t, font, god_name(god), {row.position.x + 8.f, row.position.y + row.size.y - 12.f}, 13,
-             in_play ? sf::Color(240, 232, 214) : sf::Color(120, 120, 120), true, true);
+        rect(t, {{art_r.position.x, art_r.position.y + art_r.size.y - 26.f}, {art_r.size.x * 0.82f, 26.f}}, sf::Color(15, 10, 8, 150), sf::Color::Transparent);
+        text_right(t, font, god_name(god), {art_r.position.x + art_r.size.x - 6.f, art_r.position.y + art_r.size.y - 12.f}, 14,
+                   in_play ? sf::Color(240, 232, 214) : sf::Color(130, 130, 130), true);
         if (!in_play) continue;
         const auto bid = v.bids.find(god);
         const bool armed = plus10_god && *plus10_god == god;
