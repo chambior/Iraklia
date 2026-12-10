@@ -31,6 +31,8 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 - [ ] Questions de règle ouvertes : « accost » de Polyphème, Kraken contre ses propres flottes,
       Méduse et la retraite du défenseur, dernière île avec Métropole, Apollon à 2 joueurs.
 - [ ] Extensions (`extensions.md`) : Hadès, Titans, Monuments (règles non lues).
+      Hadès (module 2) : morts-vivants (troupes/flottes grises) ; leur couleur sera un gris clair sur fond
+      noir, le noir n'étant plus pris par un joueur (le joueur 1 est violet).
 - [ ] Partie complète jouée à la main par des humains pour valider les règles.
 
 ## Client
