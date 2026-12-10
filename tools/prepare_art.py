@@ -131,6 +131,24 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
         with Image.open(icons / "piece_athena_zimage_seed2.png") as im:
             im = im.convert("RGBA")
             im.crop(square_box(im.getchannel("A"))).resize((256, 256), Image.LANCZOS).save(dst / "icon_coin.png", optimize=True)
+    # Bustes des prêtres / philosophes (icônes de la réserve) : haut du personnage détouré, recadré en carré.
+    import numpy as np
+
+    for name, out in (("pretre", "icon_priest"), ("philosophe", "icon_philosopher"), ("pretresse", "icon_priestess")):
+        fig = next((d / f"{name}_x2.png" for d in (src, src.parent / "sans_fond", src.parent) if (d / f"{name}_x2.png").exists()), None)
+        if fig is None:
+            continue
+        with Image.open(fig) as im:
+            im = im.convert("RGBA")
+            w, h = im.size
+            band = np.asarray(im.getchannel("A").crop((0, 0, w, int(h * 0.22))))
+            cols = np.nonzero(band.max(axis=0) > 40)[0]
+            cx = int((cols.min() + cols.max()) / 2) if cols.size else w // 2
+            rows = np.nonzero(np.asarray(im.getchannel("A")).max(axis=1) > 40)[0]
+            top = int(rows.min()) if rows.size else 0
+            side = int(h * 0.2)
+            x0 = min(max(cx - side // 2, 0), w - side)
+            im.crop((x0, top, x0 + side, top + side)).resize((192, 192), Image.LANCZOS).save(dst / f"{out}.png", optimize=True)
     # Textures de terrain répétables (ressources/textures) : mer et terre, réduites à 512 px.
     for name, out in (("eau2_seed4", "terrain_sea"), ("olive_seed1", "terrain_land")):
         tex = src.parent / "textures" / f"{name}.png" if src.name != "ressources" else src / "textures" / f"{name}.png"

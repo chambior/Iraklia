@@ -546,7 +546,17 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             if (const auto* body = art("icon_soldier_body")) { h.setTexture(body); t.draw(h); }
             if (const auto* crest = art("icon_soldier_crest")) { h.setTexture(crest); h.setFillColor(it.color); t.draw(h); }
         }
-        else disc(t, {cx, cy}, 20.f, it.color, {60, 60, 60}, 2.f);                        // prêtre / philosophe
+        else {                                                                       // prêtre / philosophe : buste dans un médaillon
+            const auto* bust = art(i == 3 ? "icon_priest" : "icon_philosopher");
+            disc(t, {cx, cy}, 22.f, {30, 26, 24}, it.color, 2.f);
+            if (bust) {
+                sf::CircleShape face(20.f);
+                face.setOrigin({20.f, 20.f});
+                face.setPosition({cx, cy});
+                face.setTexture(bust);
+                t.draw(face);
+            }
+        }
         text(t, font, it.value, {x0 + 54.f, cy - 8.f}, 16, sf::Color::White, true);
         text(t, font, it.name, {x0 + 54.f, cy + 12.f}, 10, {200, 210, 180}, true);
     }
