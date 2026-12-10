@@ -191,12 +191,52 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
         target.draw(bg);
     }
 
+    // Bord du plateau, dessiné avant les cases : un trait clair sur chaque arête sans case voisine, tout à l'extérieur
+    // des cases (décalé de la moitié de son épaisseur), avec une ombre. Tout ce que dessinent les cases et les pièces
+    // passe donc par-dessus.
+    {
+        std::vector<sf::Vector2f> centers;
+        centers.reserve(board.tiles.size());
+        for (const auto& t : board.tiles) centers.push_back(layout.to_screen(t.pos));
+        sf::VertexArray edges(sf::PrimitiveType::Triangles);
+        const float w = std::max(3.f, r * 0.12f);
+        const auto seg = [&](sf::Vector2f a, sf::Vector2f b, float width, sf::Color col) {
+            const sf::Vector2f d = b - a;
+            const float len = std::sqrt(d.x * d.x + d.y * d.y);
+            const sf::Vector2f n{-d.y / len * width / 2.f, d.x / len * width / 2.f};
+            const sf::Vector2f e = d / len * (width / 2.f);  // prolonge un peu : pas de trou aux sommets
+            const sf::Vector2f p0 = a - e, p1 = b + e;
+            for (const auto& v : {p0 + n, p0 - n, p1 + n, p1 - n, p0 - n, p1 + n}) edges.append({v, col});
+        };
+        for (std::size_t i = 0; i < centers.size(); ++i) {
+            for (int k = 0; k < 6; ++k) {
+                const float ang = (-60.f + 60.f * static_cast<float>(k)) * 3.14159265f / 180.f;
+                const sf::Vector2f probe = centers[i] + sf::Vector2f{std::cos(ang), std::sin(ang)} * (kSqrt3 * r);
+                bool inside = false;
+                for (const auto& c2 : centers) {
+                    const sf::Vector2f dd = c2 - probe;
+                    if (dd.x * dd.x + dd.y * dd.y < r * r * 0.09f) { inside = true; break; }
+                }
+                if (inside) continue;
+                const auto corner = [&](int j) {
+                    const float a2 = (-90.f + 60.f * static_cast<float>(j)) * 3.14159265f / 180.f;
+                    return centers[i] + sf::Vector2f{std::cos(a2), std::sin(a2)} * r;
+                };
+                // Le trait est entièrement hors des cases : décalé vers l'extérieur de la moitié de son épaisseur.
+                const sf::Vector2f out{std::cos(ang), std::sin(ang)};
+                const sf::Vector2f shift = out * (w / 2.f);
+                seg(corner(k) + shift + sf::Vector2f{0.f, 2.f}, corner((k + 1) % 6) + shift + sf::Vector2f{0.f, 2.f}, w + 3.f, {0, 0, 0, 120});
+                seg(corner(k) + shift, corner((k + 1) % 6) + shift, w, {236, 214, 150, 235});
+            }
+        }
+        target.draw(edges);
+    }
+
     for (const auto& t : board.tiles) {
         const auto c = layout.to_screen(t.pos);
         if (!t.land) {
             if (g_sea_tex) hexagon_textured(target, c, r, *g_sea_tex, layout.origin, {175, 190, 210}, sea_line, -1.f);
             else hexagon(target, c, r, sea, sea_line, -1.f);
-            if (t.horn) hexagon(target, c + sf::Vector2f{r * 0.5f, -r * 0.5f}, r * 0.21f, {240, 200, 60}, {120, 90, 20}, 1.5f);  // dans un coin : un navire au centre ne la cache pas
         } else {
             if (g_land_tex)  // terre : texture commune, teintée légèrement par île pour les distinguer
                 hexagon_textured(target, c, r, *g_land_tex, layout.origin, mix(sf::Color::White, island_color(t.island), 0.45f), sf::Color::Transparent, 0.f);
@@ -211,7 +251,6 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
         centers.reserve(board.tiles.size());
         for (const auto& t : board.tiles) centers.push_back(layout.to_screen(t.pos));
         sf::VertexArray edges(sf::PrimitiveType::Triangles);
-        const float w = std::max(3.f, r * 0.12f);
         const auto seg = [&](sf::Vector2f a, sf::Vector2f b, float width, sf::Color col) {
             const sf::Vector2f d = b - a;
             const float len = std::sqrt(d.x * d.x + d.y * d.y);
@@ -249,29 +288,12 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
                 }
             }
         }
-        for (std::size_t i = 0; i < centers.size(); ++i) {
-            for (int k = 0; k < 6; ++k) {
-                const float ang = (-60.f + 60.f * static_cast<float>(k)) * 3.14159265f / 180.f;
-                const sf::Vector2f probe = centers[i] + sf::Vector2f{std::cos(ang), std::sin(ang)} * (kSqrt3 * r);
-                bool inside = false;
-                for (const auto& c2 : centers) {
-                    const sf::Vector2f dd = c2 - probe;
-                    if (dd.x * dd.x + dd.y * dd.y < r * r * 0.09f) { inside = true; break; }
-                }
-                if (inside) continue;
-                const auto corner = [&](int j) {
-                    const float a2 = (-90.f + 60.f * static_cast<float>(j)) * 3.14159265f / 180.f;
-                    return centers[i] + sf::Vector2f{std::cos(a2), std::sin(a2)} * r;
-                };
-                // Le trait est entièrement hors des cases : décalé vers l'extérieur de la moitié de son épaisseur.
-                const sf::Vector2f out{std::cos(ang), std::sin(ang)};
-                const sf::Vector2f shift = out * (w / 2.f);
-                seg(corner(k) + shift + sf::Vector2f{0.f, 2.f}, corner((k + 1) % 6) + shift + sf::Vector2f{0.f, 2.f}, w + 3.f, {0, 0, 0, 120});
-                seg(corner(k) + shift, corner((k + 1) % 6) + shift, w, {236, 214, 150, 235});
-            }
-        }
         target.draw(edges);
     }
+
+    for (const auto& t : board.tiles)  // cornes de la mer : dans un coin de la case (un navire au centre ne la cache pas), au-dessus des contours
+        if (!t.land && t.horn)
+            hexagon(target, layout.to_screen(t.pos) + sf::Vector2f{r * 0.5f, -r * 0.5f}, r * 0.21f, {240, 200, 60}, {120, 90, 20}, 1.5f);
 
     if (island_horns)
         for (const auto& [id, isl] : board.islands) draw_island_horns(target, board, layout, id, isl.horns, nullptr);
