@@ -535,11 +535,12 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             if (const auto* coin = art("icon_coin")) draw_art(t, *coin, {{cx - 23.f, cy - 23.f}, {46.f, 46.f}}, false);
             else disc(t, {cx, cy}, 20.f, it.color, {150, 110, 30});
         }
-        else if (i == 1) {                                                           // flotte : triangle
+        else if (i == 1) {                                                           // flotte : trirème dans un rond de la couleur du joueur
+            disc(t, {cx, cy}, 22.f, emblem_back(it.color), it.color, 3.f);
             const auto* hull = art("icon_ship_body");
             if (hull) {  // trirème : voile à la couleur du joueur
-                sf::RectangleShape sp({46.f, 46.f});
-                sp.setOrigin({23.f, 23.f});
+                sf::RectangleShape sp({40.f, 40.f});
+                sp.setOrigin({20.f, 20.f});
                 sp.setPosition({cx, cy});
                 sp.setTexture(hull);
                 t.draw(sp);

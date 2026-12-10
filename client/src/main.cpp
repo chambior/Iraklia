@@ -130,6 +130,58 @@ ImVec4 imcolor(int p) {
 
 }  // namespace
 
+// Thème sombre sobre pour les fenêtres ImGui : gris neutres, un seul accent (or sourd, comme la piste des dieux).
+void apply_theme() {
+    ImGui::StyleColorsDark();
+    ImGuiStyle& st = ImGui::GetStyle();
+    st.WindowRounding = 4.f; st.ChildRounding = 3.f; st.FrameRounding = 3.f; st.PopupRounding = 4.f;
+    st.GrabRounding = 3.f; st.ScrollbarRounding = 4.f; st.TabRounding = 3.f;
+    st.WindowBorderSize = 1.f; st.FrameBorderSize = 0.f; st.PopupBorderSize = 1.f;
+    st.WindowPadding = {10.f, 8.f}; st.FramePadding = {8.f, 4.f}; st.ItemSpacing = {8.f, 6.f};
+    const auto c = [](int r, int g, int b, float a = 1.f) { return ImVec4(r / 255.f, g / 255.f, b / 255.f, a); };
+    const ImVec4 accent = c(196, 164, 98);
+    auto* col = st.Colors;
+    col[ImGuiCol_Text] = c(224, 222, 216);
+    col[ImGuiCol_TextDisabled] = c(132, 130, 126);
+    col[ImGuiCol_WindowBg] = c(22, 22, 24, 0.96f);
+    col[ImGuiCol_ChildBg] = c(22, 22, 24, 0.f);
+    col[ImGuiCol_PopupBg] = c(26, 26, 28, 0.98f);
+    col[ImGuiCol_Border] = c(58, 56, 52);
+    col[ImGuiCol_BorderShadow] = c(0, 0, 0, 0.f);
+    col[ImGuiCol_FrameBg] = c(36, 36, 38);
+    col[ImGuiCol_FrameBgHovered] = c(46, 46, 48);
+    col[ImGuiCol_FrameBgActive] = c(54, 52, 48);
+    col[ImGuiCol_TitleBg] = c(18, 18, 20);
+    col[ImGuiCol_TitleBgActive] = c(30, 30, 32);
+    col[ImGuiCol_TitleBgCollapsed] = c(18, 18, 20, 0.8f);
+    col[ImGuiCol_MenuBarBg] = c(26, 26, 28);
+    col[ImGuiCol_ScrollbarBg] = c(18, 18, 20, 0.6f);
+    col[ImGuiCol_ScrollbarGrab] = c(62, 62, 64);
+    col[ImGuiCol_ScrollbarGrabHovered] = c(82, 82, 84);
+    col[ImGuiCol_ScrollbarGrabActive] = c(104, 100, 92);
+    col[ImGuiCol_CheckMark] = accent;
+    col[ImGuiCol_SliderGrab] = c(150, 128, 80);
+    col[ImGuiCol_SliderGrabActive] = accent;
+    col[ImGuiCol_Button] = c(44, 44, 46);
+    col[ImGuiCol_ButtonHovered] = c(62, 60, 56);
+    col[ImGuiCol_ButtonActive] = c(86, 76, 56);
+    col[ImGuiCol_Header] = c(40, 40, 42);
+    col[ImGuiCol_HeaderHovered] = c(56, 54, 50);
+    col[ImGuiCol_HeaderActive] = c(74, 66, 50);
+    col[ImGuiCol_Separator] = c(58, 56, 52);
+    col[ImGuiCol_SeparatorHovered] = c(150, 128, 80);
+    col[ImGuiCol_SeparatorActive] = accent;
+    col[ImGuiCol_ResizeGrip] = c(58, 56, 52);
+    col[ImGuiCol_ResizeGripHovered] = c(150, 128, 80);
+    col[ImGuiCol_ResizeGripActive] = accent;
+    col[ImGuiCol_Tab] = c(34, 34, 36);
+    col[ImGuiCol_TabHovered] = c(62, 60, 56);
+    col[ImGuiCol_TabSelected] = c(48, 46, 42);
+    col[ImGuiCol_TextSelectedBg] = c(150, 128, 80, 0.35f);
+    col[ImGuiCol_NavCursor] = accent;
+    col[ImGuiCol_ModalWindowDimBg] = c(0, 0, 0, 0.55f);
+}
+
 int main(int argc, char** argv) {
     std::optional<std::string> board_arg, shot_arg, state_arg, ui_shot_arg, url_arg;
     unsigned win_w = kWidth, win_h = kHeight;
@@ -160,6 +212,7 @@ int main(int argc, char** argv) {
     std::printf("OpenGL : %s | %s | contexte %u.%u\n", reinterpret_cast<const char*>(glGetString(GL_VENDOR)),
                 reinterpret_cast<const char*>(glGetString(GL_RENDERER)), window.getSettings().majorVersion, window.getSettings().minorVersion);
     if (!ImGui::SFML::Init(window)) return 1;
+    apply_theme();
     // Polices du jeu (licence OFL, voir client/assets/fonts) : Marcellus pour le texte, Cinzel pour
     // les titres. Repli sur une police système si les fichiers sont introuvables.
     auto find_asset = [](const std::string& file) -> std::optional<std::string> {
@@ -548,6 +601,7 @@ int main(int argc, char** argv) {
                 else window.create(sf::VideoMode({kWidth, kHeight}), "Iraklia", sf::Style::Default, sf::State::Windowed, ctx);
                 window.setFramerateLimit(60);
                 (void)ImGui::SFML::Init(window);
+                apply_theme();
                 window.setView(sf::View(sf::FloatRect({0.f, 0.f}, sf::Vector2f(window.getSize()))));
                 refit();
                 break;
