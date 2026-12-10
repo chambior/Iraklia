@@ -33,6 +33,9 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
 void draw_island_horns(sf::RenderTarget& target, const Board& board, const HexLayout& layout, int island, int count,
                        const sf::Font* font);
 
+// Revenu d'un joueur au prochain cycle : cornes de ses îles (+ marqueurs d'Apollon) et cornes de mer sous ses flottes.
+int income(const Board& board, const GameView& view, int player);
+
 // Plateau + état de partie : propriétaires, bâtiments, troupes, flottes, Kraken, combat en cours.
 // `font` peut être nul (les nombres et lettres sont alors omis).
 void draw_game(sf::RenderTarget& target, const Board& board, const GameView& view,

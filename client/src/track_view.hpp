@@ -42,7 +42,8 @@ std::optional<CreatureHit> creature_hit(sf::FloatRect area, sf::Vector2f p);
 void draw_track(sf::RenderTarget& target, const GameView& view, int seat, sf::FloatRect area,
                 const sf::Font* font, bool can_bid, std::optional<TrackHit> hover,
                 const std::optional<std::string>& plus10_god = std::nullopt,
-                const std::optional<CreatureHit>& creature_hover = std::nullopt);
+                const std::optional<CreatureHit>& creature_hover = std::nullopt,
+                std::optional<int> income = std::nullopt);  // revenu attendu au prochain cycle, affiché à droite des PO
 
 // La case « +10 » d'un dieu n'a de sens que si c'est à nous de miser, que ce dieu peut encore être
 // surenchéri jusqu'à 11 au moins et que nous pouvons payer 11 (prêtres déduits).

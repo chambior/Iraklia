@@ -1,4 +1,5 @@
 // Piste des offrandes : géométrie des clics (sans fenêtre) et montants jusqu'à 20.
+#include "board_view.hpp"
 #include "game_view.hpp"
 #include "track_view.hpp"
 
@@ -44,5 +45,12 @@ int main() {
         const auto r = reserve_of(view, p.id);
         CHECK(r.fleets >= 0 && r.fleets <= 8 && r.troops >= 0 && r.troops <= 8);
     }
+    // Revenu du prochain cycle : mêmes valeurs que `cycle.income` du serveur sur cet état (cornes d'île,
+    // marqueurs d'Apollon, cornes de mer sous les flottes).
+    std::ifstream map_in(MAP_5P);
+    CHECK(map_in.good());
+    const Board board = board_from_json(nlohmann::json::parse(map_in));
+    const int expected[] = {8, 6, 7, 3, 5};
+    for (int p = 1; p <= 5; ++p) CHECK(income(board, view, p) == expected[p - 1]);
     std::puts("ok");
 }

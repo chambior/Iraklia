@@ -312,6 +312,19 @@ void draw_island_horns(sf::RenderTarget& target, const Board& board, const HexLa
     }
 }
 
+int income(const Board& board, const GameView& view, int player) {
+    int total = 0;
+    for (const auto& [id, owner] : view.island_owner) {
+        if (owner != player) continue;
+        if (const auto it = board.islands.find(id); it != board.islands.end()) total += it->second.horns;
+        if (const auto ex = view.extra_prosperity.find(id); ex != view.extra_prosperity.end()) total += ex->second;
+    }
+    for (const auto& [pos, fleet] : view.fleets)
+        if (fleet.first == player)
+            if (const auto* t = board.tile_at(pos); t && !t->land && t->horn) ++total;
+    return total;
+}
+
 void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& layout,
                 std::optional<Hex> highlight, bool with_start_pieces, bool island_horns) {
     const float r = layout.size;

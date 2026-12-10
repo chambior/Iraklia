@@ -1238,8 +1238,11 @@ int main(int argc, char** argv) {
                     if (pl.id != seat && ImGui::Button((std::string("Joueur ") + std::to_string(pl.id) + " (" + player_name(pl.id) + ")").c_str())) on_pick(pl.id);
             };
             if (id == "fates") {
-                ImGui::TextUnformatted("Vous touchez de nouveau vos revenus.");
-                if (ImGui::Button("Appeler")) buy(act::fates_effect());
+                const int gain = board ? iraklia::income(*board, *view, seat) : 0;
+                ImGui::TextUnformatted("Vous touchez de nouveau vos revenus du début de cycle.");
+                ImGui::TextColored({0.6f, 0.9f, 0.5f, 1.f}, "Gain : +%d PO (de %d à %d)", gain, view->player(seat) && view->player(seat)->gold ? *view->player(seat)->gold : 0,
+                                   (view->player(seat) && view->player(seat)->gold ? *view->player(seat)->gold : 0) + gain);
+                if (ImGui::Button(("Appeler et toucher " + std::to_string(gain) + " PO").c_str())) buy(act::fates_effect());
             } else if (id == "griffin") {
                 ImGui::TextUnformatted("Voler la moitié des PO de qui ?");
                 players_buttons([&](int pl) { buy(act::griffin_effect(pl)); });
@@ -1849,7 +1852,8 @@ int main(int argc, char** argv) {
             for (const auto& h : lit_buildings) window.draw(hex_at(h, sf::Color::Transparent, sf::Color(255, 255, 255, 255), 4.f));
         }
         if (view) {
-            iraklia::draw_track(window, *view, seat, track_area(), have_font ? &font : nullptr, my_bid(), track_hover, plus10_god, creature_hover);
+            iraklia::draw_track(window, *view, seat, track_area(), have_font ? &font : nullptr, my_bid(), track_hover, plus10_god, creature_hover,
+                                board ? std::optional<int>(iraklia::income(*board, *view, seat)) : std::nullopt);
         }
         // --- Bouton « Fin de tour » : bandeau sous le plateau, avec confirmation ------------------------
         const bool can_end_turn = view && view->phase == "actions" && view->actor() == seat && !(view->battle && view->battle->deciding);

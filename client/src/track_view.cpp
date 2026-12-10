@@ -319,7 +319,9 @@ std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::
 void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect area,
                 const sf::Font* font, bool can_bid, std::optional<TrackHit> hover,
                 const std::optional<std::string>& plus10_god,
-                const std::optional<CreatureHit>& creature_hover) {
+                const std::optional<CreatureHit>& creature_hover,
+                std::optional<int> income)
+{
     const Geo g = geometry(area);
     const sf::Color wood(44, 32, 26), wood2(62, 46, 36), gold(222, 180, 64);
     rect(t, area, wood, {90, 66, 44});
@@ -599,6 +601,8 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             }
         }
         text(t, font, it.value, {x0 + 54.f, cy - 8.f}, 16, sf::Color::White, true);
+        if (i == 0 && income && me && me->gold)  // revenu du prochain cycle : « +x », deux tailles en dessous
+            text(t, font, "+" + std::to_string(*income), {x0 + 54.f + 10.f * static_cast<float>(it.value.size()) + 6.f, cy - 6.f}, 14, {150, 220, 130}, true);
         text(t, font, it.name, {x0 + 54.f, cy + 12.f}, 10, {200, 210, 180}, true);
     }
 }
