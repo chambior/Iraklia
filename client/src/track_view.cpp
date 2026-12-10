@@ -174,6 +174,7 @@ void text(sf::RenderTarget& t, const sf::Font* body, const std::string& s, sf::V
     const sf::Font* font = numeric(s) ? body : title && g_title_font ? g_title_font : g_text_font ? g_text_font : body;
     if (!font) return;
     sf::Text txt(*font, sf::String::fromUtf8(s.begin(), s.end()), size);
+    if (numeric(s)) txt.setStyle(sf::Text::Bold);  // nombres en gras partout
     txt.setFillColor(color);
     const auto b = txt.getLocalBounds();
     txt.setOrigin({std::round(b.position.x + (left ? 0.f : b.size.x / 2.f)), std::round(b.position.y + b.size.y / 2.f)});
@@ -344,7 +345,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     }
     // Cases d'Apollon : l'ordre compte, seul le premier gagne la corne d'abondance.
     const int slots = std::max<int>(4, static_cast<int>(v.apollo_order.size()));
-    const float apollo_r = std::min(g.cell_w, g.row_h) * 0.414f;
+    const float apollo_r = std::min(g.cell_w, g.row_h) * 0.373f;
     const float sx0 = g.cell_x0, sw = g.cell_w * 11.f / static_cast<float>(std::max(slots, 6));
     for (int i = 0; i < slots; ++i) {
         const sf::Vector2f c{sx0 + (static_cast<float>(i) + 0.5f) * sw, g.apollo.position.y + g.apollo.size.y / 2.f + 4.f};
@@ -380,7 +381,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     // --- Une ligne par dieu : portrait, cases 1..10, case « +10 » --------------------------------
     const auto me_view = v.player(seat);
     const int priests = me_view ? me_view->priests : 0;
-    const float cell_r = std::min(g.cell_w, g.row_h) * 0.414f;
+    const float cell_r = std::min(g.cell_w, g.row_h) * 0.373f;
     const auto draw_rows = row_gods(v);
     for (int i = 0; i < 4; ++i) {
         const std::string god = draw_rows[static_cast<std::size_t>(i)];

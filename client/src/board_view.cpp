@@ -100,6 +100,7 @@ void draw_island_horns(sf::RenderTarget& target, const Board& board, const HexLa
     for (int i = shown - 1; i >= 0; --i) horn_marker(target, c - sf::Vector2f{step * static_cast<float>(i), 0.f}, rad);
     if (count > 3 && font) {
         sf::Text txt(*font, std::to_string(count), static_cast<unsigned>(std::max(9.f, r * 0.42f)));
+        txt.setStyle(sf::Text::Bold);
         txt.setFillColor({40, 28, 6});
         const auto b = txt.getLocalBounds();
         txt.setOrigin({std::round(b.position.x + b.size.x / 2.f), std::round(b.position.y + b.size.y / 2.f)});
@@ -164,6 +165,7 @@ namespace {
 void label(sf::RenderTarget& t, const sf::Font& font, const std::string& text, sf::Vector2f center,
            unsigned size, sf::Color color) {
     sf::Text txt(font, text, size);
+    txt.setStyle(sf::Text::Bold);
     txt.setFillColor(color);
     txt.setOutlineColor({0, 0, 0, 200});
     txt.setOutlineThickness(1.5f);
