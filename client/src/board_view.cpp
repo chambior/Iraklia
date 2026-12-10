@@ -8,6 +8,9 @@
 #include <limits>
 #include <memory>
 #include <vector>
+#include <fstream>
+#include <map>
+#include <nlohmann/json.hpp>
 
 namespace iraklia {
 
@@ -40,6 +43,45 @@ void hexagon(sf::RenderTarget& t, sf::Vector2f c, float radius, sf::Color fill, 
     t.draw(shape);
 }
 // Textures de terrain répétables (mer, terre), facultatives : repli sur des aplats.
+// Images d'îles entières : une par forme (cases en rayons, relatives à la case 0), posées tournées/retournées.
+struct IslandSprite {
+    std::unique_ptr<sf::Texture> tex;
+    std::vector<sf::Vector2f> tiles;
+    sf::Vector2f origin;  // centre de la case 0 dans l'image, en pixels
+    float radius = 80.f;  // rayon d'une case dans l'image
+};
+std::vector<IslandSprite> g_island_sprites;
+struct IslandFit { const IslandSprite* sprite; sf::Vector2f anchor; float angle; bool mirror; };
+
+// Cherche pour l'île (positions écran en rayons) une image dont les cases coïncident, à rotation de 60° et miroir près.
+std::optional<IslandFit> fit_island(const std::vector<sf::Vector2f>& island) {
+    for (const auto& sp : g_island_sprites) {
+        if (sp.tiles.size() != island.size()) continue;
+        for (int mirror = 0; mirror < 2; ++mirror)
+            for (int k = 0; k < 6; ++k) {
+                const float a = static_cast<float>(k) * 3.14159265f / 3.f, ca = std::cos(a), sa = std::sin(a);
+                std::vector<sf::Vector2f> t;
+                for (auto p : sp.tiles) {
+                    if (mirror) p.x = -p.x;
+                    t.push_back({p.x * ca - p.y * sa, p.x * sa + p.y * ca});
+                }
+                for (const auto& u0 : island) {
+                    bool ok = true;
+                    for (const auto& ti : t) {
+                        bool found = false;
+                        for (const auto& u : island) {
+                            const sf::Vector2f d = u - (u0 + ti);
+                            if (d.x * d.x + d.y * d.y < 0.01f) { found = true; break; }
+                        }
+                        if (!found) { ok = false; break; }
+                    }
+                    if (ok) return IslandFit{&sp, u0, static_cast<float>(k) * 60.f, mirror != 0};
+                }
+            }
+    }
+    return std::nullopt;
+}
+
 std::unique_ptr<sf::Texture> g_sea_tex, g_land_tex, g_soldier_tex, g_crest_tex, g_ship_tex, g_sail_tex, g_ingot_tex;
 constexpr float kTileSizes = 6.f;  // une tuile de texture couvre 6 rayons de case : l'échelle suit le zoom du plateau
 
@@ -89,6 +131,21 @@ sf::Color mix(sf::Color a, sf::Color b, float k) {
 void set_terrain_dir(const std::string& dir) {
     g_sea_tex = load_terrain(dir + "/terrain_sea.png");
     g_land_tex = load_terrain(dir + "/terrain_land.png");
+    g_island_sprites.clear();
+    if (std::ifstream in(dir + "/islands.json"); in) {
+        try {
+            for (const auto& j : nlohmann::json::parse(in)) {
+                IslandSprite sp;
+                sp.tex = load_terrain(dir + "/" + j.at("file").get<std::string>());
+                if (!sp.tex) continue;
+                sp.tex->setRepeated(false);
+                for (const auto& t : j.at("tiles")) sp.tiles.push_back({t[0].get<float>(), t[1].get<float>()});
+                sp.origin = {j.at("origin")[0].get<float>(), j.at("origin")[1].get<float>()};
+                sp.radius = j.at("radius").get<float>();
+                g_island_sprites.push_back(std::move(sp));
+            }
+        } catch (const std::exception&) { g_island_sprites.clear(); }
+    }
     // Icône des armées : corps du casque en gris, crête à part (teintée à la couleur du joueur au dessin).
     g_soldier_tex = load_terrain(dir + "/icon_soldier_body.png");
     g_crest_tex = load_terrain(dir + "/icon_soldier_crest.png");
@@ -239,8 +296,17 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
         target.draw(edges);
     }
 
+    // Îles dont la forme a une image : dessinées d'un bloc après les cases, sans la texture répétée.
+    std::map<int, IslandFit> fits;
+    if (!g_island_sprites.empty())
+        for (const auto& [id, isl] : board.islands) {
+            std::vector<sf::Vector2f> pts;
+            for (const auto& h : isl.tiles) pts.push_back(unit_pos(h));
+            if (const auto f = fit_island(pts)) fits.emplace(id, *f);
+        }
     for (const auto& t : board.tiles) {
         const auto c = layout.to_screen(t.pos);
+        if (t.land && fits.count(t.island)) continue;
         if (!t.land) {
             if (g_sea_tex) hexagon_textured(target, c, r, *g_sea_tex, layout.origin, {175, 190, 210}, sea_line, -1.f);
             else hexagon(target, c, r, sea, sea_line, -1.f);
@@ -249,6 +315,15 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
                 hexagon_textured(target, c, r, *g_land_tex, layout.origin, mix(sf::Color::White, island_color(t.island), 0.2f), sf::Color::Transparent, 0.f);
             else hexagon(target, c, r, island_color(t.island), sf::Color::Transparent, 0.f);
         }
+    }
+    for (const auto& [id, f] : fits) {  // images d'îles : ancrées sur la case 0, tournées par pas de 60°, éventuellement retournées
+        sf::Sprite sp(*f.sprite->tex);
+        const float k = r / f.sprite->radius;
+        sp.setOrigin(f.sprite->origin);
+        sp.setScale({f.mirror ? -k : k, k});
+        sp.setRotation(sf::degrees(f.angle));
+        sp.setPosition({layout.origin.x + r * f.anchor.x, layout.origin.y + r * f.anchor.y});
+        target.draw(sp);
     }
 
     // Bord du plateau : un trait clair sur chaque arête qui n'a pas de case voisine, pour délimiter la zone de jeu

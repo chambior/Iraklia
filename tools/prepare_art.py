@@ -154,6 +154,29 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
         with Image.open(icons / "lingot_or_zimage_seed0.png") as im:
             im = im.convert("RGBA")
             im.crop(square_box(im.getchannel("A"))).resize((256, 256), Image.LANCZOS).save(dst / "icon_ingot.png", optimize=True)
+    # Îles entières (ressources/iles) : une image par forme, réduites de moitié ; le client les pose,
+    # tournées/retournées si besoin, sur les îles dont la forme correspond (shapes.json = cases en rayons).
+    iles = (src if src.name == "ressources" else src.parent) / "iles"
+    if (iles / "manifest.json").exists():
+        man = json.loads((iles / "manifest.json").read_text(encoding="utf-8"))
+        out_dir = dst / "islands"
+        out_dir.mkdir(exist_ok=True)
+        half = man["hex_radius_px"] / 2
+        shapes = []
+        for key, sh in man["shapes"].items():
+            img = iles / sh["files"]["olive"]
+            if not img.exists():
+                continue
+            with Image.open(img) as im:
+                w, h = im.size
+                im.convert("RGBA").resize((w // 2, h // 2), Image.LANCZOS).save(out_dir / f"{key}.png", optimize=True)
+            shapes.append({
+                "file": f"islands/{key}.png", "radius": half,
+                "origin": [sh["origin_px"][0] / 2, sh["origin_px"][1] / 2],
+                # case (a, b) du manifeste -> position écran en rayons, relative à la case (0, 0)
+                "tiles": [[0.8660254 * (a + b), 1.5 * (b - a)] for a, b in sh["tiles"]],
+            })
+        (dst / "islands.json").write_text(json.dumps(shapes), encoding="utf-8")
     # Textures de terrain répétables (ressources/textures) : mer et terre, réduites à 512 px.
     for name, out in (("eau2_seed4", "terrain_sea"), ("olive_seed1", "terrain_land")):
         tex = src.parent / "textures" / f"{name}.png" if src.name != "ressources" else src / "textures" / f"{name}.png"
