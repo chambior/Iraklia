@@ -562,4 +562,6 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     }
 }
 
+const sf::Texture* art_texture(const std::string& id) { return art(id); }
+
 }  // namespace iraklia

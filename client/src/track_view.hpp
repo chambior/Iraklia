@@ -23,6 +23,8 @@ std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::
 // Police des titres (noms des dieux, des créatures, réserve) ; sans appel, la police courante sert partout.
 // Dossier des illustrations (<id>.png : dieux et créatures) ; sans appel ou sans fichier, formes simples.
 void set_art_dir(const std::string& dir);
+// Texture d'une illustration ou icône (nullptr si absente) : pour les boutons ImGui.
+const sf::Texture* art_texture(const std::string& id);
 void set_title_font(const sf::Font* font);
 // Police des mots (Marcellus). Les nombres gardent la police passée à draw_track (chiffres alignés).
 void set_text_font(const sf::Font* font);

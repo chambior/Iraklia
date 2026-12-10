@@ -248,6 +248,18 @@ int main(int argc, char** argv) {
         std::string result;
     } combat;
     int hover_option = -1;
+    // Zone rouge qui apparaît puis s'efface à chaque round de combat (durée en secondes depuis le dernier round).
+    struct Flash { std::string kind; json where; float t = 99.f; } flash;
+    constexpr float kFlashSeconds = 1.6f;
+    // Métropole : après le 4e bâtiment (ou le 4e philosophe), le joueur doit choisir l'île où la bâtir.
+    struct MetroPick {
+        bool active = false;
+        bool philosopher = false;      // sinon : 4e bâtiment (île/emplacement/type déjà choisis)
+        int island = 0, slot = 0, target = 0;
+        std::string kind;
+        std::map<std::string, int> pick;  // type -> candidat à retirer quand plusieurs exemplaires existent
+    } metro;
+    int auto_recruit_key = -1;  // (cycle, rang d'action) du dernier recrutement offert déjà envoyé
     bool open_part = false;
     bool open_tpart = false;  // même fenêtre pour les troupes : combien en emmener, les autres restent
     int tpart_origin = 0, tpart_dest = 0, tpart_total = 0, tpart_n = 1;
@@ -287,6 +299,30 @@ int main(int argc, char** argv) {
         say("-> " + a.dump());
         awaiting_reply = true;
         net.send(proto::ActionMsg{a});
+    };
+    // Îles où la Métropole peut se poser : les nôtres sans Métropole, sinon n'importe laquelle des nôtres.
+    auto metro_islands = [&]() {
+        std::vector<int> mine, free_ones;
+        if (!view) return mine;
+        for (const auto& [i2, owner] : view->island_owner) {
+            if (owner != seat) continue;
+            mine.push_back(i2);
+            bool has = false;
+            if (const auto bs = view->buildings.find(i2); bs != view->buildings.end())
+                for (const auto& b : bs->second) if (b && *b == "metropolis") has = true;
+            if (!has) free_ones.push_back(i2);
+        }
+        return free_ones.empty() ? mine : free_ones;
+    };
+    // Zeus / Athéna : une unité de plus (4 PO). Le 4e philosophe devient une Métropole : choix de l'île d'abord.
+    auto recruit_mind = [&](const std::string& god) {
+        if (!view) return;
+        if (god == "zeus") send_action(act::recruit_priests(seat, 1));
+        else if (god == "athena") {
+            const auto me = view->player(seat);
+            if (me && me->philosophers + 1 >= 4) { metro = {}; metro.active = true; metro.philosopher = true; }
+            else send_action(act::recruit_philosophers(seat, 1, {}));
+        }
     };
     // Prix d'une case de la piste après réductions de Temple (miroir de creatures.creature_cost).
     auto creature_price = [&](int slot) {
@@ -473,7 +509,12 @@ int main(int argc, char** argv) {
             }
             if (click && click->button == sf::Mouse::Button::Left && board && !ImGui::GetIO().WantCaptureMouse) {
                 const auto h = layout.from_screen(*board, sf::Vector2f(click->position));
-                if (h && pending.active) pending_click(*h);
+                if (h && metro.active) {
+                    const auto* mt = board->tile_at(*h);
+                    const auto ok = metro_islands();
+                    if (mt && mt->land && std::find(ok.begin(), ok.end(), mt->island) != ok.end()) metro.target = mt->island;
+                }
+                else if (h && pending.active) pending_click(*h);
                 else if (h) {
                     sel_hex = h;
                     const auto* t = board->tile_at(*h);
@@ -522,7 +563,10 @@ int main(int argc, char** argv) {
             for (const auto& [pos, f] : view->fleets) if (f.first == seat) own.insert(pos);
             troop_reach = iraklia::army_destinations(*board, own, *troop_origin);
         }
-        ImGui::SFML::Update(window, clock.restart());
+        const sf::Time frame_dt = clock.restart();
+        ImGui::SFML::Update(window, frame_dt);
+        flash.t += frame_dt.asSeconds();
+        if (ui_shot_phase == "combat" && !combat.lines.empty()) flash = {combat.kind, combat.where, kFlashSeconds / 2.f};  // capture : zone au maximum
 
         for (auto& e : net.poll()) {
             if (!e.msg) {
@@ -560,8 +604,10 @@ int main(int argc, char** argv) {
                             combat.attacker = ev.value("attacker", 0);
                             combat.defender = ev.value("defender", 0);
                             combat.attackers0 = ev.value("attackers", 0);
+                            flash = {combat.kind, combat.where, 0.f};
                         } else if (type == "AssaultResolved") {
                             combat.show = true;
+                            if (!combat.where.is_null()) flash = {combat.kind, combat.where, 0.f};
                             combat.options.clear();
                             combat.lines.push_back({ev.value("attacker", 0), ev.value("defender", 0), ev.value("attacker_roll", 0), ev.value("defender_roll", 0),
                                                     ev.value("defense_bonus", 0), ev.value("attackers_before", 0), ev.value("defenders_before", 0),
@@ -684,15 +730,10 @@ int main(int argc, char** argv) {
                     if (god == "poseidon") ImGui::TextDisabled("Flottes : clic droit sur une mer voisine de vos îles. Déplacer : clic sur la flotte, puis clic droit sur la destination.");
                     else if (god == "ares") ImGui::TextDisabled("Troupes : clic droit sur vos îles. Déplacer : clic sur l'île, puis clic droit sur l'île d'arrivée.");
                     else if (god == "zeus") {
-                        if (unit_button("Recruter un prêtre", "Recruter un 2e prêtre", iraklia::kPriestPrices)) send_action(act::recruit_priests(seat, 1));
+                        if (unit_button("Recruter un prêtre", "Recruter un 2e prêtre", iraklia::kPriestPrices)) recruit_mind("zeus");
                         ImGui::TextDisabled("Remplacer une créature : clic droit sur sa carte.");
                     } else if (god == "athena") {
-                        if (unit_button("Recruter un philosophe", "Recruter un 2e philosophe", iraklia::kPhilosopherPrices)) {
-                            const bool metropolis = me && (me->philosophers + 1) / 4 > 0;  // le 4e devient une Métropole
-                            if (!metropolis) send_action(act::recruit_philosophers(seat, 1, {}));
-                            else if (sel_island) send_action(act::recruit_philosophers(seat, 1, {sel_island}));
-                            else say("Ce philosophe devient une Métropole : sélectionnez d'abord l'île où la bâtir.");
-                        }
+                        if (unit_button("Recruter un philosophe", "Recruter un 2e philosophe", iraklia::kPhilosopherPrices)) recruit_mind("athena");
                     }
                     if (god != "apollo" && !god.empty()) ImGui::TextDisabled("Construire : clic droit sur une de vos îles.");
                     ImGui::Separator();
@@ -848,6 +889,72 @@ int main(int argc, char** argv) {
             }
             if (ImGui::Button("Annuler")) ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
+        }
+
+        // --- Zeus / Athéna : la première unité (gratuite) arrive toute seule au début du tour ------------
+        if (view && view->phase == "actions" && view->actor() == seat && !view->battle && !metro.active) {
+            const std::string g = view->acting_god().value_or("");
+            const int key = view->cycle * 1000 + view->action_cursor;
+            if ((g == "zeus" || g == "athena") && view->turn_recruited == 0 && key != auto_recruit_key && !awaiting_reply) {
+                auto_recruit_key = key;
+                recruit_mind(g);
+            }
+        }
+
+        // --- Métropole : choix (obligatoire) de l'île, après le 4e bâtiment ou le 4e philosophe -----------
+        if (metro.active && !(view && view->phase == "actions" && view->actor() == seat && !view->battle)) metro = {};
+        if (metro.active && view) {
+            const auto islands = metro_islands();
+            if (metro.target != 0 && std::find(islands.begin(), islands.end(), metro.target) == islands.end()) metro.target = 0;
+            if (metro.target == 0 && islands.size() == 1) metro.target = islands.front();
+            static const std::pair<const char*, const char*> kKinds[] = {{"port", "Port"}, {"fortress", "Forteresse"}, {"temple", "Temple"}, {"university", "Université"}};
+            std::map<std::string, std::vector<std::pair<int, int>>> cand;  // bâtiments d'un type, dont celui qu'on vient de poser
+            if (!metro.philosopher) {
+                for (const auto& [i2, owner] : view->island_owner) {
+                    if (owner != seat) continue;
+                    if (const auto bs = view->buildings.find(i2); bs != view->buildings.end())
+                        for (std::size_t sl = 0; sl < bs->second.size(); ++sl)
+                            if (bs->second[sl] && *bs->second[sl] != "metropolis") cand[*bs->second[sl]].emplace_back(i2, static_cast<int>(sl));
+                }
+                cand[metro.kind].emplace_back(metro.island, metro.slot);
+            }
+            ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Always);
+            ImGui::Begin("##metropole", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
+            ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, metro.philosopher ? "4e philosophe : une Métropole apparaît" : "Les 4 bâtiments sont réunis : une Métropole apparaît");
+            ImGui::TextUnformatted("Choisissez son île (clic sur une île éclairée, ou ici) :");
+            for (const int i2 : islands)
+                if (ImGui::RadioButton(("Île " + std::to_string(i2)).c_str(), metro.target == i2)) metro.target = i2;
+            bool need_remove = false;
+            for (const auto& [k, label] : kKinds) if (cand[k].size() > 1) need_remove = true;
+            if (need_remove) {
+                ImGui::Separator();
+                ImGui::TextUnformatted("Plusieurs bâtiments d'un même type : lequel retirer ?");
+                for (const auto& [k, label] : kKinds) {
+                    auto& list = cand[k];
+                    if (list.size() < 2) continue;
+                    int& chosen = metro.pick[k];
+                    chosen = std::clamp(chosen, 0, static_cast<int>(list.size()) - 1);
+                    for (std::size_t c = 0; c < list.size(); ++c)
+                        if (ImGui::RadioButton((std::string(label) + " : île " + std::to_string(list[c].first) + ", empl. " + std::to_string(list[c].second) + "##" + k + std::to_string(c)).c_str(), chosen == static_cast<int>(c)))
+                            chosen = static_cast<int>(c);
+                }
+            }
+            ImGui::Separator();
+            ImGui::BeginDisabled(metro.target == 0);
+            if (ImGui::Button("Bâtir la Métropole")) {
+                if (metro.philosopher) send_action(act::recruit_philosophers(seat, 1, {metro.target}));
+                else {
+                    std::vector<std::pair<int, int>> remove;
+                    if (need_remove)
+                        for (const auto& [k, label] : kKinds) remove.push_back(cand[k][static_cast<std::size_t>(metro.pick[k])]);
+                    send_action(act::build(seat, metro.island, metro.slot, metro.target, remove));
+                }
+                metro = {};
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            if (ImGui::Button("Annuler##metro")) metro = {};
+            ImGui::End();
         }
 
         // --- Déplacer une partie de l'armée : combien de troupes ? -----------------------------------
@@ -1312,7 +1419,9 @@ int main(int argc, char** argv) {
                                 for (const auto& [i2, slots] : v.buildings)
                                     if (owner_of(i2) == seat) for (const auto& b : slots) if (b) kinds.insert(*b);
                                 const bool complete = kinds.count("port") && kinds.count("fortress") && kinds.count("temple") && kinds.count("university");
-                                send_action(act::build(seat, isl, free_slot, complete ? std::optional<int>(isl) : std::nullopt));
+                                if (complete) {  // le 4e bâtiment est posé, puis on choisit l'île de la Métropole (fenêtre dédiée)
+                                    metro = {}; metro.active = true; metro.island = isl; metro.slot = free_slot; metro.kind = kind;
+                                } else send_action(act::build(seat, isl, free_slot));
                             }
                         }
                     }
@@ -1320,6 +1429,16 @@ int main(int argc, char** argv) {
                     if (god == "apollo" && !v.apollo_order.empty() && v.apollo_order.front() == seat && isl && owner_of(isl) == seat) {
                         ++shown;
                         if (ImGui::MenuItem("Poser la corne d'abondance ici")) { apollo_island = isl; open_end_from_menu = true; }
+                    }
+                    if (god == "zeus" || god == "athena") {  // prêtre / philosophe supplémentaire (le premier arrive tout seul)
+                        const auto cost = god == "zeus" ? iraklia::recruit_cost(iraklia::kPriestPrices, v.turn_recruited, 1)
+                                                        : iraklia::recruit_cost(iraklia::kPhilosopherPrices, v.turn_recruited, 1);
+                        if (cost) {
+                            ++shown;
+                            const std::string what = god == "zeus" ? "un prêtre" : "un philosophe";
+                            if (ImGui::MenuItem(("Recruter " + what + " (" + (*cost ? std::to_string(*cost) + " PO" : std::string("gratuit")) + ")").c_str(), nullptr, false, *cost <= gold))
+                                recruit_mind(god);
+                        }
                     }
                     if (shown == 0) ImGui::TextDisabled("Aucune action possible ici.");
                     ImGui::Separator();
@@ -1384,10 +1503,29 @@ int main(int argc, char** argv) {
                 dot.setFillColor(c);
                 window.draw(dot);
             };
+            if (metro.active && view)  // îles possibles pour la Métropole (jaune), île choisie (blanc)
+                for (const int i2 : metro_islands())
+                    if (const auto it = board->islands.find(i2); it != board->islands.end())
+                        for (const auto& t : it->second.tiles) glow(t, i2 == metro.target ? sf::Color(255, 255, 255, 150) : sf::Color(255, 230, 80, 120), 0.55f);
             if (sel_island && !fleet_origin)  // île sélectionnée : toutes ses cases
                 if (const auto it = board->islands.find(sel_island); it != board->islands.end())
                     for (const auto& t : it->second.tiles) glow(t, sf::Color(255, 255, 255, 60), 0.55f);
             for (const auto& [cell, path] : fleet_reach) glow(cell, sf::Color(255, 230, 80, 140), 0.45f);
+            if (flash.t < kFlashSeconds && !flash.where.is_null()) {  // round de combat : zone rouge qui monte puis retombe
+                const float u = flash.t / kFlashSeconds;
+                const float k = std::sin(3.14159265f * u);
+                const float strength = k * k;
+                const auto soft = [&](iraklia::Hex h) {
+                    for (int ring = 5; ring >= 1; --ring) {
+                        const float r = 0.45f + 0.16f * static_cast<float>(ring);
+                        glow(h, sf::Color(235, 30, 20, static_cast<std::uint8_t>(strength * 46.f)), r);
+                    }
+                };
+                if (flash.kind == "sea" && flash.where.is_array()) soft({flash.where.at(0).get<int>(), flash.where.at(1).get<int>()});
+                else if (flash.where.is_number_integer())
+                    if (const auto it = board->islands.find(flash.where.get<int>()); it != board->islands.end())
+                        for (const auto& t : it->second.tiles) soft(t);
+            }
             if (view && view->battle) {  // lieu du combat en rouge, retraites possibles en jaune
                 const auto& b = *view->battle;
                 if (b.kind == "sea" && b.sea_where) glow(*b.sea_where, sf::Color(255, 60, 40, 150), 0.62f);
@@ -1438,6 +1576,37 @@ int main(int argc, char** argv) {
             if (first_apollo() && apollo_choice() <= 0) say("Sélectionnez d'abord votre île (corne d'abondance d'Apollon), puis terminez le tour.");
             else open_confirm_end = true;
         };
+        if (can_end_turn && view && !metro.active) {  // bouton d'achat d'un prêtre / philosophe de plus, juste au-dessus de « Fin de tour »
+            const std::string g = view->acting_god().value_or("");
+            if (g == "zeus" || g == "athena") {
+                const auto cost = g == "zeus" ? iraklia::recruit_cost(iraklia::kPriestPrices, view->turn_recruited, 1)
+                                              : iraklia::recruit_cost(iraklia::kPhilosopherPrices, view->turn_recruited, 1);
+                const auto me = view->player(seat);
+                if (cost && *cost > 0) {
+                    const float by = static_cast<float>(window.getSize().y) - log_h() - kEndBar - 8.f;
+                    ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, by}, ImGuiCond_Always, {1.f, 1.f});
+                    ImGui::PushStyleColor(ImGuiCol_WindowBg, {0.f, 0.f, 0.f, 0.f});
+                    ImGui::PushStyleColor(ImGuiCol_Border, {0.f, 0.f, 0.f, 0.f});
+                    ImGui::Begin("##recruter_esprit", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
+                    const std::string label = std::string(g == "zeus" ? "Recruter un prêtre" : "Recruter un philosophe") + " (" + std::to_string(*cost) + " PO)";
+                    constexpr float kH = 52.f;
+                    const float w = ImGui::CalcTextSize(label.c_str()).x + kH + 28.f;
+                    const ImVec2 at = ImGui::GetCursorPos();
+                    ImGui::BeginDisabled(!(me && me->gold && *cost <= *me->gold));
+                    if (ImGui::Button("##buy_mind", {w, kH})) recruit_mind(g);
+                    ImGui::EndDisabled();
+                    ImGui::SetCursorPos({at.x + 6.f, at.y + 4.f});
+                    if (const auto* icon = iraklia::art_texture(g == "zeus" ? "icon_priest" : "icon_philosopher")) {
+                        ImGui::Image(*icon, sf::Vector2f(kH - 8.f, kH - 8.f));
+                        ImGui::SameLine();
+                    }
+                    ImGui::SetCursorPos({at.x + kH + 12.f, at.y + (kH - ImGui::GetTextLineHeight()) / 2.f});
+                    ImGui::TextUnformatted(label.c_str());
+                    ImGui::End();
+                    ImGui::PopStyleColor(2);
+                }
+            }
+        }
         if (can_end_turn) {
             const float strip_y = static_cast<float>(window.getSize().y) - log_h() - kEndBar;
             ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, strip_y + kEndBar / 2.f}, ImGuiCond_Always, {1.f, 0.5f});

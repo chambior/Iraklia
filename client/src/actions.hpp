@@ -45,9 +45,14 @@ inline json recruit_philosophers(int player, int count, const std::vector<int>& 
     return make("RecruitPhilosophers", player,
                 {{"count", count}, {"metropolis_islands", metropolis_islands}});
 }
-inline json build(int player, int island, int slot, std::optional<int> metropolis_island = std::nullopt) {
+inline json build(int player, int island, int slot, std::optional<int> metropolis_island = std::nullopt,
+                  const std::vector<std::pair<int, int>>& remove = {}) {
     json j = make("Build", player, {{"island", island}, {"slot", slot}});
     if (metropolis_island) j["metropolis_island"] = *metropolis_island;
+    if (!remove.empty()) {
+        j["remove"] = json::array();
+        for (const auto& [i, sl] : remove) j["remove"].push_back(json::array({i, sl}));
+    }
     return j;
 }
 
