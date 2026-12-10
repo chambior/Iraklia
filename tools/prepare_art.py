@@ -1,4 +1,4 @@
-"""Prépare les illustrations : `ressources/sans_fond/*_x2.png` (sinon `ressources/*_x2.png`) -> `client/assets/art/<id>.png`.
+"""Prépare les illustrations : `ressources/sans fond final/` (sinon `sans_fond/`, sinon `ressources/`), fichiers `<nom>_x2[_corrected].png` -> `client/assets/art/<id>.png`.
 
 Chaque image est recadrée selon `tools/art_crops.json` : `{"id": {"x": 0.5, "y": 0.25, "zoom": 1.4}}`
 (x, y : centre du cadrage en fraction de l'image ; zoom 1 = toute la largeur). Les créatures sortent
@@ -56,8 +56,8 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
     dst.mkdir(parents=True, exist_ok=True)
     crops = json.loads(crops_file.read_text(encoding="utf-8")) if crops_file.exists() else {}
     cells: list[tuple[str, Image.Image, Image.Image]] = []
-    for f in sorted(src.glob("*_x2.png")):
-        key = NAMES.get(f.name.removesuffix("_x2.png"))
+    for f in sorted(src.glob("*_x2*.png")):
+        key = NAMES.get(f.name.removesuffix(".png").removesuffix("_corrected").removesuffix("_x2"))
         if key is None:
             print("ignoré :", f.name)
             continue
@@ -90,5 +90,5 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
 
 if __name__ == "__main__":
     root = Path(__file__).resolve().parent.parent
-    cutouts = root / "ressources" / "sans_fond"  # images détourées : prioritaires si présentes
-    sys.exit(main(cutouts if cutouts.is_dir() else root / "ressources", root / "client" / "assets" / "art", root / "tools" / "art_crops.json", set(sys.argv[1:])))
+    cutouts = next((d for d in (root / "ressources" / "sans fond final", root / "ressources" / "sans_fond") if d.is_dir()), root / "ressources")
+    sys.exit(main(cutouts, root / "client" / "assets" / "art", root / "tools" / "art_crops.json", set(sys.argv[1:])))
