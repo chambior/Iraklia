@@ -130,6 +130,20 @@ ImVec4 imcolor(int p) {
 
 }  // namespace
 
+// Police des fenêtres ImGui : Arial (Windows) avec accents, ponctuation typographique (… — ’ « ») et flèches ; sinon la police par défaut.
+void load_imgui_font() {
+    static const ImWchar ranges[] = {0x0020, 0x00FF, 0x0100, 0x017F, 0x2000, 0x206F, 0x20AC, 0x20AC, 0x2190, 0x2193, 0};
+    for (const char* path : {"C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"})
+        if (std::filesystem::exists(path)) {
+            ImGuiIO& io = ImGui::GetIO();
+            io.Fonts->Clear();
+            if (io.Fonts->AddFontFromFileTTF(path, 15.f, nullptr, ranges)) (void)ImGui::SFML::UpdateFontTexture();
+            else io.Fonts->AddFontDefault();
+            return;
+        }
+}
+
 // Thème sombre sobre pour les fenêtres ImGui : gris neutres, un seul accent (or sourd, comme la piste des dieux).
 void apply_theme() {
     ImGui::StyleColorsDark();
@@ -213,6 +227,7 @@ int main(int argc, char** argv) {
                 reinterpret_cast<const char*>(glGetString(GL_RENDERER)), window.getSettings().majorVersion, window.getSettings().minorVersion);
     if (!ImGui::SFML::Init(window)) return 1;
     apply_theme();
+    load_imgui_font();
     // Polices du jeu (licence OFL, voir client/assets/fonts) : Marcellus pour le texte, Cinzel pour
     // les titres. Repli sur une police système si les fichiers sont introuvables.
     auto find_asset = [](const std::string& file) -> std::optional<std::string> {
@@ -601,7 +616,7 @@ int main(int argc, char** argv) {
                 else window.create(sf::VideoMode({kWidth, kHeight}), "Iraklia", sf::Style::Default, sf::State::Windowed, ctx);
                 window.setFramerateLimit(60);
                 (void)ImGui::SFML::Init(window);
-                apply_theme();
+                apply_theme(); load_imgui_font();
                 window.setView(sf::View(sf::FloatRect({0.f, 0.f}, sf::Vector2f(window.getSize()))));
                 refit();
                 break;
