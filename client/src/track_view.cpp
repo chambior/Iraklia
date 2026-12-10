@@ -517,17 +517,27 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             else disc(t, {cx, cy}, 20.f, it.color, {150, 110, 30});
         }
         else if (i == 1) {                                                           // flotte : triangle
-            sf::ConvexShape sh(3);
-            sh.setPoint(0, {cx, cy - 22.f}); sh.setPoint(1, {cx + 22.f, cy + 18.f}); sh.setPoint(2, {cx - 22.f, cy + 18.f});
-            sh.setFillColor(it.color); sh.setOutlineColor(sf::Color::White); sh.setOutlineThickness(1.f);
-            t.draw(sh);
+            const auto* hull = art("icon_ship_body");
+            if (hull) {  // trirème : voile à la couleur du joueur
+                sf::RectangleShape sp({46.f, 46.f});
+                sp.setOrigin({23.f, 23.f});
+                sp.setPosition({cx, cy});
+                sp.setTexture(hull);
+                t.draw(sp);
+                if (const auto* sail = art("icon_ship_sail")) { sp.setTexture(sail); sp.setFillColor(emblem_tint(it.color)); t.draw(sp); }
+            } else {
+                sf::ConvexShape sh(3);
+                sh.setPoint(0, {cx, cy - 22.f}); sh.setPoint(1, {cx + 22.f, cy + 18.f}); sh.setPoint(2, {cx - 22.f, cy + 18.f});
+                sh.setFillColor(it.color); sh.setOutlineColor(sf::Color::White); sh.setOutlineThickness(1.f);
+                t.draw(sh);
+            }
         } else if (i == 2) {                                                         // troupe : casque dans un rond de la couleur du joueur
             disc(t, {cx, cy}, 22.f, {30, 26, 24}, it.color, 3.f);
             sf::RectangleShape h({40.f, 40.f});
             h.setOrigin({20.f, 20.f});
             h.setPosition({cx, cy});
             if (const auto* body = art("icon_soldier_body")) { h.setTexture(body); t.draw(h); }
-            if (const auto* crest = art("icon_soldier_crest")) { h.setTexture(crest); h.setFillColor(it.color); t.draw(h); }
+            if (const auto* crest = art("icon_soldier_crest")) { h.setTexture(crest); h.setFillColor(emblem_tint(it.color)); t.draw(h); }
         }
         else disc(t, {cx, cy}, 20.f, it.color, {60, 60, 60}, 2.f);                        // prêtre / philosophe
         text(t, font, it.value, {x0 + 54.f, cy - 8.f}, 16, sf::Color::White, true);

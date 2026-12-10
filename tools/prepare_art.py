@@ -74,6 +74,32 @@ def split_helmet(path: Path, dst: Path) -> None:
             dst / f"{name}.png", optimize=True)
 
 
+def split_ship(path: Path, dst: Path) -> None:
+    """Trirème en deux calques : la coque en couleurs, la voile (crème + liseré rouge) en niveaux de gris.
+
+    La voile est repérée comme claire et peu saturée ; le liseré rouge de la vergue est ajouté. Le client
+    multiplie ce calque par la couleur du joueur, comme la crête du casque.
+    """
+    import numpy as np
+
+    with Image.open(path) as im:
+        a = np.asarray(im.convert("RGBA"), dtype=np.float32)
+    r, g, b, alpha = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+    mx, mn = np.maximum(np.maximum(r, g), b), np.minimum(np.minimum(r, g), b)
+    v = mx / 255.0
+    sat = (mx - mn) / np.maximum(mx, 1.0)
+    cream = np.clip((v - 0.62) / 0.1, 0, 1) * np.clip((0.34 - sat) / 0.08, 0, 1)
+    red = np.clip(((r - np.maximum(g, b)) / 255.0 - 0.3) / 0.15, 0, 1) * np.clip((v - 0.45) / 0.1, 0, 1)
+    w = np.maximum(cream, red)
+    sail_val = np.minimum(mx * 1.05, 255)
+    body = np.stack([r, g, b, alpha * (1 - w)], axis=-1)
+    sail = np.stack([sail_val] * 3 + [alpha * w], axis=-1)
+    box = square_box(Image.fromarray(alpha.astype("uint8"), "L"))
+    for name, arr in (("icon_ship_body", body), ("icon_ship_sail", sail)):
+        Image.fromarray(arr.clip(0, 255).astype("uint8"), "RGBA").crop(box).resize((256, 256), Image.LANCZOS).save(
+            dst / f"{name}.png", optimize=True)
+
+
 def flat(im: Image.Image) -> Image.Image:
     """Aperçu RGB : les images détourées sont posées sur un fond brun comme celui de la piste."""
     im = im.convert("RGBA")
@@ -99,6 +125,8 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
     icons = (src.parent if src.name != "ressources" else src) / "icones"
     if (icons / "casque_corinthien_zimage.png").exists():
         split_helmet(icons / "casque_corinthien_zimage.png", dst)
+    if (icons / "trireme_cote_zimage_seed1.png").exists():
+        split_ship(icons / "trireme_cote_zimage_seed1.png", dst)
     if (icons / "piece_athena_zimage_seed2.png").exists():
         with Image.open(icons / "piece_athena_zimage_seed2.png") as im:
             im = im.convert("RGBA")

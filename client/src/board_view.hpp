@@ -41,4 +41,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
 
 sf::Color player_color(int player);
 
+// Teinte des crêtes et des voiles : la couleur du joueur, éclaircie si elle est trop sombre (joueur noir).
+sf::Color emblem_tint(sf::Color c);
+
 }  // namespace iraklia

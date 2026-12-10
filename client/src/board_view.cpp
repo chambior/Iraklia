@@ -40,7 +40,7 @@ void hexagon(sf::RenderTarget& t, sf::Vector2f c, float radius, sf::Color fill, 
     t.draw(shape);
 }
 // Textures de terrain répétables (mer, terre), facultatives : repli sur des aplats.
-std::unique_ptr<sf::Texture> g_sea_tex, g_land_tex, g_soldier_tex, g_crest_tex;
+std::unique_ptr<sf::Texture> g_sea_tex, g_land_tex, g_soldier_tex, g_crest_tex, g_ship_tex, g_sail_tex;
 constexpr float kTileSizes = 6.f;  // une tuile de texture couvre 6 rayons de case : l'échelle suit le zoom du plateau
 
 std::unique_ptr<sf::Texture> load_terrain(const std::string& path) {
@@ -92,8 +92,17 @@ void set_terrain_dir(const std::string& dir) {
     // Icône des armées : corps du casque en gris, crête à part (teintée à la couleur du joueur au dessin).
     g_soldier_tex = load_terrain(dir + "/icon_soldier_body.png");
     g_crest_tex = load_terrain(dir + "/icon_soldier_crest.png");
-    for (auto* t : {g_soldier_tex.get(), g_crest_tex.get()})
+    g_ship_tex = load_terrain(dir + "/icon_ship_body.png");  // trirème : coque en couleurs, voile teintée au dessin
+    g_sail_tex = load_terrain(dir + "/icon_ship_sail.png");
+    for (auto* t : {g_soldier_tex.get(), g_crest_tex.get(), g_ship_tex.get(), g_sail_tex.get()})
         if (t) t->setRepeated(false);
+}
+
+sf::Color emblem_tint(sf::Color c) {
+    const float lum = 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
+    if (lum >= 90.f) return c;
+    const float k = 0.55f * (1.f - lum / 90.f) + 0.25f;  // plus la couleur est sombre, plus on tire vers le gris clair
+    return mix(c, {200, 200, 205}, k);
 }
 
 sf::Color player_color(int player) {
@@ -345,7 +354,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
             target.draw(icon);
             if (g_crest_tex) {  // la crête prend la couleur du joueur (multiplication de la texture claire)
                 icon.setTexture(g_crest_tex.get());
-                icon.setFillColor(player_color(army.first));
+                icon.setFillColor(emblem_tint(player_color(army.first)));
                 target.draw(icon);
             }
             const sf::Vector2f badge = c + sf::Vector2f{r * 0.3f, r * 0.3f};
@@ -365,14 +374,31 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
 
     for (const auto& [pos, fleet] : view.fleets) {
         const auto c = layout.to_screen(pos);
-        sf::CircleShape d(r * 0.42f, 48);
-        d.setOrigin({r * 0.42f, r * 0.42f});
-        d.setPosition(c);
-        d.setFillColor(player_color(fleet.first));
-        d.setOutlineColor(sf::Color::White);
-        d.setOutlineThickness(2.f);
-        target.draw(d);
-        if (font) label(target, *font, std::to_string(fleet.second), c, text_size, sf::Color::White);
+        if (g_ship_tex) {  // trirème dans un rond sombre à anneau du joueur, voile à sa couleur, effectif en pastille
+            hexagon_disc(target, c, r * 0.5f, {30, 26, 24}, player_color(fleet.first), std::max(2.f, r * 0.08f));
+            sf::RectangleShape icon({r * 0.95f, r * 0.95f});
+            icon.setOrigin({r * 0.475f, r * 0.475f});
+            icon.setPosition(c);
+            icon.setTexture(g_ship_tex.get());
+            target.draw(icon);
+            if (g_sail_tex) {
+                icon.setTexture(g_sail_tex.get());
+                icon.setFillColor(emblem_tint(player_color(fleet.first)));
+                target.draw(icon);
+            }
+            const sf::Vector2f badge = c + sf::Vector2f{r * 0.38f, r * 0.38f};
+            hexagon_disc(target, badge, r * 0.2f, {20, 16, 14});
+            if (font) label(target, *font, std::to_string(fleet.second), badge, static_cast<unsigned>(std::max(8.f, r * 0.34f)), sf::Color::White);
+        } else {
+            sf::CircleShape d(r * 0.42f, 48);
+            d.setOrigin({r * 0.42f, r * 0.42f});
+            d.setPosition(c);
+            d.setFillColor(player_color(fleet.first));
+            d.setOutlineColor(sf::Color::White);
+            d.setOutlineThickness(2.f);
+            target.draw(d);
+            if (font) label(target, *font, std::to_string(fleet.second), c, text_size, sf::Color::White);
+        }
     }
 
     if (view.kraken) {  // case interdite : croix rouge
