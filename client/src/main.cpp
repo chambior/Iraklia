@@ -8,6 +8,7 @@
 #include "track_view.hpp"
 
 #include <SFML/Graphics.hpp>
+#include <SFML/OpenGL.hpp>
 #include <imgui-SFML.h>
 #include <imgui.h>
 
@@ -138,6 +139,9 @@ int main(int argc, char** argv) {
     ctx.antiAliasingLevel = 8;  // lissage des cercles et contours
     sf::RenderWindow window(sf::VideoMode({win_w, win_h}), "Iraklia", sf::Style::Default, sf::State::Windowed, ctx);
     window.setFramerateLimit(60);
+    (void)window.setActive(true);
+    std::printf("OpenGL : %s | %s | contexte %u.%u\n", reinterpret_cast<const char*>(glGetString(GL_VENDOR)),
+                reinterpret_cast<const char*>(glGetString(GL_RENDERER)), window.getSettings().majorVersion, window.getSettings().minorVersion);
     if (!ImGui::SFML::Init(window)) return 1;
     // Polices du jeu (licence OFL, voir client/assets/fonts) : Marcellus pour le texte, Cinzel pour
     // les titres. Repli sur une police système si les fichiers sont introuvables.
