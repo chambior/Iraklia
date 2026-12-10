@@ -271,9 +271,25 @@ bool plus10_available(const GameView& v, int seat, const std::string& god) {
     return std::max(1, 11 - me->priests) <= *me->gold;
 }
 
+namespace {
+int apollo_slots(const GameView& v) { return std::max<int>(4, static_cast<int>(v.apollo_order.size())); }
+float apollo_radius(const Geo& g) { return std::min(g.cell_w, g.row_h) * 0.373f; }
+sf::Vector2f apollo_center(const Geo& g, const GameView& v, int i) {
+    const float sw = g.cell_w * 11.f / static_cast<float>(std::max(apollo_slots(v), 6));
+    return {g.cell_x0 + (static_cast<float>(i) + 0.5f) * sw, g.apollo.position.y + g.apollo.size.y / 2.f + 4.f};
+}
+}  // namespace
+
 std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::Vector2f p) {
     const Geo g = geometry(area);
-    if (g.apollo.contains(p)) return TrackHit{"apollo", 0, false};
+    {  // Apollon : seule la première case libre est cliquable
+        const int next = static_cast<int>(view.apollo_order.size());
+        if (next < apollo_slots(view)) {
+            const auto c = apollo_center(g, view, next);
+            const float r = apollo_radius(g) * 1.15f;
+            if ((p.x - c.x) * (p.x - c.x) + (p.y - c.y) * (p.y - c.y) <= r * r) return TrackHit{"apollo", 0, false};
+        }
+    }
     const auto rows = row_gods(view);
     for (int i = 0; i < 4; ++i) {
         if (!god_in_play(view, rows[static_cast<std::size_t>(i)])) continue;
@@ -334,7 +350,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     // --- Apollon (gratuit) et ordre du tour --------------------------------------------------
     const bool apollo_hover = hover && hover->god == "apollo";
     rect(t, g.apollo, acting == "apollo" ? sf::Color(40, 80, 40) : wood2,
-         acting == "apollo" ? active : (apollo_hover && can_bid ? sf::Color::White : gold));
+         acting == "apollo" ? active : (apollo_hover && can_bid ? sf::Color::White : sf::Color(80, 60, 42)));
     if (acting == "apollo") rect(t, {{g.apollo.position.x + 2.f, g.apollo.position.y + 2.f}, {g.apollo.size.x - 4.f, g.apollo.size.y - 4.f}}, sf::Color::Transparent, active);
     {
         const sf::FloatRect ar({g.apollo.position.x + 2.f, g.apollo.position.y + 2.f}, {g.art_w, g.apollo.size.y - 4.f});
@@ -344,18 +360,21 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         text_right(t, font, "gratuit", {ar.position.x + ar.size.x - 6.f, ar.position.y + ar.size.y - 10.f}, 11, {200, 180, 150});
     }
     // Cases d'Apollon : l'ordre compte, seul le premier gagne la corne d'abondance.
-    const int slots = std::max<int>(4, static_cast<int>(v.apollo_order.size()));
-    const float apollo_r = std::min(g.cell_w, g.row_h) * 0.373f;
-    const float sx0 = g.cell_x0, sw = g.cell_w * 11.f / static_cast<float>(std::max(slots, 6));
+    const int slots = apollo_slots(v);
+    const float apollo_r = apollo_radius(g);
+    const int next_slot = static_cast<int>(v.apollo_order.size());  // première case libre : la seule cliquable
     for (int i = 0; i < slots; ++i) {
-        const sf::Vector2f c{sx0 + (static_cast<float>(i) + 0.5f) * sw, g.apollo.position.y + g.apollo.size.y / 2.f + 4.f};
-        disc(t, c, apollo_r, {26, 20, 18}, i == 0 ? gold : sf::Color(105, 82, 58), i == 0 ? 3.f : 2.f);
-        if (static_cast<std::size_t>(i) < v.apollo_order.size()) {
+        const sf::Vector2f c = apollo_center(g, v, i);
+        const bool filled = i < next_slot, open_slot = i == next_slot;
+        const bool hot = open_slot && can_bid && apollo_hover;
+        disc(t, c, apollo_r, open_slot ? sf::Color(26, 20, 18, 190) : sf::Color(30, 26, 24, 150),
+             hot ? sf::Color::White : open_slot ? gold : sf::Color(70, 58, 46), open_slot ? 3.f : 1.5f);
+        if (filled) {
             const int pl = v.apollo_order[static_cast<std::size_t>(i)];
             disc(t, c, apollo_r - 2.f, player_color(pl), sf::Color::White, 1.5f);
             text(t, font, std::to_string(pl), c, 17);
         } else {
-            text(t, font, std::to_string(i + 1), c, 16, {120, 100, 70});
+            text(t, font, std::to_string(i + 1), c, 16, open_slot ? sf::Color(240, 210, 120) : sf::Color(85, 72, 58));
         }
         if (i == 0) {  // la corne d'abondance : même hexagone doré que sur le plateau
             sf::CircleShape horn(6.f, 6);
@@ -389,7 +408,8 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const float cy = g.rows_y + (static_cast<float>(i) + 0.5f) * g.row_h;
         const bool is_acting = acting == god;
         const sf::FloatRect row({area.position.x + 6.f, cy - g.row_h / 2.f + 2.f}, {area.size.x - 12.f, g.row_h - 4.f});
-        rect(t, row, is_acting ? sf::Color(48, 70, 40) : sf::Color(52, 38, 30), is_acting ? active : sf::Color(80, 60, 42));
+        const bool selected = can_bid && hover && hover->god == god && in_play;  // dieu visé : même liseré fin, en blanc
+        rect(t, row, is_acting ? sf::Color(48, 70, 40) : sf::Color(52, 38, 30), is_acting ? active : selected ? sf::Color::White : sf::Color(80, 60, 42));
         if (is_acting) {  // double contour + étiquette : on voit tout de suite qui joue
             rect(t, {{row.position.x + 2.f, row.position.y + 2.f}, {row.size.x - 4.f, row.size.y - 4.f}}, sf::Color::Transparent, active);
             const auto who = v.actor();
