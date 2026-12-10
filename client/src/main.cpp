@@ -353,10 +353,23 @@ int main(int argc, char** argv) {
             else say("Pégase : cliquez l'île d'arrivée.");
         } else if (id == "siren") {
             const auto f = view->fleets.find(h);
-            if (f != view->fleets.end() && f->second.first != seat) buy(act::siren_effect(h));
-            else say("Sirène : cliquez une flotte adverse isolée.");
+            int mine = 0;
+            for (const auto& [cell, fl] : view->fleets) if (fl.first == seat) mine += fl.second;
+            if (pending.step == 1) {  // réserve vide : il faut reprendre un de nos navires ailleurs
+                if (f != view->fleets.end() && f->second.first == seat) buy(act::siren_effect(pending.syl_origin, h));
+                else say("Sirène : cliquez une de vos flottes, dont un navire retournera en réserve.");
+            } else if (f != view->fleets.end() && f->second.first != seat) {
+                if (mine >= 8) { pending.syl_origin = h; pending.step = 1; }
+                else buy(act::siren_effect(h));
+            } else say("Sirène : cliquez une flotte adverse isolée.");
         } else if (id == "kraken") {
-            if (t && !t->land) buy(act::kraken_effect(h)); else say("Kraken : cliquez une case de mer.");
+            bool adjacent = false;
+            if (pending.syl_has_origin)
+                for (int i = 0; i < 6; ++i) adjacent = adjacent || iraklia::Hex{pending.syl_pos.x + kNx[i], pending.syl_pos.y + kNy[i]} == h;
+            if (!t || t->land) say("Kraken : cliquez une case de mer.");
+            else if (!pending.syl_has_origin) { pending.syl_has_origin = true; pending.syl_origin = pending.syl_pos = h; }
+            else if (adjacent) { pending.syl_steps.push_back({h, 0, 0}); pending.syl_pos = h; }
+            else say("Kraken : cliquez une case voisine pour avancer (1 PO par case).");
         } else if (id == "cyclops") {
             if (isl && view->island_owner.count(isl) && view->island_owner.at(isl) == seat) { pending.island_a = isl; pending.step = 1; }
             else say("Cyclope : cliquez une de vos îles.");
@@ -952,8 +965,19 @@ int main(int argc, char** argv) {
                     pending.count = std::clamp(pending.count, 1, std::max(1, have));
                     if (ImGui::Button("Valider")) buy(act::pegasus_effect(pending.island_a, pending.island_b, pending.count));
                 }
-            } else if (id == "siren") ImGui::TextUnformatted("Cliquez une flotte adverse isolée.");
-            else if (id == "kraken") ImGui::TextUnformatted("Cliquez la case de mer où plonger le Kraken.");
+            } else if (id == "siren")
+                ImGui::TextUnformatted(pending.step == 0 ? "Cliquez une flotte adverse isolée." : "Réserve vide : cliquez une de vos flottes (un navire y est repris).");
+            else if (id == "kraken") {
+                if (!pending.syl_has_origin) ImGui::TextUnformatted("Cliquez la case de mer où plonger le Kraken.");
+                else {
+                    ImGui::Text("Kraken en (%d,%d), avance de %d case(s) (+%d PO).", pending.syl_pos.x, pending.syl_pos.y,
+                                static_cast<int>(pending.syl_steps.size()), static_cast<int>(pending.syl_steps.size()));
+                    ImGui::TextDisabled("Cliquez une case voisine pour avancer ; les flottes de toutes les cases traversées sont détruites.");
+                    std::vector<iraklia::Hex> path;
+                    for (const auto& st : pending.syl_steps) path.push_back(st.to);
+                    if (ImGui::Button("Plonger ici")) buy(act::kraken_effect(pending.syl_origin, path));
+                }
+            }
             else if (id == "polyphemus") ImGui::TextUnformatted("Cliquez l'île où poser Polyphème : les flottes du rivage seront repoussées.");
             else if (id == "chimera") {
                 ImGui::TextUnformatted("Quelle carte de la défausse copier ?");
