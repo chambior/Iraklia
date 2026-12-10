@@ -205,10 +205,10 @@ int main(int argc, char** argv) {
     std::set<int> troop_reach;                           // îles atteignables par l'armée choisie
     bool awaiting_reply = false;
     // Recrutement de plusieurs unités d'un coup (fenêtre avec compteur) et clics sur les créatures.
-    enum class Spawn { None, Fleets, Troops };
+    enum class Spawn { None, Fleets };
     Spawn spawn_kind = Spawn::None;
     iraklia::Hex spawn_hex{};
-    int spawn_island = 0, spawn_n = 1;
+    int spawn_n = 1;
     // Appel d'une créature : on guide le joueur pas à pas (clics sur le plateau, choix d'un joueur...).
     struct Pending {
         bool active = false;
@@ -249,6 +249,8 @@ int main(int argc, char** argv) {
     } combat;
     int hover_option = -1;
     bool open_part = false;
+    bool open_tpart = false;  // même fenêtre pour les troupes : combien en emmener, les autres restent
+    int tpart_origin = 0, tpart_dest = 0, tpart_total = 0, tpart_n = 1;
     iraklia::Hex part_origin{};
     int part_total = 0, part_n = 1;
     std::vector<act::Step> part_steps;
@@ -848,6 +850,25 @@ int main(int argc, char** argv) {
             ImGui::EndPopup();
         }
 
+        // --- Déplacer une partie de l'armée : combien de troupes ? -----------------------------------
+        if (open_tpart) { ImGui::OpenPopup("Déplacer une partie de l'armée"); open_tpart = false; }
+        if (ImGui::BeginPopupModal("Déplacer une partie de l'armée", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::Text("L'armée compte %d troupes. Combien en emmener ? (les autres restent sur place)", tpart_total);
+            ImGui::SetNextItemWidth(120);
+            if (ImGui::BeginCombo("Troupes", std::to_string(tpart_n).c_str())) {
+                for (int k = 1; k < tpart_total; ++k)
+                    if (ImGui::Selectable(std::to_string(k).c_str(), k == tpart_n)) tpart_n = k;
+                ImGui::EndCombo();
+            }
+            if (ImGui::Button("Déplacer")) {
+                send_action(act::move_troops(seat, tpart_origin, tpart_dest, tpart_n));
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Annuler##tpart")) ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
+
         if (ui_shot_phase == "combat" && view && board && !view->battle && combat.lines.empty()) {  // démo pour les captures
             iraklia::BattleInfo b;
             b.kind = "sea";
@@ -1154,26 +1175,21 @@ int main(int argc, char** argv) {
         if (open_spawn) { ImGui::OpenPopup("Recruter plusieurs"); open_spawn = false; }
         if (ImGui::BeginPopupModal("Recruter plusieurs", nullptr, ImGuiWindowFlags_AlwaysAutoResize) ) {
             if (!view || spawn_kind == Spawn::None) ImGui::CloseCurrentPopup();
-            else {
-                const bool fleets = spawn_kind == Spawn::Fleets;
+            else {  // flottes uniquement : plusieurs arrivent ensemble pour attaquer ; les troupes se recrutent une par une
                 const auto me = view->player(seat);
                 const int gold = me && me->gold ? *me->gold : 0;
                 const auto res = iraklia::reserve_of(*view, seat);
-                const int allowed = std::min<int>(fleets ? static_cast<int>(iraklia::kFleetPrices.size()) : static_cast<int>(iraklia::kTroopPrices.size()),
-                                                  (fleets ? static_cast<int>(iraklia::kFleetPrices.size()) : static_cast<int>(iraklia::kTroopPrices.size())) - view->turn_recruited);
-                const int max_n = std::max(1, std::min(allowed, fleets ? res.fleets : res.troops));
-                if (fleets) ImGui::Text("Flottes à recruter en (%d, %d)", spawn_hex.x, spawn_hex.y);
-                else ImGui::Text("Troupes à recruter sur l'île %d", spawn_island);
+                const int total = static_cast<int>(iraklia::kFleetPrices.size());
+                const int max_n = std::max(1, std::min(total - view->turn_recruited, res.fleets));
+                ImGui::Text("Flottes à recruter en (%d, %d)", spawn_hex.x, spawn_hex.y);
                 ImGui::SetNextItemWidth(140);
                 ImGui::InputInt("Nombre", &spawn_n);
                 spawn_n = std::clamp(spawn_n, 1, max_n);
-                const auto cost = fleets ? iraklia::recruit_cost(iraklia::kFleetPrices, view->turn_recruited, spawn_n)
-                                         : iraklia::recruit_cost(iraklia::kTroopPrices, view->turn_recruited, spawn_n);
+                const auto cost = iraklia::recruit_cost(iraklia::kFleetPrices, view->turn_recruited, spawn_n);
                 ImGui::Text("Coût total : %d PO (maximum %d d'un coup)", cost.value_or(0), max_n);
                 ImGui::BeginDisabled(!cost || *cost > gold);
                 if (ImGui::Button("Recruter")) {
-                    if (fleets) send_action(act::recruit_fleets(seat, std::vector<iraklia::Hex>(static_cast<std::size_t>(spawn_n), spawn_hex)));
-                    else send_action(act::recruit_troops(seat, std::vector<int>(static_cast<std::size_t>(spawn_n), spawn_island)));
+                    send_action(act::recruit_fleets(seat, std::vector<iraklia::Hex>(static_cast<std::size_t>(spawn_n), spawn_hex)));
                     spawn_kind = Spawn::None;
                     ImGui::CloseCurrentPopup();
                 }
@@ -1231,10 +1247,11 @@ int main(int argc, char** argv) {
                     if (god == "ares" && troop_origin && isl && isl != *troop_origin && troop_reach.count(isl)) {
                         const auto tl = v.troops.find(*troop_origin);
                         const int n = tl == v.troops.end() ? 0 : tl->second.second;
-                        if (n > 0 && item("Déplacer les troupes ici" + std::string(n > 1 ? " (toutes : " + std::to_string(n) + ")" : "")))
+                        if (n > 0 && item("Déplacer"))
                             send_action(act::move_troops(seat, *troop_origin, isl, n));
-                        if (n > 1 && item("Déplacer une seule troupe ici"))
-                            send_action(act::move_troops(seat, *troop_origin, isl, 1));
+                        if (n > 1 && item("Déplacer une partie de l'armée…")) {  // les autres restent sur place
+                            tpart_origin = *troop_origin; tpart_dest = isl; tpart_total = n; tpart_n = 1; open_tpart = true;
+                        }
                     }
                     const auto me = v.player(seat);
                     const int gold = me && me->gold ? *me->gold : 0;
@@ -1276,12 +1293,6 @@ int main(int argc, char** argv) {
                             ++shown;
                             if (ImGui::MenuItem(("Recruter une troupe ici (" + price + ")").c_str(), nullptr, false, *one <= gold))
                                 send_action(act::recruit_troops(seat, {isl}));
-                            if (iraklia::recruit_cost(iraklia::kTroopPrices, v.turn_recruited, 2) && res.troops > 1) {
-                                ++shown;
-                                if (ImGui::MenuItem("Recruter plusieurs troupes ici…")) {
-                                    spawn_kind = Spawn::Troops; spawn_island = isl; spawn_n = 2; open_spawn = true;
-                                }
-                            }
                         }
                     }
                     if (isl && god != "apollo" && !god.empty() && owner_of(isl) == seat) {
