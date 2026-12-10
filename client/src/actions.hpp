@@ -111,9 +111,15 @@ inline json kraken_effect(Hex start, const std::vector<Hex>& path = {}) {
     return effect("KrakenEffect", {{"start", hex(start)}, {"path", list}});
 }
 inline json cyclops_effect(int island, int slot, const std::string& building,
-                           std::optional<int> metropolis_island = std::nullopt) {
+                           std::optional<int> metropolis_island = std::nullopt,
+                           const std::vector<std::pair<int, int>>& remove = {}) {
     json j = effect("CyclopsEffect", {{"island", island}, {"slot", slot}, {"building", building}});
     if (metropolis_island) j["metropolis_island"] = *metropolis_island;
+    if (!remove.empty()) {
+        json list = json::array();
+        for (const auto& [i, sl] : remove) list.push_back(json::array({i, sl}));
+        j["remove"] = list;
+    }
     return j;
 }
 // Une entrée par flotte / troupe revendue.

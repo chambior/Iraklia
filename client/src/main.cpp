@@ -257,6 +257,9 @@ int main(int argc, char** argv) {
         bool philosopher = false;      // sinon : 4e bâtiment (île/emplacement/type déjà choisis)
         int island = 0, slot = 0, target = 0;
         std::string kind;
+        bool cyclops = false;          // le 4e type vient d'un remplacement (Cyclope) : l'ancien bâtiment disparaît
+        int old_slot_card = 0;         // emplacement de la carte Cyclope sur la piste
+        std::string chimera;           // Chimère copiant le Cyclope
         std::map<std::string, int> pick;  // type -> candidat à retirer quand plusieurs exemplaires existent
     } metro;
     int auto_recruit_key = -1;  // (cycle, rang d'action) du dernier recrutement offert déjà envoyé
@@ -361,7 +364,8 @@ int main(int argc, char** argv) {
             if (owner != seat) continue;
             if (const auto bs = view->buildings.find(i2); bs != view->buildings.end())
                 for (std::size_t sl = 0; sl < bs->second.size(); ++sl)
-                    if (bs->second[sl] && *bs->second[sl] != "metropolis") cand[*bs->second[sl]].emplace_back(i2, static_cast<int>(sl));
+                    if (metro.cyclops && i2 == metro.island && static_cast<int>(sl) == metro.slot) continue;  // remplacé
+                    else if (bs->second[sl] && *bs->second[sl] != "metropolis") cand[*bs->second[sl]].emplace_back(i2, static_cast<int>(sl));
         }
         cand[metro.kind].emplace_back(metro.island, metro.slot);
         return cand;
@@ -961,7 +965,7 @@ int main(int argc, char** argv) {
             auto cand = metro_candidates();  // bâtiments d'un type, dont celui qu'on vient de poser
             ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Always);
             ImGui::Begin("##metropole", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
-            ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, metro.philosopher ? "4e philosophe : une Métropole apparaît" : "Les 4 bâtiments sont réunis : une Métropole apparaît");
+            ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, metro.philosopher ? "4e philosophe : une Métropole apparaît" : metro.cyclops ? "Cyclope : les 4 bâtiments sont réunis, une Métropole apparaît" : "Les 4 bâtiments sont réunis : une Métropole apparaît");
             ImGui::TextUnformatted("Choisissez son île (clic sur une île éclairée, ou ici) :");
             for (const int i2 : islands)
                 if (ImGui::RadioButton(("Île " + std::to_string(i2)).c_str(), metro.target == i2)) metro.target = i2;
@@ -994,7 +998,11 @@ int main(int argc, char** argv) {
                     std::vector<std::pair<int, int>> remove;
                     if (need_remove)
                         for (const auto& [k, label] : kKinds) remove.push_back(cand[k][static_cast<std::size_t>(metro.pick[k])]);
-                    send_action(act::build(seat, metro.island, metro.slot, metro.target, remove));
+                    if (metro.cyclops) {
+                        json eff = act::cyclops_effect(metro.island, metro.slot, metro.kind, metro.target, remove);
+                        if (!metro.chimera.empty()) eff = act::chimera_effect(metro.chimera, std::move(eff));
+                        send_action(act::buy_creature(seat, metro.old_slot_card, std::move(eff)));
+                    } else send_action(act::build(seat, metro.island, metro.slot, metro.target, remove));
                 }
                 metro = {};
             }
@@ -1217,9 +1225,23 @@ int main(int argc, char** argv) {
                         for (const auto& [key, label] : kBuildings) {
                             const auto cur = bs != view->buildings.end() ? bs->second[static_cast<std::size_t>(pending.island_b)] : std::nullopt;
                             if (cur && *cur == key) continue;
-                            if (ImGui::Button(label)) buy(act::cyclops_effect(pending.island_a, pending.island_b, key));
+                            if (!ImGui::Button(label)) continue;
+                            std::set<std::string> kinds{key};  // types présents après le remplacement
+                            for (const auto& [i2, owner] : view->island_owner)
+                                if (owner == seat)
+                                    if (const auto b2 = view->buildings.find(i2); b2 != view->buildings.end())
+                                        for (std::size_t sl = 0; sl < b2->second.size(); ++sl)
+                                            if (b2->second[sl] && !(i2 == pending.island_a && static_cast<int>(sl) == pending.island_b)) kinds.insert(*b2->second[sl]);
+                            if (kinds.count("port") && kinds.count("fortress") && kinds.count("temple") && kinds.count("university")) {
+                                const int card = pending.slot;
+                                const std::string chim = pending.chimera_pick;
+                                metro = {}; metro.active = true; metro.cyclops = true;
+                                metro.island = pending.island_a; metro.slot = pending.island_b; metro.kind = key;
+                                metro.old_slot_card = card; metro.chimera = chim;
+                                pending = {};
+                            } else buy(act::cyclops_effect(pending.island_a, pending.island_b, key));
                         }
-                        ImGui::TextDisabled("(Si les 4 types sont réunis, utilisez la saisie JSON pour la Métropole.)");
+                        ImGui::TextDisabled("Si cela réunit les 4 types, vous choisirez ensuite l'île de la Métropole.");
                     }
                 }
             } else if (id == "sphinx") {

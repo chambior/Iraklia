@@ -45,6 +45,7 @@ int main() {
         {"buy_siren", a::buy_creature(2, 2, a::siren_effect({3, 4}, Hex{5, 6}))},
         {"buy_kraken", a::buy_creature(2, 0, a::kraken_effect({3, 4}, {{4, 4}, {5, 5}}))},
         {"buy_cyclops", a::buy_creature(2, 1, a::cyclops_effect(3, 0, "port"))},
+        {"buy_cyclops_metropolis", a::buy_creature(2, 1, a::cyclops_effect(3, 0, "port", 5, {{3, 0}, {4, 1}, {4, 0}, {5, 1}}))},
         {"buy_sphinx", a::buy_creature(2, 2, a::sphinx_effect({{3, 4}}, {5, 6}, 1, 0))},
         {"buy_sylph", a::buy_creature(2, 0, a::sylph_effect({a::move_fleets(2, {3, 4}, 1, {{{4, 4}, 0, 0}})}))},
         {"buy_chimera", a::buy_creature(2, 1, a::chimera_effect("harpy", a::harpy_effect(5)))},
