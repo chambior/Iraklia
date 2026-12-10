@@ -257,7 +257,7 @@ int main(int argc, char** argv) {
         if (log.size() > 200) log.erase(log.begin());
         if (logfile) { logfile << s << '\n'; logfile.flush(); }
     };
-    bool panel_open = !hide_panels, log_open = !hide_panels;  // panneau de gauche et journal repliables (F2 / F3)
+    bool panel_open = !hide_panels, log_open = !hide_panels;  // panneau de gauche et journal repliables ensemble (F1)
     auto panel_w = [&] { return panel_open ? kPanelW : 0.f; };
     auto log_h = [&] { return log_open ? kLogH : 0.f; };
     auto track_w = [&] { return std::clamp(static_cast<float>(window.getSize().x) * 0.30f, kTrackMin, 680.f); };
@@ -416,9 +416,8 @@ int main(int argc, char** argv) {
         while (const auto event = window.pollEvent()) {
             ImGui::SFML::ProcessEvent(window, *event);
             if (event->is<sf::Event::Closed>()) window.close();
-            if (const auto* key = event->getIf<sf::Event::KeyPressed>();
-                key && (key->code == sf::Keyboard::Key::F2 || key->code == sf::Keyboard::Key::F3)) {
-                (key->code == sf::Keyboard::Key::F2 ? panel_open : log_open) ^= true;
+            if (const auto* key = event->getIf<sf::Event::KeyPressed>(); key && key->code == sf::Keyboard::Key::F1) {
+                panel_open = log_open = !panel_open;  // F1 : panneau de gauche et journal, ensemble
                 refit();
             }
             if (const auto* key = event->getIf<sf::Event::KeyPressed>(); key && key->code == sf::Keyboard::Key::F11) {
@@ -780,16 +779,6 @@ int main(int argc, char** argv) {
         if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) ImGui::SetScrollHereY(1.f);
         ImGui::End();
 
-        // Boutons de repli (coin haut droit) : panneau de gauche et journal.
-        ImGui::SetNextWindowPos({static_cast<float>(ws.x) - 8.f, 6.f}, ImGuiCond_Always, {1.f, 0.f});
-        ImGui::SetNextWindowBgAlpha(0.35f);
-        ImGui::Begin("##panels", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                                              ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoFocusOnAppearing);
-        if (ImGui::SmallButton(panel_open ? "Panneau [F2] -" : "Panneau [F2] +")) { panel_open = !panel_open; refit(); }
-        ImGui::SameLine();
-        if (ImGui::SmallButton(log_open ? "Journal [F3] -" : "Journal [F3] +")) { log_open = !log_open; refit(); }
-        ImGui::End();
-
         // --- Déplacement case par case : lâcher / ramasser -----------------------------------------
         if (session.active && !(view && view->phase == "actions" && view->actor() == seat && view->acting_god() == std::optional<std::string>("poseidon")))
             session = {};
@@ -879,7 +868,7 @@ int main(int argc, char** argv) {
         }
         hover_option = -1;
         if (combat.show && view) {
-            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, 40.f}, ImGuiCond_Always, {1.f, 0.f});
+            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, 12.f}, ImGuiCond_Always, {1.f, 0.f});
             ImGui::SetNextWindowSize({440.f, 0.f});
             bool open = true;
             ImGui::Begin("Combat", &open, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
