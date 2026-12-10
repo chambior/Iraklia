@@ -1006,8 +1006,8 @@ int main(int argc, char** argv) {
         if (session.active && !(view && view->phase == "actions" && view->actor() == seat && view->acting_god() == std::optional<std::string>("poseidon")))
             session = {};
         if (session.active && view) {
-            ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Always);
-            ImGui::Begin("##session", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
+            ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Appearing);
+            ImGui::Begin("##session", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
             ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Déplacement : %d navire(s) emmené(s), case %zu/3", session.carried, session.steps.size());
             if (session.steps.empty()) {
                 ImGui::TextUnformatted("Clic droit sur une mer voisine (cases éclairées) : « Avancer ici ».");
@@ -1089,8 +1089,8 @@ int main(int argc, char** argv) {
             if (metro.target == 0 && islands.size() == 1) metro.target = islands.front();
             static const std::pair<const char*, const char*> kKinds[] = {{"port", "Port"}, {"fortress", "Forteresse"}, {"temple", "Temple"}, {"university", "Université"}};
             auto cand = metro_candidates();  // bâtiments d'un type, dont celui qu'on vient de poser
-            ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Always);
-            ImGui::Begin("##metropole", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
+            ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Appearing);
+            ImGui::Begin("##metropole", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
             ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, metro.philosopher ? "4e philosophe : une Métropole apparaît" : metro.cyclops ? "Cyclope : les 4 bâtiments sont réunis, une Métropole apparaît" : "Les 4 bâtiments sont réunis : une Métropole apparaît");
             ImGui::TextUnformatted("Choisissez son île (clic sur une île éclairée, ou ici) :");
             for (const int i2 : islands)
@@ -1198,10 +1198,10 @@ int main(int argc, char** argv) {
         }
         hover_option = -1;
         if (combat.show && view) {
-            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, 12.f}, ImGuiCond_Always, {1.f, 0.f});
+            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, 12.f}, ImGuiCond_Appearing, {1.f, 0.f});
             ImGui::SetNextWindowSize({440.f, 0.f});
             bool open = true;
-            ImGui::Begin("Combat", &open, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
+            ImGui::Begin("Combat", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
             const bool sea = combat.kind == "sea";
             if (sea) ImGui::TextColored({1.f, 0.5f, 0.4f, 1.f}, "Combat naval en (%d, %d)", combat.where.at(0).get<int>(), combat.where.at(1).get<int>());
             else ImGui::TextColored({1.f, 0.5f, 0.4f, 1.f}, "Combat terrestre : île %d", combat.where.get<int>());
@@ -1275,8 +1275,8 @@ int main(int argc, char** argv) {
 
         // --- Guide d'appel d'une créature ---------------------------------------------------------------
         if (pending.active && view) {
-            ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Always);
-            ImGui::Begin("##appel", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
+            ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Appearing);
+            ImGui::Begin("##appel", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
             const std::string& id = pending.id;
             ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Appel : %s (%d PO)", iraklia::creature_name(id).c_str(), creature_price(pending.slot));
             auto players_buttons = [&](auto&& on_pick) {
