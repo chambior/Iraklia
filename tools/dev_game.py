@@ -46,6 +46,7 @@ def main() -> None:
     parser.add_argument("--bots", type=int, default=4)
     parser.add_argument("--delay", type=float, default=0.6, help="pause des robots entre coups (s)")
     parser.add_argument("--no-client", action="store_true", help="ne pas lancer le client")
+    parser.add_argument("--scenario", choices=["poseidon"], help="situation préparée : voir tools/dev_scenario_server.py")
     args = parser.parse_args()
 
     python, client = server_python(), client_exe()
@@ -58,7 +59,8 @@ def main() -> None:
     try:
         children.append(
             subprocess.Popen(
-                [str(python), "-m", "iraklia.server", "--port", str(args.port)],
+                [str(python), *(["../tools/dev_scenario_server.py", "--scenario", args.scenario] if args.scenario
+                                else ["-m", "iraklia.server"]), "--port", str(args.port)],
                 cwd=ROOT / "server",
                 stdout=server_log,
                 stderr=subprocess.STDOUT,
