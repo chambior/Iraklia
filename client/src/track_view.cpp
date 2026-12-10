@@ -114,6 +114,28 @@ void draw_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r, bool
     }
 }
 
+// Opacité à la fraction f (0..1) de la largeur de la bande : pleine jusqu'à 62 %, puis une descente douce
+// (smoothstep) jusqu'à 0 au bord. Les bandeaux sous les noms suivent la même courbe.
+float fade_alpha(float f) {
+    if (f <= 0.62f) return 1.f;
+    const float u = (f - 0.62f) / 0.38f;
+    return 1.f - u * u * (3.f - 2.f * u);
+}
+
+// Bandeau sombre horizontal qui suit le fondu du portrait (opaque à gauche, transparent à droite).
+void draw_fade_band(sf::RenderTarget& t, sf::FloatRect r, std::uint8_t max_alpha) {
+    constexpr int kN = 16;
+    sf::VertexArray va(sf::PrimitiveType::TriangleStrip, 2 * (kN + 1));
+    for (int i = 0; i <= kN; ++i) {
+        const float f = static_cast<float>(i) / static_cast<float>(kN);
+        const sf::Color c(10, 7, 6, static_cast<std::uint8_t>(static_cast<float>(max_alpha) * fade_alpha(f)));
+        const float x = r.position.x + f * r.size.x;
+        va[static_cast<std::size_t>(2 * i)] = {{x, r.position.y}, c};
+        va[static_cast<std::size_t>(2 * i + 1)] = {{x, r.position.y + r.size.y}, c};
+    }
+    t.draw(va);
+}
+
 // Illustration en bande : visage en haut, opacité pleine sur 30 % de la largeur puis fondu jusqu'à 0 au bord droit.
 void draw_fade_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r, float dim) {
     const auto ts = tex.getSize();
@@ -121,14 +143,14 @@ void draw_fade_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r,
     const float th = std::min(static_cast<float>(ts.y), tw * r.size.y / r.size.x);
     const float ty = static_cast<float>(ts.y) * 0.02f;
     const auto shade = static_cast<std::uint8_t>(255.f * dim);
-    constexpr std::array<float, 3> cols = {0.f, 0.82f, 1.f};  // opaque, puis un fondu court au bord droit
-    sf::VertexArray va(sf::PrimitiveType::TriangleStrip, 6);
-    for (std::size_t i = 0; i < cols.size(); ++i) {
-        const float f = cols[i];
-        const sf::Color c(shade, shade, shade, i + 1 == cols.size() ? 0 : 255);
+    constexpr int kN = 16;
+    sf::VertexArray va(sf::PrimitiveType::TriangleStrip, 2 * (kN + 1));
+    for (int i = 0; i <= kN; ++i) {
+        const float f = static_cast<float>(i) / static_cast<float>(kN);
+        const sf::Color c(shade, shade, shade, static_cast<std::uint8_t>(255.f * fade_alpha(f)));
         const float x = r.position.x + f * r.size.x;
-        va[2 * i] = {{x, r.position.y}, c, {f * tw, ty}};
-        va[2 * i + 1] = {{x, r.position.y + r.size.y}, c, {f * tw, ty + th}};
+        va[static_cast<std::size_t>(2 * i)] = {{x, r.position.y}, c, {f * tw, ty}};
+        va[static_cast<std::size_t>(2 * i + 1)] = {{x, r.position.y + r.size.y}, c, {f * tw, ty + th}};
     }
     sf::RenderStates st;
     st.texture = &tex;
@@ -314,7 +336,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     {
         const sf::FloatRect ar({g.apollo.position.x + 2.f, g.apollo.position.y + 2.f}, {g.art_w, g.apollo.size.y - 4.f});
         if (const auto* tex = art("apollo")) draw_fade_art(t, *tex, ar, 1.f);
-        rect(t, {{ar.position.x, ar.position.y + ar.size.y - 38.f}, {ar.size.x * 0.82f, 38.f}}, sf::Color(15, 10, 8, 150), sf::Color::Transparent);
+        draw_fade_band(t, {{ar.position.x, ar.position.y + ar.size.y - 38.f}, {ar.size.x, 38.f}}, 170);
         text_right(t, font, "Apollon", {ar.position.x + ar.size.x - 6.f, ar.position.y + ar.size.y - 26.f}, 14, gold, true);
         text_right(t, font, "gratuit", {ar.position.x + ar.size.x - 6.f, ar.position.y + ar.size.y - 10.f}, 11, {200, 180, 150});
     }
@@ -379,7 +401,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         } else {
             disc(t, {art_r.position.x + art_r.size.x / 2.f, cy}, 22.f, in_play ? god_color(god) : sf::Color(70, 70, 70), gold, 2.5f);
         }
-        rect(t, {{art_r.position.x, art_r.position.y + art_r.size.y - 26.f}, {art_r.size.x * 0.82f, 26.f}}, sf::Color(15, 10, 8, 150), sf::Color::Transparent);
+        draw_fade_band(t, {{art_r.position.x, art_r.position.y + art_r.size.y - 26.f}, {art_r.size.x, 26.f}}, 170);
         text_right(t, font, god_name(god), {art_r.position.x + art_r.size.x - 6.f, art_r.position.y + art_r.size.y - 12.f}, 14,
                    in_play ? sf::Color(240, 232, 214) : sf::Color(130, 130, 130), true);
         if (!in_play) continue;

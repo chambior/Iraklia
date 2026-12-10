@@ -1,4 +1,4 @@
-"""Réduit les illustrations de `ressources/` en `client/assets/art/<id>.png` (360 px de large).
+"""Réduit les illustrations de `ressources/` en `client/assets/art/<id>.png` (360 px de large ; le canal alpha des images détourées est conservé).
 
 Les images sources (1664x2432) sont trop lourdes pour le client ; l'identifiant de sortie est celui
 du protocole (`siren`, `apollo`, ...). Le dossier de sortie est ignoré par git : la provenance des
@@ -30,7 +30,7 @@ def main(src: Path, dst: Path) -> int:
             print("ignoré :", f.name)
             continue
         with Image.open(f) as im:
-            im.convert("RGB").resize((360, round(360 * im.height / im.width)), Image.LANCZOS).save(
+            im.convert("RGBA" if "A" in im.getbands() else "RGB").resize((360, round(360 * im.height / im.width)), Image.LANCZOS).save(
                 dst / f"{key}.png", optimize=True)
         n += 1
     print(n, "illustrations ->", dst)
