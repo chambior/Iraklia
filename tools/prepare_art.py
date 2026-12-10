@@ -246,8 +246,9 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
                 im.convert("RGB").resize((512, 512), Image.LANCZOS).save(dst / f"{out}.png", optimize=True)
     crops = json.loads(crops_file.read_text(encoding="utf-8")) if crops_file.exists() else {}
     cells: list[tuple[str, Image.Image, Image.Image]] = []
-    for f in sorted(src.glob("*_x2*.png")):
-        key = NAMES.get(f.name.removesuffix(".png").removesuffix("_corrected").removesuffix("_x2"))
+    # La variante « _nosun » (sans halo solaire) passe en dernier, donc l'emporte sur la version de base.
+    for f in sorted(src.glob("*_x2*.png"), key=lambda p: (p.name.endswith("_nosun.png"), p.name)):
+        key = NAMES.get(f.name.removesuffix(".png").removesuffix("_nosun").removesuffix("_corrected").removesuffix("_x2"))
         if key is None:
             print("ignoré :", f.name)
             continue
