@@ -2,7 +2,7 @@
 
 Chaque image est recadrée selon `tools/art_crops.json` : `{"id": {"x": 0.5, "y": 0.25, "zoom": 1.4}}`
 (x, y : centre du cadrage en fraction de l'image ; zoom 1 = toute la largeur). Les créatures sortent
-en 6:5 (cartes de la piste), les dieux en 3:4 (bandes de portrait). Sans entrée, un cadrage par
+en 17:20 (cartes de la piste, hautes depuis que l'ordre du tour est à gauche), les dieux en 3:4 (bandes de portrait). Sans entrée, un cadrage par
 défaut est utilisé. Une planche-contact `client/assets/art/_contact.png` montre, pour chaque image,
 la source avec son cadre rouge et le résultat : on ajuste le JSON, on relance, on regarde.
 
@@ -28,7 +28,7 @@ NAMES = {
     "dryade": "dryad", "kraken": "kraken",
 }
 GODS = {"apollo", "zeus", "ares", "athena", "poseidon", "hades"}
-ASPECT = {"god": 3 / 4, "creature": 6 / 5}  # largeur / hauteur de sortie
+ASPECT = {"god": 3 / 4, "creature": 17 / 20}  # largeur / hauteur de sortie
 OUT_W = {"god": 360, "creature": 480}
 DEFAULTS = {"god": {"x": 0.5, "y": 0.4, "zoom": 1.0}, "creature": {"x": 0.5, "y": 0.28, "zoom": 1.5}}
 
