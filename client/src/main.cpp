@@ -329,6 +329,12 @@ int main(int argc, char** argv) {
         cand[metro.kind].emplace_back(metro.island, metro.slot);
         return cand;
     };
+    // Réserve commune de prêtres (16, miroir de moves.PRIEST_POOL) : plus rien à recruter quand elle est vide.
+    auto priests_left = [&]() {
+        int used = 0;
+        if (view) for (const auto& pl : view->players) used += pl.priests;
+        return 16 - used;
+    };
     // Zeus / Athéna : une unité de plus (4 PO). Le 4e philosophe devient une Métropole : choix de l'île d'abord.
     auto recruit_mind = [&](const std::string& god) {
         if (!view) return;
@@ -916,7 +922,8 @@ int main(int argc, char** argv) {
         if (view && view->phase == "actions" && view->actor() == seat && !view->battle && !metro.active) {
             const std::string g = view->acting_god().value_or("");
             const int key = view->cycle * 1000 + view->action_cursor;
-            if ((g == "zeus" || g == "athena") && view->turn_recruited == 0 && key != auto_recruit_key && !awaiting_reply) {
+            if ((g == "zeus" || g == "athena") && view->turn_recruited == 0 && key != auto_recruit_key && !awaiting_reply &&
+                (g != "zeus" || priests_left() > 0)) {
                 auto_recruit_key = key;
                 recruit_mind(g);
             }
@@ -1467,7 +1474,7 @@ int main(int argc, char** argv) {
                     if (god == "zeus" || god == "athena") {  // prêtre / philosophe supplémentaire (le premier arrive tout seul)
                         const auto cost = god == "zeus" ? iraklia::recruit_cost(iraklia::kPriestPrices, v.turn_recruited, 1)
                                                         : iraklia::recruit_cost(iraklia::kPhilosopherPrices, v.turn_recruited, 1);
-                        if (cost) {
+                        if (cost && (god != "zeus" || priests_left() > 0)) {
                             ++shown;
                             const std::string what = god == "zeus" ? "un prêtre" : "un philosophe";
                             if (ImGui::MenuItem(("Recruter " + what + " (" + (*cost ? std::to_string(*cost) + " PO" : std::string("gratuit")) + ")").c_str(), nullptr, false, *cost <= gold))
@@ -1721,7 +1728,7 @@ int main(int argc, char** argv) {
                 const auto cost = g == "zeus" ? iraklia::recruit_cost(iraklia::kPriestPrices, view->turn_recruited, 1)
                                               : iraklia::recruit_cost(iraklia::kPhilosopherPrices, view->turn_recruited, 1);
                 const auto me = view->player(seat);
-                if (cost && *cost > 0) {
+                if (cost && *cost > 0 && (g != "zeus" || priests_left() > 0)) {
                     const float by = static_cast<float>(window.getSize().y) - log_h() - kEndBar - 8.f;
                     ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, by}, ImGuiCond_Always, {1.f, 1.f});
                     ImGui::PushStyleColor(ImGuiCol_WindowBg, {0.f, 0.f, 0.f, 0.f});
@@ -1768,6 +1775,42 @@ int main(int argc, char** argv) {
             ImGui::PopStyleColor(2);
         }
         if (open_end_from_menu) { ask_end_turn(); open_end_from_menu = false; }
+        // --- Fin de partie : fenêtre de victoire ; annonce quand un joueur a de quoi gagner à la fin du cycle ----
+        static bool victory_shown = false;
+        if (view && view->phase == "finished" && !victory_shown) { victory_shown = true; ImGui::OpenPopup("Victoire"); }
+        if (view && view->phase != "finished") victory_shown = false;
+        ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) / 2.f, static_cast<float>(window.getSize().y) / 3.f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+        if (ImGui::BeginPopupModal("Victoire", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            if (view) {
+                for (const int w : view->winners) {
+                    ImGui::PushStyleColor(ImGuiCol_Text, imcolor(w));
+                    ImGui::SetWindowFontScale(1.6f);
+                    ImGui::Text(w == seat ? "VICTOIRE ! Vous avez gagné (joueur %d)" : "Victoire du joueur %d", w);
+                    ImGui::SetWindowFontScale(1.f);
+                    ImGui::PopStyleColor();
+                }
+                ImGui::TextDisabled("Règle : 2 Métropoles à la fin d'un cycle (3 à 2 joueurs) ; à égalité, le plus de PO.");
+            }
+            if (ImGui::Button("OK##victoire", {120.f, 0.f})) ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
+        if (view && view->phase == "actions" && board) {
+            const int target = view->players.size() == 2 ? 3 : 2;
+            std::map<int, int> metros;
+            for (const auto& [isl2, slots] : view->buildings) {
+                const auto o = view->island_owner.find(isl2);
+                if (o == view->island_owner.end()) continue;
+                for (const auto& b : slots) if (b && *b == "metropolis") ++metros[o->second];
+            }
+            for (const auto& [pl, n] : metros)
+                if (n >= target) {
+                    ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) / 2.f + 150.f, 8.f}, ImGuiCond_Always, {0.5f, 0.f});
+                    ImGui::Begin(("##annonce" + std::to_string(pl)).c_str(), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs);
+                    ImGui::TextColored(imcolor(pl), "%s %d Métropoles : victoire à la fin du cycle (le plus de PO départage)", pl == seat ? "Vous avez" : ("Le joueur " + std::to_string(pl) + " a").c_str(), n);
+                    ImGui::End();
+                }
+        }
+
         // --- Refus du serveur : fenêtre bien visible, à valider ------------------------------------------
         if (open_errors) { ImGui::OpenPopup("Action refusée"); open_errors = false; }
         ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) / 2.f, static_cast<float>(window.getSize().y) / 3.f}, ImGuiCond_Appearing, {0.5f, 0.5f});
