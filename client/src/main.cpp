@@ -196,6 +196,18 @@ int main(int argc, char** argv) {
         bool active = false;
         int slot = 0, step = 0, island_a = 0, island_b = 0, count = 1, target = 0;
         std::string id;
+        std::string chimera_pick;  // Chimère : créature copiée (l'effet est alors enveloppé dans ChimeraEffect)
+        std::string building;      // Cyclope : bâtiment de remplacement
+        // Sphinx : unités revendues
+        std::map<iraklia::Hex, int> sph_fleets;
+        std::map<int, int> sph_troops;
+        int sph_priests = 0, sph_philos = 0;
+        // Sylphe : déplacements déjà prêts (actions MoveFleets) et déplacement en cours
+        std::vector<json> syl_moves;
+        int syl_used = 0, syl_count = 1;
+        bool syl_has_origin = false;
+        iraklia::Hex syl_origin{}, syl_pos{};
+        std::vector<act::Step> syl_steps;
     } pending;
     // Déplacement case par case d'une flotte (jusqu'à 3 cases pour 1 PO) avec « lâcher » / « ramasser ».
     struct MoveSession {
@@ -266,13 +278,57 @@ int main(int argc, char** argv) {
         return std::max(1, base - std::max(0, temples - view->turn_temple_used));
     };
     auto creature_supported = [](const std::string& id) {
-        for (const char* ok : {"fates", "griffin", "dryad", "satyr", "harpy", "giant", "minotaur", "medusa", "chiron", "pegasus", "siren", "kraken"})
+        for (const char* ok : {"fates", "griffin", "dryad", "satyr", "harpy", "giant", "minotaur", "medusa", "chiron", "pegasus", "siren", "kraken", "cyclops", "sphinx", "sylph", "chimera", "polyphemus"})
             if (id == ok) return true;
         return false;
     };
     auto buy = [&](json effect_json) {
+        if (!pending.chimera_pick.empty()) effect_json = act::chimera_effect(pending.chimera_pick, std::move(effect_json));
         send_action(act::buy_creature(seat, pending.slot, std::move(effect_json)));
         pending = {};
+    };
+    static constexpr int kNx[6] = {1, -1, 0, 0, 1, -1}, kNy[6] = {0, 0, 1, -1, 1, -1};
+    // Polyphème : repousse chaque flotte du rivage vers une case voisine libre (le serveur revérifie).
+    auto polyphemus_pushes = [&](int island) {
+        std::vector<std::pair<iraklia::Hex, std::optional<iraklia::Hex>>> out;
+        if (!view || !board) return out;
+        const auto clash = std::find_if(view->figurines.begin(), view->figurines.end(), [&](const auto& f) { return f.island == island; });
+        if (clash != view->figurines.end()) return out;  // deux figurines sur une île s'annulent
+        std::set<int> poly_islands{island};
+        for (const auto& f : view->figurines) if (f.creature == "polyphemus") poly_islands.insert(f.island);
+        std::set<iraklia::Hex> shore, mine;
+        for (const int isl : poly_islands) {
+            const auto it = board->islands.find(isl);
+            if (it == board->islands.end()) continue;
+            for (const auto& t : it->second.tiles)
+                for (int i = 0; i < 6; ++i) {
+                    const iraklia::Hex n{t.x + kNx[i], t.y + kNy[i]};
+                    const auto* nt = board->tile_at(n);
+                    if (nt && !nt->land) { shore.insert(n); if (isl == island) mine.insert(n); }
+                }
+        }
+        auto fleets = view->fleets;
+        for (const auto& origin : mine) {
+            const auto f = fleets.find(origin);
+            if (f == fleets.end()) continue;
+            const int owner = f->second.first, count = f->second.second;
+            fleets.erase(f);
+            std::optional<iraklia::Hex> dest;
+            for (int i = 0; i < 6 && !dest; ++i) {
+                const iraklia::Hex n{origin.x + kNx[i], origin.y + kNy[i]};
+                const auto* nt = board->tile_at(n);
+                if (!nt || nt->land || shore.count(n) || (view->kraken && *view->kraken == n)) continue;
+                const auto there = fleets.find(n);
+                if (there != fleets.end() && there->second.first != owner) continue;
+                dest = n;
+            }
+            if (dest) {
+                auto& slot = fleets[*dest];
+                slot = {owner, slot.second + count};
+            }
+            out.emplace_back(origin, dest);
+        }
+        return out;
     };
     // Un clic du plateau pendant l'appel d'une créature.
     auto pending_click = [&](iraklia::Hex h) {
@@ -301,6 +357,25 @@ int main(int argc, char** argv) {
             else say("Sirène : cliquez une flotte adverse isolée.");
         } else if (id == "kraken") {
             if (t && !t->land) buy(act::kraken_effect(h)); else say("Kraken : cliquez une case de mer.");
+        } else if (id == "cyclops") {
+            if (isl && view->island_owner.count(isl) && view->island_owner.at(isl) == seat) { pending.island_a = isl; pending.step = 1; }
+            else say("Cyclope : cliquez une de vos îles.");
+        } else if (id == "polyphemus") {
+            if (isl) buy(act::polyphemus_effect(isl, polyphemus_pushes(isl))); else say("Cliquez l'île où poser Polyphème.");
+        } else if (id == "sylph") {
+            const auto f = view->fleets.find(h);
+            if (!pending.syl_has_origin) {
+                if (f != view->fleets.end() && f->second.first == seat) {
+                    pending.syl_has_origin = true; pending.syl_origin = pending.syl_pos = h;
+                    pending.syl_count = f->second.second; pending.syl_steps.clear();
+                } else say("Sylphe : cliquez d'abord une de vos flottes.");
+            } else {
+                bool adjacent = false;
+                for (int i = 0; i < 6; ++i) adjacent = adjacent || iraklia::Hex{pending.syl_pos.x + kNx[i], pending.syl_pos.y + kNy[i]} == h;
+                if (t && !t->land && adjacent && pending.syl_used + static_cast<int>(pending.syl_steps.size()) < 10) {
+                    pending.syl_steps.push_back({h, 0, 0}); pending.syl_pos = h;
+                } else say("Sylphe : cliquez une case de mer voisine (10 cases au total).");
+            }
         } else if (id == "satyr" && pending.step == 1) {
             if (isl && view->island_owner.count(isl) && view->island_owner.at(isl) == seat) buy(act::satyr_effect(pending.target, isl));
             else say("Cliquez une de vos îles pour la Métropole.");
@@ -879,6 +954,91 @@ int main(int argc, char** argv) {
                 }
             } else if (id == "siren") ImGui::TextUnformatted("Cliquez une flotte adverse isolée.");
             else if (id == "kraken") ImGui::TextUnformatted("Cliquez la case de mer où plonger le Kraken.");
+            else if (id == "polyphemus") ImGui::TextUnformatted("Cliquez l'île où poser Polyphème : les flottes du rivage seront repoussées.");
+            else if (id == "chimera") {
+                ImGui::TextUnformatted("Quelle carte de la défausse copier ?");
+                std::set<std::string> seen;
+                for (const auto& d : view->creature_discard)
+                    if (d != "chimera" && creature_supported(d) && seen.insert(d).second && ImGui::Button(iraklia::creature_name(d).c_str())) {
+                        pending.chimera_pick = d; pending.id = d; pending.step = 0;
+                    }
+                if (seen.empty()) ImGui::TextDisabled("Aucune carte copiable dans la défausse.");
+            } else if (id == "cyclops") {
+                static const std::pair<const char*, const char*> kBuildings[] = {{"port", "Port"}, {"fortress", "Forteresse"}, {"temple", "Temple"}, {"university", "Université"}};
+                if (pending.step == 0) ImGui::TextUnformatted("Cliquez l'île (à vous) du bâtiment à remplacer.");
+                else {
+                    ImGui::Text("Île %d : quel bâtiment remplacer ?", pending.island_a);
+                    const auto bs = view->buildings.find(pending.island_a);
+                    if (bs != view->buildings.end() && pending.step == 1) {
+                        for (std::size_t i = 0; i < bs->second.size(); ++i)
+                            if (bs->second[i] && *bs->second[i] != "metropolis" && ImGui::Button((*bs->second[i] + "##c" + std::to_string(i)).c_str())) {
+                                pending.island_b = static_cast<int>(i); pending.step = 2;
+                            }
+                    } else if (pending.step == 2) {
+                        ImGui::Text("Emplacement %d : remplacer par…", pending.island_b);
+                        for (const auto& [key, label] : kBuildings) {
+                            const auto cur = bs != view->buildings.end() ? bs->second[static_cast<std::size_t>(pending.island_b)] : std::nullopt;
+                            if (cur && *cur == key) continue;
+                            if (ImGui::Button(label)) buy(act::cyclops_effect(pending.island_a, pending.island_b, key));
+                        }
+                        ImGui::TextDisabled("(Si les 4 types sont réunis, utilisez la saisie JSON pour la Métropole.)");
+                    }
+                }
+            } else if (id == "sphinx") {
+                ImGui::TextUnformatted("Revendre à 2 PO l'unité :");
+                const auto me = view->player(seat);
+                for (const auto& [cell, f] : view->fleets)
+                    if (f.first == seat) {
+                        int& n = pending.sph_fleets[cell];
+                        ImGui::SetNextItemWidth(110);
+                        ImGui::InputInt(("Flottes en (" + std::to_string(cell.x) + "," + std::to_string(cell.y) + ")").c_str(), &n);
+                        n = std::clamp(n, 0, f.second);
+                    }
+                for (const auto& [isl, t] : view->troops)
+                    if (t.first == seat) {
+                        int& n = pending.sph_troops[isl];
+                        ImGui::SetNextItemWidth(110);
+                        ImGui::InputInt(("Troupes île " + std::to_string(isl)).c_str(), &n);
+                        n = std::clamp(n, 0, t.second);
+                    }
+                ImGui::SetNextItemWidth(110);
+                ImGui::InputInt("Prêtres", &pending.sph_priests);
+                pending.sph_priests = std::clamp(pending.sph_priests, 0, me ? me->priests : 0);
+                ImGui::SetNextItemWidth(110);
+                ImGui::InputInt("Philosophes", &pending.sph_philos);
+                pending.sph_philos = std::clamp(pending.sph_philos, 0, me ? me->philosophers : 0);
+                std::vector<iraklia::Hex> fl;
+                std::vector<int> tr;
+                for (const auto& [c, n] : pending.sph_fleets) for (int i = 0; i < n; ++i) fl.push_back(c);
+                for (const auto& [c, n] : pending.sph_troops) for (int i = 0; i < n; ++i) tr.push_back(c);
+                const int sold = static_cast<int>(fl.size() + tr.size()) + pending.sph_priests + pending.sph_philos;
+                ImGui::Text("Total : %d unité(s) = %d PO", sold, 2 * sold);
+                if (sold > 0 && ImGui::Button("Revendre")) buy(act::sphinx_effect(fl, tr, pending.sph_priests, pending.sph_philos));
+            } else if (id == "sylph") {
+                const int budget = 10 - pending.syl_used - static_cast<int>(pending.syl_steps.size());
+                ImGui::Text("Cases restantes : %d / 10 — déplacements prêts : %d", budget, static_cast<int>(pending.syl_moves.size()));
+                if (!pending.syl_has_origin) ImGui::TextUnformatted("Cliquez une de vos flottes, puis les cases de mer voisines une à une.");
+                else {
+                    const auto f = view->fleets.find(pending.syl_origin);
+                    const int have = f != view->fleets.end() ? f->second.second : 1;
+                    ImGui::Text("Flotte en (%d,%d), maintenant en (%d,%d)", pending.syl_origin.x, pending.syl_origin.y, pending.syl_pos.x, pending.syl_pos.y);
+                    if (pending.syl_steps.empty()) {
+                        ImGui::SetNextItemWidth(110);
+                        ImGui::InputInt("Navires", &pending.syl_count);
+                        pending.syl_count = std::clamp(pending.syl_count, 1, std::max(1, have));
+                    }
+                    if (!pending.syl_steps.empty() && ImGui::Button("Valider ce déplacement")) {
+                        pending.syl_moves.push_back(act::move_fleets(seat, pending.syl_origin, pending.syl_count, pending.syl_steps));
+                        pending.syl_used += static_cast<int>(pending.syl_steps.size());
+                        pending.syl_steps.clear(); pending.syl_has_origin = false;
+                    }
+                }
+                const bool ready = !pending.syl_moves.empty() || !pending.syl_steps.empty();
+                if (ready && ImGui::Button("Terminer et appeler")) {
+                    if (!pending.syl_steps.empty()) pending.syl_moves.push_back(act::move_fleets(seat, pending.syl_origin, pending.syl_count, pending.syl_steps));
+                    buy(act::sylph_effect(pending.syl_moves));
+                }
+            }
             if (ImGui::Button("Annuler")) pending = {};
             ImGui::End();
         }
