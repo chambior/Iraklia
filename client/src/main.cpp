@@ -2022,24 +2022,22 @@ int main(int argc, char** argv) {
             ImGui::PopStyleColor(2);
         }
         if (open_end_from_menu) { ask_end_turn(); open_end_from_menu = false; }
-        // --- Fin de partie : fenêtre de victoire ; annonce quand un joueur a de quoi gagner à la fin du cycle ----
-        static bool victory_shown = false;
-        if (view && view->phase == "finished" && !victory_shown) { victory_shown = true; ImGui::OpenPopup("Victoire"); }
-        if (view && view->phase != "finished") victory_shown = false;
-        ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) / 2.f, static_cast<float>(window.getSize().y) / 3.f}, ImGuiCond_Appearing, {0.5f, 0.5f});
-        if (ImGui::BeginPopupModal("Victoire", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-            if (view) {
-                for (const int w : view->winners) {
-                    ImGui::PushStyleColor(ImGuiCol_Text, imcolor(w));
-                    ImGui::SetWindowFontScale(1.6f);
-                    ImGui::Text(w == seat ? "VICTOIRE ! Vous avez gagné (joueur %d)" : "Victoire du joueur %d", w);
-                    ImGui::SetWindowFontScale(1.f);
-                    ImGui::PopStyleColor();
-                }
-                ImGui::TextDisabled("Règle : 2 Métropoles à la fin d'un cycle (3 à 2 joueurs) ; à égalité, le plus de PO.");
-            }
-            if (ImGui::Button("OK##victoire", {120.f, 0.f})) ImGui::CloseCurrentPopup();
-            ImGui::EndPopup();
+        // --- Fin de partie : bandeau de victoire (dessiné par SFML avant le rendu ImGui) + bouton de fermeture ----
+        static bool victory_dismissed = false;
+        if (ui_shot_phase == "victory" && view) { view->phase = "finished"; view->winners = {seat}; }  // démo pour les captures
+        if (view && view->phase != "finished") victory_dismissed = false;
+        const bool victory_open = view && view->phase == "finished" && !victory_dismissed;
+        if (victory_open) {
+            const auto sz = sf::Vector2f(window.getSize());
+            ImGui::SetNextWindowPos({sz.x / 2.f, sz.y / 2.f + 148.f}, ImGuiCond_Always, {0.5f, 1.f});
+            ImGui::Begin("##victoire_ok", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize |
+                                                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.36f, 0.29f, 0.17f, 1.f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.50f, 0.40f, 0.22f, 1.f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.62f, 0.50f, 0.28f, 1.f));
+            if (ImGui::Button("Fermer", {160.f, 30.f})) victory_dismissed = true;
+            ImGui::PopStyleColor(3);
+            ImGui::End();
         }
         if (view && view->phase == "actions" && board) {
             const int target = view->players.size() == 2 ? 3 : 2;
@@ -2087,9 +2085,62 @@ int main(int argc, char** argv) {
             ImGui::EndPopup();
         }
 
+        if (victory_open && view) {  // voile sombre, cartouche à liseré doré, titre en Cinzel
+            const auto sz = sf::Vector2f(window.getSize());
+            const sf::Vector2f mid = sz / 2.f;
+            sf::RectangleShape dim(sz);
+            dim.setFillColor(sf::Color(0, 0, 0, 150));
+            window.draw(dim);
+            constexpr float pw = 700.f, ph = 330.f;
+            sf::RectangleShape panel({pw, ph});
+            panel.setOrigin({pw / 2.f, ph / 2.f});
+            panel.setPosition(mid);
+            panel.setFillColor(sf::Color(26, 21, 19, 246));
+            panel.setOutlineColor(sf::Color(196, 164, 98));
+            panel.setOutlineThickness(3.f);
+            window.draw(panel);
+            sf::RectangleShape inner({pw - 22.f, ph - 22.f});
+            inner.setOrigin({(pw - 22.f) / 2.f, (ph - 22.f) / 2.f});
+            inner.setPosition(mid);
+            inner.setFillColor(sf::Color::Transparent);
+            inner.setOutlineColor(sf::Color(110, 88, 52));
+            inner.setOutlineThickness(1.5f);
+            window.draw(inner);
+            const sf::Font& tf = title_font.getInfo().family.empty() ? font : title_font;
+            const auto centered = [&](const sf::Font& f, const std::string& str, unsigned size, sf::Color col, float y, bool bold = false) {
+                sf::Text txt(f, sf::String::fromUtf8(str.begin(), str.end()), size);
+                if (bold) txt.setStyle(sf::Text::Bold);
+                txt.setFillColor(col);
+                const auto bb = txt.getLocalBounds();
+                txt.setOrigin({std::round(bb.position.x + bb.size.x / 2.f), std::round(bb.position.y + bb.size.y / 2.f)});
+                txt.setPosition({std::round(mid.x), std::round(mid.y + y)});
+                window.draw(txt);
+            };
+            const bool i_won = std::find(view->winners.begin(), view->winners.end(), seat) != view->winners.end();
+            centered(tf, i_won ? "VICTOIRE" : "FIN DE PARTIE", 72, sf::Color(224, 186, 100), -92.f);
+            sf::RectangleShape rule({260.f, 2.f});  // filet doré, losange au centre
+            rule.setOrigin({130.f, 1.f});
+            rule.setPosition({mid.x, mid.y - 38.f});
+            rule.setFillColor(sf::Color(150, 122, 70));
+            window.draw(rule);
+            sf::CircleShape gem(7.f, 4);
+            gem.setOrigin({7.f, 7.f});
+            gem.setPosition({mid.x, mid.y - 38.f});
+            gem.setFillColor(sf::Color(224, 186, 100));
+            window.draw(gem);
+            float y = -2.f;
+            for (const int w : view->winners) {
+                const auto c = iraklia::player_color(w);
+                const std::string who = w == seat ? "Vous avez gagné" : "Le joueur " + std::to_string(w) + " (" + player_name(w) + ") l'emporte";
+                centered(have_font ? font : tf, who, 30, sf::Color(std::max<int>(c.r, 90), std::max<int>(c.g, 90), std::max<int>(c.b, 90)), y, true);
+                y += 38.f;
+            }
+            const int need = view->players.size() == 2 ? 3 : 2;
+            centered(have_font ? font : tf, std::to_string(need) + " Métropoles à la fin d'un cycle  ·  à égalité, le plus de PO", 15, sf::Color(170, 160, 142), 62.f);
+        }
         ImGui::SFML::Render(window);
         if (ui_shot_arg && view) {
-            const bool mine = ui_shot_phase == "sphinx" ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
+            const bool mine = ui_shot_phase == "victory" ? victory_open : ui_shot_phase == "sphinx" ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
                               ((view->phase == "offerings" && view->bidder() == seat) ||
                                (view->phase == "actions" && view->actor() == seat));
             frames_since_my_turn = mine ? frames_since_my_turn + 1 : 0;
