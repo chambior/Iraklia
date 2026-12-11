@@ -362,3 +362,36 @@ par git), comme les rapports.
 - **Grands écarts :** les plus gros sont des tours où le bot construit une métropole (ou une deuxième)
   que le joueur n'a pas faite. Cela reste à confirmer avec les joueurs : erreur du réseau, coup manqué,
   ou action difficile à trouver dans le client.
+
+## Mises : le tour perdu sur Apollon, et les cornes à prendre
+
+La relecture de la partie humaine montre que le bot mise 0 sur Apollon dès le début, quand les bons
+joueurs prennent Poséidon ou Arès. Il visait la première place, qui pose une corne gratuitement ; mais
+Apollon ne fait avancer ni le contrôle de la carte, ni les conditions de victoire, et il sert surtout à
+préparer un gros tour au cycle suivant. Deux poids nouveaux dans `offerings.cpp` :
+
+- `apollo_tempo` (4 par défaut) : Apollon coûte le tour d'action perdu. **Appliqué à 3 et 4 joueurs.**
+- `grab` (0 par défaut, désactivé) : Poséidon compte les cornes en mer atteignables dans le tour (3 au
+  plus, en se battant si notre flotte est plus forte) ; Arès compte les îles à corne qu'on peut prendre
+  par nos chaînes de flottes (2 au plus).
+
+Mesures : un bot modifié contre des bots inchangés (poids v3 ; égalité : 1/joueurs).
+
+| bot | réglage | 2 j. | 3 j. | 4 j. | 5 j. |
+|---|---|---|---|---|---|
+| `heuristic` (4000 à 6000 parties) | `grab` 1, `apollo_tempo` 4 | 14 % | 43 % | 24 % | 9 % |
+| `heuristic` | `apollo_tempo` -2 (plus d'Apollon) | 57 % | | 19 % | 18 % |
+| `look` + réseau v3 (500 à 600 parties) | `grab` 1 | | 36 % | 21 % | |
+| `look` + réseau v3 | `apollo_tempo` 4 | | **50 %** | 25 % | 17 % |
+| `look` + réseau v3 | les deux | | 36 % | 23 % | |
+
+- **À 2 joueurs, Apollon reste bon.** Chacun a deux pions, et chaque pion sur Apollon rapporte son revenu.
+  Le bot à 2 joueurs est donc inchangé.
+- **La pénalité d'Apollon** gagne nettement à 3 joueurs, est neutre à 4 et fait perdre à 5. On la garde
+  à 3 et 4 joueurs.
+- **L'estimation des prises est trop optimiste**, même pour `look`, qui joue bien la phase d'action. Elle
+  ne compte ni l'or des déplacements et des recrues, ni les adversaires qui misent sur le même dieu, ni
+  les cornes reprises au tour suivant.
+
+Note : à 2 joueurs, les mises entre bots sont très sensibles (14 % contre 86 % pour un seul poids
+changé). Contre un humain, le bot à 2 joueurs reste à tester.

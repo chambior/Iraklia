@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <bit>
+#include <functional>
+#include <vector>
 
 #include "iraklia/cycle.hpp"
 #include "iraklia/queries.hpp"
@@ -50,6 +52,71 @@ bool key_creature(Creature creature) {
 double earliness(const State& state) { return std::clamp((6.0 - static_cast<double>(state.cycle)) / 6.0, 0.0, 1.0); }
 double lateness(const State& state) { return std::clamp(static_cast<double>(state.cycle) / 8.0, 0.0, 1.0); }
 
+/// Poséidon : les cornes en mer qu'on peut prendre dans le tour (3 au plus). Les flottes partent de
+/// nos cases ou d'une case recrutée près de nos îles et avancent de 3 cases ; une corne tenue par un
+/// adversaire se prend en se battant, si notre plus grosse flotte (+2 recrues) le dépasse.
+double sea_grab(const Board& board, const State& state, PlayerId me, const Weights& w) {
+    const std::uint64_t mine = fleet_mask(board, state, me);
+    const std::uint64_t blocked = forbidden_seas(board, state);
+    std::uint64_t enemy = 0;
+    unsigned biggest = 0;
+    for (std::size_t sea = 0; sea < board.sea.size(); ++sea) {
+        const UnitStack& stack = state.fleets[sea];
+        if (stack.count() == 0) continue;
+        if (stack.owner() == me) biggest = std::max<unsigned>(biggest, stack.count());
+        else enemy |= std::uint64_t{1} << sea;
+    }
+    std::uint64_t reach = mine;
+    for (const IslandId island : board.island_ids)
+        if (state.island_owner[island] == me) reach |= board.island_shore[island];
+    reach &= ~blocked;
+    for (int step = 0; step < 3; ++step) {
+        std::uint64_t next = reach;
+        for (std::uint64_t from = reach & ~enemy; from != 0; from &= from - 1)
+            next |= board.sea_near[static_cast<std::size_t>(std::countr_zero(from))];
+        reach = next & ~blocked;
+    }
+    const std::uint64_t horns = board.horns_at_sea.to_ullong() & reach & ~mine;
+    std::vector<double> gains;
+    for (std::uint64_t left = horns; left != 0; left &= left - 1) {
+        const auto sea = static_cast<std::size_t>(std::countr_zero(left));
+        const UnitStack& stack = state.fleets[sea];
+        if (stack.count() == 0) gains.push_back(1.0);
+        else if (biggest + 2U > stack.count()) gains.push_back(0.7 * (1.0 + w.denial));
+    }
+    std::ranges::sort(gains, std::greater<>());
+    double value = 0;
+    for (std::size_t i = 0; i < gains.size() && i < 3; ++i) value += gains[i];
+    return value * w.income;
+}
+
+/// Arès : les îles qu'on peut prendre dans le tour (2 au plus), par une chaîne de nos flottes, si nos
+/// troupes de départ (+3 recrues) dépassent nettement la défense (troupes et forteresses).
+double land_grab(const Board& board, const State& state, PlayerId me, const Weights& w) {
+    std::array<double, kMaxIslands> best{};
+    for (const IslandId from : board.island_ids) {
+        const UnitStack& army = state.troops[from];
+        if (state.island_owner[from] != me || army.owner() != me || army.count() == 0) continue;
+        const unsigned attackers = army.count() + 3U;
+        const std::uint16_t targets = reachable_islands(board, state, me, from);
+        for (const IslandId target : board.island_ids) {
+            if (((targets >> target) & 1U) == 0 || state.island_owner[target] == me) continue;
+            unsigned defense = state.troops[target].owner() != me ? state.troops[target].count() : 0U;
+            for (std::size_t slot = 0; slot < board.islands[target].size; ++slot) {
+                const Building built = state.buildings[target][slot];
+                defense += built == Building::fortress || built == Building::metropolis ? 1U : 0U;
+            }
+            if (attackers < defense + 2U) continue;
+            const double horns = board.islands[target].horns + state.extra_prosperity[target];
+            double gain = w.island + horns * w.income;
+            if (state.island_owner[target] != 0) gain *= 1.0 + w.denial;
+            best[target] = std::max(best[target], gain);
+        }
+    }
+    std::ranges::sort(best, std::greater<>());
+    return best[0] + best[1];
+}
+
 }  // namespace
 
 unsigned metropolises_with(const Board& board, const State& state, PlayerId player, God god) {
@@ -94,11 +161,16 @@ double god_value(const Board& board, const State& state, PlayerId me, God god, c
         case God::apollo:
             value += (islands <= 1 ? 4.0 : 1.0) * w.gold;
             if (state.apollo_order.empty()) value += w.income;  // le premier à Apollon bénit une île
+            // Pas d'action : ni conquête, ni construction, ni recrutement. À 2 joueurs, chacun a deux pions
+            // et chaque pion Apollon rapporte : Apollon y reste bon ; à 5 joueurs aussi, la pénalité fait perdre
+            // (mesuré en arène, voir docs/bots.md).
+            if (state.player_count == 3 || state.player_count == 4) value -= w.apollo_tempo;
             break;
         case God::poseidon: {
             unsigned fleets = 0;
             for (const UnitStack& stack : state.fleets) fleets += stack.owner() == me ? stack.count() : 0U;
             value += w.fleet * std::min(3U, 8U > fleets ? 8U - fleets : 0U) * 0.7;
+            if (state.player_count >= 3) value += w.grab * sea_grab(board, state, me, w);
             value *= 1.0 + w.early * earliness(state);
             value /= 1.0 + w.rich * static_cast<double>(income_now > 5U ? income_now - 5U : 0U);
             break;
@@ -107,6 +179,7 @@ double god_value(const Board& board, const State& state, PlayerId me, God god, c
             unsigned troops = 0;
             for (const UnitStack& stack : state.troops) troops += stack.owner() == me ? stack.count() : 0U;
             value += w.troop * std::min(3U, 8U > troops ? 8U - troops : 0U) * 0.9;
+            if (state.player_count >= 3) value += w.grab * land_grab(board, state, me, w);
             value *= 1.0 + w.early * earliness(state);
             break;
         }
