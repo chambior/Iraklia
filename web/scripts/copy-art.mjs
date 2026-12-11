@@ -1,14 +1,17 @@
-// Copie les illustrations du client C++ (client/assets/art, non versionnées) dans public/art/ et
-// écrit public/art/index.json. Usage : npm run art [-- <dossier source>]
+// Copie les illustrations du client C++ (client/assets/art, source unique dans le dépôt) dans
+// public/art/ et écrit public/art/index.json. Usage : npm run art [-- <dossier source>]
+// Avec --optional (lancé avant chaque build) : sans illustrations, on continue avec les formes.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const here = resolve(import.meta.dirname, "..");
-const src = resolve(process.argv[2] ?? join(here, "../client/assets/art"));
+const args = process.argv.slice(2);
+const optional = args.includes("--optional");
+const src = resolve(args.find((a) => !a.startsWith("--")) ?? join(here, "../client/assets/art"));
 const out = join(here, "public/art");
 if (!existsSync(src)) {
   console.error(`Pas d'illustrations dans ${src} : le client web utilisera ses formes de repli.`);
-  process.exit(1);
+  process.exit(optional ? 0 : 1);
 }
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
