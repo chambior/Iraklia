@@ -146,6 +146,14 @@ const char* player_name(int p) {
     return p >= 1 && p <= 5 ? names[p] : names[0];
 }
 
+// Griffon : le moteur décrit le vol par « N PO volés au joueur J (fortune : F PO) » (core/src/json_io.cpp,
+// effect_detail). Renvoie (volé, joueur volé, ce qui lui reste).
+std::optional<std::array<int, 3>> griffin_theft(const std::string& detail) {
+    int loot = 0, target = 0, fortune = 0;
+    if (std::sscanf(detail.c_str(), "%d PO vol%*[^0-9]%d (fortune : %d", &loot, &target, &fortune) != 3) return std::nullopt;
+    return std::array<int, 3>{loot, target, fortune - loot};
+}
+
 ImVec4 imcolor(int p) {
     const auto c = iraklia::player_color(p);
     return {c.r / 255.f, c.g / 255.f, c.b / 255.f, 1.f};
@@ -293,6 +301,7 @@ int main(int argc, char** argv) {
     bool in_room = false, started = false, connexion_closed = false;
     std::string session_token;
     std::vector<std::string> log;
+    std::optional<std::string> notice;  // annonce affichée à tous jusqu'à fermeture (vol du Griffon)
     std::optional<iraklia::Board> board;
     std::optional<iraklia::GameView> view;
     iraklia::HexLayout layout;
@@ -326,6 +335,12 @@ int main(int argc, char** argv) {
         int sph_priests = 0, sph_philos = 0;
         // Zéphyr : déplacements déjà prêts (actions MoveFleets) et déplacement en cours
         std::vector<json> syl_moves;
+        // Polyphème : flottes (simulées) après les poussées déjà choisies, rivages interdits, flottes
+        // du rivage encore à repousser, poussées choisies (dans l'ordre) et flotte sélectionnée
+        std::map<iraklia::Hex, std::pair<int, int>> poly_fleets;
+        std::set<iraklia::Hex> poly_shore, poly_todo;
+        std::vector<std::pair<iraklia::Hex, std::optional<iraklia::Hex>>> poly_pushes;
+        std::optional<iraklia::Hex> poly_sel;
         int syl_used = 0, syl_count = 1;
         bool syl_has_origin = false;
         iraklia::Hex syl_origin{}, syl_pos{};
@@ -420,6 +435,13 @@ int main(int argc, char** argv) {
         }
         if (t == "RetreatOffered") return "  retraite possible pour le " + who(pl);
         if (t == "CreatureBought") return who(pl) + " achète " + iraklia::creature_name(ev.value("creature", "")) + " (" + std::to_string(ev.value("cost", 0)) + " PO)";
+        if (t == "CreatureEffect") {
+            const std::string creature = ev.value("creature", ""), detail = ev.value("detail", "");
+            if (creature == "griffin")
+                if (const auto g = griffin_theft(detail))
+                    return who(pl) + " : le Griffon vole " + std::to_string((*g)[0]) + " PO au " + who((*g)[1]) + ", qui garde " + std::to_string((*g)[2]) + " PO";
+            return who(pl) + " : " + iraklia::creature_name(creature) + (detail.empty() ? "" : " — " + detail);
+        }
         if (t == "TrackReplaced") return who(pl) + " remplace " + iraklia::creature_name(ev.value("discarded", "")) + " par " + iraklia::creature_name(ev.value("drawn", ""));
         if (t == "TurnEnded") return who(pl) + " termine son tour";
         if (t == "GameWon") return "VICTOIRE !";
@@ -514,12 +536,31 @@ int main(int argc, char** argv) {
         pending = {};
     };
     static constexpr int kNx[6] = {1, -1, 0, 0, 1, -1}, kNy[6] = {0, 0, 1, -1, 1, -1};
-    // Polyphème : repousse chaque flotte du rivage vers une case voisine libre (le serveur revérifie).
-    auto polyphemus_pushes = [&](int island) {
-        std::vector<std::pair<iraklia::Hex, std::optional<iraklia::Hex>>> out;
+    // Polyphème : le joueur repousse lui-même chaque flotte du rivage, dans l'ordre de son choix, vers
+    // une case voisine hors des rivages, sans Kraken ni flotte d'une autre couleur ; une flotte qui n'a
+    // nulle part où aller est détruite. Le serveur revérifie.
+    auto poly_options = [&](iraklia::Hex origin) {
+        std::vector<iraklia::Hex> out;
         if (!view || !board) return out;
+        const auto f = pending.poly_fleets.find(origin);
+        if (f == pending.poly_fleets.end()) return out;
+        for (int i = 0; i < 6; ++i) {
+            const iraklia::Hex n{origin.x + kNx[i], origin.y + kNy[i]};
+            const auto* nt = board->tile_at(n);
+            if (!nt || nt->land || pending.poly_shore.count(n) || (view->kraken && *view->kraken == n)) continue;
+            const auto there = pending.poly_fleets.find(n);
+            if (there != pending.poly_fleets.end() && there->second.first != f->second.first) continue;
+            out.push_back(n);
+        }
+        return out;
+    };
+    // Choix de l'île : prépare les flottes à repousser ; renvoie faux s'il n'y a rien à choisir.
+    auto polyphemus_start = [&](int island) {
+        pending.poly_fleets.clear(); pending.poly_shore.clear(); pending.poly_todo.clear();
+        pending.poly_pushes.clear(); pending.poly_sel.reset();
+        if (!view || !board) return false;
         const auto clash = std::find_if(view->figurines.begin(), view->figurines.end(), [&](const auto& f) { return f.island == island; });
-        if (clash != view->figurines.end()) return out;  // deux figurines sur une île s'annulent
+        if (clash != view->figurines.end()) return false;  // deux figurines sur une île s'annulent
         std::set<int> poly_islands{island};
         for (const auto& f : view->figurines) if (f.creature == "polyphemus") poly_islands.insert(f.island);
         std::set<iraklia::Hex> shore, mine;
@@ -533,28 +574,25 @@ int main(int argc, char** argv) {
                     if (nt && !nt->land) { shore.insert(n); if (isl == island) mine.insert(n); }
                 }
         }
-        auto fleets = view->fleets;
-        for (const auto& origin : mine) {
-            const auto f = fleets.find(origin);
-            if (f == fleets.end()) continue;
-            const int owner = f->second.first, count = f->second.second;
-            fleets.erase(f);
-            std::optional<iraklia::Hex> dest;
-            for (int i = 0; i < 6 && !dest; ++i) {
-                const iraklia::Hex n{origin.x + kNx[i], origin.y + kNy[i]};
-                const auto* nt = board->tile_at(n);
-                if (!nt || nt->land || shore.count(n) || (view->kraken && *view->kraken == n)) continue;
-                const auto there = fleets.find(n);
-                if (there != fleets.end() && there->second.first != owner) continue;
-                dest = n;
-            }
-            if (dest) {
-                auto& slot = fleets[*dest];
-                slot = {owner, slot.second + count};
-            }
-            out.emplace_back(origin, dest);
+        pending.poly_fleets = view->fleets;
+        pending.poly_shore = shore;
+        for (const auto& origin : mine)
+            if (pending.poly_fleets.count(origin)) pending.poly_todo.insert(origin);
+        return !pending.poly_todo.empty();
+    };
+    // Repousse `origin` vers `dest` (rien : la flotte est détruite).
+    auto polyphemus_push = [&](iraklia::Hex origin, std::optional<iraklia::Hex> dest) {
+        const auto f = pending.poly_fleets.find(origin);
+        if (f == pending.poly_fleets.end()) return;
+        const auto moved = f->second;
+        pending.poly_fleets.erase(f);
+        if (dest) {
+            auto& slot = pending.poly_fleets[*dest];
+            slot = {moved.first, slot.second + moved.second};
         }
-        return out;
+        pending.poly_pushes.emplace_back(origin, dest);
+        pending.poly_todo.erase(origin);
+        pending.poly_sel.reset();
     };
     // Un clic du plateau pendant l'appel d'une créature.
     auto pending_click = [&](iraklia::Hex h) {
@@ -614,7 +652,21 @@ int main(int argc, char** argv) {
             if (isl && view->island_owner.count(isl) && view->island_owner.at(isl) == seat) { pending.island_a = isl; pending.step = 1; }
             else say("Cyclope : cliquez une de vos îles.");
         } else if (id == "polyphemus") {
-            if (isl) buy(act::polyphemus_effect(isl, polyphemus_pushes(isl))); else say("Cliquez l'île où poser Polyphème.");
+            if (pending.step == 0) {
+                if (!isl) say("Cliquez l'île où poser Polyphème.");
+                else if (!polyphemus_start(isl)) buy(act::polyphemus_effect(isl, {}));  // aucune flotte à repousser
+                else { pending.island_a = isl; pending.step = 1; }
+            } else if (pending.poly_todo.count(h)) {  // une flotte du rivage : on la prend en main
+                if (poly_options(h).empty()) {
+                    polyphemus_push(h, std::nullopt);
+                    say("Cette flotte n'a nulle part où aller : elle est détruite.");
+                } else pending.poly_sel = h;
+            } else if (pending.poly_sel) {
+                const auto opts = poly_options(*pending.poly_sel);
+                if (std::find(opts.begin(), opts.end(), h) != opts.end()) polyphemus_push(*pending.poly_sel, h);
+                else say("Polyphème : cliquez une case proposée pour cette flotte.");
+            } else say("Polyphème : cliquez une flotte du rivage à repousser.");
+            if (pending.step == 1 && pending.poly_todo.empty()) buy(act::polyphemus_effect(pending.island_a, pending.poly_pushes));
         } else if (id == "sylph") {
             // Comme Poséidon : on choisit une flotte, la zone atteignable (10 cases au total, ennemis inclus) s'éclaire,
             // puis on clique la destination ; le chemin le plus court est pris.
@@ -791,6 +843,7 @@ int main(int argc, char** argv) {
                         if (log.size() > 200) log.erase(log.begin());
                         const std::string type = ev.value("_", "");
                         if (type == "TurnEnded" && ev.value("player", 0) == seat) clear_selection();  // fin de mon tour : plus de sélection
+                        if (type == "CreatureEffect" && ev.value("creature", "") == "griffin") notice = log.back();  // annoncé à tous
                         if (type == "BattleStarted") {
                             combat = {};
                             combat.show = true;
@@ -1351,7 +1404,23 @@ int main(int argc, char** argv) {
                     if (ImGui::Button("Plonger ici")) buy(act::kraken_effect(pending.syl_origin, path));
                 }
             }
-            else if (id == "polyphemus") ImGui::TextUnformatted("Cliquez l'île où poser Polyphème : les flottes du rivage seront repoussées.");
+            else if (id == "polyphemus") {
+                if (pending.step == 0) ImGui::TextUnformatted("Cliquez l'île où poser Polyphème : vous repousserez ensuite les flottes du rivage.");
+                else {
+                    ImGui::Text("Polyphème sur l'île %d : %zu flotte(s) à repousser, dans l'ordre de votre choix.", pending.island_a, pending.poly_todo.size());
+                    ImGui::TextDisabled("Pas de combat : une flotte va sur une mer voisine hors des rivages, sans autre couleur.");
+                    ImGui::TextDisabled("Une flotte qui n'a nulle part où aller est détruite.");
+                    if (pending.poly_sel) {
+                        std::string where;
+                        for (const auto& o : poly_options(*pending.poly_sel))
+                            where += (where.empty() ? "" : ", ") + std::string("(") + std::to_string(o.x) + ", " + std::to_string(o.y) + ")";
+                        ImGui::Text("Flotte (%d, %d) : cliquez sa case d'arrivée parmi %s.", pending.poly_sel->x, pending.poly_sel->y, where.c_str());
+                    } else ImGui::TextUnformatted("Cliquez une flotte du rivage.");
+                    for (const auto& [from, to] : pending.poly_pushes)
+                        if (to) ImGui::BulletText("(%d, %d) -> (%d, %d)", from.x, from.y, to->x, to->y);
+                        else ImGui::BulletText("(%d, %d) détruite", from.x, from.y);
+                }
+            }
             else if (id == "chimera") {
                 ImGui::TextUnformatted("Quelle carte de la défausse copier ?");
                 std::set<std::string> seen;
@@ -2046,6 +2115,56 @@ int main(int argc, char** argv) {
             ImGui::PopStyleColor(2);
         }
         if (open_end_from_menu) { ask_end_turn(); open_end_from_menu = false; }
+
+        // --- Bandeaux « À vous de parier » / « À vous de jouer » (fermables), annonces pour tous ----------
+        {
+            const auto ws = sf::Vector2f(window.getSize());
+            const float board_cx = panel_w() + track_w() + (ws.x - panel_w() - track_w()) / 2.f;
+            const auto banner = [&](const char* id, const char* title, const char* hint, ImVec2 pos, bool& open) {
+                ImGui::SetNextWindowPos(pos, ImGuiCond_Always, {0.5f, 0.f});
+                ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.12f, 0.10f, 0.06f, 0.94f));
+                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.77f, 0.64f, 0.38f, 1.f));
+                ImGui::Begin(id, &open, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
+                                            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+                ImGui::SetWindowFontScale(1.8f);
+                ImGui::TextColored({1.f, 0.88f, 0.45f, 1.f}, "%s", title);
+                ImGui::SetWindowFontScale(1.f);
+                ImGui::SameLine(0.f, 24.f);
+                if (ImGui::SmallButton("X")) open = false;  // croix de fermeture
+                ImGui::TextUnformatted(hint);
+                ImGui::End();
+                ImGui::PopStyleColor(2);
+            };
+            // Un bandeau fermé reste fermé jusqu'à la prochaine mise / au prochain tour (clé de l'occasion).
+            static int bid_closed_key = -1, play_closed_key = -1;
+            if (view && my_bid()) {
+                const int key = view->cycle * 1000 + view->bid_cursor * 2 + (view->displaced ? 1 : 0);
+                bool open = bid_closed_key != key;
+                if (open) {
+                    banner("##a_vous_de_parier", view->displaced ? "Mise dépassée : à vous de parier" : "À vous de parier",
+                           "Cliquez une case de la piste d'un dieu, ou Apollon.", {board_cx, 12.f}, open);
+                    if (!open) bid_closed_key = key;
+                }
+            }
+            if (view && view->phase == "actions" && view->actor() == seat && !view->battle) {
+                const int key = view->cycle * 1000 + view->action_cursor;
+                bool open = play_closed_key != key;
+                if (open) {
+                    banner("##a_vous_de_jouer", "À vous de jouer", "Clic droit sur le plateau pour agir ; « Fin de tour » quand vous avez fini.",
+                           {panel_w() + track_w() / 2.f, 8.f}, open);
+                    if (!open) play_closed_key = key;
+                }
+            }
+            if (notice) {  // annonce pour tous (vol du Griffon), jusqu'à fermeture
+                bool open = true;
+                ImGui::SetNextWindowPos({board_cx, 96.f}, ImGuiCond_Always, {0.5f, 0.f});
+                ImGui::Begin("Annonce##notice", &open, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
+                                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
+                ImGui::TextUnformatted(notice->c_str());
+                ImGui::End();
+                if (!open) notice.reset();
+            }
+        }
         // --- Fin de partie : bandeau de victoire (dessiné par SFML avant le rendu ImGui) + bouton de fermeture ----
         static bool victory_dismissed = false;
         if (ui_shot_phase == "victory" && view) { view->phase = "finished"; view->winners = {seat}; }  // démo pour les captures
