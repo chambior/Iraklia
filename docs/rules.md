@@ -219,6 +219,10 @@ Confirmés sur le jeu physique :
 - **Kraken** : sa carte est défaussée immédiatement ; seule la figurine reste en mer.
 - **Sirène** : « flotte isolée » = la seule flotte de ce joueur dans sa case.
 - **Apollon** : revenus de 1 PO (plusieurs îles) ou 4 PO (une seule île).
+- **Chimère** : elle remélange bien pioche et défausse après usage (vérifié après la partie du
+  11/12/2026, où les remélanges avant la fin de la pioche venaient tous d'elle).
+- **Flottes** : en route, un déplacement peut **laisser et ramasser** des flottes (`FleetStep.drop`,
+  `FleetStep.pickup`).
 
 Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`, résumés des cartes) :
 - **Dernière île** : le livret dit « sauf si l'attaquant prouve qu'il peut gagner la partie en
@@ -239,7 +243,13 @@ Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`,
   payée (interprétation, à confirmer au jeu physique).
 - **Plateaux 2/3/4 joueurs** : reconstitués d'après les plans du livret (voir `docs/board.md`).
 
-## 8. Pour les extensions
+## 8. Variantes à prévoir
+
+Options de salon, hors règles officielles, à ajouter plus tard :
+- **Sans remélange par la Chimère** : la carte prise dans la défausse et la Chimère y retournent ;
+  la pioche n'est remélangée avec la défausse que lorsqu'elle est vide.
+
+## 9. Pour les extensions
 
 Hadès (modules : héros, objets magiques, créatures et prêtresses supplémentaires), Titans (jusqu'à 6
 joueurs, nouveau plateau) et Monuments modifient surtout des **données** (cartes, dieux, plateaux) et

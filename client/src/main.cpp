@@ -1048,7 +1048,7 @@ int main(int argc, char** argv) {
             ImGui::End();
         }
 
-        // --- Déplacement avancé (flotte) : combien de navires, et larguer en chemin ? -----------------------------------
+        // --- Déplacement avancé (flotte) : combien de navires, et laisser / ramasser en chemin ? -------------------------
         if (open_part) { ImGui::OpenPopup("Déplacement avancé##flotte"); open_part = false; }
         if (ImGui::BeginPopupModal("Déplacement avancé##flotte", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::Text("La flotte compte %d navires. Combien en emmener ? (tous, ou une partie : les autres restent)", part_total);
@@ -1062,7 +1062,7 @@ int main(int argc, char** argv) {
                 send_action(act::move_fleets(seat, part_origin, part_n, part_steps));
                 ImGui::CloseCurrentPopup();
             }
-            if (ImGui::Button("Déplacer en larguant des navires en chemin…")) {
+            if (ImGui::Button("Déplacer case par case (laisser ou ramasser des navires en chemin)…")) {
                 session = {};
                 session.active = true;
                 session.origin = part_origin;
