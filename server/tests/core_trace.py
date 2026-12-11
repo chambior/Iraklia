@@ -15,7 +15,7 @@ d'insertion des offrandes, sans signification de jeu).
 
 import json
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -24,7 +24,21 @@ from iraklia import creatures
 from iraklia.board import load_map
 from iraklia.cards import ALL_CREATURES, MAIN_GODS, Building, Creature, God
 from iraklia.combat import Retreat, Stand, valid_retreats
-from iraklia.creatures import BuyCreature, FatesEffect, ReplaceCreature
+from iraklia.creatures import (
+    BuyCreature,
+    CyclopsEffect,
+    DryadEffect,
+    Effect,
+    FatesEffect,
+    GiantEffect,
+    GriffinEffect,
+    HarpyEffect,
+    PegasusEffect,
+    ReplaceCreature,
+    SatyrEffect,
+    SirenEffect,
+    SphinxEffect,
+)
 from iraklia.cycle import arrange_gods, refresh_creatures
 from iraklia.engine import Action, EndTurn, IllegalAction, PlaceBid, apply, new_game
 from iraklia.events import Event, OfferingsPaid
@@ -322,8 +336,80 @@ def _random_battle_action(state: GameState, rng: random.Random, sloppy: bool) ->
 
 
 IMPLEMENTED_EFFECTS = {
-    Creature.FATES
-}  # les effets portés en C++ : s'élargit avec les jalons 3b à 3d
+    Creature.FATES,
+    Creature.SIREN,
+    Creature.PEGASUS,
+    Creature.GIANT,
+    Creature.CYCLOPS,
+    Creature.SPHINX,
+    Creature.HARPY,
+    Creature.GRIFFIN,
+    Creature.SATYR,
+    Creature.DRYAD,
+}  # les effets portés en C++ : s'élargit avec les jalons 3c et 3d
+
+
+def _cells(cells: Iterable[Hex]) -> list[Hex]:
+    return sorted(cells, key=lambda h: (h.x, h.y))
+
+
+def _random_effect(
+    state: GameState, player: int, creature: Creature, rng: random.Random, sloppy: bool
+) -> Effect:
+    """Des paramètres le plus souvent valables pour `creature` ; `sloppy` en gâte quelques-uns."""
+    islands = sorted(state.board.islands)
+    owned = owned_islands(state, player)
+    others = [p for p in range(1, state.player_count + 1) if p != player]
+    wild = sloppy and rng.random() < 0.15
+    me = state.player(player)
+    match creature:
+        case Creature.SIREN:
+            lone = _cells(p for p, (o, n) in state.fleets.items() if o != player and n == 1)
+            target = rng.choice(lone or _cells(state.board.sea))
+            mine = _cells(p for p, (o, _) in state.fleets.items() if o == player)
+            full = sum(n for o, n in state.fleets.values() if o == player) >= 8
+            take: Hex | None = rng.choice(mine) if mine and (full or wild) else None
+            if wild and rng.random() < 0.3:
+                take = rng.choice(_cells(state.board.land))  # une case qui n'est pas de la mer
+            return SirenEffect(target, take)
+        case Creature.PEGASUS:
+            camps = sorted(i for i, (o, _) in state.troops.items() if o == player)
+            origin = rng.choice(camps or islands)
+            count = rng.randint(1, state.troops[origin][1]) if origin in state.troops else 1
+            return PegasusEffect(origin, rng.choice(islands + ([0, 17] if wild else [])), count)
+        case Creature.GIANT:
+            island = rng.choice(islands)
+            return GiantEffect(island, rng.randrange(len(state.board.islands[island].tiles) + wild))
+        case Creature.CYCLOPS:
+            island = rng.choice(owned or islands)
+            slot = rng.randrange(len(state.board.islands[island].tiles) + wild)
+            building = rng.choice(BASIC_BUILDINGS)
+            metropolis = rng.choice(owned) if owned and rng.random() < 0.6 else None
+            remove: tuple[tuple[int, int], ...] = ()
+            if wild:
+                remove = ((island, slot),) * rng.choice([1, 4])
+            return CyclopsEffect(island, slot, building, metropolis, remove)
+        case Creature.SPHINX:
+            fleets = [p for p, (o, n) in state.fleets.items() for _ in range(n) if o == player]
+            troops = [i for i, (o, n) in state.troops.items() for _ in range(n) if o == player]
+            sold_fleets = tuple(rng.sample(fleets, rng.randint(0, min(len(fleets), 3))))
+            sold_troops = tuple(rng.sample(troops, rng.randint(0, min(len(troops), 3))))
+            priests = rng.randint(0, min(me.priests, 2) + wild)
+            philosophers = rng.randint(0, min(me.philosophers, 2) + wild)
+            return SphinxEffect(sold_fleets, sold_troops, priests, philosophers)
+        case Creature.HARPY:
+            hostile = sorted(i for i, (o, _) in state.troops.items() if o != player)
+            return HarpyEffect(rng.choice(hostile if hostile and not wild else islands))
+        case Creature.GRIFFIN:
+            return GriffinEffect(rng.choice(others + ([player] if wild else [])))
+        case Creature.SATYR:
+            free = [i for i in owned if not has_metropolis(state.buildings[i])]
+            fourth = me.philosophers + 1 == 4
+            metropolis = rng.choice(free or owned) if owned and (fourth or wild) else None
+            return SatyrEffect(rng.choice(others + ([player] if wild else [])), metropolis)
+        case Creature.DRYAD:
+            return DryadEffect(rng.choice(others + ([player] if wild else [])))
+    return FatesEffect()
 
 
 def _random_creature_action(
@@ -335,7 +421,10 @@ def _random_creature_action(
         return ReplaceCreature(player, slot)
     slots = [i for i, c in enumerate(state.creature_track) if c in IMPLEMENTED_EFFECTS]
     if slots:
-        return BuyCreature(player, rng.choice(slots), FatesEffect())
+        slot = rng.choice(slots)
+        creature = state.creature_track[slot]
+        assert creature is not None
+        return BuyCreature(player, slot, _random_effect(state, player, creature, rng, sloppy))
     if sloppy and rng.random() < 0.5:  # des paramètres qui ne sont pas ceux de la créature visée
         return BuyCreature(player, rng.randrange(0, 4), FatesEffect())
     return None
@@ -830,6 +919,309 @@ def _script_replace(gold: int, draw: int) -> Script:
     return _acting([(1, God.ZEUS), (2, God.ARES)], gold=gold, fix=fix), actions
 
 
+def _stocked_track(
+    creature: Creature, extra: Callable[[GameState], GameState] | None = None
+) -> Callable[[GameState], GameState]:
+    """La piste ne montre que `creature` (trois fois) ; `extra` prépare le plateau."""
+
+    def fix(state: GameState) -> GameState:
+        state = replace(state, creature_track=(creature, creature, creature), creature_discard=())
+        return extra(state) if extra else state
+
+    return fix
+
+
+def _script_siren(full_reserve: bool) -> Script:
+    """La Sirène prend une flotte adverse isolée ; réserve vide : en reprendre une ailleurs."""
+    a, b, c, d, e, f = _sea_cells()[::9][:6]
+
+    def fix(state: GameState) -> GameState:
+        mine = {c: (1, 4), d: (1, 3), f: (1, 1)} if full_reserve else {c: (1, 2), f: (1, 1)}
+        return replace(state, fleets={a: (2, 1), b: (2, 2), e: (3, 1), **mine})
+
+    def actions(state: GameState) -> list[Action]:
+        far = _cells(state.board.land)[0]
+        off = Hex(40, 40)
+        return [
+            BuyCreature(1, 0, SirenEffect(b)),  # deux flottes : pas isolée
+            BuyCreature(1, 0, SirenEffect(c)),  # sa propre flotte
+            BuyCreature(1, 0, SirenEffect(f, c)),  # sa propre flotte isolée
+            BuyCreature(1, 0, SirenEffect(Hex(c.x, c.y + 1))),  # une case vide
+            BuyCreature(1, 0, SirenEffect(off)),  # hors plateau
+            BuyCreature(1, 0, SirenEffect(a, c)),  # (réserve pleine : accepté, sinon refusé)
+            BuyCreature(1, 1, SirenEffect(e, far)),  # une terre
+            BuyCreature(1, 1, SirenEffect(e, a)),  # la flotte tout juste gagnée (réserve pleine)
+            BuyCreature(1, 0, SirenEffect(e)),  # sans rien reprendre (réserve non pleine)
+            BuyCreature(1, 2, SirenEffect(e, e)),  # reprendre la cible elle-même
+            BuyCreature(1, 2, SirenEffect(d, Hex(c.x, c.y + 1))),  # reprendre une case vide
+            BuyCreature(1, 2, SirenEffect(a)),  # devenue sa propre flotte
+        ]
+
+    return _acting(
+        [(1, God.ARES), (2, God.ZEUS)], fix=_chain(fix, _stocked_track(Creature.SIREN))
+    ), actions
+
+
+def _sea_cells() -> list[Hex]:
+    return sorted(load_map(5).sea, key=lambda h: (h.x, h.y))
+
+
+def _chain(
+    first: Callable[[GameState], GameState], second: Callable[[GameState], GameState]
+) -> Callable[[GameState], GameState]:
+    return lambda state: second(first(state))
+
+
+def _script_pegasus() -> Script:
+    """Troupes volantes : prise d'une île neutre, refus, dernière île, combat."""
+
+    def fix(state: GameState) -> GameState:
+        state = _single_island(2)(state)
+        troops = dict(state.troops)
+        troops[6] = (1, 5)
+        troops[7] = (1, 2)
+        return replace(state, troops=troops)
+
+    def actions(state: GameState) -> list[Action]:
+        lone = next(i for i, o in state.island_owner.items() if o == 2)
+        ennemy = next(i for i, o in state.island_owner.items() if o == 3)
+        neutral = next(i for i, o in state.island_owner.items() if o == 0)
+        return [
+            BuyCreature(1, 0, PegasusEffect(6, 6, 1)),  # même île
+            BuyCreature(1, 0, PegasusEffect(6, 99, 1)),  # île inconnue
+            BuyCreature(1, 0, PegasusEffect(6, 0, 1)),  # île 0
+            BuyCreature(1, 0, PegasusEffect(neutral, 6, 1)),  # aucune troupe au départ
+            BuyCreature(1, 0, PegasusEffect(3, 6, 1)),  # troupes d'un autre joueur
+            BuyCreature(1, 0, PegasusEffect(6, 7, 9)),  # trop de troupes
+            BuyCreature(1, 0, PegasusEffect(6, 7, 0)),  # aucune troupe
+            BuyCreature(1, 0, PegasusEffect(6, lone, 2)),  # la dernière île de l'adversaire
+            BuyCreature(1, 0, PegasusEffect(6, neutral, 2)),  # île neutre prise sans combat
+            BuyCreature(1, 1, PegasusEffect(7, 6, 2)),  # tout l'effectif, île à soi
+            BuyCreature(1, 2, PegasusEffect(6, ennemy, 4)),  # combat
+        ]
+
+    return _acting(
+        [(1, God.ARES), (2, God.ZEUS)], fix=_chain(fix, _stocked_track(Creature.PEGASUS))
+    ), actions
+
+
+def _script_giant() -> Script:
+    def fix(state: GameState) -> GameState:
+        state = _with_buildings(
+            state, {(6, 0): Building.PORT, (6, 1): Building.FORTRESS, (3, 0): Building.TEMPLE}
+        )
+        buildings = dict(state.buildings)
+        buildings[7] = with_metropolis(buildings[7])
+        return replace(state, buildings=buildings)
+
+    def actions(state: GameState) -> list[Action]:
+        return [
+            BuyCreature(1, 0, GiantEffect(7, 0)),  # une Métropole
+            BuyCreature(1, 0, GiantEffect(7, 1)),  # l'autre moitié de la Métropole : vide
+            BuyCreature(1, 0, GiantEffect(6, 2)),  # emplacement libre
+            BuyCreature(1, 0, GiantEffect(6, 5)),  # emplacement inexistant
+            BuyCreature(1, 0, GiantEffect(99, 0)),  # île inconnue
+            BuyCreature(1, 0, GiantEffect(0, 0)),  # île 0
+            BuyCreature(1, 0, GiantEffect(3, 0)),  # chez l'adversaire : accepté
+            BuyCreature(1, 1, GiantEffect(6, 0)),  # chez soi : accepté
+            BuyCreature(1, 2, GiantEffect(6, 0)),  # déjà détruit
+        ]
+
+    return _acting(
+        [(1, God.ARES), (2, God.ZEUS)], fix=_chain(fix, _stocked_track(Creature.GIANT))
+    ), actions
+
+
+def _script_cyclops(complete: bool) -> Script:
+    """Le Cyclope remplace un bâtiment ; réunir les 4 types fait une Métropole."""
+
+    def fix(state: GameState) -> GameState:
+        state = _stocked(0, duplicates=complete)(state)
+        state = _with_buildings(state, {(3, 0): Building.FORTRESS})  # chez un adversaire
+        return replace(state, players=tuple(replace(p, gold=100) for p in state.players))
+
+    def actions(state: GameState) -> list[Action]:
+        mine = owned_islands(state, 1)
+        sites = [
+            (i, s, b)
+            for i in mine
+            for s, b in enumerate(state.buildings[i])
+            if b is not None and b is not Building.METROPOLIS
+        ]
+        present = {b for _, _, b in sites}
+        missing = next(k for k in BASIC_BUILDINGS if k not in present)
+        island, slot, kind = sites[-1]
+        free = next((i, s) for i in mine for s, b in enumerate(state.buildings[i]) if b is None)
+        return [
+            BuyCreature(1, 0, CyclopsEffect(free[0], free[1], missing, None)),  # rien à remplacer
+            BuyCreature(1, 0, CyclopsEffect(3, 0, Building.PORT, None)),  # l'île d'un autre
+            BuyCreature(1, 0, CyclopsEffect(island, slot, kind, None)),  # le même bâtiment
+            BuyCreature(
+                1, 0, CyclopsEffect(island, slot, Building.METROPOLIS, None)
+            ),  # pas une Métropole
+            BuyCreature(1, 0, CyclopsEffect(island, 9, missing, None)),  # emplacement inexistant
+            BuyCreature(
+                1, 0, CyclopsEffect(island, slot, missing, None)
+            ),  # réunit les 4 types : où la Métropole ?
+            BuyCreature(
+                1, 0, CyclopsEffect(island, slot, missing, 3)
+            ),  # une île qui n'est pas au joueur
+            BuyCreature(
+                1, 0, CyclopsEffect(island, slot, missing, island, ((island, slot),) * 4)
+            ),  # retraits faux
+            BuyCreature(1, 0, CyclopsEffect(island, slot, missing, mine[-1])),
+            BuyCreature(
+                1, 0, CyclopsEffect(island, slot, kind, None)
+            ),  # déjà remplacé : le même type
+        ]
+
+    return _acting(
+        [(1, God.ARES), (2, God.ZEUS)], fix=_chain(fix, _stocked_track(Creature.CYCLOPS))
+    ), actions
+
+
+def _script_cyclops_metropolis() -> Script:
+    def fix(state: GameState) -> GameState:
+        buildings = dict(state.buildings)
+        buildings[6] = with_metropolis(buildings[6])
+        return replace(state, buildings=buildings)
+
+    def actions(state: GameState) -> list[Action]:
+        return [
+            BuyCreature(1, 0, CyclopsEffect(6, 0, Building.PORT, None)),  # une Métropole
+            BuyCreature(1, 0, CyclopsEffect(6, 1, Building.PORT, None)),  # moitié de Métropole
+        ]
+
+    return (
+        _acting([(1, God.ARES), (2, God.ZEUS)], fix=_chain(fix, _stocked_track(Creature.CYCLOPS))),
+        actions,
+    )
+
+
+def _script_sphinx() -> Script:
+    a, b, c = _sea_cells()[::11][:3]
+
+    def fix(state: GameState) -> GameState:
+        players = list(state.players)
+        players[0] = replace(players[0], priests=2, philosophers=1, gold=20)
+        fleets = {a: (1, 2), b: (1, 1), c: (2, 1)}
+        troops = {**state.troops, 6: (1, 3), 7: (1, 1)}
+        return replace(state, players=tuple(players), fleets=fleets, troops=troops)
+
+    def actions(state: GameState) -> list[Action]:
+        return [
+            BuyCreature(1, 0, SphinxEffect()),  # rien à revendre
+            BuyCreature(1, 0, SphinxEffect((a, a, a))),  # plus de flottes qu'il n'y en a
+            BuyCreature(1, 0, SphinxEffect((c,))),  # flotte adverse
+            BuyCreature(1, 0, SphinxEffect((Hex(a.x, a.y + 1),))),  # case vide
+            BuyCreature(1, 0, SphinxEffect(troops=(6, 6, 6, 6))),  # plus de troupes qu'il n'y en a
+            BuyCreature(1, 0, SphinxEffect(troops=(3,))),  # troupes d'un autre
+            BuyCreature(1, 0, SphinxEffect(priests=3)),  # trop de Prêtres
+            BuyCreature(1, 0, SphinxEffect(philosophers=2)),  # trop de Philosophes
+            BuyCreature(1, 0, SphinxEffect((a, b), (6, 7), 1, 1)),  # accepté
+            BuyCreature(1, 1, SphinxEffect((a,), (6, 6), 1)),  # accepté
+            BuyCreature(1, 2, SphinxEffect(priests=1)),  # plus de Prêtre
+        ]
+
+    return _acting(
+        [(1, God.ARES), (2, God.ZEUS)], fix=_chain(fix, _stocked_track(Creature.SPHINX))
+    ), actions
+
+
+def _script_harpy() -> Script:
+    def fix(state: GameState) -> GameState:
+        return replace(state, troops={**state.troops, 3: (2, 2), 6: (1, 2)})
+
+    def actions(state: GameState) -> list[Action]:
+        return [
+            BuyCreature(1, 0, HarpyEffect(6)),  # ses propres troupes
+            BuyCreature(1, 0, HarpyEffect(5)),  # île vide
+            BuyCreature(1, 0, HarpyEffect(99)),  # île inconnue
+            BuyCreature(1, 0, HarpyEffect(3)),  # 2 troupes -> 1
+            BuyCreature(1, 1, HarpyEffect(3)),  # 1 -> 0
+            BuyCreature(1, 2, HarpyEffect(3)),  # plus personne
+        ]
+
+    return _acting(
+        [(1, God.ARES), (2, God.ZEUS)], fix=_chain(fix, _stocked_track(Creature.HARPY))
+    ), actions
+
+
+def _script_griffin() -> Script:
+    def fix(state: GameState) -> GameState:
+        players = list(state.players)
+        players[1] = replace(players[1], gold=11)
+        players[2] = replace(players[2], gold=0)
+        return replace(state, players=tuple(players))
+
+    def actions(state: GameState) -> list[Action]:
+        return [
+            BuyCreature(1, 0, GriffinEffect(1)),  # soi-même
+            BuyCreature(1, 0, GriffinEffect(0)),
+            BuyCreature(1, 0, GriffinEffect(9)),
+            BuyCreature(1, 0, GriffinEffect(2)),  # 11 PO : on prend 5
+            BuyCreature(1, 1, GriffinEffect(3)),  # 0 PO : on ne prend rien
+            BuyCreature(1, 2, GriffinEffect(2)),  # 6 PO : on prend 3
+        ]
+
+    return _acting(
+        [(1, God.ARES), (2, God.ZEUS)], fix=_chain(fix, _stocked_track(Creature.GRIFFIN))
+    ), actions
+
+
+def _script_satyr(owned_all: bool = False) -> Script:
+    """Le Satyre vole des Philosophes ; le 4e devient une Métropole."""
+
+    def fix(state: GameState) -> GameState:
+        players = list(state.players)
+        players[0] = replace(players[0], philosophers=3, gold=40)
+        players[1] = replace(players[1], philosophers=3)
+        players[2] = replace(players[2], philosophers=0)
+        buildings = dict(state.buildings)
+        buildings[6] = with_metropolis(buildings[6])
+        if owned_all:
+            buildings[7] = with_metropolis(buildings[7])
+        return replace(state, players=tuple(players), buildings=buildings)
+
+    def actions(state: GameState) -> list[Action]:
+        return [
+            BuyCreature(1, 0, SatyrEffect(3)),  # aucun Philosophe chez le joueur 3
+            BuyCreature(1, 0, SatyrEffect(1)),  # soi-même
+            BuyCreature(1, 0, SatyrEffect(2)),  # le 4e : où la Métropole ?
+            BuyCreature(1, 0, SatyrEffect(2, 3)),  # une île qui n'est pas au joueur
+            BuyCreature(1, 0, SatyrEffect(2, 6)),  # île qui a déjà une Métropole (sauf si toutes)
+            BuyCreature(1, 0, SatyrEffect(2, 7)),  # accepté
+            BuyCreature(1, 1, SatyrEffect(2, 7)),  # 1 Philosophe seulement : pas de Métropole
+            BuyCreature(1, 1, SatyrEffect(2)),  # accepté
+        ]
+
+    return _acting(
+        [(1, God.ARES), (2, God.ZEUS)], fix=_chain(fix, _stocked_track(Creature.SATYR))
+    ), actions
+
+
+def _script_dryad() -> Script:
+    def fix(state: GameState) -> GameState:
+        players = list(state.players)
+        players[1] = replace(players[1], priests=1)
+        players[2] = replace(players[2], priests=0)
+        return replace(state, players=tuple(players))
+
+    def actions(state: GameState) -> list[Action]:
+        return [
+            BuyCreature(1, 0, DryadEffect(1)),
+            BuyCreature(1, 0, DryadEffect(0)),
+            BuyCreature(1, 0, DryadEffect(9)),
+            BuyCreature(1, 0, DryadEffect(3)),  # aucun Prêtre
+            BuyCreature(1, 0, DryadEffect(2)),  # accepté
+            BuyCreature(1, 1, DryadEffect(2)),  # plus de Prêtre
+        ]
+
+    return _acting(
+        [(1, God.ARES), (2, God.ZEUS)], fix=_chain(fix, _stocked_track(Creature.DRYAD))
+    ), actions
+
+
 def _script_removal() -> Script:
     port, fort, temple = Building.PORT, Building.FORTRESS, Building.TEMPLE
 
@@ -1051,6 +1443,19 @@ SCRIPTS: list[
     (5, 82, *_script_replace(100, 0)),
     (5, 83, *_script_replace(3, 1)),
     (5, 84, *_script_replace(0, 0)),
+    (5, 85, *_script_siren(False)),
+    (5, 86, *_script_siren(True)),
+    (5, 87, *_script_pegasus()),
+    (5, 88, *_script_giant()),
+    (5, 89, *_script_cyclops(True)),
+    (5, 90, *_script_cyclops(False)),
+    (5, 91, *_script_sphinx()),
+    (5, 97, *_script_cyclops_metropolis()),
+    (5, 92, *_script_harpy()),
+    (5, 93, *_script_griffin()),
+    (5, 94, *_script_satyr()),
+    (5, 95, *_script_satyr(owned_all=True)),
+    (5, 96, *_script_dryad()),
     (2, 72, *_script_last_island_two_players(1)),
     (2, 73, *_script_last_island_two_players(2)),
 ]

@@ -41,6 +41,8 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
   dans les tests, mais pas la même source de hasard en production.
 - Les textes `detail` des événements `CreatureEffect` sont reconstruits par `event_to_json` à partir
   de nombres : le cœur ne manipule pas de chaînes, mais produit les mêmes à l'envoi.
+- Sphinx : les listes de pions à revendre sont limitées à 8 flottes et 8 troupes (le maximum en
+  jeu) ; Python accepterait des listes plus longues mais elles seraient refusées de toute façon.
 - Zéphyr (Sylphe) restera fidèle aux règles de Poséidon (ramassage et dépôt en route) : sa charge
   utile est la plus grosse, d'où les 64 octets par action.
 
@@ -61,7 +63,8 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
    `sea` ou `island`), `Stand`, recruter sur une mer occupée. Les figurines (Minotaure, Méduse,
    Polyphème) et le Kraken restent au jalon 3 : le cœur les refuse ou les assert.
    Jalon 3 en quatre temps : 3a ✔ piste, `BuyCreature` (prix, Temples, défausse), `ReplaceCreature`,
-   effet des Parques seul ; 3b effets simples ; 3c Sylphe et Chimère ; 3d figurines et Kraken. `Board`
+   effet des Parques seul ; 3b ✔ effets simples (Sirène, Pégase, Géant, Cyclope, Sphinx, Harpie, Griffon,
+   Satyre, Dryade ; un achat qui échoue ne laisse rien derrière lui) ; 3c Sylphe et Chimère ; 3d figurines et Kraken. `Board`
    précalcule des masques de voisinage (`uint64` par case de mer) : la chaîne de flottes est un
    remplissage par opérations sur bits. 3. Créatures. 4. Génération directe des coups légaux
    (remplace le filtrage par essai de `server/src/iraklia/legal.py`). 5. Le serveur et le client

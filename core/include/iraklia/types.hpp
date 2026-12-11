@@ -21,7 +21,8 @@ inline constexpr std::size_t kMaxIslands = 16;  // les identifiants d'îles vont
 inline constexpr std::size_t kMaxSea = 64;
 inline constexpr std::size_t kMaxSlots = 4;  // emplacements de bâtiment par île
 inline constexpr std::size_t kTrackSlots = 3;  // cases de la piste des créatures (4, 3, 2 PO)
-inline constexpr SeaIndex kNoSea = 0xFF;
+inline constexpr SeaIndex kNoSea = 0xFF;   // « aucune case » (paramètre absent)
+inline constexpr SeaIndex kBadSea = 0xFE;  // une case donnée qui n'est pas de la mer (refusée)
 
 enum class God : std::uint8_t { apollo, poseidon, ares, zeus, athena };
 inline constexpr std::size_t kGodCount = 5;

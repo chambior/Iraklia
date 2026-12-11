@@ -111,6 +111,54 @@ std::optional<Vec> list_of(const json& items, Convert convert) {
     return out;
 }
 
+/// Un effet de créature : `{"_": "SirenEffect", ...}`. Une case donnée qui n'est pas de la mer devient
+/// `kNoSea` (cible) ou `kBadSea` (paramètre facultatif : elle ne se confond pas avec « absent »).
+std::expected<Effect, std::string> effect_from_json(const Board& board, const json& data) {
+    const std::string name = data.at("_").get<std::string>();
+    const auto sea = [&](const json& j, SeaIndex missing) {
+        return board.sea_index(Hex{j.at(0).get<std::int16_t>(), j.at(1).get<std::int16_t>()}).value_or(missing);
+    };
+    const auto optional_island = [&](const char* key) {
+        return data.contains(key) && !data.at(key).is_null() ? data.at(key).get<IslandId>() : IslandId{0};
+    };
+    if (name == "FatesEffect") return Effect::make(FatesEffect{});
+    if (name == "SirenEffect") {
+        const bool takes = data.contains("take_from") && !data.at("take_from").is_null();
+        return Effect::make(SirenEffect{sea(data.at("target"), kNoSea), takes ? sea(data.at("take_from"), kBadSea) : kNoSea});
+    }
+    if (name == "PegasusEffect") {
+        return Effect::make(PegasusEffect{data.at("origin").get<IslandId>(), data.at("destination").get<IslandId>(),
+                                          data.at("count").get<std::uint8_t>()});
+    }
+    if (name == "GiantEffect") {
+        return Effect::make(GiantEffect{data.at("island").get<IslandId>(), data.at("slot").get<std::uint8_t>()});
+    }
+    if (name == "CyclopsEffect") {
+        const auto building = building_from_string(data.at("building").get<std::string>());
+        if (!building) return std::unexpected("bâtiment inconnu");
+        const auto remove = list_of<SmallVec<SlotRef, 4>>(data.value("remove", json::array()), [](const json& j) {
+            return SlotRef{j.at(0).get<IslandId>(), j.at(1).get<std::uint8_t>()};
+        });
+        if (!remove) return std::unexpected("trop d'emplacements à retirer");
+        return Effect::make(CyclopsEffect{data.at("island").get<IslandId>(), data.at("slot").get<std::uint8_t>(),
+                                          *building, optional_island("metropolis_island"), *remove});
+    }
+    if (name == "SphinxEffect") {
+        const auto fleets = list_of<SmallVec<SeaIndex, 8>>(data.at("fleets"), [&](const json& j) { return sea(j, kNoSea); });
+        const auto troops = list_of<SmallVec<IslandId, 8>>(data.at("troops"), [](const json& j) { return j.get<IslandId>(); });
+        if (!fleets || !troops) return std::unexpected("trop de pions à revendre");
+        return Effect::make(SphinxEffect{*fleets, *troops, data.value("priests", std::uint8_t{0}),
+                                         data.value("philosophers", std::uint8_t{0})});
+    }
+    if (name == "HarpyEffect") return Effect::make(HarpyEffect{data.at("island").get<IslandId>()});
+    if (name == "GriffinEffect") return Effect::make(GriffinEffect{data.at("target").get<PlayerId>()});
+    if (name == "SatyrEffect") {
+        return Effect::make(SatyrEffect{data.at("target").get<PlayerId>(), optional_island("metropolis_island")});
+    }
+    if (name == "DryadEffect") return Effect::make(DryadEffect{data.at("target").get<PlayerId>()});
+    return std::unexpected("effet pas encore porté : " + name);
+}
+
 }  // namespace
 
 std::expected<Action, std::string> action_from_json(const Board& board, const json& data) {
@@ -187,15 +235,9 @@ std::expected<Action, std::string> action_from_json(const Board& board, const js
             return Action::make(ReplaceCreature{player(), data.at("slot").get<std::uint8_t>()});
         }
         if (name == "BuyCreature") {
-            const json& effect = data.at("effect");
-            const std::string effect_name = effect.at("_").get<std::string>();
-            Effect decoded;
-            if (effect_name == "FatesEffect") {
-                decoded = Effect::make(FatesEffect{});
-            } else {
-                return std::unexpected("effet pas encore porté : " + effect_name);
-            }
-            return Action::make(BuyCreature{player(), data.at("slot").get<std::uint8_t>(), decoded});
+            const auto effect = effect_from_json(board, data.at("effect"));
+            if (!effect) return std::unexpected(effect.error());
+            return Action::make(BuyCreature{player(), data.at("slot").get<std::uint8_t>(), *effect});
         }
         if (name == "MoveTroops") {
             return Action::make(MoveTroops{player(), data.at("origin").get<IslandId>(),
@@ -218,9 +260,21 @@ json name_or_null(Creature creature) {
 json hex_json(Hex hex) { return json::array({hex.x, hex.y}); }
 
 /// Le texte (`detail`) des événements `CreatureEffect`, identique à celui du moteur Python.
-std::string effect_detail(const Board& /*board*/, const CreatureEffect& e) {
+std::string effect_detail(const Board& board, const CreatureEffect& e) {
+    const auto n = [](unsigned v) { return std::to_string(v); };
     switch (e.creature) {
-        case Creature::fates: return "revenus : " + std::to_string(e.values[0]) + " PO";
+        case Creature::fates: return "revenus : " + n(e.values[0]) + " PO";
+        case Creature::siren: {  // Python écrit la case avec le repr d'un NamedTuple
+            const Hex cell = board.sea[e.values[0]];
+            return "flotte prise en Hex(x=" + std::to_string(cell.x) + ", y=" + std::to_string(cell.y) + ")";
+        }
+        case Creature::giant: return "bâtiment détruit sur l'île " + n(e.values[0]);
+        case Creature::sphinx: return n(e.values[0]) + " pion(s) revendus";
+        case Creature::harpy: return "troupe retirée de " + n(e.values[0]);
+        case Creature::griffin:
+            return n(e.values[0]) + " PO volés au joueur " + n(e.values[1]) + " (fortune : " + n(e.values[2]) + " PO)";
+        case Creature::satyr: return "Philosophe volé au joueur " + n(e.values[0]);
+        case Creature::dryad: return "Prêtre volé au joueur " + n(e.values[0]);
         default: return "?";
     }
 }

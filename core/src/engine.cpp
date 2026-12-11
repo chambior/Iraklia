@@ -648,50 +648,74 @@ ErrorCode move_fleets(const Board& board, State& state, const MoveFleets& a, Rng
     return ErrorCode::ok;
 }
 
+/// Départ, nombre et île d'arrivée d'un débarquement de troupes (validations communes à Arès et au
+/// Pégase ; la chaîne de flottes n'est vérifiée que pour Arès).
+ErrorCode check_landing(const Board& board, const State& state, PlayerId player, IslandId origin, IslandId destination,
+                        std::uint8_t count) {
+    if (origin == destination) return ErrorCode::same_island;
+    if (origin >= kMaxIslands || state.troops[origin].empty() || state.troops[origin].owner() != player) {
+        return ErrorCode::no_troops_here;
+    }
+    if (count < 1 || count > state.troops[origin].count()) return ErrorCode::not_enough_units;
+    if (destination == 0 || destination >= kMaxIslands || board.islands[destination].id != destination) {
+        return ErrorCode::unknown_island;
+    }
+    return ErrorCode::ok;
+}
+
+/// On n'attaque pas la dernière île d'un joueur, sauf si la conquête fait gagner l'attaquant.
+ErrorCode check_last_island(const Board& board, const State& state, PlayerId player, IslandId destination) {
+    const PlayerId owner = state.island_owner[destination];
+    if (owner != 0 && owner != player && owned_island_count(board, state, owner) <= 1) {
+        const unsigned target = state.player_count == 2 ? 3 : 2;
+        const unsigned gain = has_metropolis(state.buildings[destination]) ? 1 : 0;
+        if (metropolis_count(board, state, player) + gain < target) return ErrorCode::last_island;
+    }
+    return ErrorCode::ok;
+}
+
+/// Débarque les troupes (validées) : prise d'une île vide, ou ouverture d'un combat. Le premier
+/// assaut n'est pas joué ici : l'appelant le lance (`run_assaults`) quand `state.battle` est ouvert.
+template <EventSink S>
+void land_troops(State& state, PlayerId player, IslandId origin, IslandId destination, std::uint8_t count, S& sink) {
+    const UnitStack here = state.troops[origin];
+    const PlayerId owner = state.island_owner[destination];
+    const UnitStack defenders = state.troops[destination];
+    state.troops[origin] =
+        here.count() == count ? UnitStack{} : UnitStack(player, static_cast<std::uint8_t>(here.count() - count));
+    emit(sink, TroopsMoved{player, origin, destination, count});
+    if (!defenders.empty() && defenders.owner() != player) {  // l'île reste à son défenseur jusqu'à la fin du combat
+        state.battle = Battle{BattleKind::land, destination, player, count, defenders.owner(), 0};
+        emit(sink, BattleStarted{BattleKind::land, destination, player, count, defenders.owner()});
+        return;
+    }
+    state.troops[destination] = UnitStack(player, static_cast<std::uint8_t>(defenders.count() + count));
+    if (owner != player) {  // île vide : prise sans combat, même avec une Forteresse
+        state.island_owner[destination] = player;
+        emit(sink, IslandCaptured{player, destination});
+    }
+}
+
 template <EventSink S>
 ErrorCode move_troops(const Board& board, State& state, const MoveTroops& a, Rng& rng, S& sink) {
     const Acting who = acting_god(state, a.player);
     if (who.error != ErrorCode::ok) return who.error;
     if (who.god != God::ares) return ErrorCode::wrong_god;
-    if (a.origin == a.destination) return ErrorCode::same_island;
-    if (a.origin >= kMaxIslands || state.troops[a.origin].empty() || state.troops[a.origin].owner() != a.player) {
-        return ErrorCode::no_troops_here;
-    }
-    const UnitStack here = state.troops[a.origin];
-    if (a.count < 1 || a.count > here.count()) return ErrorCode::not_enough_units;
-    if (a.destination == 0 || a.destination >= kMaxIslands || board.islands[a.destination].id != a.destination) {
-        return ErrorCode::unknown_island;
+    if (const ErrorCode error = check_landing(board, state, a.player, a.origin, a.destination, a.count);
+        error != ErrorCode::ok) {
+        return error;
     }
     if (((reachable_islands(board, state, a.player, a.origin) >> a.destination) & 1U) == 0) {
         return ErrorCode::no_fleet_chain;
     }
-
-    const PlayerId owner = state.island_owner[a.destination];
-    const UnitStack defenders = state.troops[a.destination];
-    if (owner != 0 && owner != a.player && owned_island_count(board, state, owner) <= 1) {
-        // on n'attaque pas la dernière île d'un joueur, sauf si la conquête fait gagner l'attaquant
-        const unsigned target = state.player_count == 2 ? 3 : 2;
-        const unsigned gain = has_metropolis(state.buildings[a.destination]) ? 1 : 0;
-        if (metropolis_count(board, state, a.player) + gain < target) return ErrorCode::last_island;
+    if (const ErrorCode error = check_last_island(board, state, a.player, a.destination); error != ErrorCode::ok) {
+        return error;
     }
-    const bool attacks = !defenders.empty() && defenders.owner() != a.player;
     if (kMoveCost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
 
-    state.troops[a.origin] = here.count() == a.count
-                                 ? UnitStack{}
-                                 : UnitStack(a.player, static_cast<std::uint8_t>(here.count() - a.count));
     spend(state, a.player, kMoveCost);
-    emit(sink, TroopsMoved{a.player, a.origin, a.destination, a.count});
-    if (attacks) {  // les troupes attaquent : l'île reste à son défenseur jusqu'à la fin du combat
-        open_battle(board, state, Battle{BattleKind::land, a.destination, a.player, a.count, defenders.owner(), 0}, rng, sink);
-        return ErrorCode::ok;
-    }
-    state.troops[a.destination] =
-        UnitStack(a.player, static_cast<std::uint8_t>(defenders.count() + a.count));
-    if (owner != a.player) {  // île vide : prise sans combat, même avec une Forteresse
-        state.island_owner[a.destination] = a.player;
-        emit(sink, IslandCaptured{a.player, a.destination});
-    }
+    land_troops(state, a.player, a.origin, a.destination, a.count, sink);
+    if (state.battle.kind != BattleKind::none) run_assaults(board, state, rng, sink);
     return ErrorCode::ok;
 }
 
@@ -704,6 +728,15 @@ constexpr std::uint8_t kReplaceCost = 1;  // Zeus : remplacer une créature visi
 constexpr Creature effect_creature(EffectKind kind) noexcept {
     switch (kind) {
         case EffectKind::fates: return Creature::fates;
+        case EffectKind::siren: return Creature::siren;
+        case EffectKind::pegasus: return Creature::pegasus;
+        case EffectKind::giant: return Creature::giant;
+        case EffectKind::cyclops: return Creature::cyclops;
+        case EffectKind::sphinx: return Creature::sphinx;
+        case EffectKind::harpy: return Creature::harpy;
+        case EffectKind::griffin: return Creature::griffin;
+        case EffectKind::satyr: return Creature::satyr;
+        case EffectKind::dryad: return Creature::dryad;
     }
     return Creature::none;
 }
@@ -718,6 +751,179 @@ unsigned temples(const Board& board, const State& state, PlayerId player) {
     return total;
 }
 
+constexpr std::uint16_t kSphinxPrice = 2;
+
+bool valid_target(const State& state, PlayerId player, PlayerId target) {
+    return target >= 1 && target <= state.player_count && target != player;
+}
+
+void take_one(UnitStack& stack) {
+    stack = stack.count() == 1 ? UnitStack{} : UnitStack(stack.owner(), static_cast<std::uint8_t>(stack.count() - 1));
+}
+
+/// Les créatures ne peuvent pas toucher une île protégée par Chiron (jalon 3d : les figurines).
+void check_protected(const State& state) { IRAKLIA_ASSERT(state.figurines.empty()); }
+
+template <EventSink S>
+ErrorCode siren(const Board& board, State& state, PlayerId player, const SirenEffect& e, S& sink) {
+    if (e.target >= board.sea.size() || state.fleets[e.target].empty() || state.fleets[e.target].owner() == player) {
+        return ErrorCode::no_enemy_fleet;
+    }
+    if (state.fleets[e.target].count() != 1) return ErrorCode::fleet_not_isolated;
+    const bool reserve_left = units_in_play(state.fleets, player) < kMaxFleets;
+    state.fleets[e.target] = UnitStack{};
+    if (reserve_left) {
+        if (e.take_from != kNoSea) return ErrorCode::reserve_not_empty;
+    } else {
+        if (e.take_from >= board.sea.size() || state.fleets[e.take_from].owner() != player ||
+            state.fleets[e.take_from].empty()) {
+            return ErrorCode::fleet_to_take_needed;
+        }
+        take_one(state.fleets[e.take_from]);
+    }
+    state.fleets[e.target] = UnitStack(player, 1);
+    emit(sink, CreatureEffect{player, Creature::siren, {e.target, 0, 0}});
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode giant(const Board& board, State& state, PlayerId player, const GiantEffect& e, S& sink) {
+    check_protected(state);
+    if (e.island == 0 || e.island >= kMaxIslands || board.islands[e.island].id != e.island) {
+        return ErrorCode::unknown_island;
+    }
+    if (e.slot >= board.islands[e.island].size) return ErrorCode::bad_slot;
+    Building& building = state.buildings[e.island][e.slot];
+    if (building == Building::none) return ErrorCode::no_building;
+    if (building == Building::metropolis) return ErrorCode::metropolis_untouchable;
+    building = Building::none;
+    emit(sink, CreatureEffect{player, Creature::giant, {e.island, 0, 0}});
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode cyclops(const Board& board, State& state, PlayerId player, const CyclopsEffect& e, S& sink) {
+    if (!owns_island(state, player, e.island)) return ErrorCode::not_your_island;
+    if (e.slot >= board.islands[e.island].size) return ErrorCode::bad_slot;
+    const Building current = state.buildings[e.island][e.slot];
+    if (current == Building::none || current == Building::metropolis) return ErrorCode::no_building;
+    if (std::ranges::find(kBasicBuildings, e.building) == kBasicBuildings.end() || e.building == current) {
+        return ErrorCode::bad_replacement;
+    }
+    Buildings buildings = state.buildings;
+    buildings[e.island][e.slot] = e.building;
+    bool created = false;
+    if (const ErrorCode error = finish_buildings(board, state, player, buildings, e.metropolis_island, e.remove, created);
+        error != ErrorCode::ok) {
+        return error;
+    }
+    state.buildings = buildings;
+    if (created) emit(sink, MetropolisCreated{player, e.metropolis_island});
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode sphinx(const Board& board, State& state, PlayerId player, const SphinxEffect& e, S& sink) {
+    const unsigned sold = static_cast<unsigned>(e.fleets.size() + e.troops.size()) + e.priests + e.philosophers;
+    if (sold < 1) return ErrorCode::nothing_sold;
+    PlayerState& me = state.player(player);
+    if (e.priests > me.priests) return ErrorCode::not_enough_priests;
+    if (e.philosophers > me.philosophers) return ErrorCode::not_enough_philosophers;
+    for (const SeaIndex cell : e.fleets) {
+        if (cell >= board.sea.size() || state.fleets[cell].empty() || state.fleets[cell].owner() != player) {
+            return ErrorCode::no_such_fleet;
+        }
+        take_one(state.fleets[cell]);
+    }
+    for (const IslandId island : e.troops) {
+        if (island >= kMaxIslands || state.troops[island].empty() || state.troops[island].owner() != player) {
+            return ErrorCode::no_such_troop;
+        }
+        take_one(state.troops[island]);
+    }
+    me.gold = static_cast<std::uint16_t>(me.gold + kSphinxPrice * sold);
+    me.priests = static_cast<std::uint8_t>(me.priests - e.priests);
+    me.philosophers = static_cast<std::uint8_t>(me.philosophers - e.philosophers);
+    emit(sink, CreatureEffect{player, Creature::sphinx, {static_cast<std::uint16_t>(sold), 0, 0}});
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode harpy(State& state, PlayerId player, const HarpyEffect& e, S& sink) {
+    check_protected(state);
+    if (e.island >= kMaxIslands || state.troops[e.island].empty() || state.troops[e.island].owner() == player) {
+        return ErrorCode::no_enemy_troop;
+    }
+    take_one(state.troops[e.island]);
+    emit(sink, CreatureEffect{player, Creature::harpy, {e.island, 0, 0}});
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode griffin(State& state, PlayerId player, const GriffinEffect& e, S& sink) {
+    if (!valid_target(state, player, e.target)) return ErrorCode::bad_target;
+    PlayerState& victim = state.player(e.target);
+    const std::uint16_t fortune = victim.gold;
+    const auto loot = static_cast<std::uint16_t>(fortune / 2);
+    victim.gold = static_cast<std::uint16_t>(fortune - loot);
+    state.player(player).gold = static_cast<std::uint16_t>(state.player(player).gold + loot);
+    emit(sink, CreatureEffect{player, Creature::griffin, {loot, e.target, fortune}});
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode satyr(const Board& board, State& state, PlayerId player, const SatyrEffect& e, S& sink) {
+    if (!valid_target(state, player, e.target)) return ErrorCode::bad_target;
+    PlayerState& victim = state.player(e.target);
+    if (victim.philosophers < 1) return ErrorCode::target_has_no_philosopher;
+    PlayerState& me = state.player(player);
+    unsigned total = me.philosophers + 1U;
+    emit(sink, CreatureEffect{player, Creature::satyr, {e.target, 0, 0}});
+    if (total == 4) {  // le 4e Philosophe devient une Métropole
+        if (e.metropolis_island == 0) return ErrorCode::metropolis_island_needed;
+        Buildings buildings = state.buildings;
+        if (const ErrorCode error = place_metropolis(board, state, player, e.metropolis_island, buildings);
+            error != ErrorCode::ok) {
+            return error;
+        }
+        state.buildings = buildings;
+        emit(sink, MetropolisCreated{player, e.metropolis_island});
+        total = 0;
+    } else if (e.metropolis_island != 0) {
+        return ErrorCode::unexpected_metropolis;
+    }
+    --victim.philosophers;
+    me.philosophers = static_cast<std::uint8_t>(total);
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode dryad(State& state, PlayerId player, const DryadEffect& e, S& sink) {
+    if (!valid_target(state, player, e.target)) return ErrorCode::bad_target;
+    PlayerState& victim = state.player(e.target);
+    if (victim.priests < 1) return ErrorCode::target_has_no_priest;
+    --victim.priests;
+    ++state.player(player).priests;
+    emit(sink, CreatureEffect{player, Creature::dryad, {e.target, 0, 0}});
+    return ErrorCode::ok;
+}
+
+/// Pégase : des troupes passent d'une île à l'autre, sans chaîne de flottes ni PO. Peut ouvrir un
+/// combat (lancé par l'appelant une fois la carte défaussée, comme Python).
+template <EventSink S>
+ErrorCode pegasus(const Board& board, State& state, PlayerId player, const PegasusEffect& e, S& sink) {
+    check_protected(state);
+    if (const ErrorCode error = check_landing(board, state, player, e.origin, e.destination, e.count);
+        error != ErrorCode::ok) {
+        return error;
+    }
+    if (const ErrorCode error = check_last_island(board, state, player, e.destination); error != ErrorCode::ok) {
+        return error;
+    }
+    land_troops(state, player, e.origin, e.destination, e.count, sink);
+    return ErrorCode::ok;
+}
+
 template <EventSink S>
 ErrorCode apply_effect(const Board& board, State& state, PlayerId player, const Effect& effect, Rng& /*rng*/, S& sink) {
     switch (effect.kind()) {
@@ -727,6 +933,15 @@ ErrorCode apply_effect(const Board& board, State& state, PlayerId player, const 
             emit(sink, CreatureEffect{player, Creature::fates, {gain, 0, 0}});
             return ErrorCode::ok;
         }
+        case EffectKind::siren: return siren(board, state, player, effect.get<SirenEffect>(), sink);
+        case EffectKind::pegasus: return pegasus(board, state, player, effect.get<PegasusEffect>(), sink);
+        case EffectKind::giant: return giant(board, state, player, effect.get<GiantEffect>(), sink);
+        case EffectKind::cyclops: return cyclops(board, state, player, effect.get<CyclopsEffect>(), sink);
+        case EffectKind::sphinx: return sphinx(board, state, player, effect.get<SphinxEffect>(), sink);
+        case EffectKind::harpy: return harpy(state, player, effect.get<HarpyEffect>(), sink);
+        case EffectKind::griffin: return griffin(state, player, effect.get<GriffinEffect>(), sink);
+        case EffectKind::satyr: return satyr(board, state, player, effect.get<SatyrEffect>(), sink);
+        case EffectKind::dryad: return dryad(state, player, effect.get<DryadEffect>(), sink);
     }
     return ErrorCode::not_implemented;
 }
@@ -763,6 +978,8 @@ ErrorCode buy_creature(const Board& board, State& state, const BuyCreature& a, R
     work.creature_discard.push_back(creature);
     state = work;
     events.flush(sink);
+    // un Pégase qui entre chez un adversaire ouvre un combat : le premier assaut se joue maintenant
+    if (state.battle.kind != BattleKind::none) run_assaults(board, state, rng, sink);
     return ErrorCode::ok;
 }
 

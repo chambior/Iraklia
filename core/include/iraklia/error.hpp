@@ -64,6 +64,24 @@ enum class ErrorCode : std::uint8_t {
     bad_track_slot,            // case de piste inconnue
     empty_track_slot,          // aucune créature sur cette case
     effect_mismatch,           // les paramètres fournis ne sont pas ceux de la créature
+    no_enemy_fleet,            // aucune flotte adverse à cet endroit
+    fleet_not_isolated,        // la flotte visée n'est pas isolée
+    reserve_not_empty,         // rien à prendre ailleurs tant qu'il reste des flottes en réserve
+    fleet_to_take_needed,      // réserve vide : indiquer une flotte à reprendre
+    bad_slot,                  // emplacement invalide
+    no_building,               // aucun bâtiment à cet emplacement
+    metropolis_untouchable,    // le Géant ne détruit pas une Métropole
+    bad_replacement,           // bâtiment de remplacement invalide
+    nothing_sold,              // le Sphinx doit racheter au moins un pion
+    not_enough_priests,
+    not_enough_philosophers,
+    no_such_fleet,             // pas de flotte du joueur à cet endroit
+    no_such_troop,             // pas de troupe du joueur sur cette île
+    no_enemy_troop,            // aucune troupe adverse sur cette île
+    bad_target,                // cible invalide
+    target_has_no_philosopher,
+    target_has_no_priest,
+    unexpected_metropolis,     // pas de Métropole à créer
 };
 
 [[nodiscard]] constexpr std::string_view message(ErrorCode code) noexcept {
@@ -123,6 +141,24 @@ enum class ErrorCode : std::uint8_t {
         case ErrorCode::bad_track_slot: return "case de piste inconnue";
         case ErrorCode::empty_track_slot: return "aucune créature sur cette case";
         case ErrorCode::effect_mismatch: return "les paramètres ne sont pas ceux de cette créature";
+        case ErrorCode::no_enemy_fleet: return "aucune flotte adverse à cet endroit";
+        case ErrorCode::fleet_not_isolated: return "la flotte visée n'est pas isolée";
+        case ErrorCode::reserve_not_empty: return "la réserve n'est pas vide : rien à prendre ailleurs";
+        case ErrorCode::fleet_to_take_needed: return "indiquer une flotte à reprendre";
+        case ErrorCode::bad_slot: return "emplacement invalide";
+        case ErrorCode::no_building: return "aucun bâtiment à cet emplacement";
+        case ErrorCode::metropolis_untouchable: return "le Géant ne détruit pas une Métropole";
+        case ErrorCode::bad_replacement: return "bâtiment de remplacement invalide";
+        case ErrorCode::nothing_sold: return "le Sphinx doit racheter au moins un pion";
+        case ErrorCode::not_enough_priests: return "pas assez de Prêtres";
+        case ErrorCode::not_enough_philosophers: return "pas assez de Philosophes";
+        case ErrorCode::no_such_fleet: return "pas de flotte du joueur à cet endroit";
+        case ErrorCode::no_such_troop: return "pas de troupe du joueur sur cette île";
+        case ErrorCode::no_enemy_troop: return "aucune troupe adverse sur cette île";
+        case ErrorCode::bad_target: return "cible invalide";
+        case ErrorCode::target_has_no_philosopher: return "cette cible n'a pas de Philosophe";
+        case ErrorCode::target_has_no_priest: return "cette cible n'a pas de Prêtre";
+        case ErrorCode::unexpected_metropolis: return "pas de Métropole à créer";
     }
     return "erreur inconnue";
 }

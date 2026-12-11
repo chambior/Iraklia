@@ -137,12 +137,81 @@ struct Stand {
 // type valeur étiqueté, comme les actions : `BasicEffect` (tous sauf la Chimère) et `Effect`
 // (la Chimère en plus : elle copie l'effet d'une carte de la défausse, donc en contient un).
 
-enum class EffectKind : std::uint8_t { fates };
+enum class EffectKind : std::uint8_t {
+    fates, siren, pegasus, giant, cyclops, sphinx, harpy, griffin, satyr, dryad,
+};
 
 /// Les Parques : le joueur touche ses revenus. Aucun paramètre.
 struct FatesEffect {
     static constexpr EffectKind kind = EffectKind::fates;
     std::uint8_t reserved = 0;
+};
+
+/// Sirène : retire une flotte adverse isolée ; si la réserve est vide, `take_from` en cède une.
+struct SirenEffect {
+    static constexpr EffectKind kind = EffectKind::siren;
+    SeaIndex target = 0;
+    SeaIndex take_from = kNoSea;  // kNoSea : aucune ; kBadSea : une case qui n'est pas de la mer
+};
+
+/// Pégase : des troupes passent d'une île à une autre sans chaîne de flottes.
+struct PegasusEffect {
+    static constexpr EffectKind kind = EffectKind::pegasus;
+    IslandId origin = 0;
+    IslandId destination = 0;
+    std::uint8_t count = 0;
+};
+
+/// Géant : détruit un bâtiment (pas une Métropole).
+struct GiantEffect {
+    static constexpr EffectKind kind = EffectKind::giant;
+    IslandId island = 0;
+    std::uint8_t slot = 0;
+};
+
+/// Cyclope : remplace un bâtiment du joueur par un autre type (Métropole possible, comme `Build`).
+struct CyclopsEffect {
+    static constexpr EffectKind kind = EffectKind::cyclops;
+    IslandId island = 0;
+    std::uint8_t slot = 0;
+    Building building = Building::none;
+    IslandId metropolis_island = 0;
+    SmallVec<SlotRef, 4> remove{};
+};
+
+/// Sphinx : revend des pions, 2 PO pièce. Python accepte des listes de toute longueur ; on s'arrête
+/// à 8 flottes et 8 troupes (le maximum en jeu).
+struct SphinxEffect {
+    static constexpr EffectKind kind = EffectKind::sphinx;
+    SmallVec<SeaIndex, 8> fleets{};
+    SmallVec<IslandId, 8> troops{};
+    std::uint8_t priests = 0;
+    std::uint8_t philosophers = 0;
+};
+
+/// Harpie : retire une troupe adverse d'une île.
+struct HarpyEffect {
+    static constexpr EffectKind kind = EffectKind::harpy;
+    IslandId island = 0;
+};
+
+/// Griffon : vole la moitié de l'or d'un joueur.
+struct GriffinEffect {
+    static constexpr EffectKind kind = EffectKind::griffin;
+    PlayerId target = 0;
+};
+
+/// Satyre : vole un Philosophe (le 4e devient une Métropole : `metropolis_island`).
+struct SatyrEffect {
+    static constexpr EffectKind kind = EffectKind::satyr;
+    PlayerId target = 0;
+    IslandId metropolis_island = 0;
+};
+
+/// Dryade : vole un Prêtre.
+struct DryadEffect {
+    static constexpr EffectKind kind = EffectKind::dryad;
+    PlayerId target = 0;
 };
 
 using BasicEffect = Tagged<EffectKind, 48, 1>;
