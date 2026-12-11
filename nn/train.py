@@ -35,7 +35,9 @@ def baseline(target: torch.Tensor, players: torch.Tensor) -> float:
     return float(nn.functional.binary_cross_entropy(p, target))
 
 
-def hand_reference(hand: torch.Tensor, players: torch.Tensor, target: torch.Tensor, split: int) -> float:
+def hand_reference(
+    hand: torch.Tensor, players: torch.Tensor, target: torch.Tensor, split: int
+) -> tuple[float, torch.Tensor]:
     """Ce que vaut l'évaluation écrite à la main comme prédicteur : une régression logistique
     sur son avantage (une pente et un biais par nombre de joueurs), ajustée sur l'entraînement."""
     index = (players - 2).long()
@@ -53,7 +55,8 @@ def hand_reference(hand: torch.Tensor, players: torch.Tensor, target: torch.Tens
 
     optimizer.step(closure)
     with torch.no_grad():
-        return float(loss_fn(slope[index[split:]] * hand[split:] / scale + bias[index[split:]], target[split:]))
+        logits = slope[index] * hand / scale + bias[index]
+        return float(loss_fn(logits[split:], target[split:])), logits.detach()
 
 
 def main() -> None:
@@ -102,7 +105,7 @@ def main() -> None:
 
     print(f"perte d'une prédiction constante (1/joueurs) : entraînement {baseline(y[:split], n[:split]):.4f}, "
           f"validation {baseline(y[split:], n[split:]):.4f}")
-    reference = hand_reference(hand, n, y, split)
+    reference, hand_logits = hand_reference(hand, n, y, split)
     print(f"perte de l'évaluation écrite à la main (avantage, régression logistique par nombre de joueurs) : "
           f"validation {reference:.4f}")
     start = time.time()
@@ -129,6 +132,18 @@ def main() -> None:
         print(f"époque {epoch:2d} : entraînement {total / split:.4f}, validation {valid:.4f}{mark}  ({time.time() - start:.0f} s)")
     model.load_state_dict(best_state)
     print(f"meilleure validation : {best_loss:.4f}")
+    model.eval()
+    with torch.no_grad():
+        logits = model(x[split:]).squeeze(1)
+        print("validation par nombre de joueurs (réseau / évaluation à la main / constante) :")
+        for players in (2, 3, 4, 5):
+            mask = n[split:] == players
+            if int(mask.sum()) == 0:
+                continue
+            net_loss = float(loss_fn(logits[mask], y[split:][mask]))
+            hand_loss = float(loss_fn(hand_logits[split:][mask], y[split:][mask]))
+            print(f"  {players} joueurs : {net_loss:.4f} / {hand_loss:.4f} / {baseline(y[split:][mask], n[split:][mask]):.4f}"
+                  f"  ({int(mask.sum())} positions)")
 
     linears = [m for m in model if isinstance(m, nn.Linear)]
     args.out.parent.mkdir(parents=True, exist_ok=True)

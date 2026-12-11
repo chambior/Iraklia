@@ -44,6 +44,7 @@ struct Options {
     std::filesystem::path weights;  // pour la colonne de référence (évaluation à la main)
     double epsilon = 0.03;
     double sample = 0.1;
+    bool turn_starts = false;  // --when turns : seulement les débuts de tour (là où juge `look`)
     std::uint64_t seed = 1;
     unsigned threads = 0;
     std::filesystem::path out = "positions.bin";
@@ -63,6 +64,10 @@ bool parse(int argc, char** argv, Options& o) {
         else if (flag == "--threads") o.threads = static_cast<unsigned>(std::stoul(v));
         else if (flag == "--out") o.out = v;
         else if (flag == "--weights") o.weights = v;
+        else if (flag == "--when") {
+            if (v != "turns" && v != "all") return false;
+            o.turn_starts = v == "turns";
+        }
         else if (flag == "--maps") o.maps = v;
         else if (flag == "--players") {
             o.players.clear();
@@ -83,7 +88,7 @@ int main(int argc, char** argv) {
         if (!parse(argc, argv, o)) throw std::invalid_argument("options");
     } catch (const std::exception&) {
         std::puts("usage : iraklia-selfplay [--games N] [--players 2,3,4,5] [--bots NOM] [--epsilon E] [--sample P]\n"
-                  "                         [--seed S] [--threads T] [--out FICHIER] [--weights POIDS.json]");
+                  "                         [--seed S] [--threads T] [--out FICHIER] [--weights POIDS.json] [--when all|turns]");
         return 2;
     }
     if (!make_bot(o.bot)) {
@@ -140,9 +145,18 @@ int main(int argc, char** argv) {
                 NullSink sink;
                 State state = *new_game(board, rng, sink);
                 std::vector<State> kept;
+                PlayerId previous = 0;
+                Phase previous_phase = Phase::offerings;
                 for (unsigned step = 0; step < 20000 && state.phase != Phase::finished; ++step) {
-                    if (explore.below(1000000) < static_cast<std::uint32_t>(o.sample * 1e6)) kept.push_back(state);
                     const PlayerId player = current_player(state);
+                    const bool turn_start = state.phase == Phase::actions && state.battle.kind == BattleKind::none &&
+                                            (previous_phase != Phase::actions || previous != player);
+                    previous = player;
+                    previous_phase = state.phase;
+                    if ((!o.turn_starts || turn_start) &&
+                        explore.below(1000000) < static_cast<std::uint32_t>(o.sample * 1e6)) {
+                        kept.push_back(state);
+                    }
                     Action action = bots[player - 1U]->choose(board, state, thinking);
                     if (explore.below(1000000) < static_cast<std::uint32_t>(o.epsilon * 1e6)) {
                         legal_actions(board, state, *list);

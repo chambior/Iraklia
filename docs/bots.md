@@ -252,7 +252,17 @@ pas quand il doit départager deux coups voisins au milieu d'un tour (`heuristic
 2 joueurs, pas à 4. Avec le réseau, `look` tourne à ≈ 10 parties/s (16 threads) ; l'inférence ne
 parcourt que les entrées non nulles de la première couche.
 
-Pistes : entraîner sur des positions prises en début de tour seulement (le moment où `look` juge) ;
-plus de parties, et des parties jouées par le bot au réseau lui-même (itérer : il génère de
+**Prédiction par nombre de joueurs** (validation, perte logistique : réseau / évaluation à la main /
+constante) : 2 joueurs 0,563 / 0,579 / 0,693 ; 3 joueurs 0,500 / 0,518 / 0,637 ; 4 joueurs 0,470 /
+0,487 / 0,562 ; 5 joueurs 0,428 / 0,445 / 0,500. Le réseau prédit mieux partout, avec le même écart :
+l'absence de gain à 4 joueurs en jeu ne vient pas de la qualité de prédiction, mais de l'usage qu'en
+fait la recherche.
+
+**Essai : positions de début de tour seulement** (`--when turns`, 25 000 parties, 1,47 million de
+positions) : même qualité de prédiction (0,467) ; en jeu, 51,4 % contre le réseau v1 à 2 joueurs
+(1200 parties, égalité) et 22,3 % contre 27,7 % par siège pour `look` v3 à 4 joueurs (800 parties) :
+pas retenu.
+
+Pistes : plus de parties, et des parties jouées par le bot au réseau lui-même (itérer : il génère de
 meilleures parties, qui entraînent un meilleur réseau) ; un réseau par nombre de joueurs, ou un
 encodage moins lié à la carte (les cases de mer et les îles sont rangées par identifiant).
