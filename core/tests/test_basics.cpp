@@ -1,9 +1,13 @@
 // Briques de base : SmallVec, Tagged, états, hasard.
 
+#include <fstream>
 #include <numeric>
+#include <regex>
 #include <set>
+#include <sstream>
 
 #include "helpers.hpp"
+#include "iraklia/prices.hpp"
 #include "iraklia/small_vec.hpp"
 
 using namespace testing_helpers;
@@ -132,4 +136,46 @@ TEST_CASE("ReplayRng rejoue les permutations et signale les écarts") {
         CHECK_FALSE(replay.ok());
         CHECK(items == std::array<std::uint8_t, 3>{30, 10, 20});
     }
+}
+
+TEST_CASE("les prix : la n-ième unité du tour coûte prices[n]") {
+    using namespace iraklia::prices;
+    CHECK(recruit_cost(kFleet, 0, 1) == 0);
+    CHECK(recruit_cost(kFleet, 0, 2) == 1);
+    CHECK(recruit_cost(kFleet, 0, 3) == 3);
+    CHECK(recruit_cost(kFleet, 0, 4) == 6);
+    CHECK(recruit_cost(kFleet, 2, 1) == 2);
+    CHECK(recruit_cost(kFleet, 1, 3) == 6);
+    CHECK(recruit_cost(kTroop, 0, 4) == 9);
+    CHECK(recruit_cost(kTroop, 3, 1) == 4);
+    CHECK(recruit_cost(kPriest, 0, 2) == 4);
+    CHECK(recruit_cost(kPhilosopher, 1, 1) == 4);
+    CHECK(kBuild == 2);
+    // au-delà de ce que le tour permet, ou paramètres absurdes : pas de prix
+    CHECK_FALSE(recruit_cost(kFleet, 0, 5));
+    CHECK_FALSE(recruit_cost(kFleet, 4, 1));
+    CHECK_FALSE(recruit_cost(kPriest, 1, 2));
+    CHECK_FALSE(recruit_cost(kFleet, -1, 1));
+    CHECK_FALSE(recruit_cost(kFleet, 0, 0));
+    CHECK_FALSE(recruit_cost(kFleet, 0, -3));
+}
+
+TEST_CASE("la fiche des créatures du client suit les cartes du cœur") {
+    std::ifstream in(std::filesystem::path(CLIENT_SRC_DIR) / "creature_info.hpp");
+    REQUIRE(in.good());
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    const std::string text = buffer.str();
+    const std::regex entry(R"re(\{"(\w+)", "[^"]+", (true|false),)re");
+    std::vector<std::string> ids;
+    std::set<std::string> figurines;
+    for (std::sregex_iterator it(text.begin(), text.end(), entry), end; it != end; ++it) {
+        ids.push_back((*it)[1]);
+        if ((*it)[2] == "true") figurines.insert((*it)[1]);
+    }
+    std::vector<std::string> expected;
+    for (std::size_t i = 0; i < kCreatureCount; ++i) expected.emplace_back(to_string(static_cast<Creature>(i)));
+    CHECK(ids == expected);
+    // les figurines d'île et le Kraken (qui a aussi la sienne)
+    CHECK(figurines == std::set<std::string>{"minotaur", "medusa", "chiron", "polyphemus", "kraken"});
 }

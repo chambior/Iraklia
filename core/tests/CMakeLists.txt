@@ -16,7 +16,8 @@ add_executable(core_tests
 target_link_libraries(core_tests PRIVATE iraklia_rules nlohmann_json::nlohmann_json Catch2::Catch2WithMain)
 target_compile_definitions(core_tests PRIVATE
     MAPS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../server/src/iraklia/maps"
-    DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+    DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+    CLIENT_SRC_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../client/src")
 iraklia_warnings(core_tests)
 # Un seul test ctest : les noms accentués des cas Catch2 ne survivent pas à la ligne de commande
 # Windows (catch_discover_tests les passe en argument). `core_tests --list-tests` les énumère.

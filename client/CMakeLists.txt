@@ -39,7 +39,8 @@ FetchContent_MakeAvailable(ImGui-SFML json IXWebSocket)
 
 # --- Bibliothèque protocole (sans dépendance graphique, testable) ---
 add_library(iraklia_core INTERFACE)
-target_include_directories(iraklia_core INTERFACE src)
+# `prices.hpp` vient du cœur de règles (en-tête seul : le client ne lie pas le cœur)
+target_include_directories(iraklia_core INTERFACE src ${CMAKE_CURRENT_SOURCE_DIR}/../core/include)
 target_link_libraries(iraklia_core INTERFACE nlohmann_json::nlohmann_json)
 
 # --- Exécutable ---
@@ -89,9 +90,6 @@ target_compile_definitions(track_tests PRIVATE
     MAP_5P="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps/5p.json")
 add_test(NAME track COMMAND track_tests)
 
-add_executable(costs_tests tests/costs_tests.cpp)
-target_link_libraries(costs_tests PRIVATE iraklia_core)
-add_test(NAME costs COMMAND costs_tests)
 
 add_executable(creature_info_tests tests/creature_info_tests.cpp)
 target_link_libraries(creature_info_tests PRIVATE iraklia_core)

@@ -7,6 +7,7 @@
 #include <span>
 
 #include "iraklia/cycle.hpp"
+#include "iraklia/prices.hpp"
 #include "iraklia/queries.hpp"
 
 namespace iraklia {
@@ -325,13 +326,13 @@ void open_battle(const Board& board, State& state, const Battle& battle, Rng& rn
 
 // --- recruter et construire ------------------------------------------------------------------
 
-constexpr std::array<std::uint8_t, 4> kFleetPrices{0, 1, 2, 3};
-constexpr std::array<std::uint8_t, 4> kTroopPrices{0, 2, 3, 4};
-constexpr std::array<std::uint8_t, 2> kPriestPrices{0, 4};
-constexpr std::array<std::uint8_t, 2> kPhilosopherPrices{0, 4};
+using prices::kFleet;
+using prices::kPhilosopher;
+using prices::kPriest;
+using prices::kTroop;
 constexpr unsigned kMaxFleets = 8;
 constexpr unsigned kMaxTroops = 8;
-constexpr std::uint8_t kBuildCost = 2;
+constexpr std::uint8_t kBuildCost = prices::kBuild;
 constexpr unsigned kPriestPool = 16;
 constexpr std::array<Building, 4> kBasicBuildings{Building::port, Building::fortress,
                                                   Building::temple, Building::university};
@@ -352,12 +353,11 @@ Acting acting_god(const State& state, PlayerId player) {
 
 /// Prix de `count` unités quand `already` ont déjà été recrutées ce tour ; `cost < 0` si refusé.
 template <std::size_t N>
-std::optional<std::uint8_t> unit_price(const std::array<std::uint8_t, N>& prices, unsigned already,
+std::optional<std::uint8_t> unit_price(const std::array<std::uint8_t, N>& table, unsigned already,
                                        unsigned count) {
-    if (count < 1 || already + count > N) return std::nullopt;
-    unsigned total = 0;
-    for (unsigned i = already; i < already + count; ++i) total += prices[i];
-    return static_cast<std::uint8_t>(total);
+    const auto total = prices::recruit_cost(table, static_cast<int>(already), static_cast<int>(count));
+    if (!total) return std::nullopt;
+    return static_cast<std::uint8_t>(*total);
 }
 
 unsigned units_in_play(std::span<const UnitStack> stacks, PlayerId player) {
@@ -381,7 +381,7 @@ ErrorCode recruit_fleets(const Board& board, State& state, const RecruitFleets& 
     const Acting who = acting_god(state, a.player);
     if (who.error != ErrorCode::ok) return who.error;
     if (who.god != God::poseidon) return ErrorCode::wrong_god;
-    const auto cost = unit_price(kFleetPrices, state.turn.recruited, static_cast<unsigned>(a.seas.size()));
+    const auto cost = unit_price(kFleet, state.turn.recruited, static_cast<unsigned>(a.seas.size()));
     if (!cost) return ErrorCode::bad_unit_count;
     if (units_in_play(state.fleets, a.player) + a.seas.size() > kMaxFleets) return ErrorCode::fleet_limit;
 
@@ -431,7 +431,7 @@ ErrorCode recruit_troops(State& state, const RecruitTroops& a, S& sink) {
     const Acting who = acting_god(state, a.player);
     if (who.error != ErrorCode::ok) return who.error;
     if (who.god != God::ares) return ErrorCode::wrong_god;
-    const auto cost = unit_price(kTroopPrices, state.turn.recruited, static_cast<unsigned>(a.islands.size()));
+    const auto cost = unit_price(kTroop, state.turn.recruited, static_cast<unsigned>(a.islands.size()));
     if (!cost) return ErrorCode::bad_unit_count;
     if (units_in_play(state.troops, a.player) + a.islands.size() > kMaxTroops) return ErrorCode::troop_limit;
     for (const IslandId island : a.islands) {
@@ -456,7 +456,7 @@ ErrorCode recruit_priests(State& state, const RecruitPriests& a, S& sink) {
     const Acting who = acting_god(state, a.player);
     if (who.error != ErrorCode::ok) return who.error;
     if (who.god != God::zeus) return ErrorCode::wrong_god;
-    const auto cost = unit_price(kPriestPrices, state.turn.recruited, a.count);
+    const auto cost = unit_price(kPriest, state.turn.recruited, a.count);
     if (!cost) return ErrorCode::bad_unit_count;
     unsigned taken = 0;
     for (PlayerId id = 1; id <= state.player_count; ++id) taken += state.player(id).priests;
@@ -564,7 +564,7 @@ ErrorCode recruit_philosophers(const Board& board, State& state, const RecruitPh
     const Acting who = acting_god(state, a.player);
     if (who.error != ErrorCode::ok) return who.error;
     if (who.god != God::athena) return ErrorCode::wrong_god;
-    const auto cost = unit_price(kPhilosopherPrices, state.turn.recruited, a.count);
+    const auto cost = unit_price(kPhilosopher, state.turn.recruited, a.count);
     if (!cost) return ErrorCode::bad_unit_count;
     const unsigned total = state.player(a.player).philosophers + a.count;
     if (a.metropolis_islands.size() != total / 4) return ErrorCode::wrong_metropolis_count;  // chaque 4e : Métropole

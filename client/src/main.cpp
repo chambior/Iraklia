@@ -1,6 +1,6 @@
 #include "actions.hpp"
 #include "board_view.hpp"
-#include "costs.hpp"
+#include <iraklia/prices.hpp>
 #include "creature_info.hpp"
 #include "game_view.hpp"
 #include "net.hpp"
@@ -902,7 +902,7 @@ int main(int argc, char** argv) {
                     const int gold = me && me->gold ? *me->gold : 0;
                     // Un seul bouton par unité : son prix suit le nombre déjà recruté ce tour.
                     auto unit_button = [&](const char* first, const char* next, const auto& prices) {
-                        const auto cost = iraklia::recruit_cost(prices, v.turn_recruited, 1);
+                        const auto cost = iraklia::prices::recruit_cost(prices, v.turn_recruited, 1);
                         if (!cost) { ImGui::BeginDisabled(); ImGui::Button("Maximum recruté ce tour"); ImGui::EndDisabled(); return false; }
                         const std::string label = std::string(v.turn_recruited == 0 ? first : next) + (*cost ? " (" + std::to_string(*cost) + " PO)" : " (gratuit)");
                         ImGui::BeginDisabled(*cost > gold);
@@ -913,10 +913,10 @@ int main(int argc, char** argv) {
                     if (god == "poseidon") ImGui::TextDisabled("Flottes : clic droit sur une mer voisine de vos îles. Déplacer : clic sur la flotte, puis clic droit sur la destination.");
                     else if (god == "ares") ImGui::TextDisabled("Troupes : clic droit sur vos îles. Déplacer : clic sur l'île, puis clic droit sur l'île d'arrivée.");
                     else if (god == "zeus") {
-                        if (unit_button("Recruter un prêtre", "Recruter un 2e prêtre", iraklia::kPriestPrices)) recruit_mind("zeus");
+                        if (unit_button("Recruter un prêtre", "Recruter un 2e prêtre", iraklia::prices::kPriest)) recruit_mind("zeus");
                         ImGui::TextDisabled("Remplacer une créature : clic droit sur sa carte.");
                     } else if (god == "athena") {
-                        if (unit_button("Recruter un philosophe", "Recruter un 2e philosophe", iraklia::kPhilosopherPrices)) recruit_mind("athena");
+                        if (unit_button("Recruter un philosophe", "Recruter un 2e philosophe", iraklia::prices::kPhilosopher)) recruit_mind("athena");
                     }
                     if (god != "apollo" && !god.empty()) ImGui::TextDisabled("Construire : clic droit sur une de vos îles.");
                     ImGui::Separator();
@@ -1498,13 +1498,13 @@ int main(int argc, char** argv) {
                 const auto me = view->player(seat);
                 const int gold = me && me->gold ? *me->gold : 0;
                 const auto res = iraklia::reserve_of(*view, seat);
-                const int total = static_cast<int>(iraklia::kFleetPrices.size());
+                const int total = static_cast<int>(iraklia::prices::kFleet.size());
                 const int max_n = std::max(1, std::min(total - view->turn_recruited, res.fleets));
                 ImGui::Text("Flottes à recruter en (%d, %d)", spawn_hex.x, spawn_hex.y);
                 ImGui::SetNextItemWidth(140);
                 ImGui::InputInt("Nombre", &spawn_n);
                 spawn_n = std::clamp(spawn_n, 1, max_n);
-                const auto cost = iraklia::recruit_cost(iraklia::kFleetPrices, view->turn_recruited, spawn_n);
+                const auto cost = iraklia::prices::recruit_cost(iraklia::prices::kFleet, view->turn_recruited, spawn_n);
                 ImGui::Text("Coût total : %d PO (maximum %d d'un coup)", cost.value_or(0), max_n);
                 ImGui::BeginDisabled(!cost || *cost > gold);
                 if (ImGui::Button("Recruter")) {
@@ -1607,7 +1607,7 @@ int main(int argc, char** argv) {
                         const auto fl = v.fleets.find(*ctx_hex);
                         const bool enemy_here = fl != v.fleets.end() && fl->second.first != seat;
                         const bool kraken_here = v.kraken && *v.kraken == *ctx_hex;
-                        const auto one = iraklia::recruit_cost(iraklia::kFleetPrices, v.turn_recruited, 1);
+                        const auto one = iraklia::prices::recruit_cost(iraklia::prices::kFleet, v.turn_recruited, 1);
                         if (next_to_own && !kraken_here && one && res.fleets > 0) {
                             const std::string price = *one ? std::to_string(*one) + " PO" : "gratuit";
                             const std::string verb = enemy_here ? "Attaquer en recrutant une flotte" : "Recruter une flotte ici";
@@ -1615,7 +1615,7 @@ int main(int argc, char** argv) {
                             if (ImGui::MenuItem((verb + " (" + price + ")").c_str(), nullptr, false, *one <= gold))
                                 send_action(act::recruit_fleets(seat, {*ctx_hex}));
                             // Plusieurs flottes d'un coup n'ont de sens que pour une attaque : elles arrivent ensemble.
-                            if (enemy_here && iraklia::recruit_cost(iraklia::kFleetPrices, v.turn_recruited, 2) && res.fleets > 1) {
+                            if (enemy_here && iraklia::prices::recruit_cost(iraklia::prices::kFleet, v.turn_recruited, 2) && res.fleets > 1) {
                                 ++shown;
                                 if (ImGui::MenuItem("Attaquer en recrutant plusieurs flottes…")) {
                                     spawn_kind = Spawn::Fleets; spawn_hex = *ctx_hex; spawn_n = 2; open_spawn = true;
@@ -1624,7 +1624,7 @@ int main(int argc, char** argv) {
                         }
                     }
                     if (god == "ares" && isl && owner_of(isl) == seat) {
-                        const auto one = iraklia::recruit_cost(iraklia::kTroopPrices, v.turn_recruited, 1);
+                        const auto one = iraklia::prices::recruit_cost(iraklia::prices::kTroop, v.turn_recruited, 1);
                         const auto tr = v.troops.find(isl);
                         const bool foreign_troops = tr != v.troops.end() && tr->second.first != seat;
                         if (one && res.troops > 0 && !foreign_troops) {
@@ -1645,7 +1645,7 @@ int main(int argc, char** argv) {
                         if (free_slot >= 0) {
                             ++shown;
                             building_icon(god == "poseidon" ? "port" : god == "ares" ? "fortress" : god == "zeus" ? "temple" : "university", 20.f);
-                            if (ImGui::MenuItem((std::string("Construire ") + bname + " ici (" + std::to_string(iraklia::kBuildCost) + " PO)").c_str(), nullptr, false, gold >= iraklia::kBuildCost))
+                            if (ImGui::MenuItem((std::string("Construire ") + bname + " ici (" + std::to_string(iraklia::prices::kBuild) + " PO)").c_str(), nullptr, false, gold >= iraklia::prices::kBuild))
                             {
                                 // Les 4 types réunis donnent une Métropole : on la place sur cette île.
                                 const std::string kind = god == "poseidon" ? "port" : god == "ares" ? "fortress" : god == "zeus" ? "temple" : "university";
@@ -1668,8 +1668,8 @@ int main(int argc, char** argv) {
                         if (ImGui::MenuItem("Poser la corne d'abondance ici")) { apollo_island = isl; open_end_from_menu = true; }
                     }
                     if (god == "zeus" || god == "athena") {  // prêtre / philosophe supplémentaire (le premier arrive tout seul)
-                        const auto cost = god == "zeus" ? iraklia::recruit_cost(iraklia::kPriestPrices, v.turn_recruited, 1)
-                                                        : iraklia::recruit_cost(iraklia::kPhilosopherPrices, v.turn_recruited, 1);
+                        const auto cost = god == "zeus" ? iraklia::prices::recruit_cost(iraklia::prices::kPriest, v.turn_recruited, 1)
+                                                        : iraklia::prices::recruit_cost(iraklia::prices::kPhilosopher, v.turn_recruited, 1);
                         if (cost && (god != "zeus" || priests_left() > 0)) {
                             ++shown;
                             const std::string what = god == "zeus" ? "un prêtre" : "un philosophe";
@@ -1983,8 +1983,8 @@ int main(int argc, char** argv) {
         if (can_end_turn && view && !metro.active) {  // bouton d'achat d'un prêtre / philosophe de plus, juste au-dessus de « Fin de tour »
             const std::string g = view->acting_god().value_or("");
             if (g == "zeus" || g == "athena") {
-                const auto cost = g == "zeus" ? iraklia::recruit_cost(iraklia::kPriestPrices, view->turn_recruited, 1)
-                                              : iraklia::recruit_cost(iraklia::kPhilosopherPrices, view->turn_recruited, 1);
+                const auto cost = g == "zeus" ? iraklia::prices::recruit_cost(iraklia::prices::kPriest, view->turn_recruited, 1)
+                                              : iraklia::prices::recruit_cost(iraklia::prices::kPhilosopher, view->turn_recruited, 1);
                 const auto me = view->player(seat);
                 if (cost && *cost > 0 && (g != "zeus" || priests_left() > 0)) {
                     const float by = static_cast<float>(window.getSize().y) - log_h() - kEndBar - 8.f;
