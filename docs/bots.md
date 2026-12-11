@@ -173,9 +173,15 @@ va dans le sens du principe « l'économie d'abord, empêcher les autres ensuite
 
 ### À surveiller
 
-- **Sièges déséquilibrés** (v3 seul contre lui-même, 3000 parties) : à 2 joueurs 44 % / 56 % ; à 3
-  joueurs 29 % / 45 % / 26 % ; à 4 joueurs 21 % / 16 % / 26 % / 37 %. Le siège dernier ou intermédiaire
-  gagne plus : l'ordre des offrandes (le dernier à agir ouvre le cycle suivant) et le plateau y sont
-  peut-être pour quelque chose, un défaut des règles aussi. À examiner avant de croire un taux de
-  victoire par siège.
+- **Sièges déséquilibrés : c'est la position de départ, pas l'ordre du tour.** Entre bots identiques
+  (v3, 6000 parties à 4 joueurs), les victoires vont à 21 %, 16 %, 26 % et 37 % selon le siège. En
+  permutant les sièges 1↔4 et 2↔3 dans une copie de la carte (îles, flottes et armées de départ),
+  l'avantage suit la position : 37 %, 25 %, 17 % et 21 %. Le défaut n'est donc ni dans les règles
+  ni dans l'ordre des offrandes (aléatoire au 1er cycle) : certaines positions de départ valent
+  plus que d'autres. Les départs ont tous 2 PO de revenu, mais les uns les tirent des îles seules
+  (corne de 2 sur une île d'une case), les autres d'une île et d'une corne en mer sous une flotte :
+  ce dernier revenu se perd dès que la flotte bouge ou qu'on l'attaque. C'est cohérent avec le jeu
+  physique, où le placement donne un avantage ; à 2, 3, 4 et 5 joueurs, les positions qui gagnent
+  plus sont toujours celles dont tout le revenu vient des îles. Les taux par siège de l'arène sont
+  donc des taux par position ; les comparaisons de bots, elles, sont faites sièges tournants.
 - Le bot qui connaît la menace reste un bot : les mesures sont bots contre bots, pas contre un humain.
