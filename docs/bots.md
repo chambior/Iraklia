@@ -333,3 +333,32 @@ plafonne avec cet encodage et cette recherche (gains successifs 55,8 %, 53,6 %, 
 Pistes : une recherche plus profonde ou mieux guidée par le réseau ; un réseau par nombre de
 joueurs, ou un encodage moins lié à la carte (les cases de mer et les îles sont rangées par
 identifiant).
+
+## Relire une partie humaine (`iraklia-replay`, branche `bots-replay`)
+
+Le serveur enregistre chaque partie avec sa graine (docs/game-logs.md). `iraklia-replay` la rejoue
+avec le cœur C++, en vérifiant que le moteur produit exactement les événements du journal, puis
+compare les joueurs au bot :
+
+    build-core\bin\Release\iraklia-replay.exe partie.jsonl --seats 1,3 --out rapport.md
+
+- **Accord coup par coup :** dans la position exacte, le bot aurait-il joué la même action ? (sévère :
+  le même tour joué dans un autre ordre compte comme un désaccord).
+- **Tours :** pour chaque tour d'un siège étudié, le bot rejoue le tour depuis la même position, avec
+  les mêmes dés. Le réseau de valeur (`--net`, v3 par défaut) estime la part de victoire du joueur à la
+  fin du tour humain et à la fin du tour du bot. Le rapport liste les plus gros écarts dans les deux
+  sens, puis tous les tours.
+- **Suivi :** la part de victoire estimée de chaque joueur au début de chaque cycle, ainsi que les
+  coups refusés par le moteur.
+
+Les journaux contiennent les pseudonymes des joueurs : ils restent hors du dépôt (`nn/data/`, ignoré
+par git), comme les rapports.
+
+**Première partie relue** (4 joueurs humains, dont 2 bons joueurs étudiés) :
+- **Accord :** 20 à 25 % des coups.
+- **Ouverture :** aux cycles 1 et 2, le bot mise toujours 0 sur Apollon. Les bons joueurs, eux, prennent
+  Poséidon ou Arès, comme le dit docs/strategy.md. Le réseau, appris sur des parties de bots, juge
+  Apollon meilleur. C'est probablement un biais de ses données, pas un vrai défaut des joueurs.
+- **Grands écarts :** les plus gros sont des tours où le bot construit une métropole (ou une deuxième)
+  que le joueur n'a pas faite. Cela reste à confirmer avec les joueurs : erreur du réseau, coup manqué,
+  ou action difficile à trouver dans le client.

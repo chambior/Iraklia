@@ -3,6 +3,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <cstring>
+#include <sstream>
 #include <fstream>
 #include <filesystem>
 #include <memory>
@@ -12,9 +14,11 @@
 #include "iraklia/bots/evaluation.hpp"
 #include "iraklia/bots/features.hpp"
 #include "iraklia/bots/offerings.hpp"
+#include "iraklia/bots/replay.hpp"
 #include "iraklia/bots/value_net.hpp"
 #include "iraklia/engine.hpp"
 #include "iraklia/json_io.hpp"
+#include "iraklia/legal.hpp"
 #include "iraklia/sink.hpp"
 
 using namespace iraklia;
@@ -357,4 +361,81 @@ TEST_CASE("le réseau de valeur : lecture du fichier et calcul", "[bots][nn]") {
     REQUIRE(make_bot("heuristic#" + file.string()) == nullptr);
     std::filesystem::remove(file);
     REQUIRE_FALSE(ValueNet::load(file).has_value());
+}
+
+namespace {
+
+/// Un journal au format du serveur (docs/game-logs.md), écrit à partir d'une partie de bots.
+std::string record_game(const Board& board, std::uint64_t seed, State& final_state) {
+    auto bots = seats(board.players, "heuristic", "heuristic");
+    Pcg32Rng rng(seed);
+    Pcg32Rng thinking(seed + 1);
+    EventLog log;
+    auto created = new_game(board, rng, log);
+    REQUIRE(created.has_value());
+    State state = *created;
+    const auto events = [&] {
+        nlohmann::json out = nlohmann::json::array();
+        for (const Event& event : log.events) out.push_back(event_to_json(board, event));
+        return out;
+    };
+    std::string text;
+    unsigned seq = 0;
+    nlohmann::json start{{"seq", ++seq}, {"kind", "start"}, {"room", "test"}, {"players", board.players},
+                         {"names", std::vector<std::string>(board.players, "bot")},
+                         {"bots", std::vector<bool>(board.players, true)}, {"seed", seed}, {"rng", "pcg32"},
+                         {"events", events()}};
+    text += start.dump() + "\n";
+    text += nlohmann::json{{"seq", ++seq}, {"kind", "connect"}, {"seat", 1}}.dump() + "\n";
+    for (unsigned count = 0; state.phase != Phase::finished && count < 3000; ++count) {
+        const PlayerId player = current_player(state);
+        const Action action = bots[player - 1U]->choose(board, state, thinking);
+        log.events.clear();
+        REQUIRE(apply(board, state, action, rng, log) == ErrorCode::ok);
+        text += nlohmann::json{{"seq", ++seq}, {"kind", "action"}, {"player", player},
+                               {"action", action_to_json(board, action)}, {"events", events()}}
+                    .dump() +
+                "\n";
+    }
+    final_state = state;
+    return text;
+}
+
+}  // namespace
+
+TEST_CASE("relecture d'un journal de partie : mêmes positions, mêmes événements", "[bots][replay]") {
+    const Board board = board_for(3);
+    State expected;
+    const std::string text = record_game(board, 42, expected);
+
+    std::istringstream in(text);
+    auto game = parse_game_log(in);
+    REQUIRE(game.has_value());
+    CHECK(game->players == 3);
+    CHECK(game->seed == 42);
+    auto replay = replay_game(board, *game);
+    REQUIRE(replay.has_value());
+    CHECK(replay->steps.size() == game->actions.size());
+    CHECK(std::memcmp(&replay->final_state, &expected, sizeof(State)) == 0);
+    // Chaque position garde le hasard du moment : rejouer le coup enregistré redonne la suivante.
+    const ReplayStep& step = replay->steps[10];
+    State state = step.state;
+    Pcg32Rng rng = step.rng;
+    NullSink sink;
+    REQUIRE(apply(board, state, step.action, rng, sink) == ErrorCode::ok);
+    CHECK(std::memcmp(&state, &replay->steps[11].state, sizeof(State)) == 0);
+
+    SECTION("un événement différent est signalé") {
+        game->actions[5].events = nlohmann::json::array({{{"_", "TurnEnded"}, {"player", 9}}});
+        auto broken = replay_game(board, *game);
+        REQUIRE_FALSE(broken.has_value());
+        CHECK(broken.error().find("seq") != std::string::npos);
+    }
+    SECTION("un journal du moteur Python est refusé") {
+        std::istringstream old(R"({"seq":1,"kind":"start","room":"x","players":3,"names":["a","b","c"],"bots":[false,false,false],"seed":1,"events":[]})");
+        CHECK_FALSE(parse_game_log(old).has_value());
+    }
+    SECTION("la mauvaise carte est refusée") {
+        CHECK_FALSE(replay_game(board_for(4), *game).has_value());
+    }
 }
