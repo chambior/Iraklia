@@ -174,6 +174,15 @@ std::expected<Action, std::string> action_from_json(const Board& board, const js
             if (!steps) return std::unexpected("un déplacement fait 1 à 3 cases");
             return Action::make(MoveFleets{player(), cell(data.at("origin")), data.at("count").get<std::uint8_t>(), *steps});
         }
+        if (name == "Retreat") {
+            const json& to = data.at("to");
+            if (to.is_array()) {
+                const auto cell = board.sea_index(Hex{to.at(0).get<std::int16_t>(), to.at(1).get<std::int16_t>()});
+                return Action::make(Retreat{player(), cell.value_or(kNoSea), 0});
+            }
+            return Action::make(Retreat{player(), kNoSea, to.get<IslandId>()});
+        }
+        if (name == "Stand") return Action::make(Stand{player()});
         if (name == "MoveTroops") {
             return Action::make(MoveTroops{player(), data.at("origin").get<IslandId>(),
                                            data.at("destination").get<IslandId>(), data.at("count").get<std::uint8_t>()});
@@ -193,6 +202,13 @@ json name_or_null(Creature creature) {
 }
 
 json hex_json(Hex hex) { return json::array({hex.x, hex.y}); }
+
+std::string kind_name(BattleKind kind) { return kind == BattleKind::sea ? "sea" : "land"; }
+
+/// Lieu d'un combat : `[x, y]` pour une case de mer, l'identifiant pour une île.
+json where_json(const Board& board, BattleKind kind, std::uint8_t where) {
+    return kind == BattleKind::sea ? hex_json(board.sea[where]) : json(where);
+}
 
 template <class Vec>
 json players_list(const Vec& list) {
@@ -271,6 +287,38 @@ json event_to_json(const Board& board, const Event& event) {
         case EventKind::island_captured: {
             const auto e = event.get<IslandCaptured>();
             return {{"_", "IslandCaptured"}, {"player", e.player}, {"island", e.island}};
+        }
+        case EventKind::battle_started: {
+            const auto e = event.get<BattleStarted>();
+            return {{"_", "BattleStarted"}, {"kind", kind_name(e.where_kind)},
+                    {"where", where_json(board, e.where_kind, e.where)}, {"attacker", e.attacker},
+                    {"attackers", e.attackers}, {"defender", e.defender}};
+        }
+        case EventKind::assault_resolved: {
+            const auto e = event.get<AssaultResolved>();
+            return {{"_", "AssaultResolved"}, {"kind", kind_name(e.where_kind)},
+                    {"where", where_json(board, e.where_kind, e.where)}, {"attacker_roll", e.attacker_roll},
+                    {"defender_roll", e.defender_roll}, {"defense_bonus", e.defense_bonus},
+                    {"attackers_left", e.attackers_left}, {"defenders_left", e.defenders_left},
+                    {"attacker", e.attacker}, {"defender", e.defender},
+                    {"attackers_before", e.attackers_before}, {"defenders_before", e.defenders_before}};
+        }
+        case EventKind::retreat_offered: {
+            const auto e = event.get<RetreatOffered>();
+            json options = json::array();
+            for (const std::uint8_t option : e.options) options.push_back(where_json(board, e.where_kind, option));
+            return {{"_", "RetreatOffered"}, {"player", e.player}, {"options", options}};
+        }
+        case EventKind::retreated: {
+            const auto e = event.get<Retreated>();
+            return {{"_", "Retreated"}, {"player", e.player}, {"to", where_json(board, e.where_kind, e.to)}};
+        }
+        case EventKind::battle_ended: {
+            const auto e = event.get<BattleEnded>();
+            return {{"_", "BattleEnded"}, {"kind", kind_name(e.where_kind)},
+                    {"where", where_json(board, e.where_kind, e.where)},
+                    {"winner", e.winner == 0 ? json(nullptr) : json(e.winner)},
+                    {"how", e.how == EndedBy::elimination ? "elimination" : "retreat"}};
         }
         case EventKind::turn_ended:
             return {{"_", "TurnEnded"}, {"player", event.get<TurnEnded>().player}};
@@ -368,7 +416,12 @@ json snapshot(const Board& board, const State& state) {
     out["action_cursor"] = state.action_cursor;
     out["turn"] = json::array({state.turn.recruited, state.turn.temple_discount_used});
 
-    out["battle"] = state.battle.kind == BattleKind::none ? json(nullptr) : json("unsupported");
+    const Battle& battle = state.battle;
+    out["battle"] = battle.kind == BattleKind::none
+                        ? json(nullptr)
+                        : json::array({kind_name(battle.kind), where_json(board, battle.kind, battle.where),
+                                       battle.attacker, battle.attackers, battle.defender,
+                                       battle.deciding == 0 ? json(nullptr) : json(battle.deciding)});
     json figurines = json::array();
     for (const Figurine& f : state.figurines) {
         figurines.push_back(json::array({std::string(to_string(f.creature)), f.player, f.island}));
@@ -483,7 +536,22 @@ std::expected<State, std::string> state_from_snapshot(const Board& board, const 
         s.action_cursor = d.at("action_cursor").get<std::uint8_t>();
         s.turn = TurnState{d.at("turn").at(0).get<std::uint8_t>(), d.at("turn").at(1).get<std::uint8_t>()};
 
-        check(d.at("battle").is_null(), "combat pas encore pris en charge");
+        if (const json& b = d.at("battle"); !b.is_null()) {
+            const std::string kind = b.at(0).get<std::string>();
+            check(kind == "sea" || kind == "land", "type de combat inconnu");
+            s.battle.kind = kind == "sea" ? BattleKind::sea : BattleKind::land;
+            if (s.battle.kind == BattleKind::sea) {
+                const auto cell = board.sea_index(Hex{b.at(1).at(0).get<std::int16_t>(), b.at(1).at(1).get<std::int16_t>()});
+                check(cell.has_value(), "combat hors de la mer");
+                s.battle.where = *cell;
+            } else {
+                s.battle.where = island_id(b.at(1));
+            }
+            s.battle.attacker = player_id(b.at(2));
+            s.battle.attackers = b.at(3).get<std::uint8_t>();
+            s.battle.defender = player_id(b.at(4));
+            s.battle.deciding = b.at(5).is_null() ? PlayerId{0} : player_id(b.at(5));
+        }
         check(d.at("figurines").empty(), "figurines pas encore prises en charge");
         check(d.at("kraken").is_null(), "Kraken pas encore pris en charge");
         for (const json& w : d.at("winners")) {

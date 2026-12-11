@@ -36,16 +36,28 @@ SeaIndex shore_of(const Game& game, PlayerId player) {
 
 }  // namespace
 
-TEST_CASE("recruter une flotte sur une mer occupée par un adversaire attend le jalon des combats") {
+TEST_CASE("recruter des flottes sur une mer occupée par un adversaire ouvre un combat") {
     auto game = acting(1, God::poseidon);
     const SeaIndex sea = shore_of(game, 1);
     game.state.fleets[sea] = UnitStack(2, 1);
-    const State before = game.state;
-    CHECK(game.apply(Action::make(RecruitFleets{1, {sea}})) == ErrorCode::not_implemented);
-    CHECK(game.state == before);
-    // deux cases attaquées à la fois : refusé pour de bon
-    const SeaIndex other = shore_of(game, 1) == sea ? SeaIndex(sea + 1) : shore_of(game, 1);
-    CHECK(game.apply(Action::make(RecruitFleets{1, {sea, other}})) != ErrorCode::ok);
+    const auto gold = game.state.player(1).gold;
+    REQUIRE(game.apply(Action::make(RecruitFleets{1, {sea, sea}})) == ErrorCode::ok);
+    CHECK(game.state.player(1).gold == gold - 1);  // 2 flottes : 0 + 1 PO
+    CHECK(game.state.turn.recruited == 2);
+    CHECK(game.find<Recruited>()->count == 2);
+    const auto started = game.find<BattleStarted>();
+    REQUIRE(started.has_value());
+    CHECK(started->where == sea);
+    CHECK(started->attackers == 2);
+    CHECK(started->defender == 2);
+    CHECK(game.count<AssaultResolved>() >= 1);  // le premier assaut se joue aussitôt
+    // deux cases attaquées à la fois : refusé
+    auto other_game = acting(1, God::poseidon);
+    other_game.state.fleets[sea] = UnitStack(2, 1);
+    other_game.state.fleets[sea + 1] = UnitStack(2, 1);
+    const State before = other_game.state;
+    CHECK(other_game.apply(Action::make(RecruitFleets{1, {sea, SeaIndex(sea + 1)}})) != ErrorCode::ok);
+    CHECK(other_game.state == before);
 }
 
 TEST_CASE("aucune flotte ne peut accoster sur le Kraken ni hors de la mer") {
@@ -158,28 +170,6 @@ TEST_CASE("événements de recrutement et de construction au format du protocole
 // Plateau en ligne : mer (0,0)..(4,0) (indices 0 à 4), île 1 en (0,1) (voisine de la case 0) et
 // île 2 en (4,1) (voisine des cases 3 et 4).
 
-namespace {
-
-struct Line {
-    Board board = make_board({{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}}, {{1, {{0, 1}}}, {2, {{4, 1}}}});
-    State state;
-    Pcg32Rng rng{1};
-    NullSink sink;
-
-    explicit Line(God god) {
-        state.player_count = 2;
-        state.phase = Phase::actions;
-        state.action_order.push_back({1, god});
-        state.action_order.push_back({2, God::apollo});
-        state.players[0].gold = 10;
-        state.island_owner[1] = 1;
-        state.island_owner[2] = 2;
-    }
-    ErrorCode apply(const Action& action) { return iraklia::apply(board, state, action, rng, sink); }
-};
-
-}  // namespace
-
 TEST_CASE("les masques de voisinage du plateau") {
     const Line line(God::poseidon);
     CHECK(line.board.sea_near[1] == 0b00101);   // voisines de la case 1 : 0 et 2
@@ -228,9 +218,6 @@ TEST_CASE("déplacer des flottes : chaque refus a son code") {
     line.state.fleets[2] = UnitStack(2, 1);  // flotte adverse en 2
     CHECK(go(0, 1, {{1, 0, 0}, {2, 0, 0}, {3, 0, 0}}) == ErrorCode::enemy_in_the_way);
     CHECK(go(0, 1, {{1, 0, 0}, {2, 1, 0}}) == ErrorCode::bad_drop);  // rien à ramasser au combat
-    const State before = line.state;
-    CHECK(go(0, 1, {{1, 0, 0}, {2, 0, 0}}) == ErrorCode::not_implemented);  // combat : jalon 2c
-    CHECK(line.state == before);
 
     line.state.player(1).gold = 0;
     CHECK(go(0, 1, {{1, 0, 0}}) == ErrorCode::not_enough_gold);
@@ -238,7 +225,7 @@ TEST_CASE("déplacer des flottes : chaque refus a son code") {
     CHECK(go(0, 2, {{1, 0, 1}}) == ErrorCode::ok);
     CHECK(line.state.player(1).gold == 0);
     CHECK(line.state.fleets[0] == UnitStack(1, 1));
-    CHECK(line.state.fleets[1] == UnitStack(1, 2));
+    CHECK(line.state.fleets[1] == UnitStack(1, 2));  // 1 laissée + 1 qui s'arrête en 1
 }
 
 TEST_CASE("déplacer des troupes : refus, prise d'île, dernière île") {
@@ -268,10 +255,4 @@ TEST_CASE("déplacer des troupes : refus, prise d'île, dernière île") {
     CHECK(line.state.troops[1] == UnitStack(1, 2));
     CHECK(line.state.player(1).gold == 9);
 
-    // une île défendue ouvre un combat : pas encore porté
-    line.state.island_owner[2] = 2;
-    line.state.troops[2] = UnitStack(2, 1);
-    const State before = line.state;
-    CHECK(go(1, 2, 1) == ErrorCode::not_implemented);
-    CHECK(line.state == before);
 }

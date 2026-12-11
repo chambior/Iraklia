@@ -6,6 +6,7 @@ add_executable(core_tests
     test_basics.cpp
     test_actions.cpp
     test_board.cpp
+    test_combat.cpp
     test_moves.cpp
     test_cycle.cpp
     test_offerings.cpp

@@ -21,6 +21,8 @@ enum class ActionKind : std::uint8_t {
     build,
     move_fleets,
     move_troops,
+    retreat,
+    stand,
 };
 
 /// Miser sur un dieu (`amount` vaut 0 pour Apollon, qui est gratuit).
@@ -111,6 +113,21 @@ struct MoveTroops {
     IslandId origin = 0;
     IslandId destination = 0;
     std::uint8_t count = 0;
+};
+
+/// Abandonner le combat : vers une case de mer voisine (combat naval, `sea`) ou une île reliée par
+/// des flottes amies (combat terrestre, `island`). L'autre champ reste à sa valeur « aucune ».
+struct Retreat {
+    static constexpr ActionKind kind = ActionKind::retreat;
+    PlayerId player = 0;
+    SeaIndex sea = kNoSea;
+    IslandId island = 0;
+};
+
+/// Refuser de battre en retraite : le combat continue.
+struct Stand {
+    static constexpr ActionKind kind = ActionKind::stand;
+    PlayerId player = 0;
 };
 
 using Action = Tagged<ActionKind, 64, 64>;

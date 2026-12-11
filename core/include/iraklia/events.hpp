@@ -29,6 +29,11 @@ enum class EventKind : std::uint8_t {
     fleets_moved,
     troops_moved,
     island_captured,
+    battle_started,
+    assault_resolved,
+    retreat_offered,
+    retreated,
+    battle_ended,
 };
 
 struct CycleStarted {
@@ -133,6 +138,55 @@ struct IslandCaptured {
     static constexpr EventKind kind = EventKind::island_captured;
     PlayerId player = 0;
     IslandId island = 0;  // prise sans combat (aucune troupe adverse)
+};
+
+/// Lieu d'un combat : une case de mer (`SeaIndex`) ou une île (`IslandId`) selon `kind`.
+struct BattleStarted {
+    static constexpr EventKind kind = EventKind::battle_started;
+    BattleKind where_kind = BattleKind::sea;
+    std::uint8_t where = 0;
+    PlayerId attacker = 0;
+    std::uint8_t attackers = 0;
+    PlayerId defender = 0;
+};
+
+struct AssaultResolved {
+    static constexpr EventKind kind = EventKind::assault_resolved;
+    BattleKind where_kind = BattleKind::sea;
+    std::uint8_t where = 0;
+    std::uint8_t attacker_roll = 0;
+    std::uint8_t defender_roll = 0;
+    std::uint8_t defense_bonus = 0;
+    std::uint8_t attackers_left = 0;
+    std::uint8_t defenders_left = 0;
+    PlayerId attacker = 0;
+    PlayerId defender = 0;
+    std::uint8_t attackers_before = 0;
+    std::uint8_t defenders_before = 0;
+};
+
+struct RetreatOffered {
+    static constexpr EventKind kind = EventKind::retreat_offered;
+    BattleKind where_kind = BattleKind::sea;
+    PlayerId player = 0;
+    SmallVec<std::uint8_t, 15> options{};  // cases de mer ou îles, selon `where_kind`
+};
+
+struct Retreated {
+    static constexpr EventKind kind = EventKind::retreated;
+    BattleKind where_kind = BattleKind::sea;
+    PlayerId player = 0;
+    std::uint8_t to = 0;
+};
+
+enum class EndedBy : std::uint8_t { elimination, retreat };
+
+struct BattleEnded {
+    static constexpr EventKind kind = EventKind::battle_ended;
+    BattleKind where_kind = BattleKind::sea;
+    std::uint8_t where = 0;
+    PlayerId winner = 0;  // 0 : les deux camps ont été anéantis
+    EndedBy how = EndedBy::elimination;
 };
 
 using Event = Tagged<EventKind, 48, 16>;

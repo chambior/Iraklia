@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -117,5 +118,57 @@ std::vector<T> sorted(std::vector<T> items) {
     std::ranges::sort(items);
     return items;
 }
+
+
+/// Des dés imposés (faces 0 à 3), pour jouer un combat à la main. Un tirage de trop fait échouer.
+class FixedDice final : public Rng {
+public:
+    explicit FixedDice(std::vector<std::uint8_t> faces) : faces_(std::move(faces)) {}
+    void shuffle(std::span<std::uint8_t>) override { FAIL("aucun mélange attendu"); }
+    std::uint8_t die() override {
+        REQUIRE(next_ < faces_.size());
+        return faces_[next_++];
+    }
+    [[nodiscard]] bool exhausted() const { return next_ == faces_.size(); }
+
+private:
+    std::vector<std::uint8_t> faces_;
+    std::size_t next_ = 0;
+};
+
+/// Plateau en ligne : mer (0,0)..(4,0) (indices 0 à 4), île 1 en (0,1) (voisine de la case 0) et
+/// île 2 en (4,1) (voisine des cases 3 et 4). Le joueur 1 joue le dieu `god`.
+struct Line {
+    Board board = make_board({{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}}, {{1, {{0, 1}}}, {2, {{4, 1}}}});
+    State state;
+    Pcg32Rng default_rng{1};
+    Rng* rng = &default_rng;
+    EventLog log;
+
+    explicit Line(God god) {
+        state.player_count = 2;
+        state.phase = Phase::actions;
+        state.action_order.push_back({1, god});
+        state.action_order.push_back({2, God::apollo});
+        state.players[0].gold = 10;
+        state.island_owner[1] = 1;
+        state.island_owner[2] = 2;
+    }
+    ErrorCode apply(const Action& action) {
+        log.events.clear();
+        return iraklia::apply(board, state, action, *rng, log);
+    }
+    template <class P>
+    [[nodiscard]] std::optional<P> find() const {
+        for (const Event& e : log.events) {
+            if (e.is<P>()) return e.get<P>();
+        }
+        return std::nullopt;
+    }
+    template <class P>
+    [[nodiscard]] std::size_t count() const {
+        return static_cast<std::size_t>(std::ranges::count_if(log.events, [](const Event& e) { return e.is<P>(); }));
+    }
+};
 
 }  // namespace testing_helpers

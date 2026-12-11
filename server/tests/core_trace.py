@@ -22,9 +22,10 @@ from typing import Any
 
 from iraklia.board import load_map
 from iraklia.cards import ALL_CREATURES, MAIN_GODS, Building, Creature, God
+from iraklia.combat import Retreat, Stand, valid_retreats
 from iraklia.cycle import arrange_gods, refresh_creatures
 from iraklia.engine import Action, EndTurn, IllegalAction, PlaceBid, apply, new_game
-from iraklia.events import BattleStarted, Event, OfferingsPaid
+from iraklia.events import Event, OfferingsPaid
 from iraklia.hexgrid import Hex
 from iraklia.movement import FleetStep, MoveFleets, MoveTroops
 from iraklia.moves import (
@@ -73,9 +74,20 @@ def _name(value: Any) -> Any:
     return None if value is None else value.value
 
 
+def _where(where: Hex | int) -> Any:
+    return [where.x, where.y] if isinstance(where, Hex) else where
+
+
+def _battle(state: GameState) -> Any:
+    b = state.battle
+    if b is None:
+        return None
+    return [b.kind, _where(b.where), b.attacker, b.attackers, b.defender, b.deciding]
+
+
 def snapshot(state: GameState) -> dict[str, Any]:
     """État complet, au format canonique partagé avec `iraklia::snapshot` (core/src/json_io.cpp)."""
-    assert state.battle is None and not state.figurines and state.kraken is None
+    assert not state.figurines and state.kraken is None
     return {
         "cycle": state.cycle,
         "phase": state.phase.value,
@@ -100,7 +112,7 @@ def snapshot(state: GameState) -> dict[str, Any]:
         "action_order": [[p, g.value] for p, g in state.action_order],
         "action_cursor": state.action_cursor,
         "turn": [state.turn.recruited, state.turn.temple_discount_used],
-        "battle": None,
+        "battle": _battle(state),
         "figurines": [],
         "kraken": None,
         "winners": sorted(state.winners),
@@ -257,23 +269,37 @@ def _random_move_troops(
     return MoveTroops(player, origin, destination, rng.randint(1, state.troops[origin][1]))
 
 
-def _without_battle(
+def _or_end_turn(
     state: GameState, action: Action | None, rng: random.Random, sloppy: bool
 ) -> Action:
-    """Le coup, sauf s'il ouvre un combat (pas encore porté en C++) : alors on finit le tour."""
-    if action is None:
-        return _random_end_turn(state, rng, sloppy)
-    try:
-        _, events = apply(state, action, random.Random(0))
-    except IllegalAction:
-        return action
-    if any(isinstance(e, BattleStarted) for e in events):
-        return _random_end_turn(state, rng, sloppy)
-    return action
+    return _random_end_turn(state, rng, sloppy) if action is None else action
+
+
+def _random_battle_action(state: GameState, rng: random.Random, sloppy: bool) -> Action:
+    """Un combat attend une décision : retraite (souvent), maintien, ou un coup qui n'a pas lieu."""
+    battle = state.battle
+    assert battle is not None and battle.deciding is not None
+    decider = battle.deciding
+    if sloppy and rng.random() < 0.12:  # tout sauf une décision : refusé pendant un combat
+        other = rng.choice([p for p in range(1, state.player_count + 1) if p != decider])
+        wrong: list[Action] = [
+            _random_end_turn(state, rng, False),
+            Stand(other),
+            Retreat(other, rng.choice(sorted(state.board.sea, key=lambda h: (h.x, h.y)))),
+            Retreat(decider, 99),
+            Retreat(decider, rng.choice(sorted(state.board.sea, key=lambda h: (h.x, h.y)))),
+        ]
+        return rng.choice(wrong)
+    options = valid_retreats(state, battle, decider)
+    if options and rng.random() < 0.45:
+        return Retreat(decider, rng.choice(options))
+    return Stand(decider)
 
 
 def _random_action(state: GameState, rng: random.Random, sloppy: bool, attempts: int) -> Action:
     """Un coup du tour d'actions : le plus souvent celui du dieu, sinon on termine le tour."""
+    if state.battle is not None:
+        return _random_battle_action(state, rng, sloppy)
     player, god = state.action_order[state.action_cursor]
     if god is God.APOLLO or attempts >= 4 or rng.random() < 0.3:
         return _random_end_turn(state, rng, sloppy)
@@ -282,15 +308,13 @@ def _random_action(state: GameState, rng: random.Random, sloppy: bool, attempts:
     owned = owned_islands(state, player)
     if god is God.POSEIDON and (roll := rng.random()) < 0.8:
         if roll < 0.35:
-            return _without_battle(
+            return _or_end_turn(
                 state, _random_recruit_fleets(state, player, rng, sloppy), rng, sloppy
             )
-        return _without_battle(state, _random_move_fleets(state, player, rng, sloppy), rng, sloppy)
+        return _or_end_turn(state, _random_move_fleets(state, player, rng, sloppy), rng, sloppy)
     if god is God.ARES and (roll := rng.random()) < 0.8:
         if roll >= 0.35:
-            return _without_battle(
-                state, _random_move_troops(state, player, rng, sloppy), rng, sloppy
-            )
+            return _or_end_turn(state, _random_move_troops(state, player, rng, sloppy), rng, sloppy)
         islands = [rng.choice(owned or [1]) for _ in range(rng.choice([1, 1, 2, 3, 4]))]
         if sloppy and rng.random() < 0.3:
             del islands[3:]
@@ -900,6 +924,144 @@ SCRIPTS: list[
 ]
 
 
+# --- combats pilotés -----------------------------------------------------------------------------
+# Un coup d'ouverture scripté, puis une politique de décision joue le combat jusqu'au bout. Les
+# graines varient les dés : chaque issue (élimination, égalité, retraite) se rencontre.
+
+
+def _bonus_site(state: GameState, attacker: int, defender: int) -> tuple[Hex, Hex, int]:
+    """(case du défenseur, case voisine libre de l'attaquant, île du défenseur voisine)."""
+    for cell in sorted(state.board.sea, key=lambda h: (h.x, h.y)):
+        if cell in state.fleets:
+            continue
+        islands = {state.board.land[n] for n in cell.neighbors() if n in state.board.land}
+        mine = [i for i in sorted(islands) if state.island_owner.get(i) == defender]
+        free = [
+            n
+            for n in sorted(cell.neighbors(), key=lambda h: (h.x, h.y))
+            if n in state.board.sea and n not in state.fleets
+        ]
+        if mine and free:
+            return cell, free[0], mine[0]
+    raise AssertionError("pas de site")
+
+
+def _script_sea_battle(
+    attackers: int, defenders: int, bonus: bool = False, recruit: bool = False
+) -> Script:
+    def fix(state: GameState) -> GameState:
+        fleets = {p: o for p, o in state.fleets.items() if o[0] not in (1, 2)}
+        if bonus or recruit:
+            there, here, island = _bonus_site(state, 2, 2)
+            if recruit:  # le joueur 1 recrute sur la mer d'un voisin de sa propre île
+                there = _free_chain(state, 1, 1)[0]
+            fleets[there] = (2, defenders)
+            if not recruit:
+                fleets[here] = (1, attackers)
+            buildings = dict(state.buildings)
+            if bonus and not recruit:
+                buildings[island] = with_metropolis(buildings[island])
+                state = replace(state, buildings=buildings)
+        else:
+            c = _free_chain(state, 1, 3)
+            fleets[c[0]], fleets[c[1]] = (1, attackers), (2, defenders)
+        return replace(state, fleets=fleets)
+
+    def opening(state: GameState) -> list[Action]:
+        mine = [p for p, o in state.fleets.items() if o[0] == 1]
+        theirs = [p for p, o in state.fleets.items() if o[0] == 2]
+        if recruit:
+            return [RecruitFleets(1, (theirs[0],) * min(attackers, 3))]
+        origin, target = mine[0], theirs[0]
+        return [MoveFleets(1, origin, attackers, (FleetStep(target),))]
+
+    return _acting([(1, God.POSEIDON), (2, God.ARES)], fix=fix), opening
+
+
+def _script_land_battle(
+    attackers: int, defenders: int, fortress: bool, defender_chain: bool
+) -> Script:
+    def fix(state: GameState) -> GameState:
+        troops = {i: o for i, o in state.troops.items() if o[0] not in (1, 2)}
+        troops[6], troops[11] = (1, attackers), (2, defenders)
+        fleets = {p: o for p, o in state.fleets.items() if o[0] not in (1, 2)}
+        for h in _chain_to(replace(state, fleets=fleets), 1, 6, 11):
+            fleets[h] = (1, 1)
+        if defender_chain:  # le défenseur peut se replier sur l'île 3 (ou sur une autre)
+            for h in _chain_to(replace(state, fleets=fleets), 2, 11, 3):
+                fleets[h] = (2, 1)
+        state = replace(state, troops=troops, fleets=fleets)
+        if fortress:
+            state = _with_buildings(state, {(11, 2): Building.FORTRESS, (11, 3): Building.FORTRESS})
+        return state
+
+    def opening(state: GameState) -> list[Action]:
+        return [MoveTroops(1, 6, 11, state.troops[6][1])]
+
+    return _acting([(1, God.ARES), (2, God.POSEIDON)], fix=fix), opening
+
+
+def _battle_policy(kind: str, rng: random.Random) -> Callable[[GameState, int], Action]:
+    def decide(state: GameState, step: int) -> Action:
+        battle = state.battle
+        assert battle is not None and battle.deciding is not None
+        decider = battle.deciding
+        options = valid_retreats(state, battle, decider)
+        if step == 0:  # d'abord des coups refusés : ce n'est pas le bon joueur, ni le bon lieu
+            other = 1 if decider != 1 else 2
+            wrong: list[Action] = [
+                Stand(other),
+                _random_end_turn(state, rng, False),
+                Retreat(decider, 99),
+            ]
+            return rng.choice(wrong)
+        if kind == "retreat" and options:
+            return Retreat(decider, rng.choice(options))
+        if kind == "mixed" and options and rng.random() < 0.5:
+            return Retreat(decider, rng.choice(options))
+        if kind == "bad" and step == 1:  # une destination qui n'est pas permise
+            return Retreat(decider, 98)
+        return Stand(decider)
+
+    return decide
+
+
+def play_battle(players: int, seed: int, script: Script, policy: str) -> dict[str, Any]:
+    setup, opening = script
+    rng = RecordingRandom(seed)
+    state, _ = new_game(load_map(players), rng)
+    state = setup(state)
+    rng.draws = []
+    decide = _battle_policy(policy, random.Random(seed))
+    trace: dict[str, Any] = {"players": players, "seed": seed, "from_snapshot": True}
+    trace["initial"] = {"state": snapshot(state), "events": []}
+    trace["steps"] = []
+    queue = list(opening(state))
+    step = 0  # décisions demandées jusqu'ici
+    while queue or (state.battle is not None and step < 80):
+        if queue:
+            action = queue.pop(0)
+        else:
+            action = decide(state, step)
+            step += 1
+        try:
+            state, events = apply(state, action, rng)
+        except IllegalAction:
+            trace["steps"].append({"action": to_data(action), "ok": False})
+            continue
+        trace["steps"].append(
+            {
+                "action": to_data(action),
+                "ok": True,
+                "events": [event_data(e) for e in events],
+                "state": snapshot(state),
+            }
+        )
+    trace["draws"] = rng.draws
+    trace["final_phase"] = state.phase.value
+    return trace
+
+
 def play_script(
     players: int,
     seed: int,
@@ -965,9 +1127,42 @@ GAME_SCENARIOS: list[tuple[int, int, int, Callable[[GameState], GameState] | Non
 ]
 
 
+BATTLES: list[tuple[int, int, Script, str]] = [
+    # combats navals : (joueurs, graine, scénario, politique de décision)
+    *(
+        (5, 100 + seed, _script_sea_battle(3, 2), policy)
+        for seed, policy in enumerate(
+            ["stand", "stand", "stand", "retreat", "mixed", "bad", "mixed"]
+        )
+    ),
+    *(
+        (5, 120 + seed, _script_sea_battle(2, 3, bonus=True), policy)
+        for seed, policy in enumerate(["stand", "stand", "mixed", "retreat", "stand"])
+    ),
+    *(
+        (5, 140 + seed, _script_sea_battle(3, 2, recruit=True), policy)
+        for seed, policy in enumerate(["stand", "stand", "mixed", "retreat"])
+    ),
+    # combats terrestres : avec ou sans Forteresse, avec ou sans repli possible du défenseur
+    *(
+        (5, 160 + seed, _script_land_battle(4, 2, fortress=False, defender_chain=False), policy)
+        for seed, policy in enumerate(["stand", "stand", "stand", "retreat", "mixed"])
+    ),
+    *(
+        (5, 180 + seed, _script_land_battle(3, 3, fortress=True, defender_chain=True), policy)
+        for seed, policy in enumerate(["stand", "stand", "mixed", "retreat", "mixed", "bad"])
+    ),
+    *(
+        (5, 200 + seed, _script_land_battle(2, 2, fortress=False, defender_chain=True), policy)
+        for seed, policy in enumerate(["stand", "retreat", "mixed", "mixed"])
+    ),
+]
+
+
 def build_games() -> str:
     traces = [play(*scenario) for scenario in GAME_SCENARIOS]
     traces += [play_script(*script) for script in SCRIPTS]
+    traces += [play_battle(*battle) for battle in BATTLES]
     return json.dumps(traces, sort_keys=True, separators=(",", ":")) + "\n"
 
 

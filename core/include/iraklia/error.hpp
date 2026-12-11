@@ -58,6 +58,9 @@ enum class ErrorCode : std::uint8_t {
     unknown_island,
     no_fleet_chain,            // aucune chaîne de flottes amies ne mène à cette île
     last_island,               // on n'attaque pas la dernière île d'un joueur
+    no_battle,                 // aucun combat en cours
+    not_deciding,              // ce n'est pas à ce joueur de décider
+    bad_retreat,               // retraite impossible vers ce lieu
 };
 
 [[nodiscard]] constexpr std::string_view message(ErrorCode code) noexcept {
@@ -111,6 +114,9 @@ enum class ErrorCode : std::uint8_t {
         case ErrorCode::unknown_island: return "île inconnue";
         case ErrorCode::no_fleet_chain: return "aucune chaîne de flottes amies ne mène à cette île";
         case ErrorCode::last_island: return "on n'attaque pas la dernière île d'un joueur";
+        case ErrorCode::no_battle: return "aucun combat en cours";
+        case ErrorCode::not_deciding: return "ce n'est pas à ce joueur de décider";
+        case ErrorCode::bad_retreat: return "retraite impossible vers ce lieu";
     }
     return "erreur inconnue";
 }
