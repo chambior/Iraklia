@@ -3,13 +3,14 @@
 //   iraklia-tune --generations 60 --population 24 --games 600 --out weights.json
 //
 // Chaque génération : des variantes des poids moyens (mutation multiplicative) jouent chacune
-// `games` parties contre des copies des poids moyens actuels (2 et 4 joueurs en alternance, sièges
+// `games` parties contre des copies des poids moyens actuels (2 à 5 joueurs en alternance, sièges
 // tournants, mêmes graines pour toutes les variantes de la génération). Les meilleures font la
 // nouvelle moyenne. La fitness d'une variante est son taux de victoire rapporté à celui d'un siège
 // à armes égales : 1 = autant que l'incumbent, plus = mieux.
 // À la fin : validation de la moyenne trouvée contre les poids d'origine, sur d'autres graines.
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <chrono>
@@ -67,8 +68,8 @@ bool parse(int argc, char** argv, Options& o) {
 }
 
 struct Boards {
-    Board two, four;
-    [[nodiscard]] const Board& of(unsigned players) const { return players == 2 ? two : four; }
+    std::array<Board, 4> by_count;  // 2 à 5 joueurs
+    [[nodiscard]] const Board& of(unsigned players) const { return by_count[players - 2U]; }
 };
 
 std::unique_ptr<Bot> make(const Options& o, const Weights& w) {
@@ -81,9 +82,9 @@ double match(const Options& o, const Boards& boards, const Weights& tested, cons
              std::uint64_t seed) {
     double share = 0, expected = 0;
     for (unsigned g = 0; g < games; ++g) {
-        const unsigned players = g % 2 == 0 ? 2U : 4U;
+        const unsigned players = 2U + g % 4U;
         std::vector<std::unique_ptr<Bot>> seats;
-        const unsigned mine = (g / 2) % players;
+        const unsigned mine = (g / 4) % players;
         for (unsigned seat = 0; seat < players; ++seat) seats.push_back(make(o, seat == mine ? tested : field));
         const GameResult result = play_game(boards.of(players), seats, seed + g, 20000);
         const auto winners = static_cast<unsigned>(std::popcount(result.winners));
@@ -103,13 +104,13 @@ int main(int argc, char** argv) {
         return 2;
     }
     Boards boards;
-    for (const unsigned players : {2U, 4U}) {
+    for (const unsigned players : {2U, 3U, 4U, 5U}) {
         auto board = load_board(o.maps / (std::to_string(players) + "p.json"));
         if (!board) {
             std::printf("carte : %s\n", board.error().c_str());
             return 2;
         }
-        (players == 2 ? boards.two : boards.four) = *board;
+        boards.by_count[players - 2U] = *board;
     }
     const Weights original = [&] {
         if (o.start.empty()) return Weights{};
@@ -128,14 +129,14 @@ int main(int argc, char** argv) {
     double sigma = o.sigma;
     const std::size_t mu = std::max<std::size_t>(2, o.population / 4);
     // les poids dont l'échelle est fixée : la Métropole sert d'unité
-    constexpr std::size_t kAnchored = 0;
+    const auto fixed = [](std::size_t i) { return Weights::kNames[i] == "metropolis" || Weights::kNames[i] == "smart_bids"; };
 
     const auto begin = std::chrono::steady_clock::now();
     for (unsigned generation = 1; generation <= o.generations; ++generation) {
         std::vector<Weights> candidates(o.population, mean);
         for (Weights& c : candidates) {
             for (std::size_t i = 0; i < Weights::kCount; ++i) {
-                if (i != kAnchored) c.at(i) = mean.at(i) * std::exp(sigma * normal(gen));
+                if (!fixed(i)) c.at(i) = mean.at(i) * std::exp(sigma * normal(gen));
             }
         }
         std::vector<double> fitness(o.population, 0.0);
@@ -157,7 +158,7 @@ int main(int argc, char** argv) {
         std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return fitness[a] > fitness[b]; });
         Weights next_mean = mean;
         for (std::size_t i = 0; i < Weights::kCount; ++i) {
-            if (i == kAnchored) continue;
+            if (fixed(i)) continue;
             double log_sum = 0;  // moyenne géométrique des mu meilleurs (les poids sont positifs)
             for (std::size_t k = 0; k < mu; ++k) log_sum += std::log(std::max(1e-6, candidates[order[k]].at(i)));
             next_mean.at(i) = std::exp(log_sum / static_cast<double>(mu));

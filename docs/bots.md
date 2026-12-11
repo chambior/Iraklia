@@ -26,8 +26,8 @@ joué un coup refusé.
 - `heuristic` : pour chaque coup légal, joue-le sur une copie de l'état (dés tirés au hasard, les
   mêmes pour tous les coups comparés) et garde celui qui améliore le plus `advantage` (score du
   joueur moins moyenne des autres). Il termine son tour quand plus aucun coup n'améliore la position.
-  Les offrandes et les combats ont leur règle propre (valeur de chaque dieu moins le prix de la mise ;
-  battre en retraite quand on est en infériorité).
+  Les offrandes (voir plus bas) et les combats (tenir bon, ou battre en retraite quand on est en
+  infériorité) ont leur règle propre.
 
 - `beam` (ou `beam:LARGEUR:PROFONDEUR`, 6 et 6 par défaut) : recherche en faisceau sur le tour. Il
   explore des séquences de ses propres actions (au plus PROFONDEUR, en gardant les LARGEUR meilleures
@@ -42,7 +42,7 @@ joué un coup refusé.
     build-core\bin\Release\iraklia-arena.exe --bots heuristic@poids.json,heuristic
 
 Stratégie d'évolution : à chaque génération, `population` variantes des poids moyens (mutation
-multiplicative, `sigma` qui décroît) jouent chacune `games` parties (2 et 4 joueurs en alternance,
+multiplicative, `sigma` qui décroît) jouent chacune `games` parties (2 à 5 joueurs en alternance,
 sièges tournants) contre des copies des poids moyens ; les meilleurs quarts forment la nouvelle
 moyenne. Toutes les variantes d'une génération jouent les mêmes graines. À la fin, la moyenne est
 validée sur d'autres graines contre les poids d'origine. `--start` reprend d'un fichier,
@@ -58,6 +58,26 @@ parties : 408 s sur 16 threads).
   adversaires jouent avec l'heuristique (offrandes comprises, les siennes aussi), puis il juge la
   position à ce moment-là. Toutes les fins sont comparées au même point du jeu, ce qui règle aussi
   l'écart de comparaison entre « finir son tour » (qui change de cycle) et les autres coups.
+
+## Offrandes (`offerings.hpp`)
+
+Chaque mise est notée : **chance de garder le dieu × valeur du dieu − PO payés**. La valeur d'un dieu
+est ce qu'il permet ce cycle :
+
+- une **Métropole** (le 4e type de bâtiment manquant, le 4e Philosophe avec Athéna), et beaucoup
+  plus si elle fait gagner ;
+- un type de bâtiment qui manque, des recrues (flottes pour Poséidon, troupes pour Arès, Prêtre pour
+  Zeus, Philosophe pour Athéna), le revenu d'Apollon (4 PO si on n'a qu'une île, la prospérité pour
+  le premier) ;
+- Zeus : une **créature clé** de la piste (Pégase, Cyclope, Pan, Chimère) à portée de nos PO ;
+- **la phase de partie** : Poséidon et Arès valent plus tôt, Zeus et Athéna plus tard (`early`,
+  `late`), Poséidon moins à fort revenu (`rich`) ;
+- **la privation** : ce que le dieu permettrait à un adversaire (une Métropole, la victoire) compte
+  pour une part `denial` de sa valeur.
+
+Ces critères viennent des principes de jeu donnés par l'utilisateur (voir la mémoire du projet) :
+le meilleur dieu équilibre son coût, les opportunités qu'il crée et ce qu'il évite aux autres.
+`smart_bids = 0` restaure l'ancienne règle (valeur fixe par dieu) pour comparer.
 
 ## Évaluation (`evaluation.hpp`)
 
@@ -127,3 +147,35 @@ Philosophes à l'économie, pour atteindre vite 2 Métropoles.
 de 3 points, juste au-dessus du bruit à 1000–1500 parties) : prévoir les réponses de l'heuristique
 n'apprend pas grand-chose tant que l'évaluation de la position reste linéaire et peu informée. C'est
 l'argument pour la suite : une évaluation apprise donne à la recherche quelque chose à exploiter.
+
+## Offrandes contextuelles et poids v2, v3
+
+Les mises contextuelles, avec les poids `tuned-v1` (4000 parties) : **68,7 %** contre les anciennes
+mises à 2 joueurs, 27,9 % contre 22,1 % par siège à 4 joueurs ; les parties durent plus longtemps
+(≈ 15 cycles au lieu de 11 à 2 joueurs). Les mises ont ensuite été réglées avec le reste :
+
+- `tuned-v2.json` (100 générations, 2 et 4 joueurs seulement) : 87 % contre v1 à 2 joueurs, mais il
+  **perd à 3 joueurs** (27 % contre 39 % par siège) : surajustement aux deux formats entraînés.
+- `tuned-v3.json` (100 générations, 2 à 5 joueurs, départ de v2, 522 s) : le meilleur compromis.
+
+| joueurs | v3 contre v1 | v3 contre v2 |
+|---|---|---|
+| 2 | 78,5 % | 30,0 % (v2 meilleur) |
+| 3 | 33,2 % par siège (égalité) | 50,0 % par siège |
+| 4 | 33,1 % par siège | 30,7 % par siège |
+| 5 | 32,1 % par siège | 21,8 % par siège |
+
+Ce que le réglage a changé : le **revenu pèse beaucoup plus** (2,6 → 10,3 ; 13,4 en v2), les
+Philosophes un peu moins (8,7 → 3,4), la privation des adversaires est montée à 0,79 (v2 : 0,96). Ça
+va dans le sens du principe « l'économie d'abord, empêcher les autres ensuite ». Les poids de
+`Weights` par défaut restent ceux écrits à la main ; pour jouer le meilleur bot, utiliser
+`heuristic@bots/weights/tuned-v3.json` (ou `look@…`).
+
+### À surveiller
+
+- **Sièges déséquilibrés** (v3 seul contre lui-même, 3000 parties) : à 2 joueurs 44 % / 56 % ; à 3
+  joueurs 29 % / 45 % / 26 % ; à 4 joueurs 21 % / 16 % / 26 % / 37 %. Le siège dernier ou intermédiaire
+  gagne plus : l'ordre des offrandes (le dernier à agir ouvre le cycle suivant) et le plateau y sont
+  peut-être pour quelque chose, un défaut des règles aussi. À examiner avant de croire un taux de
+  victoire par siège.
+- Le bot qui connaît la menace reste un bot : les mesures sont bots contre bots, pas contre un humain.

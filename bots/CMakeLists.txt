@@ -8,7 +8,8 @@ find_package(Threads REQUIRED)
 add_library(iraklia_bots STATIC
     src/arena.cpp
     src/bots.cpp
-    src/evaluation.cpp)
+    src/evaluation.cpp
+    src/offerings.cpp)
 target_include_directories(iraklia_bots PUBLIC include)
 target_link_libraries(iraklia_bots PUBLIC iraklia_rules Threads::Threads PRIVATE nlohmann_json::nlohmann_json)
 iraklia_warnings(iraklia_bots)

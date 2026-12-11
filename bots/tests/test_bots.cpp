@@ -10,6 +10,7 @@
 
 #include "iraklia/bots/arena.hpp"
 #include "iraklia/bots/evaluation.hpp"
+#include "iraklia/bots/offerings.hpp"
 #include "iraklia/engine.hpp"
 #include "iraklia/json_io.hpp"
 #include "iraklia/sink.hpp"
@@ -82,17 +83,18 @@ TEST_CASE("les poids se sauvent et se relisent, et un bot peut les prendre d'un 
 }
 
 TEST_CASE("les poids réglés par auto-jeu battent ceux écrits à la main", "[bots]") {
-    // mesuré : ≈ 61 % à 2 joueurs (tuned-v1) ; on joue 300 parties, sièges alternés
+    // mesuré : ≈ 79 % à 2 joueurs (tuned-v3 contre tuned-v1) ; on joue 300 parties, sièges alternés
     const Board board = board_for(2);
-    const std::string tuned = "heuristic@" + (std::filesystem::path(WEIGHTS_DIR) / "tuned-v1.json").string();
+    const std::string tuned = "heuristic@" + (std::filesystem::path(WEIGHTS_DIR) / "tuned-v3.json").string();
+    const std::string reference = "heuristic@" + (std::filesystem::path(WEIGHTS_DIR) / "tuned-v1.json").string();
     REQUIRE(make_bot(tuned));
     unsigned wins = 0;
     constexpr unsigned kGames = 300;
     for (std::uint64_t seed = 1; seed <= kGames; ++seed) {
         const bool first = seed % 2 == 0;
         std::vector<std::unique_ptr<Bot>> bots;
-        bots.push_back(make_bot(first ? tuned : "heuristic"));
-        bots.push_back(make_bot(first ? "heuristic" : tuned));
+        bots.push_back(make_bot(first ? tuned : reference));
+        bots.push_back(make_bot(first ? reference : tuned));
         const GameResult result = play_game(board, bots, seed, 20000);
         REQUIRE(result.finished);
         if ((result.winners & (first ? 1U : 2U)) != 0) ++wins;
@@ -202,4 +204,83 @@ TEST_CASE("l'évaluation : début de partie symétrique, victoire hors de porté
     REQUIRE(end.score[2] >= kWinScore);
     for (const unsigned other : {0U, 1U, 3U}) REQUIRE(end.score[other] < kWinScore);
     REQUIRE(advantage(end, 3, 4) > advantage(end, 1, 4));
+}
+
+TEST_CASE("les offrandes : ce que chaque dieu permet, à soi et aux autres", "[bots][offerings]") {
+    const Board board = board_for(4);
+    Pcg32Rng rng(5);
+    NullSink sink;
+    auto created = new_game(board, rng, sink);
+    REQUIRE(created.has_value());
+    const State start = *created;
+    const Weights weights;
+
+    // au début, aucun dieu ne donne de Métropole
+    for (const God god : {God::apollo, God::poseidon, God::ares, God::zeus, God::athena}) {
+        REQUIRE(metropolises_with(board, start, 1, god) == 0);
+    }
+
+    // 3 types de bâtiments (Port, Forteresse, Temple) et 5 PO : l'Université manquante, donc Athéna
+    State state = start;
+    state.player(1).gold = 5;
+    std::size_t placed = 0;
+    for (const IslandId island : board.island_ids) {
+        if (placed == 3) break;
+        state.island_owner[island] = 1;
+        state.buildings[island][0] = placed == 0 ? Building::port : placed == 1 ? Building::fortress : Building::temple;
+        ++placed;
+    }
+    REQUIRE(metropolises_with(board, state, 1, God::athena) == 1);
+    REQUIRE(metropolises_with(board, state, 1, God::zeus) == 0);   // le Temple, elle l'a déjà
+    REQUIRE(metropolises_with(board, state, 2, God::athena) == 0);
+    state.player(1).gold = 1;  // construire coûte 2 PO
+    REQUIRE(metropolises_with(board, state, 1, God::athena) == 0);
+
+    // le 4e Philosophe : gratuit avec Athéna s'il y en a déjà 3 ; 4 PO pour en prendre 2
+    state = start;
+    state.player(1).philosophers = 3;
+    REQUIRE(metropolises_with(board, state, 1, God::athena) == 1);
+    state.player(1).philosophers = 2;
+    state.player(1).gold = 3;
+    REQUIRE(metropolises_with(board, state, 1, God::athena) == 0);
+    state.player(1).gold = 4;
+    REQUIRE(metropolises_with(board, state, 1, God::athena) == 1);
+
+    // Athéna vaut bien plus quand elle donne une Métropole, et on la prive aussi à l'adversaire
+    State ready = start;
+    ready.player(1).philosophers = 3;
+    const double with = god_value(board, ready, 1, God::athena, weights);
+    const double without = god_value(board, start, 1, God::athena, weights);
+    REQUIRE(with > without + weights.metropolis * 0.9);
+    const double denied = god_value(board, ready, 2, God::athena, weights);  // le joueur 2 en prive le joueur 1
+    REQUIRE(denied > god_value(board, start, 2, God::athena, weights) + 0.4 * weights.metropolis);
+
+    // une mise coûte : à valeur égale, la moins chère passe devant ; Apollon est gratuit
+    const PlaceBid cheap{.player = 1, .god = God::zeus, .amount = 1};
+    const PlaceBid dear{.player = 1, .god = God::zeus, .amount = 5};
+    REQUIRE(bid_score(board, start, cheap, weights) != bid_score(board, start, dear, weights));
+    const PlaceBid apollo{.player = 1, .god = God::apollo, .amount = 0};
+    REQUIRE(bid_score(board, start, apollo, weights) == god_value(board, start, 1, God::apollo, weights));
+}
+
+TEST_CASE("les mises contextuelles battent les anciennes", "[bots][offerings]") {
+    // mesuré : ≈ 69 % à 2 joueurs avec les poids tuned-v1 ; les anciennes mises = smart_bids à 0
+    const Board board = board_for(2);
+    const auto loaded = load_weights(std::filesystem::path(WEIGHTS_DIR) / "tuned-v1.json");
+    REQUIRE(loaded.has_value());
+    const Weights smart = *loaded;
+    Weights old_bids = smart;
+    old_bids.smart_bids = 0.0;
+    unsigned wins = 0;
+    constexpr unsigned kGames = 300;
+    for (std::uint64_t seed = 1; seed <= kGames; ++seed) {
+        const bool first = seed % 2 == 0;
+        std::vector<std::unique_ptr<Bot>> bots;
+        bots.push_back(make_heuristic_bot(first ? smart : old_bids));
+        bots.push_back(make_heuristic_bot(first ? old_bids : smart));
+        const GameResult result = play_game(board, bots, seed, 20000);
+        REQUIRE(result.finished);
+        if ((result.winners & (first ? 1U : 2U)) != 0) ++wins;
+    }
+    REQUIRE(wins * 100 >= kGames * 55);
 }

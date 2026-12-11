@@ -32,15 +32,31 @@ struct Weights {
     double fleet = 1.5;
     double priest = 2.0;
 
-    static constexpr std::size_t kCount = 11;
+    // Offrandes (voir offerings.hpp). `smart_bids` = 0 rend les anciennes mises (valeur fixe par dieu).
+    double smart_bids = 1.0;
+    double bid_cost = 1.0;       // coût d'un PO misé, en unités de `gold`
+    double hold_base = 0.4;      // chance de garder un dieu après une mise nulle...
+    double hold_slope = 0.06;    // ... plus ceci par PO misé
+    double denial = 0.5;         // part de la menace d'un adversaire qu'on compte en le privant d'un dieu
+    double creature_pull = 10.0; // Zeus : une créature clé de la piste, à portée de nos PO
+    double early = 0.5;          // Poséidon et Arès valent plus au début de partie
+    double late = 0.5;           // Zeus et Athéna valent plus en fin de partie
+    double rich = 0.05;          // Poséidon vaut moins à fort revenu
+
+    static constexpr std::size_t kCount = 20;
     /// Les champs, dans l'ordre de `kNames`.
     static constexpr std::array<double Weights::*, kCount> kFields{
         &Weights::metropolis, &Weights::building_type, &Weights::building, &Weights::philosopher,
         &Weights::island,     &Weights::income,        &Weights::gold,     &Weights::gold_cap,
-        &Weights::troop,      &Weights::fleet,         &Weights::priest};
+        &Weights::troop,      &Weights::fleet,         &Weights::priest,
+        &Weights::smart_bids, &Weights::bid_cost,      &Weights::hold_base, &Weights::hold_slope,
+        &Weights::denial,     &Weights::creature_pull, &Weights::early,     &Weights::late,
+        &Weights::rich};
     static constexpr std::array<std::string_view, kCount> kNames{
         "metropolis", "building_type", "building", "philosopher", "island", "income",
-        "gold",       "gold_cap",      "troop",    "fleet",       "priest"};
+        "gold",       "gold_cap",      "troop",    "fleet",       "priest",
+        "smart_bids", "bid_cost",      "hold_base", "hold_slope",  "denial",
+        "creature_pull", "early",      "late",     "rich"};
 
     [[nodiscard]] double& at(std::size_t index) { return this->*kFields[index]; }
     [[nodiscard]] double at(std::size_t index) const { return this->*kFields[index]; }

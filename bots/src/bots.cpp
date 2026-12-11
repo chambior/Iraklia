@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "iraklia/bots/evaluation.hpp"
+#include "iraklia/bots/offerings.hpp"
 #include "iraklia/engine.hpp"
 #include "iraklia/legal.hpp"
 #include "iraklia/queries.hpp"
@@ -54,7 +55,7 @@ public:
         legal_actions(board, state, *list_);
         if (list_->size() == 1) return (*list_)[0];
         const PlayerId me = current_player(state);
-        if (state.phase == Phase::offerings) return choose_bid(state, me, rng);
+        if (state.phase == Phase::offerings) return choose_bid(board, state, me, rng);
         if (state.battle.kind != BattleKind::none) return choose_in_battle(board, state, me);
         return choose_move(board, state, me, rng);
     }
@@ -86,12 +87,14 @@ protected:
     }
     static constexpr std::array<IslandId, 15> kIslands{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 
-    Action choose_bid(const State& state, PlayerId me, Pcg32Rng& rng) {
+    Action choose_bid(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
         double best = -std::numeric_limits<double>::infinity();
         std::vector<const Action*> ties;
         for (const Action& action : *list_) {
             const auto bid = action.get<PlaceBid>();
-            const double value = god_value(state, me, bid.god) - 0.7 * bid.amount;
+            const double value = weights_.smart_bids > 0.5
+                                     ? bid_score(board, state, bid, weights_)
+                                     : god_value(state, me, bid.god) - 0.7 * bid.amount;
             if (value > best + 1e-9) {
                 best = value;
                 ties.clear();
