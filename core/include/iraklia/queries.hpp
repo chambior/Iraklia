@@ -2,6 +2,7 @@
 
 // Questions simples sur un état (fonctions pures). Portage de `queries.py`.
 
+#include <array>
 #include <cstdint>
 
 #include "iraklia/board.hpp"
@@ -30,6 +31,13 @@ namespace iraklia {
 
 /// Cases où aucune flotte ne peut s'arrêter : le Kraken, et le rivage d'un Polyphème.
 [[nodiscard]] std::uint64_t forbidden_seas(const Board& board, const State& state);
+
+/// Prix des cases de la piste des créatures avant réductions (4, 3 et 2 PO).
+inline constexpr std::array<std::uint8_t, kTrackSlots> kSlotCosts{4, 3, 2};
+
+/// Prix de la case `slot` de la piste pour `player`, après les réductions de Temple encore
+/// disponibles ce tour (au moins 1 PO).
+[[nodiscard]] std::uint8_t creature_cost(const Board& board, const State& state, PlayerId player, std::uint8_t slot);
 
 /// Masque des cases de mer où `player` a des flottes.
 [[nodiscard]] std::uint64_t fleet_mask(const Board& board, const State& state, PlayerId player);

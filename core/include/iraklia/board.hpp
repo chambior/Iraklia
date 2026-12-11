@@ -57,6 +57,8 @@ struct Board {
     std::array<std::uint64_t, kMaxSea> sea_near{};      // cases de mer voisines (bit = SeaIndex)
     std::array<std::uint16_t, kMaxSea> sea_islands{};   // îles voisines de la case (bit = IslandId)
     std::array<std::uint64_t, kMaxIslands> island_shore{};  // cases de mer voisines de l'île
+    // voisines de mer d'une case, dans l'ordre de `Hex::neighbors` (`kNoSea` : ce n'est pas de la mer)
+    std::array<std::array<SeaIndex, 6>, kMaxSea> sea_adj{};
 
     /// Remplit les masques ci-dessus ; à appeler une fois les cases et les îles connues.
     void build_masks();

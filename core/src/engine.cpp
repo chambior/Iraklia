@@ -785,7 +785,6 @@ ErrorCode move_troops(const Board& board, State& state, const MoveTroops& a, Rng
 
 // --- créatures ---------------------------------------------------------------------------------
 
-constexpr std::array<std::uint8_t, 3> kSlotCosts{4, 3, 2};
 constexpr std::uint8_t kReplaceCost = 1;  // Zeus : remplacer une créature visible
 
 /// Créature dont les paramètres sont ceux de cet effet (`none` : paramètres incohérents).
@@ -814,16 +813,6 @@ constexpr Creature effect_creature(const E& effect) noexcept {
         }
     }
     return Creature::none;
-}
-
-/// Temples du joueur (une Métropole cumule les effets : elle compte aussi comme un Temple).
-unsigned temples(const Board& board, const State& state, PlayerId player) {
-    unsigned total = 0;
-    for (const IslandId island : board.island_ids) {
-        if (state.island_owner[island] != player) continue;
-        total += count_of(state.buildings[island], Building::temple) + count_of(state.buildings[island], Building::metropolis);
-    }
-    return total;
 }
 
 constexpr std::uint16_t kSphinxPrice = 2;
@@ -1228,10 +1217,7 @@ ErrorCode buy_creature(const Board& board, State& state, const BuyCreature& a, R
 
     // Prix de la case après les réductions de Temple encore disponibles ce tour (au moins 1 PO).
     const unsigned base = kSlotCosts[a.slot];
-    const unsigned owned_temples = temples(board, state, a.player);
-    const unsigned used = state.turn.temple_discount_used;
-    const unsigned temples_left = owned_temples > used ? owned_temples - used : 0U;
-    const unsigned cost = std::max(1U, base > temples_left ? base - temples_left : 0U);
+    const unsigned cost = creature_cost(board, state, a.player, a.slot);
     if (cost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
 
     // L'effet peut échouer après avoir tout modifié : on travaille sur une copie.

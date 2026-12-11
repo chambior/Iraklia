@@ -46,6 +46,7 @@ from iraklia.engine import Action, EndTurn, IllegalAction, PlaceBid, apply, new_
 from iraklia.events import Event, OfferingsPaid
 from iraklia.figurines import FigurineEffect, KrakenEffect, PolyphemusEffect
 from iraklia.hexgrid import Hex
+from iraklia.legal import legal_actions
 from iraklia.movement import FleetStep, MoveFleets, MoveTroops
 from iraklia.moves import (
     BASIC_BUILDINGS,
@@ -158,6 +159,11 @@ def snapshot(state: GameState) -> dict[str, Any]:
         "kraken": None if state.kraken is None else [state.kraken.x, state.kraken.y],
         "winners": sorted(state.winners),
     }
+
+
+def _legal(state: GameState) -> list[Any]:
+    """Les coups légaux de `legal.py` (le C++ doit produire exactement les mêmes)."""
+    return [to_data(action) for action in legal_actions(state)]
 
 
 def event_data(event: Event) -> dict[str, Any]:
@@ -573,7 +579,11 @@ def play(
         state, events = setup(state), []
         rng.draws = []  # les tirages de new_game ne sont pas rejoués : l'état vient de l'instantané
         trace["from_snapshot"] = True
-    trace["initial"] = {"state": snapshot(state), "events": [event_data(e) for e in events]}
+    trace["initial"] = {
+        "state": snapshot(state),
+        "events": [event_data(e) for e in events],
+        "legal": _legal(state),
+    }
     trace["steps"] = []
 
     def running() -> bool:
@@ -607,6 +617,7 @@ def play(
                 "ok": True,
                 "events": [event_data(e) for e in events],
                 "state": snapshot(state),
+                "legal": _legal(state),
             }
         )
     trace["draws"] = rng.draws
@@ -1690,6 +1701,24 @@ def _script_forbidden_seas() -> Script:
     return _acting([(1, God.POSEIDON), (2, God.ARES)], fix=fix), actions
 
 
+def _script_kraken_wall() -> Script:
+    """Flottes autour du Kraken : les plus courts chemins contournent sa case (liste des coups
+    légaux seulement : le C++ doit produire les mêmes chemins que `reachable_in`)."""
+
+    def fix(state: GameState) -> GameState:
+        k = _cells(state.board.sea)[20]
+        ring = {n for n in k.neighbors() if n in state.board.sea}
+        outer = {n for r in ring for n in r.neighbors() if n in state.board.sea} - ring - {k}
+        mine = {c: (1, 2) for c in _cells(ring | outer)}
+        others = {p: o for p, o in state.fleets.items() if o[0] != 1 and p not in mine and p != k}
+        return replace(state, fleets={**others, **mine}, kraken=k)
+
+    def actions(state: GameState) -> list[Action]:
+        return [EndTurn(1)]
+
+    return _acting([(1, God.POSEIDON), (2, God.ARES)], fix=fix), actions
+
+
 def _script_removal() -> Script:
     port, fort, temple = Building.PORT, Building.FORTRESS, Building.TEMPLE
 
@@ -1942,6 +1971,7 @@ SCRIPTS: list[
     (5, 113, *_script_kraken(20)),
     (5, 114, *_script_kraken(6)),
     (5, 115, *_script_forbidden_seas()),
+    (5, 116, *_script_kraken_wall()),
     (2, 72, *_script_last_island_two_players(1)),
     (2, 73, *_script_last_island_two_players(2)),
 ]
@@ -2080,7 +2110,7 @@ def play_battle(players: int, seed: int, script: Script, policy: str) -> dict[st
     rng.draws = []
     decide = _battle_policy(policy, random.Random(seed))
     trace: dict[str, Any] = {"players": players, "seed": seed, "from_snapshot": True}
-    trace["initial"] = {"state": snapshot(state), "events": []}
+    trace["initial"] = {"state": snapshot(state), "events": [], "legal": _legal(state)}
     trace["steps"] = []
     queue = list(opening(state))
     step = 0  # décisions demandées jusqu'ici
@@ -2101,6 +2131,7 @@ def play_battle(players: int, seed: int, script: Script, policy: str) -> dict[st
                 "ok": True,
                 "events": [event_data(e) for e in events],
                 "state": snapshot(state),
+                "legal": _legal(state),
             }
         )
     trace["draws"] = rng.draws
@@ -2119,7 +2150,7 @@ def play_script(
     state = setup(state)
     rng.draws = []
     trace: dict[str, Any] = {"players": players, "seed": seed, "from_snapshot": True}
-    trace["initial"] = {"state": snapshot(state), "events": []}
+    trace["initial"] = {"state": snapshot(state), "events": [], "legal": _legal(state)}
     trace["steps"] = []
     for action in actions(state):
         try:
@@ -2133,6 +2164,7 @@ def play_script(
                 "ok": True,
                 "events": [event_data(e) for e in events],
                 "state": snapshot(state),
+                "legal": _legal(state),
             }
         )
     trace["draws"] = rng.draws

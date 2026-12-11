@@ -19,6 +19,20 @@ std::uint8_t metropolis_count(const Board& board, const State& state, PlayerId p
     return static_cast<std::uint8_t>(total);
 }
 
+std::uint8_t creature_cost(const Board& board, const State& state, PlayerId player, std::uint8_t slot) {
+    // une Métropole cumule les effets : elle compte aussi comme un Temple
+    unsigned owned = 0;
+    for (const IslandId island : board.island_ids) {
+        if (state.island_owner[island] != player) continue;
+        owned += static_cast<unsigned>(std::ranges::count(state.buildings[island], Building::temple) +
+                                       std::ranges::count(state.buildings[island], Building::metropolis));
+    }
+    const unsigned used = state.turn.temple_discount_used;
+    const unsigned left = owned > used ? owned - used : 0U;
+    const unsigned base = kSlotCosts[slot];
+    return static_cast<std::uint8_t>(std::max(1U, base > left ? base - left : 0U));
+}
+
 std::uint64_t fleet_mask(const Board& board, const State& state, PlayerId player) {
     std::uint64_t mask = 0;
     for (std::size_t cell = 0; cell < board.sea.size(); ++cell) {
