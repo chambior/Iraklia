@@ -10,8 +10,11 @@ Champs communs : `seq` (1, 2, 3…), `t` (secondes epoch), `room`, `kind`.
 | `kind` | Champs en plus |
 |---|---|
 | `start` | `players`, `names` (par siège), `bots` (par siège), `seed`, `events` |
+| `join` | `players`, `seat`, `name`, `token` : un siège pris. **Le jeton est un secret** : le journal doit rester privé |
+| `connect` / `disconnect` | `seat`, `reconnect` (connexion seulement) : arrivées et départs des joueurs |
+| `invalid` | `seat`, `reason`, `size`, `head` (200 premiers octets en hexadécimal) : message réseau illisible d'un joueur assis |
 | `action` | `player`, `action` (même JSON que sur le réseau), `events` produits |
-| `rejected` | `player`, `action`, `reason` : coups refusés par le moteur |
+| `rejected` | `player`, `action`, `reason` : coups refusés (par le moteur, ou avant lui : mal formés, pas le bon joueur) |
 
 `bots[i]` est vrai si le nom du siège commence par `robot` (convention des bots de test) : on
 peut ainsi ne garder que les coups des humains.
@@ -37,3 +40,16 @@ règle interdit (bon indicateur de confusion d'interface).
 
 Chaque `action` avec `bots[player-1] == false` est un exemple « état → coup » : l'état s'obtient en
 rejouant le journal jusque-là. Les coups refusés sont des contre-exemples.
+
+## Reprise après un redémarrage
+
+Au démarrage, le serveur relit le dossier des journaux (`--game-logs`) et **reprend** chaque salon
+dont la partie n'est pas terminée : les sièges et jetons viennent des lignes `join`, la partie est
+rejouée depuis `seed` et les `action`. Les joueurs se reconnectent avec leur jeton (le client le
+garde) et retrouvent l'état exact. Le journal continue dans le même fichier. Ne sont pas repris :
+les parties terminées (`GameWon`), les journaux sans `rng` (ancien moteur) ou sans lignes `join`
+(d'avant les jetons), et les salons jamais démarrés qui n'ont pas servi depuis 24 h.
+
+Limite : la reprise rejoue les actions avec le code **actuel** du cœur C++. Si une correction change
+une règle ou le hasard (`core/`), les anciennes parties peuvent ne plus se rejouer à l'identique ;
+une correction du réseau ou des salons (`server/`) est sans risque.
