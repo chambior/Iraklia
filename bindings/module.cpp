@@ -1,5 +1,7 @@
-// Surface Python minimale du cœur : charger une carte, créer une partie, lire l'état.
-// Python orchestre, C++ boucle : les opérations lourdes (recherche, playouts) vivront côté C++.
+// Surface Python du cœur : charger une carte, créer une partie, jouer des actions, lister les coups
+// légaux, lire l'état. Les actions, événements et états passent en JSON (texte) : même format que
+// le protocole (docs/protocol.md). Python orchestre, C++ boucle : les opérations lourdes (recherche,
+// playouts) restent côté C++.
 
 #include <memory>
 #include <stdexcept>
@@ -11,22 +13,36 @@
 
 #include "iraklia/engine.hpp"
 #include "iraklia/json_io.hpp"
+#include "iraklia/legal.hpp"
 
 namespace nb = nanobind;
 using namespace iraklia;
 
 namespace {
 
-/// Un état avec le plateau qu'il partage (l'état seul ne sait pas décoder ses indices).
+/// Une partie : le plateau qu'elle partage (l'état seul ne sait pas décoder ses indices), l'état et
+/// son hasard (la graine suffit à rejouer la partie à l'identique).
 struct PyState {
     std::shared_ptr<const Board> board;
     State state;
+    Pcg32Rng rng;
 };
+
+/// Action refusée par le moteur (sous-classe de `ValueError` côté Python).
+struct IllegalActionError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+PlayerId checked_player(const PyState& s, int player) {
+    if (player < 1 || player > s.state.player_count) throw nb::index_error("joueur inconnu");
+    return static_cast<PlayerId>(player);
+}
 
 }  // namespace
 
 NB_MODULE(iraklia_core, m) {
     m.doc() = "Cœur de règles d'Iraklia (C++23)";
+    nb::exception<IllegalActionError>(m, "IllegalAction", PyExc_ValueError);
 
     nb::class_<std::shared_ptr<const Board>>(m, "Board")
         .def_static("load",
@@ -41,12 +57,46 @@ NB_MODULE(iraklia_core, m) {
     nb::class_<PyState>(m, "State")
         .def_prop_ro("cycle", [](const PyState& s) { return int{s.state.cycle}; })
         .def_prop_ro("phase", [](const PyState& s) { return std::string(to_string(s.state.phase)); })
+        .def_prop_ro("current_player", [](const PyState& s) { return int{current_player(s.state)}; },
+                     "Joueur qui doit décider (0 si la partie est finie).")
         .def("gold", [](const PyState& s, int player) {
-            if (player < 1 || player > s.state.player_count) throw nb::index_error("joueur inconnu");
-            return int{s.state.player(static_cast<PlayerId>(player)).gold};
+            return int{s.state.player(checked_player(s, player)).gold};
         })
         .def("snapshot", [](const PyState& s) { return snapshot(*s.board, s.state).dump(); },
-             "L'état complet, en JSON (même format que les traces de tests).");
+             "L'état complet, en JSON (même format que les traces de tests).")
+        .def("view", [](const PyState& s, int player) {
+                 if (player != 0) checked_player(s, player);
+                 return state_view(*s.board, s.state, static_cast<PlayerId>(player)).dump();
+             },
+             nb::arg("player"), "L'état vu par ce joueur (0 : spectateur), en JSON, comme le protocole.")
+        .def("copy", [](const PyState& s) { return s; }, "Une copie indépendante (état et hasard).")
+        .def("legal_actions",
+             [](const PyState& s) {
+                 ActionList list;
+                 legal_actions(*s.board, s.state, list);
+                 nlohmann::json out = nlohmann::json::array();
+                 for (const Action& action : list) out.push_back(action_to_json(*s.board, action));
+                 return out.dump();
+             },
+             "Les actions que `current_player` peut jouer (JSON), avec les simplifications de legal.hpp.")
+        .def("apply",
+             [](PyState& s, const std::string& action_json) {
+                 const auto data = nlohmann::json::parse(action_json, nullptr, /*allow_exceptions=*/false);
+                 if (data.is_discarded()) throw std::invalid_argument("action : JSON illisible");
+                 const auto action = action_from_json(*s.board, data);
+                 if (!action) throw std::invalid_argument(action.error());
+                 // un refus ne consomme aucun tirage : on reprend le hasard tel qu'il était
+                 const Pcg32Rng rng_before = s.rng;
+                 EventLog log;
+                 if (const ErrorCode error = apply(*s.board, s.state, *action, s.rng, log); error != ErrorCode::ok) {
+                     s.rng = rng_before;
+                     throw IllegalActionError(std::string(message(error)));
+                 }
+                 nlohmann::json events = nlohmann::json::array();
+                 for (const Event& event : log.events) events.push_back(event_to_json(*s.board, event));
+                 return events.dump();
+             },
+             nb::arg("action"), "Joue une action (JSON) ; renvoie les événements (JSON) ou lève IllegalAction.");
 
     m.def("new_game",
           [](const std::shared_ptr<const Board>& board, std::uint64_t seed) {
@@ -54,7 +104,18 @@ NB_MODULE(iraklia_core, m) {
               NullSink sink;
               auto state = new_game(*board, rng, sink);
               if (!state) throw std::runtime_error(std::string(message(state.error())));
-              return PyState{board, *state};
+              return PyState{board, *state, rng};
           },
           nb::arg("board"), nb::arg("seed"), "Crée une partie et lance le premier cycle.");
+
+    m.def("state_from_snapshot",
+          [](const std::shared_ptr<const Board>& board, const std::string& snapshot_json, std::uint64_t seed) {
+              const auto data = nlohmann::json::parse(snapshot_json, nullptr, /*allow_exceptions=*/false);
+              if (data.is_discarded()) throw std::invalid_argument("instantané : JSON illisible");
+              auto state = state_from_snapshot(*board, data);
+              if (!state) throw std::invalid_argument(state.error());
+              return PyState{board, *state, Pcg32Rng(seed)};
+          },
+          nb::arg("board"), nb::arg("snapshot"), nb::arg("seed"),
+          "Recharge un état depuis un instantané (position préparée, tests).");
 }

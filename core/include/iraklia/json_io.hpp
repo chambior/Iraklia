@@ -28,6 +28,16 @@ namespace iraklia {
 [[nodiscard]] std::expected<Action, std::string> action_from_json(const Board& board,
                                                                   const nlohmann::json& data);
 
+/// Inverse de `action_from_json` : l'action au format du protocole (`{"_": "PlaceBid", ...}`), tous
+/// les champs écrits comme le fait le moteur Python. Les actions doivent venir du moteur : une case
+/// de mer hors plateau n'a pas d'écriture.
+[[nodiscard]] nlohmann::json action_to_json(const Board& board, const Action& action);
+
+/// L'état tel que le protocole le montre à `player` (0 : spectateur) : ni pioche ni dieux cachés
+/// (seulement leur nombre), les PO des autres joueurs masqués. Même format que `state_view` de
+/// `server/src/iraklia/serial.py` ; la carte n'y figure pas.
+[[nodiscard]] nlohmann::json state_view(const Board& board, const State& state, PlayerId player);
+
 /// Le plateau sert à retrouver les coordonnées `[x, y]` des cases de mer.
 [[nodiscard]] nlohmann::json event_to_json(const Board& board, const Event& event);
 [[nodiscard]] nlohmann::json snapshot(const Board& board, const State& state);

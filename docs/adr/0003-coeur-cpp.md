@@ -83,4 +83,12 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
    (`ActionList`, 1024 actions ; `truncated()` si elle déborde, ce qui n'arrive pas dans les
    traces : 305 coups au plus). Les traces portent les coups légaux de `legal.py` après chaque coup
    (`legal`) : le test compare les deux ensembles (aucun coup en trop ou manquant, aucun doublon).
-5. Le serveur et le client passent au cœur C++ ; le moteur Python est retiré.
+5. Le serveur et le client passent au cœur C++ ; le moteur Python est retiré. En quatre temps :
+   5a ✔ le module `iraklia_core` joue une partie entière (`State.apply`, `legal_actions`,
+   `current_player`, `view(joueur)`, `copy`, `state_from_snapshot`) ; actions, événements et vues
+   passent en JSON, dans le format du protocole (`action_to_json` et `state_view` reproduisent
+   l'écriture de `serial.py`, vérifiées contre Python) ; un refus lève `IllegalAction` (sous-classe
+   de `ValueError`) sans consommer de tirage. 5b le serveur (salon, bots) utilise le module ;
+   5c le client lie le cœur à la place de ses règles dupliquées ; 5d le moteur Python est retiré
+   (les traces de tests sont figées, le seuil de couverture ne vise plus que le code Python restant).
+   Le serveur reste en Python (réseau, salons) au-dessus du cœur : à revoir si besoin.

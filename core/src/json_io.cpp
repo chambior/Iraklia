@@ -497,6 +497,190 @@ json event_to_json(const Board& board, const Event& event) {
     return nullptr;
 }
 
+
+// --- actions -> JSON -------------------------------------------------------------------------
+
+namespace {
+
+json cell_json(const Board& board, SeaIndex cell) { return hex_json(board.sea[cell]); }
+
+json cell_or_null(const Board& board, SeaIndex cell) {
+    return cell == kNoSea ? json(nullptr) : cell_json(board, cell);
+}
+
+json island_or_null(IslandId island) { return island == 0 ? json(nullptr) : json(island); }
+
+template <class Vec>
+json ints_json(const Vec& list) {
+    json out = json::array();
+    for (const auto value : list) out.push_back(static_cast<int>(value));
+    return out;
+}
+
+template <std::size_t N>
+json slots_json(const SmallVec<SlotRef, N>& list) {
+    json out = json::array();
+    for (const SlotRef& ref : list) out.push_back(json::array({ref.island, ref.slot}));
+    return out;
+}
+
+json fleet_move_json(const Board& board, PlayerId player, SeaIndex origin, std::uint8_t count, json steps) {
+    return {{"_", "MoveFleets"}, {"player", player}, {"origin", cell_json(board, origin)}, {"count", count},
+            {"steps", std::move(steps)}};
+}
+
+template <class E>
+json effect_to_json(const Board& board, PlayerId buyer, const E& effect) {
+    switch (effect.kind()) {
+        case EffectKind::fates: return {{"_", "FatesEffect"}};
+        case EffectKind::siren: {
+            const auto e = effect.template get<SirenEffect>();
+            return {{"_", "SirenEffect"}, {"target", cell_json(board, e.target)},
+                    {"take_from", cell_or_null(board, e.take_from)}};
+        }
+        case EffectKind::pegasus: {
+            const auto e = effect.template get<PegasusEffect>();
+            return {{"_", "PegasusEffect"}, {"origin", e.origin}, {"destination", e.destination}, {"count", e.count}};
+        }
+        case EffectKind::giant: {
+            const auto e = effect.template get<GiantEffect>();
+            return {{"_", "GiantEffect"}, {"island", e.island}, {"slot", e.slot}};
+        }
+        case EffectKind::cyclops: {
+            const auto e = effect.template get<CyclopsEffect>();
+            return {{"_", "CyclopsEffect"}, {"island", e.island}, {"slot", e.slot},
+                    {"building", std::string(to_string(e.building))},
+                    {"metropolis_island", island_or_null(e.metropolis_island)}, {"remove", slots_json(e.remove)}};
+        }
+        case EffectKind::sphinx: {
+            const auto e = effect.template get<SphinxEffect>();
+            json fleets = json::array();
+            for (const SeaIndex cell : e.fleets) fleets.push_back(cell_json(board, cell));
+            return {{"_", "SphinxEffect"}, {"fleets", fleets}, {"troops", ints_json(e.troops)},
+                    {"priests", e.priests}, {"philosophers", e.philosophers}};
+        }
+        case EffectKind::harpy: return {{"_", "HarpyEffect"}, {"island", effect.template get<HarpyEffect>().island}};
+        case EffectKind::griffin:
+            return {{"_", "GriffinEffect"}, {"target", effect.template get<GriffinEffect>().target}};
+        case EffectKind::satyr: {
+            const auto e = effect.template get<SatyrEffect>();
+            return {{"_", "SatyrEffect"}, {"target", e.target}, {"metropolis_island", island_or_null(e.metropolis_island)}};
+        }
+        case EffectKind::dryad: return {{"_", "DryadEffect"}, {"target", effect.template get<DryadEffect>().target}};
+        case EffectKind::sylph: {
+            const auto e = effect.template get<SylphEffect>();
+            json moves = json::array();
+            std::size_t next = 0;
+            for (const SylphLeg& leg : e.legs) {
+                json steps = json::array();
+                for (std::size_t i = 0; i < leg.length(); ++i, ++next) {
+                    const SylphStep& step = e.steps[next];
+                    steps.push_back({{"_", "FleetStep"}, {"to", cell_json(board, step.to)},
+                                     {"pickup", step.pickup()}, {"drop", step.drop()}});
+                }
+                moves.push_back(fleet_move_json(board, buyer, leg.origin, leg.count(), std::move(steps)));
+            }
+            return {{"_", "SylphEffect"}, {"moves", moves}};
+        }
+        case EffectKind::chimera: {
+            if constexpr (std::same_as<E, Effect>) {
+                const auto e = effect.template get<ChimeraEffect>();
+                return {{"_", "ChimeraEffect"}, {"pick", std::string(to_string(e.pick))},
+                        {"effect", effect_to_json(board, buyer, e.effect)}};
+            }
+            return nullptr;  // une Chimère ne peut pas en contenir une autre
+        }
+        case EffectKind::figurine: {
+            const auto e = effect.template get<FigurineEffect>();
+            return {{"_", "FigurineEffect"}, {"creature", std::string(to_string(e.creature))}, {"island", e.island}};
+        }
+        case EffectKind::polyphemus: {
+            const auto e = effect.template get<PolyphemusEffect>();
+            json pushes = json::array();
+            for (const Push& push : e.pushes) {
+                pushes.push_back(json::array({cell_json(board, push.origin), cell_or_null(board, push.destination)}));
+            }
+            return {{"_", "PolyphemusEffect"}, {"island", e.island}, {"pushes", pushes}};
+        }
+        case EffectKind::kraken: {
+            const auto e = effect.template get<KrakenEffect>();
+            json path = json::array();
+            for (const SeaIndex cell : e.path) path.push_back(cell_json(board, cell));
+            return {{"_", "KrakenEffect"}, {"start", cell_json(board, e.start)}, {"path", path}};
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+json action_to_json(const Board& board, const Action& action) {
+    switch (action.kind()) {
+        case ActionKind::place_bid: {
+            const auto a = action.get<PlaceBid>();
+            return {{"_", "PlaceBid"}, {"player", a.player}, {"god", std::string(to_string(a.god))}, {"amount", a.amount}};
+        }
+        case ActionKind::end_turn: {
+            const auto a = action.get<EndTurn>();
+            return {{"_", "EndTurn"}, {"player", a.player}, {"apollo_island", island_or_null(a.apollo_island)}};
+        }
+        case ActionKind::recruit_fleets: {
+            const auto a = action.get<RecruitFleets>();
+            json seas = json::array();
+            for (const SeaIndex cell : a.seas) seas.push_back(cell_json(board, cell));
+            return {{"_", "RecruitFleets"}, {"player", a.player}, {"seas", seas}};
+        }
+        case ActionKind::recruit_troops: {
+            const auto a = action.get<RecruitTroops>();
+            return {{"_", "RecruitTroops"}, {"player", a.player}, {"islands", ints_json(a.islands)}};
+        }
+        case ActionKind::recruit_priests: {
+            const auto a = action.get<RecruitPriests>();
+            return {{"_", "RecruitPriests"}, {"player", a.player}, {"count", a.count}};
+        }
+        case ActionKind::recruit_philosophers: {
+            const auto a = action.get<RecruitPhilosophers>();
+            return {{"_", "RecruitPhilosophers"}, {"player", a.player}, {"count", a.count},
+                    {"metropolis_islands", ints_json(a.metropolis_islands)}};
+        }
+        case ActionKind::build: {
+            const auto a = action.get<Build>();
+            return {{"_", "Build"}, {"player", a.player}, {"island", a.island}, {"slot", a.slot},
+                    {"metropolis_island", island_or_null(a.metropolis_island)}, {"remove", slots_json(a.remove)}};
+        }
+        case ActionKind::move_fleets: {
+            const auto a = action.get<MoveFleets>();
+            json steps = json::array();
+            for (const FleetStep& step : a.steps) {
+                steps.push_back({{"_", "FleetStep"}, {"to", cell_json(board, step.to)}, {"pickup", step.pickup},
+                                 {"drop", step.drop}});
+            }
+            return fleet_move_json(board, a.player, a.origin, a.count, std::move(steps));
+        }
+        case ActionKind::move_troops: {
+            const auto a = action.get<MoveTroops>();
+            return {{"_", "MoveTroops"}, {"player", a.player}, {"origin", a.origin}, {"destination", a.destination},
+                    {"count", a.count}};
+        }
+        case ActionKind::retreat: {
+            const auto a = action.get<Retreat>();
+            return {{"_", "Retreat"}, {"player", a.player},
+                    {"to", a.sea != kNoSea ? cell_json(board, a.sea) : json(a.island)}};
+        }
+        case ActionKind::stand: return {{"_", "Stand"}, {"player", action.get<Stand>().player}};
+        case ActionKind::buy_creature: {
+            const auto a = action.get<BuyCreature>();
+            return {{"_", "BuyCreature"}, {"player", a.player}, {"slot", a.slot},
+                    {"effect", effect_to_json(board, a.player, a.effect)}};
+        }
+        case ActionKind::replace_creature: {
+            const auto a = action.get<ReplaceCreature>();
+            return {{"_", "ReplaceCreature"}, {"player", a.player}, {"slot", a.slot}};
+        }
+    }
+    return nullptr;
+}
+
 // --- instantané ----------------------------------------------------------------------------
 
 json snapshot(const Board& board, const State& state) {
@@ -591,6 +775,105 @@ json snapshot(const Board& board, const State& state) {
     out["kraken"] = state.kraken == kNoSea
                         ? json(nullptr)
                         : json::array({board.sea[state.kraken].x, board.sea[state.kraken].y});
+    json winners = json::array();
+    for (PlayerId id = 1; id <= state.player_count; ++id) {
+        if ((state.winners >> (id - 1)) & 1U) winners.push_back(id);
+    }
+    out["winners"] = winners;
+    return out;
+}
+
+
+// --- vue du protocole --------------------------------------------------------------------------
+
+json state_view(const Board& board, const State& state, PlayerId player) {
+    json out;
+    json players = json::array();
+    for (PlayerId id = 1; id <= state.player_count; ++id) {
+        const PlayerState& p = state.player(id);
+        players.push_back({{"_", "PlayerState"}, {"id", id}, {"gold", id == player ? json(p.gold) : json(nullptr)},
+                           {"priests", p.priests}, {"philosophers", p.philosophers}});
+    }
+    out["players"] = players;
+
+    // Les dictionnaires du moteur Python sortent en liste de paires, ou en `{}` quand ils sont vides.
+    json owners = json::array(), buildings = json::array(), prosperity = json::array(), troops = json::array(),
+         fleets = json::array();
+    for (const IslandId id : board.island_ids) {
+        owners.push_back(json::array({id, state.island_owner[id]}));
+        json slots = json::array();
+        for (std::size_t s = 0; s < board.islands[id].size; ++s) {
+            const Building b = state.buildings[id][s];
+            slots.push_back(b == Building::none ? json(nullptr) : json(std::string(to_string(b))));
+        }
+        buildings.push_back(json::array({id, slots}));
+        if (state.extra_prosperity[id] > 0) prosperity.push_back(json::array({id, state.extra_prosperity[id]}));
+        if (!state.troops[id].empty()) {
+            troops.push_back(json::array({id, json::array({state.troops[id].owner(), state.troops[id].count()})}));
+        }
+    }
+    for (std::size_t cell = 0; cell < board.sea.size(); ++cell) {
+        const UnitStack stack = state.fleets[cell];
+        if (stack.empty()) continue;
+        fleets.push_back(json::array({cell_json(board, static_cast<SeaIndex>(cell)),
+                                      json::array({stack.owner(), stack.count()})}));
+    }
+    const auto dict = [](json list) { return list.empty() ? json::object() : list; };
+    out["island_owner"] = owners;
+    out["buildings"] = buildings;
+    out["extra_prosperity"] = dict(prosperity);
+    out["fleets"] = dict(fleets);
+    out["troops"] = dict(troops);
+
+    out["cycle"] = state.cycle;
+    out["phase"] = std::string(to_string(state.phase));
+    out["turn_order"] = players_list(state.turn_order);
+    json track = json::array(), discard = json::array();
+    for (const Creature c : state.creature_track) track.push_back(name_or_null(c));
+    for (const Creature c : state.creature_discard) discard.push_back(name_or_null(c));
+    out["creature_track"] = track;
+    out["creature_draw"] = state.creature_draw.size();
+    out["creature_discard"] = discard;
+    out["gods_visible"] = gods_list(state.gods_visible);
+    out["gods_hidden"] = state.gods_hidden.size();
+
+    json bids = json::object();
+    for (std::size_t g = 1; g < kGodCount; ++g) {
+        const Bid& bid = state.bids[g];
+        if (bid.player == 0) continue;
+        bids[std::string(to_string(static_cast<God>(g)))] = {{"_", "Bid"}, {"player", bid.player}, {"amount", bid.amount}};
+    }
+    out["bids"] = bids;
+    out["apollo_order"] = players_list(state.apollo_order);
+    out["bid_cursor"] = state.bid_cursor;
+    out["displaced"] = state.displaced.player == 0
+                           ? json(nullptr)
+                           : json::array({state.displaced.player, std::string(to_string(state.displaced.god)),
+                                          state.displaced.amount});
+    json order = json::array();
+    for (const ActionSlot& slot : state.action_order) {
+        order.push_back(json::array({slot.player, std::string(to_string(slot.god))}));
+    }
+    out["action_order"] = order;
+    out["action_cursor"] = state.action_cursor;
+    out["turn"] = {{"_", "TurnState"}, {"recruited", state.turn.recruited},
+                   {"temple_discount_used", state.turn.temple_discount_used}};
+
+    const Battle& battle = state.battle;
+    out["battle"] = battle.kind == BattleKind::none
+                        ? json(nullptr)
+                        : json({{"_", "Battle"}, {"kind", kind_name(battle.kind)},
+                                {"where", where_json(board, battle.kind, battle.where)},
+                                {"attacker", battle.attacker}, {"attackers", battle.attackers},
+                                {"defender", battle.defender},
+                                {"deciding", battle.deciding == 0 ? json(nullptr) : json(battle.deciding)}});
+    json figurines = json::array();
+    for (const Figurine& f : state.figurines) {
+        figurines.push_back({{"_", "Figurine"}, {"creature", std::string(to_string(f.creature))},
+                             {"player", f.player}, {"island", f.island}});
+    }
+    out["figurines"] = figurines;
+    out["kraken"] = cell_or_null(board, state.kraken);
     json winners = json::array();
     for (PlayerId id = 1; id <= state.player_count; ++id) {
         if ((state.winners >> (id - 1)) & 1U) winners.push_back(id);
