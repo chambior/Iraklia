@@ -395,3 +395,29 @@ Mesures : un bot modifié contre des bots inchangés (poids v3 ; égalité : 1/j
 
 Note : à 2 joueurs, les mises entre bots sont très sensibles (14 % contre 86 % pour un seul poids
 changé). Contre un humain, le bot à 2 joueurs reste à tester.
+
+### Poids v5 (`tuned-v5.json`) : meilleurs à 2 joueurs seulement
+
+`iraklia-tune` relancé depuis v3, avec `apollo_tempo` libre (120 générations, 32 variantes, 500
+parties, ≈ 10 minutes) :
+
+    build-core\bin\Release\iraklia-tune.exe --generations 120 --population 32 --games 500 --seed 7 --start bots/weights/tuned-v3.json --out bots/weights/tuned-v5.json
+
+Le réglage monte la valeur du revenu (`income` : 10,3 → 16,2, les cornes d'abondance valent plus) et
+la pénalité d'Apollon (4 → 10,7). Remis à la main : `net_scale` à 10 (le réglage se fait sans réseau,
+ce poids y dérivait au hasard), `grab` et `hand_mix` à 0.
+
+Avec `heuristic`, contre les poids de départ, la validation donne 1,006 (égalité). Avec `look` + réseau
+v3, un bot v5 contre des bots v3 (2000 à 2400 parties au total) :
+
+| joueurs | résultat | égalité |
+|---|---|---|
+| 2 | **61,1 %** | 50 % |
+| 3 | 31,5 % | 33 % |
+| 4 | 20,1 % | 25 % |
+| 5 | 12,1 % | 20 % |
+
+**Recommandé :** `look@bots/weights/tuned-v5.json#bots/weights/value-v3.bin` à 2 joueurs ;
+`look@bots/weights/tuned-v3.json#bots/weights/value-v3.bin` à 3, 4 et 5 joueurs. Un seul jeu de poids
+ne convient pas à tous les nombres de joueurs. La suite logique : des poids par nombre de joueurs,
+réglés séparément.
