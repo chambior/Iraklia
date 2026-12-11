@@ -46,6 +46,7 @@ add_library(iraklia_rules STATIC
     src/cycle.cpp
     src/engine.cpp
     src/json_io.cpp
+    src/queries.cpp
     src/rng.cpp
     src/types.cpp)
 target_include_directories(iraklia_rules PUBLIC include)

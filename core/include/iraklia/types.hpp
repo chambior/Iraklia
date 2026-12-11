@@ -50,5 +50,7 @@ inline constexpr std::uint16_t kStartingGold = 5;
 
 [[nodiscard]] std::optional<God> god_from_string(std::string_view name) noexcept;
 [[nodiscard]] std::optional<Creature> creature_from_string(std::string_view name) noexcept;
+[[nodiscard]] std::optional<Building> building_from_string(std::string_view name) noexcept;
+[[nodiscard]] std::optional<Phase> phase_from_string(std::string_view name) noexcept;
 
 }  // namespace iraklia

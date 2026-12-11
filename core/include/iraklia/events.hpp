@@ -20,6 +20,9 @@ enum class EventKind : std::uint8_t {
     bid_displaced,
     offerings_paid,
     actions_started,
+    apollo_income,
+    turn_ended,
+    game_won,
 };
 
 struct CycleStarted {
@@ -63,6 +66,23 @@ struct OfferingsPaid {
 struct ActionsStarted {
     static constexpr EventKind kind = EventKind::actions_started;
     SmallVec<ActionSlot, kMaxPlayers> order{};
+};
+
+struct ApolloIncome {
+    static constexpr EventKind kind = EventKind::apollo_income;
+    PlayerId player = 0;
+    std::uint8_t amount = 0;
+    IslandId prosperity_island = 0;  // île bénie (premier joueur d'Apollon du cycle), 0 sinon
+};
+
+struct TurnEnded {
+    static constexpr EventKind kind = EventKind::turn_ended;
+    PlayerId player = 0;
+};
+
+struct GameWon {
+    static constexpr EventKind kind = EventKind::game_won;
+    SmallVec<PlayerId, kMaxPlayers> winners{};
 };
 
 using Event = Tagged<EventKind, 48, 16>;

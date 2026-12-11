@@ -4,6 +4,7 @@
 #include <array>
 
 #include "iraklia/cycle.hpp"
+#include "iraklia/queries.hpp"
 
 namespace iraklia {
 
@@ -145,6 +146,86 @@ ErrorCode place_bid(State& state, const PlaceBid& a, S& sink) {
     return ErrorCode::ok;
 }
 
+// --- actions, Apollon, fin de cycle ----------------------------------------------------------
+
+template <EventSink S>
+void end_cycle(const Board& board, State& state, Rng& rng, S& sink) {
+    const std::uint8_t target = state.player_count == 2 ? 3 : 2;  // Métropoles pour gagner
+    std::array<bool, kMaxPlayers + 1> finalist{};
+    std::uint16_t richest = 0;
+    bool any = false;
+    for (PlayerId id = 1; id <= state.player_count; ++id) {
+        if (metropolis_count(board, state, id) < target) continue;
+        finalist[id] = true;
+        richest = std::max(richest, state.player(id).gold);
+        any = true;
+    }
+    if (any) {  // pas de victoire en milieu de cycle : toujours à la fin du dernier tour
+        GameWon won;
+        for (PlayerId id = 1; id <= state.player_count; ++id) {
+            if (finalist[id] && state.player(id).gold == richest) {
+                won.winners.push_back(id);
+                state.winners = static_cast<std::uint8_t>(state.winners | (1U << (id - 1)));
+            }
+        }
+        state.phase = Phase::finished;
+        emit(sink, won);
+        return;
+    }
+    // Le dernier à avoir joué ouvre les offrandes du cycle suivant.
+    SmallVec<PlayerId, kMaxPlayers> next_order;
+    for (std::size_t i = state.action_order.size(); i-- > 0;) {
+        next_order.push_back(state.action_order[i].player);
+    }
+    begin_cycle(board, state, next_order, rng, sink);
+}
+
+template <EventSink S>
+ErrorCode end_turn(const Board& board, State& state, const EndTurn& a, Rng& rng, S& sink) {
+    if (state.phase != Phase::actions) return ErrorCode::not_actions_phase;
+    if (state.battle.kind != BattleKind::none) return ErrorCode::battle_in_progress;
+    const ActionSlot slot = state.action_order[state.action_cursor];
+    if (a.player != slot.player) return ErrorCode::wrong_player;
+
+    std::uint8_t apollo_gold = 0;
+    if (slot.god == God::apollo) {
+        // Seul le premier pion d'Apollon du cycle bénit une île (et seulement s'il en possède).
+        const std::uint8_t owned = owned_island_count(board, state, a.player);
+        std::size_t first_entry = 0;
+        while (state.action_order[first_entry].god != God::apollo) ++first_entry;
+        if (first_entry == state.action_cursor && owned > 0) {
+            if (a.apollo_island >= kMaxIslands || a.apollo_island == 0 ||
+                state.island_owner[a.apollo_island] != a.player) {
+                return ErrorCode::bad_apollo_island;
+            }
+        } else if (a.apollo_island != 0) {
+            return ErrorCode::unexpected_apollo_island;
+        }
+        apollo_gold = owned == 1 ? 4 : 1;
+    } else if (a.apollo_island != 0) {
+        return ErrorCode::unexpected_apollo_island;
+    }
+
+    // L'action est légale : à partir d'ici on modifie l'état.
+    if (slot.god == God::apollo) {
+        PlayerState& me = state.player(a.player);
+        me.gold = static_cast<std::uint16_t>(me.gold + apollo_gold);
+        if (a.apollo_island != 0) ++state.extra_prosperity[a.apollo_island];
+        emit(sink, ApolloIncome{a.player, apollo_gold, a.apollo_island});
+    }
+    emit(sink, TurnEnded{a.player});
+
+    ++state.action_cursor;
+    state.turn = {};
+    if (state.action_cursor == state.action_order.size()) {
+        end_cycle(board, state, rng, sink);
+    } else {
+        // Les figurines du joueur suivant quittent le plateau : pas encore de figurine ici.
+        IRAKLIA_ASSERT(state.figurines.empty());
+    }
+    return ErrorCode::ok;
+}
+
 }  // namespace
 
 template <EventSink S>
@@ -178,10 +259,11 @@ std::expected<State, ErrorCode> new_game(const Board& board, Rng& rng, S& sink) 
 }
 
 template <EventSink S>
-ErrorCode apply(const Board& /*board*/, State& state, const Action& action, Rng& /*rng*/, S& sink) {
+ErrorCode apply(const Board& board, State& state, const Action& action, Rng& rng, S& sink) {
     if (state.phase == Phase::finished) return ErrorCode::game_finished;
     switch (action.kind()) {
         case ActionKind::place_bid: return place_bid(state, action.get<PlaceBid>(), sink);
+        case ActionKind::end_turn: return end_turn(board, state, action.get<EndTurn>(), rng, sink);
     }
     return ErrorCode::not_implemented;
 }

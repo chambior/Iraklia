@@ -33,28 +33,33 @@ std::vector<Draw> draws_from(const json& list) {
     return draws;
 }
 
-}  // namespace
-
-TEST_CASE("les parties d'offrandes de Python se rejouent à l'identique") {
-    std::ifstream in(std::filesystem::path(DATA_DIR) / "offerings_traces.json");
+/// Rejoue chaque partie de `file` et compare états et événements coup par coup.
+std::size_t replay_file(const char* file, std::size_t minimum) {
+    std::ifstream in(std::filesystem::path(DATA_DIR) / file);
     REQUIRE(in.good());
     const json traces = json::parse(in);
-    REQUIRE(traces.size() >= 12);
+    REQUIRE(traces.size() >= minimum);
 
     for (const json& trace : traces) {
         const int players = trace.at("players").get<int>();
         const int seed = trace.at("seed").get<int>();
-        INFO("joueurs = " << players << ", graine = " << seed);
+        INFO(file << " : joueurs = " << players << ", graine = " << seed);
 
         const Board board = load_map(players);
         ReplayRng rng(draws_from(trace.at("draws")));
         EventLog log;
-        auto created = new_game(board, rng, log);
-        REQUIRE(created.has_value());
-        State state = *created;
-
+        State state;
+        if (trace.value("from_snapshot", false)) {  // position préparée côté Python
+            auto loaded = state_from_snapshot(board, trace.at("initial").at("state"));
+            REQUIRE(loaded.has_value());
+            state = *loaded;
+        } else {
+            auto created = new_game(board, rng, log);
+            REQUIRE(created.has_value());
+            state = *created;
+            CHECK(events_json(log) == trace.at("initial").at("events"));
+        }
         CHECK(snapshot(board, state) == trace.at("initial").at("state"));
-        CHECK(events_json(log) == trace.at("initial").at("events"));
 
         std::size_t step_number = 0;
         for (const json& step : trace.at("steps")) {
@@ -69,16 +74,31 @@ TEST_CASE("les parties d'offrandes de Python se rejouent à l'identique") {
                 REQUIRE(code == ErrorCode::ok);
                 CHECK(events_json(log) == step.at("events"));
                 CHECK(snapshot(board, state) == step.at("state"));
+                // l'instantané se recharge à l'identique (octet pour octet)
+                const auto reloaded = state_from_snapshot(board, snapshot(board, state));
+                REQUIRE(reloaded.has_value());
+                CHECK(*reloaded == state);
             } else {
                 CHECK(code != ErrorCode::ok);
                 CHECK(state == before);
                 CHECK(log.events.empty());
             }
         }
-        CHECK(state.phase == Phase::actions);
+        CHECK(std::string(to_string(state.phase)) == trace.at("final_phase").get<std::string>());
         CHECK(rng.ok());
         CHECK(rng.exhausted());
     }
+    return traces.size();
+}
+
+}  // namespace
+
+TEST_CASE("les parties d'offrandes de Python se rejouent à l'identique") {
+    replay_file("offerings_traces.json", 12);
+}
+
+TEST_CASE("les parties sur plusieurs cycles et les victoires de Python se rejouent à l'identique") {
+    replay_file("game_traces.json", 14);
 }
 
 namespace {

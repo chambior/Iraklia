@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <fstream>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 
@@ -108,6 +109,11 @@ std::expected<Action, std::string> action_from_json(const json& data) {
             return Action::make(PlaceBid{data.at("player").get<PlayerId>(), *god,
                                          data.value("amount", std::uint8_t{0})});
         }
+        if (name == "EndTurn") {
+            const json& island = data.contains("apollo_island") ? data.at("apollo_island") : json();
+            return Action::make(EndTurn{data.at("player").get<PlayerId>(),
+                                        island.is_null() ? IslandId{0} : island.get<IslandId>()});
+        }
         return std::unexpected("action non gérée : " + name);
     } catch (const json::exception& error) {
         return std::unexpected(std::string("action mal formée : ") + error.what());
@@ -165,6 +171,15 @@ json event_to_json(const Event& event) {
             for (const Payment& p : e.payments) payments.push_back(json::array({p.player, p.cost}));
             return {{"_", "OfferingsPaid"}, {"payments", payments}};
         }
+        case EventKind::apollo_income: {
+            const auto e = event.get<ApolloIncome>();
+            return {{"_", "ApolloIncome"}, {"player", e.player}, {"amount", e.amount},
+                    {"prosperity_island", e.prosperity_island == 0 ? json(nullptr) : json(e.prosperity_island)}};
+        }
+        case EventKind::turn_ended:
+            return {{"_", "TurnEnded"}, {"player", event.get<TurnEnded>().player}};
+        case EventKind::game_won:
+            return {{"_", "GameWon"}, {"winners", players_list(event.get<GameWon>().winners)}};
         case EventKind::actions_started: {
             const auto e = event.get<ActionsStarted>();
             json order = json::array();
@@ -272,6 +287,118 @@ json snapshot(const Board& board, const State& state) {
     }
     out["winners"] = winners;
     return out;
+}
+
+// --- instantané -> état ----------------------------------------------------------------------
+
+namespace {
+
+struct BadSnapshot : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+void check(bool ok, const char* what) {
+    if (!ok) throw BadSnapshot(what);
+}
+
+PlayerId player_id(const json& j, int max = static_cast<int>(kMaxPlayers)) {
+    const int id = j.get<int>();
+    check(id >= 0 && id <= max, "identifiant de joueur hors limites");
+    return static_cast<PlayerId>(id);
+}
+
+IslandId island_id(const json& j) {
+    const int id = j.get<int>();
+    check(id >= 1 && id < static_cast<int>(kMaxIslands), "identifiant d'île hors limites");
+    return static_cast<IslandId>(id);
+}
+
+God god_of(const json& j) {
+    const auto god = god_from_string(j.get<std::string>());
+    check(god.has_value(), "dieu inconnu");
+    return *god;
+}
+
+Creature creature_of(const json& j) {
+    if (j.is_null()) return Creature::none;
+    const auto creature = creature_from_string(j.get<std::string>());
+    check(creature.has_value(), "créature inconnue");
+    return *creature;
+}
+
+}  // namespace
+
+std::expected<State, std::string> state_from_snapshot(const Board& board, const json& d) {
+    try {
+        State s;
+        s.cycle = d.at("cycle").get<std::uint16_t>();
+        const auto phase = phase_from_string(d.at("phase").get<std::string>());
+        check(phase.has_value(), "phase inconnue");
+        s.phase = *phase;
+
+        const json& players = d.at("players");
+        check(players.size() == board.players, "nombre de joueurs différent de la carte");
+        s.player_count = board.players;
+        for (std::size_t i = 0; i < players.size(); ++i) {
+            s.players[i] = PlayerState{players[i].at(0).get<std::uint16_t>(),
+                                       players[i].at(1).get<std::uint8_t>(),
+                                       players[i].at(2).get<std::uint8_t>()};
+        }
+        for (const json& e : d.at("island_owner")) s.island_owner[island_id(e.at(0))] = player_id(e.at(1));
+        for (const json& e : d.at("buildings")) {
+            const IslandId id = island_id(e.at(0));
+            check(e.at(1).size() == board.islands[id].size, "emplacements différents de la carte");
+            for (std::size_t slot = 0; slot < e.at(1).size(); ++slot) {
+                const json& name = e.at(1)[slot];
+                if (name.is_null()) continue;
+                const auto building = building_from_string(name.get<std::string>());
+                check(building.has_value(), "bâtiment inconnu");
+                s.buildings[id][slot] = *building;
+            }
+        }
+        for (const json& e : d.at("extra_prosperity")) s.extra_prosperity[island_id(e.at(0))] = e.at(1).get<std::uint8_t>();
+        for (const json& e : d.at("troops")) {
+            s.troops[island_id(e.at(0))] = UnitStack(player_id(e.at(1)), e.at(2).get<std::uint8_t>());
+        }
+        for (const json& e : d.at("fleets")) {
+            const auto cell = board.sea_index(Hex{e.at(0).get<std::int16_t>(), e.at(1).get<std::int16_t>()});
+            check(cell.has_value(), "flotte hors de la mer");
+            s.fleets[*cell] = UnitStack(player_id(e.at(2)), e.at(3).get<std::uint8_t>());
+        }
+
+        for (const json& p : d.at("turn_order")) s.turn_order.push_back(player_id(p));
+        const json& track = d.at("creature_track");
+        check(track.size() == kTrackSlots, "la piste a trois cases");
+        for (std::size_t i = 0; i < kTrackSlots; ++i) s.creature_track[i] = creature_of(track[i]);
+        for (const json& c : d.at("creature_draw")) s.creature_draw.push_back(creature_of(c));
+        for (const json& c : d.at("creature_discard")) s.creature_discard.push_back(creature_of(c));
+        for (const json& g : d.at("gods_visible")) s.gods_visible.push_back(god_of(g));
+        for (const json& g : d.at("gods_hidden")) s.gods_hidden.push_back(god_of(g));
+
+        for (const json& e : d.at("bids")) {
+            s.bids[static_cast<std::size_t>(god_of(e.at(0)))] = Bid{player_id(e.at(1)), e.at(2).get<std::uint8_t>()};
+        }
+        for (const json& p : d.at("apollo_order")) s.apollo_order.push_back(player_id(p));
+        s.bid_cursor = d.at("bid_cursor").get<std::uint8_t>();
+        if (const json& dis = d.at("displaced"); !dis.is_null()) {
+            s.displaced = Displaced{player_id(dis.at(0)), god_of(dis.at(1)), dis.at(2).get<std::uint8_t>()};
+        }
+        for (const json& e : d.at("action_order")) s.action_order.push_back({player_id(e.at(0)), god_of(e.at(1))});
+        s.action_cursor = d.at("action_cursor").get<std::uint8_t>();
+        s.turn = TurnState{d.at("turn").at(0).get<std::uint8_t>(), d.at("turn").at(1).get<std::uint8_t>()};
+
+        check(d.at("battle").is_null(), "combat pas encore pris en charge");
+        check(d.at("figurines").empty(), "figurines pas encore prises en charge");
+        check(d.at("kraken").is_null(), "Kraken pas encore pris en charge");
+        for (const json& w : d.at("winners")) {
+            s.winners = static_cast<std::uint8_t>(s.winners | (1U << (player_id(w) - 1)));
+        }
+        return s;
+    } catch (const BadSnapshot& error) {
+        return std::unexpected(std::string("instantané invalide : ") + error.what());
+    } catch (const json::exception& error) {
+        return std::unexpected(std::string("instantané mal formé : ") + error.what());
+    }
 }
 
 }  // namespace iraklia

@@ -44,4 +44,18 @@ std::optional<Creature> creature_from_string(std::string_view name) noexcept {
     return std::nullopt;
 }
 
+std::optional<Building> building_from_string(std::string_view name) noexcept {
+    for (std::size_t i = 0; i < kBuildingNames.size(); ++i) {
+        if (kBuildingNames[i] == name) return static_cast<Building>(i);
+    }
+    return std::nullopt;
+}
+
+std::optional<Phase> phase_from_string(std::string_view name) noexcept {
+    for (std::size_t i = 0; i < kPhaseNames.size(); ++i) {
+        if (kPhaseNames[i] == name) return static_cast<Phase>(i);
+    }
+    return std::nullopt;
+}
+
 }  // namespace iraklia

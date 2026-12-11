@@ -15,6 +15,7 @@ d'insertion des offrandes, sans signification de jeu).
 
 import json
 import random
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -22,14 +23,16 @@ from typing import Any
 from iraklia.board import load_map
 from iraklia.cards import ALL_CREATURES, MAIN_GODS, Creature, God
 from iraklia.cycle import arrange_gods, refresh_creatures
-from iraklia.engine import IllegalAction, PlaceBid, apply, new_game
+from iraklia.engine import EndTurn, IllegalAction, PlaceBid, apply, new_game
 from iraklia.events import Event, OfferingsPaid
 from iraklia.serial import to_data
+from iraklia.slots import with_metropolis
 from iraklia.state import GameState, Phase
 
 DATA = Path(__file__).parents[2] / "core" / "tests" / "data"
 TRACES = DATA / "offerings_traces.json"
 CYCLE_TRACES = DATA / "cycle_traces.json"
+GAME_TRACES = DATA / "game_traces.json"
 
 SCENARIOS = [(players, seed) for players in (2, 3, 4, 5) for seed in (1, 2, 3)]
 
@@ -107,21 +110,61 @@ def _random_bid(state: GameState, rng: random.Random) -> PlaceBid:
     return PlaceBid(player, god, rng.randrange(0, 23))
 
 
-def play(players: int, seed: int) -> dict[str, Any]:
+def _random_end_turn(state: GameState, rng: random.Random, sloppy: bool) -> EndTurn:
+    """Un EndTurn presque toujours correct ; `sloppy` ajoute des erreurs (mauvais joueur, île)."""
+    player, god = state.action_order[state.action_cursor]
+    first_apollo = (
+        next(i for i, (_, g) in enumerate(state.action_order) if g is God.APOLLO)
+        if (god is God.APOLLO)
+        else -1
+    )
+    owned = [i for i, o in state.island_owner.items() if o == player]
+    island = rng.choice(owned) if first_apollo == state.action_cursor and owned else None
+    if sloppy:
+        roll = rng.random()
+        if roll < 0.08:
+            player = rng.choice([p for p in range(1, state.player_count + 1) if p != player])
+        elif roll < 0.16:
+            island = rng.choice(
+                list(state.board.islands)
+            )  # souvent une île qui n'est pas la sienne
+        elif roll < 0.2:
+            island = None if island is not None else rng.choice(list(state.board.islands))
+    return EndTurn(player, island)
+
+
+def play(
+    players: int,
+    seed: int,
+    cycles: int | None = None,
+    setup: Callable[[GameState], GameState] | None = None,
+) -> dict[str, Any]:
+    """Une partie d'offrandes (`cycles=None`) ou de `cycles` cycles ; `setup` prépare l'état de
+    départ (alors le C++ le charge depuis l'instantané au lieu d'appeler `new_game`)."""
     rng = RecordingRandom(seed)
     chooser = random.Random(seed * 1000 + players)
     state, events = new_game(load_map(players), rng)
-    trace: dict[str, Any] = {
-        "players": players,
-        "seed": seed,
-        "initial": {"state": snapshot(state), "events": [event_data(e) for e in events]},
-        "steps": [],
-    }
+    trace: dict[str, Any] = {"players": players, "seed": seed}
+    if setup is not None:
+        state, events = setup(state), []
+        rng.draws = []  # les tirages de new_game ne sont pas rejoués : l'état vient de l'instantané
+        trace["from_snapshot"] = True
+    trace["initial"] = {"state": snapshot(state), "events": [event_data(e) for e in events]}
+    trace["steps"] = []
+
+    def running() -> bool:
+        if cycles is None:
+            return state.phase is Phase.OFFERINGS
+        return state.phase is not Phase.FINISHED and state.cycle <= cycles
+
     failures = 0
-    while state.phase is Phase.OFFERINGS:
-        action = _random_bid(state, chooser)
-        if failures > 25:  # garantit la fin de la phase
-            action = PlaceBid(action.player, God.APOLLO, 0)
+    while running():
+        if state.phase is Phase.OFFERINGS:
+            action: PlaceBid | EndTurn = _random_bid(state, chooser)
+            if failures > 25:  # garantit la fin de la phase
+                action = PlaceBid(action.player, God.APOLLO, 0)
+        else:
+            action = _random_end_turn(state, chooser, sloppy=failures <= 25)
         try:
             state, events = apply(state, action, rng)
         except IllegalAction:
@@ -138,6 +181,7 @@ def play(players: int, seed: int) -> dict[str, Any]:
             }
         )
     trace["draws"] = rng.draws
+    trace["final_phase"] = state.phase.value
     return trace
 
 
@@ -224,6 +268,62 @@ def _refresh_cases() -> list[dict[str, Any]]:
     return cases
 
 
+# --- parties sur plusieurs cycles ------------------------------------------------------------
+
+
+def _with_metropolises(
+    counts: dict[int, int], gold: dict[int, int] | None = None, owned_only: bool = True
+) -> Callable[[GameState], GameState]:
+    """Préparation : `counts[joueur]` Métropoles sur ses îles (et `gold[joueur]` PO)."""
+
+    def setup(state: GameState) -> GameState:
+        buildings = dict(state.buildings)
+        for player, count in counts.items():
+            islands = [i for i, o in state.island_owner.items() if o == player]
+            if not owned_only:  # une île neutre est conquise (partie à 2 joueurs)
+                neutral = next(i for i, o in state.island_owner.items() if o == 0)
+                state = replace(state, island_owner={**state.island_owner, neutral: player})
+                islands.append(neutral)
+            for island in islands[:count]:
+                buildings[island] = with_metropolis(buildings[island])
+        players = tuple(replace(p, gold=(gold or {}).get(p.id, p.gold)) for p in state.players)
+        return replace(state, buildings=buildings, players=players)
+
+    return setup
+
+
+def _single_island(player: int) -> Callable[[GameState], GameState]:
+    """Le joueur ne garde qu'une île : Apollon lui rapporte 4 PO."""
+
+    def setup(state: GameState) -> GameState:
+        keep = next(i for i, o in state.island_owner.items() if o == player)
+        owners = {i: (o if o != player or i == keep else 0) for i, o in state.island_owner.items()}
+        return replace(state, island_owner=owners)
+
+    return setup
+
+
+GAME_SCENARIOS: list[tuple[int, int, int, Callable[[GameState], GameState] | None]] = [
+    *((players, seed, 4, None) for players in (2, 3, 4, 5) for seed in (11, 12)),
+    (5, 21, 3, _with_metropolises({3: 2})),  # victoire à la fin du premier cycle
+    (5, 22, 3, _with_metropolises({2: 2, 4: 2}, {4: 50})),  # le plus riche l'emporte
+    (
+        4,
+        30,
+        3,
+        _with_metropolises({1: 2, 2: 2}, {1: 9, 2: 9}),
+    ),  # égalité : deux vainqueurs (graine choisie)
+    (2, 24, 3, _with_metropolises({1: 3}, owned_only=False)),  # 3 Métropoles à 2 joueurs
+    (2, 25, 3, _with_metropolises({1: 2})),  # 2 Métropoles ne suffisent pas à 2 joueurs
+    (5, 26, 3, _single_island(1)),  # une seule île : Apollon rapporte 4 PO
+]
+
+
+def build_games() -> str:
+    traces = [play(*scenario) for scenario in GAME_SCENARIOS]
+    return json.dumps(traces, sort_keys=True, separators=(",", ":")) + "\n"
+
+
 def build_cycle() -> str:
     cases = [*_arrange_cases(), *_refresh_cases()]
     return json.dumps(cases, sort_keys=True, separators=(",", ":")) + "\n"
@@ -232,3 +332,4 @@ def build_cycle() -> str:
 if __name__ == "__main__":
     TRACES.write_text(build(), encoding="utf-8", newline="\n")
     CYCLE_TRACES.write_text(build_cycle(), encoding="utf-8", newline="\n")
+    GAME_TRACES.write_text(build_games(), encoding="utf-8", newline="\n")

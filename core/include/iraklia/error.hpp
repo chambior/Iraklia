@@ -22,6 +22,10 @@ enum class ErrorCode : std::uint8_t {
     bid_too_large,
     bid_not_raised,
     bid_unaffordable,
+    not_actions_phase,
+    battle_in_progress,
+    bad_apollo_island,         // le premier joueur d'Apollon doit choisir une de ses îles
+    unexpected_apollo_island,  // île d'Apollon donnée à qui n'en a pas besoin
 };
 
 [[nodiscard]] constexpr std::string_view message(ErrorCode code) noexcept {
@@ -39,6 +43,10 @@ enum class ErrorCode : std::uint8_t {
         case ErrorCode::bid_too_large: return "une offrande vaut au plus 20";
         case ErrorCode::bid_not_raised: return "il faut surenchérir sur l'offrande en cours";
         case ErrorCode::bid_unaffordable: return "offrandes supérieures à ce que le joueur peut payer";
+        case ErrorCode::not_actions_phase: return "ce n'est pas la phase d'actions";
+        case ErrorCode::battle_in_progress: return "un combat est en cours";
+        case ErrorCode::bad_apollo_island: return "le premier joueur d'Apollon doit choisir l'une de ses îles";
+        case ErrorCode::unexpected_apollo_island: return "pas de marqueur de prospérité pour ce joueur";
     }
     return "erreur inconnue";
 }

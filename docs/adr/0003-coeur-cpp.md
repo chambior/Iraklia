@@ -1,6 +1,6 @@
 # ADR 0003 — Cœur de règles en C++
 
-**Statut** : accepté (jalon 0 réalisé : offrandes et début de cycle)
+**Statut** : accepté (jalons 0 et 1 réalisés : offrandes, phase d'actions, fin de cycle, victoire)
 
 **Pourquoi** : les bots à recherche (MCTS) et un éventuel entraînement demandent des millions de
 coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le client, le serveur
@@ -41,7 +41,10 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
 **Jalons**
 
 0. Plateau, état, hasard, événements, `new_game`, offrandes, début de cycle ✔
-1. Phase d'actions : `EndTurn`, Apollon, fin de cycle, victoire, plusieurs cycles.
+1. Phase d'actions : `EndTurn`, Apollon, fin de cycle, victoire, plusieurs cycles ✔
+   (`game_traces.json` : parties de 4 cycles de 2 à 5 joueurs, plus des positions préparées pour
+   les victoires, l'égalité, le seuil à 2 joueurs et Apollon à 4 PO ; `state_from_snapshot` recharge
+   ces positions et refuse combat, figurines et Kraken tant qu'ils ne sont pas portés).
 2. Recruter, construire, déplacer, combats. 3. Créatures. 4. Génération directe des coups légaux
    (remplace le filtrage par essai de `server/src/iraklia/legal.py`). 5. Le serveur et le client
    passent au cœur C++ ; le moteur Python est retiré.
