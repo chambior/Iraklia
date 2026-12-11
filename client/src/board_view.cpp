@@ -1,4 +1,5 @@
 #include "board_view.hpp"
+#include "track_view.hpp"  // art_texture : illustrations des créatures
 
 #include <algorithm>
 #include <array>
@@ -592,16 +593,43 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         }
     }
 
-    if (view.kraken) {  // case interdite : croix rouge
+    if (view.kraken) {  // case interdite : l'illustration du Kraken couvre tout l'hexagone (sinon croix rouge)
         const auto c = layout.to_screen(*view.kraken);
-        hexagon(target, c, r, {160, 20, 40, 120}, {220, 40, 60}, -2.f);
-        if (font) label(target, *font, "K", c, text_size, {255, 220, 220});
+        if (const sf::Texture* tex = art_texture("kraken")) {
+            // l'illustration (17:20) a presque les proportions de l'hexagone (√3:2) : on la pose entière
+            sf::CircleShape shape(r, 6);
+            shape.setOrigin({r, r});
+            shape.setPosition(c);
+            shape.setTexture(tex);
+            shape.setOutlineColor({220, 40, 60});
+            shape.setOutlineThickness(-2.f);
+            target.draw(shape);
+        } else {
+            hexagon(target, c, r, {160, 20, 40, 120}, {220, 40, 60}, -2.f);
+            if (font) label(target, *font, "K", c, text_size, {255, 220, 220});
+        }
     }
-    for (const auto& f : view.figurines) {  // figurine d'île : initiale de la créature
+    for (const auto& f : view.figurines) {  // figurine d'île : rond avec le visage de la créature, anneau du joueur
         const auto it = board.islands.find(f.island);
-        if (it == board.islands.end() || it->second.tiles.empty() || !font) continue;
-        label(target, *font, f.creature.substr(0, 1) == "m" ? f.creature.substr(0, 2) : f.creature.substr(0, 1),
-              layout.to_screen(it->second.tiles.back()) - sf::Vector2f{0.f, r * 0.35f}, text_size, {255, 120, 120});
+        if (it == board.islands.end() || it->second.tiles.empty()) continue;
+        sf::Vector2f c = layout.to_screen(it->second.tiles.back()) - sf::Vector2f{0.f, r * 0.35f};
+        if (const sf::Texture* tex = art_texture(f.creature)) {
+            const float fr = r * 0.36f;
+            c += sf::Vector2f{-r * 0.5f, 0.f};  // à gauche du centre : l'armée de l'île reste visible
+            sf::CircleShape face(fr, 48);
+            face.setOrigin({fr, fr});
+            face.setPosition(c);
+            face.setTexture(tex);
+            // le haut de l'illustration, en carré : c'est là qu'est la tête (cadrage de tools/prepare_art.py)
+            const int w = static_cast<int>(tex->getSize().x);
+            face.setTextureRect(sf::IntRect({w / 8, 0}, {w * 3 / 4, w * 3 / 4}));
+            face.setOutlineColor(player_color(f.player));
+            face.setOutlineThickness(std::max(2.f, r * 0.07f));
+            target.draw(face);
+        } else if (font) {
+            label(target, *font, f.creature.substr(0, 1) == "m" ? f.creature.substr(0, 2) : f.creature.substr(0, 1), c, text_size,
+                  {255, 120, 120});
+        }
     }
     if (view.battle) {  // combat : contour rouge sur le lieu
         if (view.battle->sea_where) {

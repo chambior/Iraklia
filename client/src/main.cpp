@@ -52,7 +52,7 @@ int screenshot(const std::string& board_path, const std::string& out_path,
         const sf::Vector2f area{static_cast<float>(kWidth), static_cast<float>(kHeight)};
         const auto layout = iraklia::HexLayout::fit(board, area, 64.f);
         for (const char* dir : {"client/assets/art", "assets/art", "../client/assets/art", "../../client/assets/art", "../../../client/assets/art"})
-            if (std::filesystem::exists(dir)) { iraklia::set_terrain_dir(dir); break; }
+            if (std::filesystem::exists(dir)) { iraklia::set_art_dir(dir); iraklia::set_terrain_dir(dir); break; }
         if (state_path) {
             std::ifstream sin(*state_path);
             if (!sin) { std::fprintf(stderr, "état introuvable : %s\n", state_path->c_str()); return 1; }
