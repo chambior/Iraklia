@@ -92,6 +92,12 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
    partie du cœur (graine PCG32, enregistrée dans le journal avec `rng: "pcg32"`), le hub lui passe
    les actions JSON telles que le client les envoie et lui demande la vue de chaque joueur ; le
    module est cherché dans `build-core/bindings` s'il n'est pas installé (`iraklia/_core.py`), et la CI
-   le compile avant les tests du serveur. Les robots restent des clients réseau. 5c le client lie le cœur à la place de ses règles dupliquées ; 5d le moteur Python est retiré
+   le compile avant les tests du serveur. Les robots restent des clients réseau. 5c ✔ le client partage avec le cœur ce qui peut l'être
+   sans changer de modèle : les prix (`prices.hpp`, en-tête seul inclus par le client) ; la fiche des
+   créatures est vérifiée par les tests du cœur. Le client garde son propre modèle de plateau et de
+   chemins : il ne voit que la vue du protocole (PO des autres et pioche cachés), pas un `State`, et
+   ses types (`Hex`, `Board`) ne sont pas ceux du cœur ; les unifier toucherait une centaine
+   d'endroits de l'interface pour un gain faible, à reprendre si le client doit un jour calculer les
+   coups légaux lui-même ; 5d le moteur Python est retiré
    (les traces de tests sont figées, le seuil de couverture ne vise plus que le code Python restant).
    Le serveur reste en Python (réseau, salons) au-dessus du cœur : à revoir si besoin.
