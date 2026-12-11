@@ -270,9 +270,8 @@ Options de salon, hors règles officielles, à ajouter plus tard :
   la pioche n'est remélangée avec la défausse que lorsqu'elle est vide.
 - **Sans ramassage de navires** : en route, une flotte peut laisser des navires mais pas en
   ramasser (`FleetStep.drop` seul).
-- **Sirène** : l'implémentation actuelle (§6) ne correspond sans doute pas à la carte ; chantier à
-  cadrer avec l'auteur : relire le texte officiel, puis prévoir la règle exacte et ses variantes,
-  dont un déplacement case par case comme le déplacement avancé des flottes.
+- **Zéphyr** : sa règle n'est pas claire ; la mise à jour de Zéphyr se fait à part. Variantes à
+  prévoir ensuite, dont un déplacement case par case comme le déplacement avancé des flottes.
 
 ## 9. Pour les extensions
 
