@@ -1,0 +1,12 @@
+# Client web (fichiers statiques de web/dist) et WebSocket du serveur de jeu sur le même nom.
+# Caddy obtient et renouvelle seul le certificat HTTPS.
+iraklia.example.org {
+	encode gzip
+	handle /ws {
+		reverse_proxy 127.0.0.1:39039
+	}
+	handle {
+		root * /srv/iraklia/web/dist
+		file_server
+	}
+}

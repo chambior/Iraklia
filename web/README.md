@@ -18,6 +18,13 @@ TypeScript + Vite, sans framework d'interface. Node ≥ 22 (`.nvmrc`).
 Le serveur doit être démarré à part (voir le README racine : module `iraklia_core` compilé, puis
 `python -m iraklia.server`). Le test d'intégration a besoin de `server/.venv` et de `build-core/`.
 
+## Mise en ligne
+
+Build statique derrière un reverse proxy HTTPS, WebSocket en `wss://…/ws` : voir
+[`deploy/README.md`](deploy/README.md) (unité systemd, Caddy, nginx, Apache, réseau). L'exemple
+Apache et l'unité systemd ont été vérifiés (`apache2 -t`, `systemd-analyze verify`) ; Caddy et nginx
+ne l'ont pas été.
+
 ## Organisation
 
 | Fichier | Rôle |
