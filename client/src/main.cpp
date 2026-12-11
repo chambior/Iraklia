@@ -377,6 +377,7 @@ int main(int argc, char** argv) {
         int island = 0, slot = 0, target = 0;
         std::string kind;
         bool cyclops = false;          // le 4e type vient d'un remplacement (Cyclope) : l'ancien bâtiment disparaît
+        bool conquest = false;         // les 4 types réunis par une conquête : FoundMetropolis, obligatoire
         int old_slot_card = 0;         // emplacement de la carte Cyclope sur la piste
         std::string chimera;           // Chimère copiant le Cyclope
         std::map<std::string, int> pick;  // type -> candidat à retirer quand plusieurs exemplaires existent
@@ -493,7 +494,7 @@ int main(int argc, char** argv) {
                     if (metro.cyclops && i2 == metro.island && static_cast<int>(sl) == metro.slot) continue;  // remplacé
                     else if (bs->second[sl] && *bs->second[sl] != "metropolis") cand[*bs->second[sl]].emplace_back(i2, static_cast<int>(sl));
         }
-        cand[metro.kind].emplace_back(metro.island, metro.slot);
+        if (!metro.conquest) cand[metro.kind].emplace_back(metro.island, metro.slot);  // le bâtiment qu'on pose
         return cand;
     };
     // Réserve commune de prêtres (16, miroir de moves.PRIEST_POOL) : plus rien à recruter quand elle est vide.
@@ -1145,7 +1146,12 @@ int main(int argc, char** argv) {
         }
 
         // --- Métropole : choix (obligatoire) de l'île, après le 4e bâtiment ou le 4e philosophe -----------
-        if (metro.active && ui_shot_phase != "metro" && !(view && view->phase == "actions" && view->actor() == seat && !view->battle)) metro = {};
+        // Conquête qui réunit les 4 types : le serveur attend notre FoundMetropolis, rien d'autre n'est accepté.
+        const bool must_found = view && view->pending_metropolis == seat && view->phase == "actions";
+        if (metro.active && metro.conquest && !must_found) metro = {};
+        // (pas pendant l'attente de la réponse : la fenêtre se rouvre si le serveur refuse le choix)
+        if (must_found && !metro.active && !awaiting_reply) { metro = {}; metro.active = true; metro.conquest = true; }
+        if (metro.active && !metro.conquest && ui_shot_phase != "metro" && !(view && view->phase == "actions" && view->actor() == seat && !view->battle)) metro = {};
         if (metro.active && view) {
             const auto islands = metro_islands();
             if (metro.target != 0 && std::find(islands.begin(), islands.end(), metro.target) == islands.end()) metro.target = 0;
@@ -1154,7 +1160,7 @@ int main(int argc, char** argv) {
             auto cand = metro_candidates();  // bâtiments d'un type, dont celui qu'on vient de poser
             ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Appearing);
             ImGui::Begin("##metropole", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
-            ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, metro.philosopher ? "4e philosophe : une Métropole apparaît" : metro.cyclops ? "Cyclope : les 4 bâtiments sont réunis, une Métropole apparaît" : "Les 4 bâtiments sont réunis : une Métropole apparaît");
+            ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, metro.philosopher ? "4e philosophe : une Métropole apparaît" : metro.conquest ? "Conquête : les 4 bâtiments sont réunis, fondez une Métropole" : metro.cyclops ? "Cyclope : les 4 bâtiments sont réunis, une Métropole apparaît" : "Les 4 bâtiments sont réunis : une Métropole apparaît");
             ImGui::TextUnformatted("Choisissez son île (clic sur une île éclairée, ou ici) :");
             for (const int i2 : islands)
                 if (ImGui::RadioButton(("Île " + std::to_string(i2)).c_str(), metro.target == i2)) metro.target = i2;
@@ -1189,7 +1195,9 @@ int main(int argc, char** argv) {
                     std::vector<std::pair<int, int>> remove;
                     if (need_remove)
                         for (const auto& [k, label] : kKinds) remove.push_back(cand[k][static_cast<std::size_t>(metro.pick[k])]);
-                    if (metro.cyclops) {
+                    if (metro.conquest) {
+                        send_action(act::found_metropolis(seat, metro.target, remove));
+                    } else if (metro.cyclops) {
                         json eff = act::cyclops_effect(metro.island, metro.slot, metro.kind, metro.target, remove);
                         if (!metro.chimera.empty()) eff = act::chimera_effect(metro.chimera, std::move(eff));
                         send_action(act::buy_creature(seat, metro.old_slot_card, std::move(eff)));
@@ -1198,8 +1206,10 @@ int main(int argc, char** argv) {
                 metro = {};
             }
             ImGui::EndDisabled();
-            ImGui::SameLine();
-            if (ImGui::Button("Annuler##metro")) metro = {};
+            if (!metro.conquest) {  // après une conquête, la Métropole est obligatoire : pas d'annulation
+                ImGui::SameLine();
+                if (ImGui::Button("Annuler##metro")) metro = {};
+            }
             ImGui::End();
         }
 

@@ -56,6 +56,7 @@ struct GameView {
     std::vector<Figurine> figurines;
     std::optional<Hex> kraken;
     std::vector<int> winners;
+    int pending_metropolis = 0;  // joueur qui doit fonder une Métropole après une conquête (0 : personne)
     int turn_temple_used = 0;  // réductions de Temple déjà consommées ce tour
     int turn_recruited = 0;  // unités du dieu déjà recrutées ce tour (le prix monte à chaque unité)
 
@@ -160,6 +161,7 @@ inline GameView game_view_from_json(const nlohmann::json& j) {
         v.figurines.push_back({f.at("creature").get<std::string>(), f.at("player").get<int>(), f.at("island").get<int>()});
     if (!j.at("kraken").is_null()) v.kraken = hex_of(j.at("kraken"));
     v.winners = detail::ints(j.at("winners"));
+    v.pending_metropolis = j.value("pending_metropolis", 0);
     return v;
 }
 

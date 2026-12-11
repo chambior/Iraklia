@@ -265,6 +265,9 @@ Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`,
 Options de salon, hors règles officielles, à ajouter plus tard :
 - **Sans remélange par la Chimère** : la carte prise dans la défausse et la Chimère y retournent ;
   la pioche n'est remélangée avec la défausse que lorsqu'elle est vide.
+- **Sirène** : l'implémentation actuelle (§6) ne correspond sans doute pas à la carte ; chantier à
+  cadrer avec l'auteur : relire le texte officiel, puis prévoir la règle exacte et ses variantes,
+  dont un déplacement case par case comme le déplacement avancé des flottes.
 
 ## 9. Pour les extensions
 

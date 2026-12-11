@@ -56,6 +56,15 @@ inline json build(int player, int island, int slot, std::optional<int> metropoli
     return j;
 }
 
+// Métropole due après une conquête qui réunit les 4 types (`pending_metropolis` de l'état) :
+// `remove` vide si chaque type n'existe qu'une fois, sinon un emplacement par type.
+inline json found_metropolis(int player, int metropolis_island, const std::vector<std::pair<int, int>>& remove = {}) {
+    json j = make("FoundMetropolis", player, {{"metropolis_island", metropolis_island}});
+    j["remove"] = json::array();
+    for (const auto& [i, sl] : remove) j["remove"].push_back(json::array({i, sl}));
+    return j;
+}
+
 struct Step { Hex to; int pickup = 0; int drop = 0; };
 inline json move_fleets(int player, Hex origin, int count, const std::vector<Step>& steps) {
     json list = json::array();
