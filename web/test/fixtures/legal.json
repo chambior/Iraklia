@@ -1,0 +1,7824 @@
+{
+ "apollo": {
+  "actions": [
+   {
+    "_": "EndTurn",
+    "apollo_island": 1,
+    "player": 2
+   },
+   {
+    "_": "EndTurn",
+    "apollo_island": 2,
+    "player": 2
+   }
+  ],
+  "player": 2,
+  "players": 2,
+  "seed": 0,
+  "truncated": false
+ },
+ "battle": {
+  "actions": [
+   {
+    "_": "Stand",
+    "player": 2
+   },
+   {
+    "_": "Retreat",
+    "player": 2,
+    "to": 7
+   }
+  ],
+  "player": 2,
+  "players": 2,
+  "seed": 0,
+  "truncated": false
+ },
+ "bids": {
+  "actions": [
+   {
+    "_": "PlaceBid",
+    "amount": 0,
+    "god": "apollo",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 1,
+    "god": "athena",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 2,
+    "god": "athena",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 3,
+    "god": "athena",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 4,
+    "god": "athena",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 5,
+    "god": "athena",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 6,
+    "god": "athena",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 7,
+    "god": "athena",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 1,
+    "god": "zeus",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 2,
+    "god": "zeus",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 3,
+    "god": "zeus",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 4,
+    "god": "zeus",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 5,
+    "god": "zeus",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 6,
+    "god": "zeus",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 7,
+    "god": "zeus",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 1,
+    "god": "ares",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 2,
+    "god": "ares",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 3,
+    "god": "ares",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 4,
+    "god": "ares",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 5,
+    "god": "ares",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 6,
+    "god": "ares",
+    "player": 1
+   },
+   {
+    "_": "PlaceBid",
+    "amount": 7,
+    "god": "ares",
+    "player": 1
+   }
+  ],
+  "player": 1,
+  "players": 2,
+  "seed": 0,
+  "truncated": false
+ },
+ "fleets": {
+  "actions": [
+   {
+    "_": "EndTurn",
+    "apollo_island": null,
+    "player": 1
+   },
+   {
+    "_": "RecruitFleets",
+    "player": 1,
+    "seas": [
+     [
+      0,
+      2
+     ]
+    ]
+   },
+   {
+    "_": "RecruitFleets",
+    "player": 1,
+    "seas": [
+     [
+      1,
+      3
+     ]
+    ]
+   },
+   {
+    "_": "RecruitFleets",
+    "player": 1,
+    "seas": [
+     [
+      1,
+      4
+     ]
+    ]
+   },
+   {
+    "_": "RecruitFleets",
+    "player": 1,
+    "seas": [
+     [
+      1,
+      5
+     ]
+    ]
+   },
+   {
+    "_": "RecruitFleets",
+    "player": 1,
+    "seas": [
+     [
+      1,
+      6
+     ]
+    ]
+   },
+   {
+    "_": "RecruitFleets",
+    "player": 1,
+    "seas": [
+     [
+      4,
+      1
+     ]
+    ]
+   },
+   {
+    "_": "RecruitFleets",
+    "player": 1,
+    "seas": [
+     [
+      4,
+      2
+     ]
+    ]
+   },
+   {
+    "_": "RecruitFleets",
+    "player": 1,
+    "seas": [
+     [
+      5,
+      1
+     ]
+    ]
+   },
+   {
+    "_": "RecruitFleets",
+    "player": 1,
+    "seas": [
+     [
+      5,
+      3
+     ]
+    ]
+   },
+   {
+    "_": "RecruitFleets",
+    "player": 1,
+    "seas": [
+     [
+      6,
+      2
+     ]
+    ]
+   },
+   {
+    "_": "RecruitFleets",
+    "player": 1,
+    "seas": [
+     [
+      6,
+      4
+     ]
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     4
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       4
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     4
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     4
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     4
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     4
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       3,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     4
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     4
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       6
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     4
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       0,
+       2
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     4
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       3,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     4
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       3,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     4
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       2
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     5
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     5
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       6
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     5
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       4
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     5
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       3,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     5
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       4
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     5
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     5
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       3,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     5
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     5
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       0,
+       2
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     6
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     6
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     6
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       4
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     6
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       3,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     6
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       4
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     1,
+     6
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       1,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       4
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 2,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       4
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 2,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       2
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 2,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       2
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 2,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       4
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 2,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       4
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       3,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 2,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       3,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       2
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       1
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 2,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       2
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       1
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       6
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 2,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       6
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       5,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 2,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       6,
+       5
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       5,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 2,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       4
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       5
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       3,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 2,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       3,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       3,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       2
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 2,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       3,
+       3
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       2,
+       2
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       2
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       1
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       5,
+       1
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 2,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       2
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       1
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       5,
+       1
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 1,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       2
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       1
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       3,
+       0
+      ]
+     }
+    ]
+   },
+   {
+    "_": "MoveFleets",
+    "count": 2,
+    "origin": [
+     5,
+     3
+    ],
+    "player": 1,
+    "steps": [
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       2
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       4,
+       1
+      ]
+     },
+     {
+      "_": "FleetStep",
+      "drop": 0,
+      "pickup": 0,
+      "to": [
+       3,
+       0
+      ]
+     }
+    ]
+   },
+   {
+    "_": "Build",
+    "island": 3,
+    "metropolis_island": null,
+    "player": 1,
+    "remove": [],
+    "slot": 0
+   },
+   {
+    "_": "Build",
+    "island": 3,
+    "metropolis_island": null,
+    "player": 1,
+    "remove": [],
+    "slot": 1
+   },
+   {
+    "_": "Build",
+    "island": 4,
+    "metropolis_island": null,
+    "player": 1,
+    "remove": [],
+    "slot": 0
+   },
+   {
+    "_": "Build",
+    "island": 4,
+    "metropolis_island": null,
+    "player": 1,
+    "remove": [],
+    "slot": 1
+   },
+   {
+    "_": "Build",
+    "island": 4,
+    "metropolis_island": null,
+    "player": 1,
+    "remove": [],
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "medusa",
+     "island": 1
+    },
+    "player": 1,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "medusa",
+     "island": 2
+    },
+    "player": 1,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "medusa",
+     "island": 3
+    },
+    "player": 1,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "medusa",
+     "island": 4
+    },
+    "player": 1,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "medusa",
+     "island": 5
+    },
+    "player": 1,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "medusa",
+     "island": 6
+    },
+    "player": 1,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "medusa",
+     "island": 7
+    },
+    "player": 1,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "medusa",
+     "island": 8
+    },
+    "player": 1,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 1,
+     "pushes": [
+      [
+       [
+        5,
+        1
+       ],
+       [
+        6,
+        1
+       ]
+      ]
+     ]
+    },
+    "player": 1,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 2,
+     "pushes": [
+      [
+       [
+        1,
+        5
+       ],
+       [
+        1,
+        4
+       ]
+      ],
+      [
+       [
+        1,
+        6
+       ],
+       null
+      ]
+     ]
+    },
+    "player": 1,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 3,
+     "pushes": [
+      [
+       [
+        5,
+        1
+       ],
+       [
+        6,
+        1
+       ]
+      ],
+      [
+       [
+        5,
+        3
+       ],
+       [
+        4,
+        3
+       ]
+      ]
+     ]
+    },
+    "player": 1,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 4,
+     "pushes": [
+      [
+       [
+        1,
+        4
+       ],
+       [
+        2,
+        4
+       ]
+      ],
+      [
+       [
+        1,
+        5
+       ],
+       [
+        2,
+        5
+       ]
+      ],
+      [
+       [
+        1,
+        6
+       ],
+       null
+      ]
+     ]
+    },
+    "player": 1,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 5,
+     "pushes": []
+    },
+    "player": 1,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 6,
+     "pushes": [
+      [
+       [
+        5,
+        3
+       ],
+       [
+        4,
+        2
+       ]
+      ]
+     ]
+    },
+    "player": 1,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 7,
+     "pushes": [
+      [
+       [
+        0,
+        0
+       ],
+       null
+      ]
+     ]
+    },
+    "player": 1,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 8,
+     "pushes": []
+    },
+    "player": 1,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "DryadEffect",
+     "target": 2
+    },
+    "player": 1,
+    "slot": 2
+   }
+  ],
+  "player": 1,
+  "players": 2,
+  "seed": 0,
+  "truncated": false
+ },
+ "philosophers": {
+  "actions": [
+   {
+    "_": "EndTurn",
+    "apollo_island": null,
+    "player": 2
+   },
+   {
+    "_": "RecruitPhilosophers",
+    "count": 1,
+    "metropolis_islands": [],
+    "player": 2
+   },
+   {
+    "_": "Build",
+    "island": 1,
+    "metropolis_island": null,
+    "player": 2,
+    "remove": [],
+    "slot": 0
+   },
+   {
+    "_": "Build",
+    "island": 2,
+    "metropolis_island": null,
+    "player": 2,
+    "remove": [],
+    "slot": 1
+   },
+   {
+    "_": "Build",
+    "island": 2,
+    "metropolis_island": null,
+    "player": 2,
+    "remove": [],
+    "slot": 2
+   },
+   {
+    "_": "Build",
+    "island": 2,
+    "metropolis_island": null,
+    "player": 2,
+    "remove": [],
+    "slot": 3
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 1
+    },
+    "player": 2,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 2
+    },
+    "player": 2,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 3
+    },
+    "player": 2,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 4
+    },
+    "player": 2,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 5
+    },
+    "player": 2,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 6
+    },
+    "player": 2,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 7
+    },
+    "player": 2,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 8
+    },
+    "player": 2,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "GriffinEffect",
+     "target": 1
+    },
+    "player": 2,
+    "slot": 2
+   }
+  ],
+  "player": 2,
+  "players": 2,
+  "seed": 0,
+  "truncated": false
+ },
+ "priests": {
+  "actions": [
+   {
+    "_": "EndTurn",
+    "apollo_island": null,
+    "player": 2
+   },
+   {
+    "_": "RecruitPriests",
+    "count": 1,
+    "player": 2
+   },
+   {
+    "_": "ReplaceCreature",
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "ReplaceCreature",
+    "player": 2,
+    "slot": 1
+   },
+   {
+    "_": "ReplaceCreature",
+    "player": 2,
+    "slot": 2
+   },
+   {
+    "_": "Build",
+    "island": 1,
+    "metropolis_island": null,
+    "player": 2,
+    "remove": [],
+    "slot": 0
+   },
+   {
+    "_": "Build",
+    "island": 2,
+    "metropolis_island": null,
+    "player": 2,
+    "remove": [],
+    "slot": 2
+   },
+   {
+    "_": "Build",
+    "island": 2,
+    "metropolis_island": null,
+    "player": 2,
+    "remove": [],
+    "slot": 3
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          1
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          1
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          2
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          2
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          1
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          1
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          2
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          2
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          0,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          0,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          6
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          6
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          4
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          4
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          4
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          4
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          4
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          4
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          0,
+          2
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          0,
+          2
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 2,
+       "origin": [
+        5,
+        1
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          6
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          4
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          4
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          2
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          5
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          4
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          3
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          1
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          5
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          0,
+          2
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          1
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          3,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          2,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          1,
+          0
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          0,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          1
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          6,
+          2
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "SylphEffect",
+     "moves": [
+      {
+       "_": "MoveFleets",
+       "count": 1,
+       "origin": [
+        5,
+        5
+       ],
+       "player": 2,
+       "steps": [
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          4
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          3
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          2
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          4,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          1
+         ]
+        },
+        {
+         "_": "FleetStep",
+         "drop": 0,
+         "pickup": 0,
+         "to": [
+          5,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "DryadEffect",
+     "target": 1
+    },
+    "player": 2,
+    "slot": 1
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 1
+    },
+    "player": 2,
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 2
+    },
+    "player": 2,
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 3
+    },
+    "player": 2,
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 4
+    },
+    "player": 2,
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 5
+    },
+    "player": 2,
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 6
+    },
+    "player": 2,
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 7
+    },
+    "player": 2,
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "FigurineEffect",
+     "creature": "chiron",
+     "island": 8
+    },
+    "player": 2,
+    "slot": 2
+   }
+  ],
+  "player": 2,
+  "players": 2,
+  "seed": 0,
+  "truncated": false
+ },
+ "replace": {
+  "actions": [
+   {
+    "_": "EndTurn",
+    "apollo_island": null,
+    "player": 2
+   },
+   {
+    "_": "RecruitPriests",
+    "count": 1,
+    "player": 2
+   },
+   {
+    "_": "ReplaceCreature",
+    "player": 2,
+    "slot": 0
+   },
+   {
+    "_": "ReplaceCreature",
+    "player": 2,
+    "slot": 1
+   },
+   {
+    "_": "ReplaceCreature",
+    "player": 2,
+    "slot": 2
+   },
+   {
+    "_": "Build",
+    "island": 1,
+    "metropolis_island": null,
+    "player": 2,
+    "remove": [],
+    "slot": 0
+   },
+   {
+    "_": "Build",
+    "island": 2,
+    "metropolis_island": null,
+    "player": 2,
+    "remove": [],
+    "slot": 0
+   },
+   {
+    "_": "Build",
+    "island": 2,
+    "metropolis_island": null,
+    "player": 2,
+    "remove": [],
+    "slot": 1
+   },
+   {
+    "_": "Build",
+    "island": 2,
+    "metropolis_island": null,
+    "player": 2,
+    "remove": [],
+    "slot": 2
+   },
+   {
+    "_": "Build",
+    "island": 2,
+    "metropolis_island": null,
+    "player": 2,
+    "remove": [],
+    "slot": 3
+   }
+  ],
+  "player": 2,
+  "players": 2,
+  "seed": 0,
+  "truncated": false
+ },
+ "troops": {
+  "actions": [
+   {
+    "_": "EndTurn",
+    "apollo_island": null,
+    "player": 1
+   },
+   {
+    "_": "RecruitTroops",
+    "islands": [
+     3
+    ],
+    "player": 1
+   },
+   {
+    "_": "RecruitTroops",
+    "islands": [
+     4
+    ],
+    "player": 1
+   },
+   {
+    "_": "MoveTroops",
+    "count": 1,
+    "destination": 1,
+    "origin": 3,
+    "player": 1
+   },
+   {
+    "_": "MoveTroops",
+    "count": 2,
+    "destination": 1,
+    "origin": 3,
+    "player": 1
+   },
+   {
+    "_": "MoveTroops",
+    "count": 1,
+    "destination": 5,
+    "origin": 3,
+    "player": 1
+   },
+   {
+    "_": "MoveTroops",
+    "count": 2,
+    "destination": 5,
+    "origin": 3,
+    "player": 1
+   },
+   {
+    "_": "MoveTroops",
+    "count": 1,
+    "destination": 2,
+    "origin": 4,
+    "player": 1
+   },
+   {
+    "_": "MoveTroops",
+    "count": 2,
+    "destination": 2,
+    "origin": 4,
+    "player": 1
+   },
+   {
+    "_": "Build",
+    "island": 3,
+    "metropolis_island": null,
+    "player": 1,
+    "remove": [],
+    "slot": 0
+   },
+   {
+    "_": "Build",
+    "island": 3,
+    "metropolis_island": null,
+    "player": 1,
+    "remove": [],
+    "slot": 1
+   },
+   {
+    "_": "Build",
+    "island": 4,
+    "metropolis_island": null,
+    "player": 1,
+    "remove": [],
+    "slot": 0
+   },
+   {
+    "_": "Build",
+    "island": 4,
+    "metropolis_island": null,
+    "player": 1,
+    "remove": [],
+    "slot": 1
+   },
+   {
+    "_": "Build",
+    "island": 4,
+    "metropolis_island": null,
+    "player": 1,
+    "remove": [],
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 1,
+     "pushes": [
+      [
+       [
+        4,
+        1
+       ],
+       [
+        4,
+        2
+       ]
+      ],
+      [
+       [
+        5,
+        1
+       ],
+       [
+        6,
+        1
+       ]
+      ]
+     ]
+    },
+    "player": 1,
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 2,
+     "pushes": [
+      [
+       [
+        1,
+        5
+       ],
+       [
+        1,
+        4
+       ]
+      ],
+      [
+       [
+        1,
+        6
+       ],
+       null
+      ]
+     ]
+    },
+    "player": 1,
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 3,
+     "pushes": [
+      [
+       [
+        4,
+        1
+       ],
+       [
+        3,
+        0
+       ]
+      ],
+      [
+       [
+        5,
+        1
+       ],
+       [
+        6,
+        1
+       ]
+      ]
+     ]
+    },
+    "player": 1,
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 4,
+     "pushes": [
+      [
+       [
+        1,
+        5
+       ],
+       [
+        2,
+        5
+       ]
+      ],
+      [
+       [
+        1,
+        6
+       ],
+       null
+      ]
+     ]
+    },
+    "player": 1,
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 5,
+     "pushes": [
+      [
+       [
+        3,
+        3
+       ],
+       [
+        4,
+        4
+       ]
+      ],
+      [
+       [
+        4,
+        1
+       ],
+       null
+      ]
+     ]
+    },
+    "player": 1,
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 6,
+     "pushes": [
+      [
+       [
+        4,
+        4
+       ],
+       [
+        4,
+        5
+       ]
+      ]
+     ]
+    },
+    "player": 1,
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 7,
+     "pushes": [
+      [
+       [
+        0,
+        0
+       ],
+       null
+      ]
+     ]
+    },
+    "player": 1,
+    "slot": 2
+   },
+   {
+    "_": "BuyCreature",
+    "effect": {
+     "_": "PolyphemusEffect",
+     "island": 8,
+     "pushes": [
+      [
+       [
+        3,
+        3
+       ],
+       [
+        4,
+        3
+       ]
+      ],
+      [
+       [
+        4,
+        4
+       ],
+       [
+        5,
+        5
+       ]
+      ]
+     ]
+    },
+    "player": 1,
+    "slot": 2
+   }
+  ],
+  "player": 1,
+  "players": 2,
+  "seed": 0,
+  "truncated": false
+ }
+}

@@ -25,6 +25,7 @@ describe("encodeMessage", () => {
     expect(decode(encodeMessage({ type: "get_board", players: 3 }))).toEqual({ v: 1, type: "get_board", players: 3 });
     expect(decode(encodeMessage({ type: "get_state" }))).toEqual({ v: 1, type: "get_state" });
     expect(decode(encodeMessage({ type: "ping", seq: 7 }))).toEqual({ v: 1, type: "ping", seq: 7 });
+    expect(decode(encodeMessage({ type: "legal_actions" }))).toEqual({ v: 1, type: "legal_actions" });
   });
 });
 
@@ -46,6 +47,11 @@ describe("decodeMessage", () => {
     expect(msg).toEqual({ type: "update", events: [{ _: "BidPlaced", player: 1 }], state: { cycle: 1 } });
   });
 
+  it("décode legal", () => {
+    const actions = [{ _: "EndTurn", player: 1, apollo_island: null }];
+    expect(decodeMessage(wire({ type: "legal", player: 1, actions, truncated: false }))).toEqual({ type: "legal", player: 1, actions, truncated: false });
+  });
+
   it("accepte un Uint8Array", () => {
     expect(decodeMessage(new Uint8Array(encode({ v: 1, type: "pong", seq: 1 })))).toEqual({ type: "pong", seq: 1 });
   });
@@ -59,6 +65,8 @@ describe("decodeMessage", () => {
     ["mauvais type de champ", { v: 1, type: "pong", seq: "1" }],
     ["places invalides", { v: 1, type: "lobby", room: "s", seats: [1], started: false }],
     ["événements invalides", { v: 1, type: "update", events: [1], state: {} }],
+    ["actions légales invalides", { v: 1, type: "legal", player: 1, actions: [{ x: 1 }], truncated: false }],
+    ["legal sans troncature", { v: 1, type: "legal", player: 1, actions: [] }],
   ])("refuse : %s", (_nom, body) => {
     const bytes = encode(body);
     expect(() => decodeMessage(bytes)).toThrow(ProtocolError);

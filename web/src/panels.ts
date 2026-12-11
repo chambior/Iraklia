@@ -11,7 +11,7 @@ export interface PanelContext {
 
 type Child = Node | string;
 
-function h<K extends keyof HTMLElementTagNameMap>(
+export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   attrs: Record<string, string> = {},
   ...children: Child[]

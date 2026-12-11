@@ -7,7 +7,8 @@ import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseBoard } from "../src/board";
-import { parseState } from "../src/state";
+import { LegalActions } from "../src/actions";
+import { currentPlayer, parseState } from "../src/state";
 import { Connection } from "../src/connection";
 import type { ServerMessage } from "../src/protocol";
 
@@ -53,7 +54,19 @@ async function client(url: string) {
       });
     }
   };
-  return { conn, next };
+  const nextOf = async (types: ServerMessage["type"][]): Promise<ServerMessage> => {
+    const deadline = Date.now() + 5000;
+    for (;;) {
+      const i = inbox.findIndex((m) => types.includes(m.type));
+      if (i >= 0) return inbox.splice(i, 1)[0]!;
+      if (Date.now() > deadline) throw new Error(`pas de message ${types.join("/")}`);
+      await new Promise<void>((r) => {
+        waiters.push(r);
+        setTimeout(r, 100);
+      });
+    }
+  };
+  return { conn, next, nextOf };
 }
 
 describe.skipIf(!available)("contre un vrai serveur", () => {
@@ -65,7 +78,7 @@ describe.skipIf(!available)("contre un vrai serveur", () => {
     url = `ws://127.0.0.1:${port}`;
     server = spawn(python, ["-m", "iraklia.server", "--no-game-logs", "--port", String(port)], {
       cwd: resolve(root, "server"),
-      stdio: ["ignore", "ignore", "pipe"],
+      stdio: "ignore" // pas de tube : personne ne le lirait et le serveur finirait par se bloquer dessus,
     });
     for (let i = 0; i < 50; i++) {
       try {
@@ -138,4 +151,56 @@ describe.skipIf(!available)("contre un vrai serveur", () => {
     a.conn.close();
     b.conn.close();
   });
+
+  it.each([2, 3])("joue une partie à %i joueurs en ne choisissant que parmi les actions légales", async (players) => {
+    const room = `partie${players}`;
+    const clients = await Promise.all(Array.from({ length: players }, () => client(url)));
+    const seats: number[] = [];
+    for (const [i, c] of clients.entries()) {
+      c.conn.send({ type: "join", room, name: `j${i + 1}`, players });
+      seats.push((await c.next("joined")).seat);
+    }
+    let views = await Promise.all(clients.map(async (c) => parseState((await c.next("update")).state)));
+    let seed = 12345;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 2 ** 32;
+    };
+    let played = 0;
+    const kinds = new Set<string>();
+    while (views[0]!.phase !== "finished" && played < 6000) {
+      const mover = currentPlayer(views[0]!)!;
+      expect(views.every((v) => currentPlayer(v) === mover)).toBe(true);
+      const c = clients[seats.indexOf(mover)]!;
+      c.conn.send({ type: "legal_actions" });
+      const legal = await c.next("legal");
+      expect(legal.player).toBe(mover);
+      expect(legal.truncated).toBe(false);
+      const list = new LegalActions(legal.actions);
+      expect(list.isEmpty).toBe(false);
+      // les autres joueurs n'ont rien à jouer
+      const idle = clients[(seats.indexOf(mover) + 1) % players]!;
+      idle.conn.send({ type: "legal_actions" });
+      expect((await idle.next("legal")).actions).toEqual([]);
+      const busy = list.all.filter((a) => a._ !== "EndTurn");
+      const pool = busy.length > 0 && random() < 0.93 ? busy : list.all;
+      const action = pool[Math.floor(random() * pool.length)]!;
+      kinds.add(action._);
+      c.conn.send({ type: "action", action });
+      views = await Promise.all(
+        clients.map(async (cl) => {
+          const m = await cl.nextOf(["update", "error"]);
+          if (m.type === "error") throw new Error(`action refusée : ${m.reason} ${JSON.stringify(action)}`);
+          if (m.type !== "update") throw new Error(`message inattendu : ${m.type}`);
+          return parseState(m.state);
+        }),
+      );
+      played++;
+    }
+    expect(views[0]!.phase).toBe("finished");
+    expect(views[0]!.winners.length).toBeGreaterThan(0);
+    expect(played).toBeGreaterThan(50);
+    expect(kinds.has("PlaceBid")).toBe(true);
+    for (const c of clients) c.conn.close();
+  }, 120000);
 });

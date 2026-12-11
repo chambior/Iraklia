@@ -33,3 +33,19 @@ table.players tr.current { background: #2a3350; }
 .creature { cursor: help; text-decoration: underline dotted; }
 .figurines { margin: 0; padding-left: 1rem; }
 .battle-note { color: #ff9a9a; }
+.board polygon[data-clickable] { cursor: pointer; }
+.actions { border: 1px solid #4a5a88; border-radius: 6px; padding: 0.4rem 0.7rem 0.6rem; margin-bottom: 0.8rem; background: #1a2030; }
+.actions h2 { margin-top: 0; }
+.actions.busy { opacity: 0.6; }
+.actions .hint { color: #bcc; margin: 0.3rem 0; }
+.actions .modes { display: flex; gap: 0.3rem; margin: 0.4rem 0; }
+.actions .modes button.on { background: #5a74b5; }
+.actions button.primary { background: #2f7d3f; }
+.actions button.secondary { background: #444c60; }
+.actions button:disabled { opacity: 0.5; cursor: default; }
+.actions section { margin: 0.4rem 0; }
+.actions button { margin: 0.15rem 0.15rem 0.15rem 0; }
+.bid-row, .creature-row { margin: 0.25rem 0; }
+.board .hl { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { fill-opacity: 0.1; } }
+@media (prefers-reduced-motion: reduce) { .board .hl { animation: none; } }

@@ -45,3 +45,18 @@ import { readFileSync as readFile } from "node:fs";
 export function demoState(): Record<string, unknown> {
   return JSON.parse(readFile(resolve(__dirname, "fixtures/demo5.json"), "utf8"));
 }
+
+import type { Action } from "../src/actions";
+
+export interface Scene {
+  players: number;
+  seed: number;
+  player: number;
+  truncated: boolean;
+  actions: Action[];
+}
+
+/** Listes d'actions légales réelles par situation (voir fixtures/make_legal_fixtures.py). */
+export function scenes(): Record<string, Scene> {
+  return JSON.parse(readFile(resolve(__dirname, "fixtures/legal.json"), "utf8"));
+}
