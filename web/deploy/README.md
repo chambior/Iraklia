@@ -28,7 +28,10 @@ d'authentification (n'importe quel client peut se connecter sans navigateur).
        server/.venv/bin/cmake --build build-core --target iraklia_core
        (cd server && .venv/bin/pytest -q)
 
-2. Client web (Node ≥ 22) : `cd web && npm ci && npm run build` → `web/dist/`.
+2. Client web (Node ≥ 22) : `cd web && npm ci && npm run build` → `web/dist/`. Les illustrations
+   ne sont pas dans ce dépôt : sans elles, le client dessine des formes ; avec un accès au dépôt des
+   illustrations, le cloner à côté (`../Iraklia-assets`) ou indiquer `IRAKLIA_ART=/chemin/vers/art`
+   avant le build (voir `web/README.md`). Le site public servira alors ces images (`dist/art/`).
 3. Compte système sans shell (`useradd --system --home /srv/iraklia --shell /usr/sbin/nologin iraklia`),
    propriétaire de rien sinon de ses journaux (`StateDirectory` de l'unité : `/var/lib/iraklia`).
 4. Service : `iraklia-server.service` dans `/etc/systemd/system/`, puis

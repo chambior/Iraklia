@@ -1,4 +1,4 @@
 node_modules/
 dist/
-# Copie des illustrations de client/assets/art (faite par npm run art et avant chaque build)
+# Copie des illustrations (dépôt à part, jamais dans ce dépôt public) : voir README.md
 public/art/
