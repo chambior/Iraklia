@@ -682,7 +682,9 @@ int main(int argc, char** argv) {
                     }
                     else {
                         const bool armed = plus10_god && *plus10_god == hit->god;
-                        send_action(act::place_bid(seat, hit->god, iraklia::bid_amount(hit->amount, armed)));
+                        const int amount = hit->god == "apollo" ? 0 : iraklia::bid_amount(hit->amount, armed);
+                        if (const auto why = iraklia::bid_refusal(*view, seat, hit->god, amount)) say(*why);
+                        else send_action(act::place_bid(seat, hit->god, amount));
                         plus10_god.reset();
                     }
                 }

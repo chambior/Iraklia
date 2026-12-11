@@ -49,6 +49,11 @@ void draw_track(sf::RenderTarget& target, const GameView& view, int seat, sf::Fl
 // surenchéri jusqu'à 11 au moins et que nous pouvons payer 11 (prêtres déduits).
 bool plus10_available(const GameView& view, int seat, const std::string& god);
 
+// Pourquoi le moteur refuserait la mise `amount` de `seat` sur `god` (mêmes règles que `place_bid`
+// dans core/src/engine.cpp : dieu qu'on vient de perdre, mise à dépasser, offrandes payables, prêtres
+// déduits) ; rien si elle est permise. Apollon (`amount` 0) est toujours permis à celui qui mise.
+std::optional<std::string> bid_refusal(const GameView& view, int seat, const std::string& god, int amount);
+
 // Mise (1..20) que donne un clic sur la case numérotée `n`, la case « +10 » étant armée ou non.
 inline int bid_amount(int n, bool plus10_armed) { return plus10_armed ? 10 + n : n; }
 

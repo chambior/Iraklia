@@ -271,6 +271,25 @@ bool plus10_available(const GameView& v, int seat, const std::string& god) {
     return std::max(1, 11 - me->priests) <= *me->gold;
 }
 
+std::optional<std::string> bid_refusal(const GameView& v, int seat, const std::string& god, int amount) {
+    if (v.phase != "offerings" || v.bidder() != seat) return "Ce n'est pas à vous de miser.";
+    if (v.displaced && v.displaced->second == god)
+        return "Votre mise vient d'être dépassée sur ce dieu : misez sur un autre dieu.";
+    if (god == "apollo") return std::nullopt;
+    if (amount < 1 || amount > 20) return "Mise impossible.";
+    if (const auto bid = v.bids.find(god); bid != v.bids.end() && amount <= bid->second.amount)
+        return "Il faut miser plus de " + std::to_string(bid->second.amount) + " sur ce dieu.";
+    const auto me = v.player(seat);
+    if (!me || !me->gold) return std::nullopt;  // or inconnu : le serveur tranchera
+    int sum = amount, count = 1;  // toutes nos offrandes doivent rester payables (plusieurs à 2 joueurs)
+    for (const auto& [g, b] : v.bids)
+        if (g != god && b.player == seat) sum += b.amount, ++count;
+    const int cost = std::max(count, sum - me->priests);
+    if (cost > *me->gold)
+        return "Offrande trop chère : " + std::to_string(cost) + " PO à payer, vous en avez " + std::to_string(*me->gold) + ".";
+    return std::nullopt;
+}
+
 namespace {
 // Fond de la case d'un dieu : le bois sombre légèrement teinté (Arès orange, Zeus violet, Athéna blanc, Apollon jaune, Poséidon cyan).
 sf::Color god_back(const std::string& god, sf::Color base) {
@@ -425,8 +444,6 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     }
 
     // --- Une ligne par dieu : portrait, cases 1..10, case « +10 » --------------------------------
-    const auto me_view = v.player(seat);
-    const int priests = me_view ? me_view->priests : 0;
     const float cell_r = std::min(g.cell_w, g.row_h) * 0.373f;
     const auto draw_rows = row_gods(v);
     for (int i = 0; i < 4; ++i) {
@@ -460,9 +477,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             const auto c = cell_center(g, i, col);
             const bool is_plus = col == kTrackLevels + 1;
             const int amount = is_plus ? 0 : bid_amount(col, armed);
-            const bool taken = !is_plus && bid != v.bids.end() && amount <= bid->second.amount;
-            const bool unaffordable = !is_plus && me_view && me_view->gold && std::max(1, amount - priests) > *me_view->gold;
-            const bool usable = can_bid && !taken && !unaffordable;
+            const bool usable = can_bid && !is_plus && !bid_refusal(v, seat, god, amount);
             const bool plus_ok = is_plus && can_bid && plus10_available(v, seat, god);
             const bool hot = hover && hover->god == god && hover->plus10 == is_plus && (is_plus || hover->amount == col) && (is_plus ? plus_ok : usable);
             const sf::Color ring = (hot || (is_plus && armed)) ? sf::Color::White : sf::Color(105, 82, 58);
