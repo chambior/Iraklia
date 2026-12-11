@@ -10,7 +10,7 @@ add_library(iraklia_bots STATIC
     src/bots.cpp
     src/evaluation.cpp)
 target_include_directories(iraklia_bots PUBLIC include)
-target_link_libraries(iraklia_bots PUBLIC iraklia_rules Threads::Threads)
+target_link_libraries(iraklia_bots PUBLIC iraklia_rules Threads::Threads PRIVATE nlohmann_json::nlohmann_json)
 iraklia_warnings(iraklia_bots)
 
 add_executable(iraklia-arena src/arena_main.cpp)
@@ -19,11 +19,18 @@ target_compile_definitions(iraklia-arena PRIVATE
     MAPS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps")
 iraklia_warnings(iraklia-arena)
 
+add_executable(iraklia-tune src/tune_main.cpp)
+target_link_libraries(iraklia-tune PRIVATE iraklia_bots nlohmann_json::nlohmann_json)
+target_compile_definitions(iraklia-tune PRIVATE
+    MAPS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps")
+iraklia_warnings(iraklia-tune)
+
 if(IRAKLIA_BUILD_TESTS)
     add_executable(bots_tests tests/test_bots.cpp)
     target_link_libraries(bots_tests PRIVATE iraklia_bots nlohmann_json::nlohmann_json Catch2::Catch2WithMain)
     target_compile_definitions(bots_tests PRIVATE
-        MAPS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps")
+        MAPS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps"
+        WEIGHTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/weights")
     iraklia_warnings(bots_tests)
     add_test(NAME bots COMMAND bots_tests)
 endif()

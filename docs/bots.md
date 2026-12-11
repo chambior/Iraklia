@@ -36,6 +36,23 @@ joué un coup refusé.
   la même graine pour tous les coups comparés. Les offrandes et les combats suivent la règle de
   `heuristic`. Il ne regarde pas encore les tours des adversaires.
 
+## Réglage des poids (`iraklia-tune`)
+
+    build-core\bin\Release\iraklia-tune.exe --generations 120 --population 32 --games 500 --out poids.json
+    build-core\bin\Release\iraklia-arena.exe --bots heuristic@poids.json,heuristic
+
+Stratégie d'évolution : à chaque génération, `population` variantes des poids moyens (mutation
+multiplicative, `sigma` qui décroît) jouent chacune `games` parties (2 et 4 joueurs en alternance,
+sièges tournants) contre des copies des poids moyens ; les meilleurs quarts forment la nouvelle
+moyenne. Toutes les variantes d'une génération jouent les mêmes graines. À la fin, la moyenne est
+validée sur d'autres graines contre les poids d'origine. `--start` reprend d'un fichier,
+`--beam-depth P` règle pour le bot de recherche en faisceau plutôt que pour le bot à un coup. La
+Métropole (100) fixe l'échelle et n'est pas réglée.
+
+Un bot prend ses poids d'un fichier avec `@` : `heuristic@fichier.json`, `beam:6:6@fichier.json`.
+`bots/weights/tuned-v1.json` est le résultat d'une session (120 générations de 32 variantes, 500
+parties : 408 s sur 16 threads).
+
 ## Évaluation (`evaluation.hpp`)
 
 Un score par joueur : Métropoles, types de bâtiments possédés (4 = une Métropole), Philosophes,
@@ -70,3 +87,22 @@ avec plus de parties, avant de conclure à un biais du plateau ou de l'ordre des
 
 Chercher plus large et plus profond aide, avec des rendements décroissants : le plafond est surtout
 celui de l'évaluation, que les prochaines étapes remplacent.
+
+### Poids réglés (`tuned-v1.json`) contre les poids d'origine (4000 parties)
+
+| joueurs | `heuristic@tuned-v1` | `heuristic` (d'origine) |
+|---|---|---|
+| 2 | 61,3 % | 38,7 % |
+| 3 | 40,5 % par siège | 26,1 % par siège |
+| 4 | 31,6 % par siège | 18,4 % par siège |
+| 5 | 25,5 % par siège | 14,5 % par siège |
+
+L'entraînement n'a vu que 2 et 4 joueurs : le gain se retrouve à 3 et 5. Avec ces poids, la
+recherche en faisceau bat encore l'heuristique à un coup (58 % à 2 joueurs, 2000 parties), mais de
+moins que lorsque les poids étaient mauvais (61 %) : une partie de ce qu'elle apportait était un
+rattrapage d'une mauvaise évaluation. Contre le hasard à 4 joueurs : 49,9 % des parties pour l'heuristique réglée (le hasard : 0,1 %).
+
+Ce que les poids disent : les revenus et les bâtiments isolés comptent beaucoup moins qu'on ne
+l'écrivait (revenu 5 → 2,6 ; bâtiment 3 → 0,6), les Philosophes (5 → 8,7), les troupes (2 → 5,2) et
+les PO (1 → 1,8) comptent plus. À lire avec prudence : le réglage semble préférer les armées et les
+Philosophes à l'économie, pour atteindre vite 2 Métropoles.

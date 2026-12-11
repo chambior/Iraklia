@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -48,6 +49,7 @@ private:
 /// hasard). Termine son tour quand plus aucun coup n'améliore la position.
 class HeuristicBot : public Bot {
 public:
+    explicit HeuristicBot(const Weights& weights) : weights_(weights) {}
     Action choose(const Board& board, const State& state, Pcg32Rng& rng) override {
         legal_actions(board, state, *list_);
         if (list_->size() == 1) return (*list_)[0];
@@ -59,6 +61,7 @@ public:
     std::string_view name() const noexcept override { return "heuristic"; }
 
 protected:
+    Weights weights_;
     std::unique_ptr<ActionList> list_ = std::make_unique<ActionList>();
 
     /// Le coup à jouer hors offrandes et combats ; `list_` contient les coups légaux.
@@ -123,12 +126,12 @@ protected:
         Pcg32Rng dice(dice_seed);
         NullSink sink;
         legal = apply(board, next, action, dice, sink) == ErrorCode::ok;
-        return legal ? advantage(evaluate(board, next), me, state.player_count) : 0.0;
+        return legal ? advantage(evaluate(board, next, weights_), me, state.player_count) : 0.0;
     }
 
     Action best_single_move(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
         const std::uint64_t dice_seed = rng.next();
-        const double now = advantage(evaluate(board, state), me, state.player_count);
+        const double now = advantage(evaluate(board, state, weights_), me, state.player_count);
 
         // Terminer son tour : on compare toutes les variantes à la plus simple, car la fin d'un
         // cycle change les PO de tout le monde et fausserait la comparaison avec `now`.
@@ -175,7 +178,8 @@ protected:
 /// combat, la séquence prévue n'a plus de raison d'être valable.
 class BeamBot final : public HeuristicBot {
 public:
-    BeamBot(unsigned width, unsigned depth) : width_(width), depth_(depth) {}
+    BeamBot(unsigned width, unsigned depth, const Weights& weights)
+        : HeuristicBot(weights), width_(width), depth_(depth) {}
     std::string_view name() const noexcept override { return "beam"; }
 
 protected:
@@ -215,7 +219,7 @@ protected:
                     Pcg32Rng dice(seed);
                     NullSink sink;
                     if (apply(board, next, action, dice, sink) != ErrorCode::ok) continue;
-                    const double score = advantage(evaluate(board, next), me, players);
+                    const double score = advantage(evaluate(board, next, weights_), me, players);
                     const bool done = next.phase != Phase::actions || current_player(next) != me;
                     candidates.push_back({index, action, score, hash_of(next), done, candidates.size()});
                     // un coup de plus qui ne rapporte rien ne vaut pas la peine : à score égal on garde le plus court
@@ -264,10 +268,24 @@ constexpr std::array<std::string_view, 3> kNames{"random", "heuristic", "beam"};
 
 }  // namespace
 
-std::unique_ptr<Bot> make_bot(std::string_view name) {
+std::unique_ptr<Bot> make_heuristic_bot(const Weights& weights) { return std::make_unique<HeuristicBot>(weights); }
+
+std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights& weights) {
+    return std::make_unique<BeamBot>(width, depth, weights);
+}
+
+std::unique_ptr<Bot> make_bot(std::string_view full_name) {
+    Weights weights;
+    std::string_view name = full_name;
+    if (const std::size_t at = full_name.find('@'); at != std::string_view::npos) {
+        const auto loaded = load_weights(std::filesystem::path(std::string(full_name.substr(at + 1))));
+        if (!loaded) return nullptr;
+        weights = *loaded;
+        name = full_name.substr(0, at);
+    }
     if (name == "random") return std::make_unique<RandomBot>();
-    if (name == "heuristic") return std::make_unique<HeuristicBot>();
-    if (name == "beam") return std::make_unique<BeamBot>(6, 6);
+    if (name == "heuristic") return make_heuristic_bot(weights);
+    if (name == "beam") return make_beam_bot(6, 6, weights);
     if (name.starts_with("beam:")) {  // beam:LARGEUR:PROFONDEUR
         const std::string_view rest = name.substr(5);
         const std::size_t colon = rest.find(':');
@@ -277,7 +295,7 @@ std::unique_ptr<Bot> make_bot(std::string_view name) {
             const auto [p1, e1] = std::from_chars(rest.data(), rest.data() + colon, width);
             const auto [p2, e2] = std::from_chars(rest.data() + colon + 1, end, depth);
             if (e1 == std::errc{} && e2 == std::errc{} && p1 == rest.data() + colon && p2 == end && width > 0 && depth > 0) {
-                return std::make_unique<BeamBot>(width, depth);
+                return make_beam_bot(width, depth, weights);
             }
         }
     }

@@ -3,6 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <fstream>
 #include <filesystem>
 #include <memory>
 #include <vector>
@@ -44,6 +45,56 @@ TEST_CASE("les bots connus se fabriquent, les autres non", "[bots]") {
         INFO(bad);
         REQUIRE(make_bot(bad) == nullptr);
     }
+}
+
+TEST_CASE("les poids se sauvent et se relisent, et un bot peut les prendre d'un fichier", "[bots][evaluation]") {
+    Weights weights;
+    for (std::size_t i = 0; i < Weights::kCount; ++i) weights.at(i) = 1.0 + 0.25 * static_cast<double>(i);
+    const auto file = std::filesystem::temp_directory_path() / "iraklia-test-weights.json";
+    REQUIRE(save_weights(file, weights).has_value());
+    const auto loaded = load_weights(file);
+    REQUIRE(loaded.has_value());
+    for (std::size_t i = 0; i < Weights::kCount; ++i) REQUIRE(loaded->at(i) == weights.at(i));
+    REQUIRE(make_bot("heuristic@" + file.string()));
+    REQUIRE(make_bot("beam:2:2@" + file.string()));
+
+    {  // un poids absent garde sa valeur par défaut
+        std::ofstream(file) << R"({"island": 9.5})";
+        const auto partial = load_weights(file);
+        REQUIRE(partial.has_value());
+        REQUIRE(partial->island == 9.5);
+        REQUIRE(partial->metropolis == Weights{}.metropolis);
+    }
+    {  // fichier invalide, poids non numérique, fichier absent
+        std::ofstream(file) << "pas du json";
+        REQUIRE_FALSE(load_weights(file).has_value());
+        std::ofstream(file) << R"({"island": "beaucoup"})";
+        REQUIRE_FALSE(load_weights(file).has_value());
+        REQUIRE(make_bot("heuristic@" + file.string()) == nullptr);
+    }
+    std::filesystem::remove(file);
+    REQUIRE_FALSE(load_weights(file).has_value());
+    REQUIRE(make_bot("random@" + file.string()) == nullptr);
+    REQUIRE_FALSE(save_weights(std::filesystem::temp_directory_path() / "dossier-inexistant" / "w.json", weights).has_value());
+}
+
+TEST_CASE("les poids réglés par auto-jeu battent ceux écrits à la main", "[bots]") {
+    // mesuré : ≈ 61 % à 2 joueurs (tuned-v1) ; on joue 300 parties, sièges alternés
+    const Board board = board_for(2);
+    const std::string tuned = "heuristic@" + (std::filesystem::path(WEIGHTS_DIR) / "tuned-v1.json").string();
+    REQUIRE(make_bot(tuned));
+    unsigned wins = 0;
+    constexpr unsigned kGames = 300;
+    for (std::uint64_t seed = 1; seed <= kGames; ++seed) {
+        const bool first = seed % 2 == 0;
+        std::vector<std::unique_ptr<Bot>> bots;
+        bots.push_back(make_bot(first ? tuned : "heuristic"));
+        bots.push_back(make_bot(first ? "heuristic" : tuned));
+        const GameResult result = play_game(board, bots, seed, 20000);
+        REQUIRE(result.finished);
+        if ((result.winners & (first ? 1U : 2U)) != 0) ++wins;
+    }
+    REQUIRE(wins * 100 >= kGames * 53);
 }
 
 TEST_CASE("chaque bot mène des parties à leur terme à 2, 3, 4 et 5 joueurs", "[bots]") {
