@@ -1,11 +1,11 @@
 # ADR 0003 — Cœur de règles en C++
 
-**Statut** : accepté (jalons 0, 1, 2a, 2b et 2c réalisés : toutes les actions des dieux principaux, combats compris)
+**Statut** : réalisé (jalons 0 à 5 : le serveur joue avec le cœur, le moteur Python est retiré)
 
 **Pourquoi** : les bots à recherche (MCTS) et un éventuel entraînement demandent des millions de
 coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le client, le serveur
 (module Python) et les bots supprime aussi les copies des règles que le client recopie
-(coûts, pathfinding : `server/tests/test_client_mirrors.py`).
+(coûts : `core/include/iraklia/prices.hpp`).
 
 **Décisions**
 
@@ -25,10 +25,13 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
   côté Python (le Mersenne Twister de Python n'est pas reproductible ici).
 - **Événements par un puits** (`EventSink`) : `NullSink` pour la recherche (les événements
   disparaissent à la compilation), `EventLog` pour garder la liste.
-- **Isofonctionnalité** : les tests Python sont portés en Catch2, et des **traces** de parties Python
-  (`server/tests/core_trace.py` → `core/tests/data/*.json`) sont rejouées coup par coup : mêmes états
-  (instantané canonique), mêmes événements. Les traces sont régénérées par
-  `python -m tests.core_trace` ; un test pytest vérifie qu'elles sont à jour.
+- **Isofonctionnalité** : les tests Python ont été portés en Catch2, et des **traces** de parties
+  Python (`core/tests/data/*.json`) sont rejouées coup par coup : mêmes états (instantané
+  canonique), mêmes événements, mêmes coups légaux. Depuis le retrait du moteur Python (5d) les
+  traces sont **figées** : elles ont été générées par `server/tests/core_trace.py` au commit
+  `ae3108e` (`git show ae3108e:server/tests/core_trace.py`, avec le moteur Python de ce commit).
+  Elles restent la référence du comportement d'origine ; une règle changée à partir de maintenant
+  l'est dans le cœur, avec un test Catch2, et les traces qu'elle contredit sont corrigées à la main.
 - **Python** : module `iraklia_core` (nanobind, `bindings/`). Python orchestre, C++ boucle : les
   opérations lourdes ne traversent pas la frontière à chaque coup.
 
@@ -98,6 +101,9 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
    chemins : il ne voit que la vue du protocole (PO des autres et pioche cachés), pas un `State`, et
    ses types (`Hex`, `Board`) ne sont pas ceux du cœur ; les unifier toucherait une centaine
    d'endroits de l'interface pour un gain faible, à reprendre si le client doit un jour calculer les
-   coups légaux lui-même ; 5d le moteur Python est retiré
-   (les traces de tests sont figées, le seuil de couverture ne vise plus que le code Python restant).
-   Le serveur reste en Python (réseau, salons) au-dessus du cœur : à revoir si besoin.
+   coups légaux lui-même ; 5d ✔ le moteur Python est retiré (`engine`, `moves`, `combat`, `creatures`,
+   `figurines`, `movement`, `cycle`, `state`, `events`, `queries`, `pathfinding`, `legal`, `slots`,
+   `serial`, `cards`, `errors` et leurs tests ; `tools/bench_engine.py`). Les traces de tests sont
+   figées, ainsi que les fichiers de référence du client (`client/tests/data/state_p1.json`,
+   `paths.json`) ; le seuil de couverture de 100 % ne vise plus que le code Python restant (réseau,
+   salons, robots). Le serveur reste en Python au-dessus du cœur : à revoir si besoin.

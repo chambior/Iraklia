@@ -11,17 +11,8 @@ import random
 import sys
 from pathlib import Path
 from types import ModuleType
-from typing import Any
 
 import pytest
-
-from iraklia.board import load_map
-from iraklia.engine import apply, new_game
-from iraklia.legal import legal_actions
-from iraklia.serial import state_view, to_data
-from iraklia.state import GameState, Phase
-
-from .core_trace import snapshot
 
 ROOT = Path(__file__).parents[2]
 # Visual Studio range le module dans un sous-dossier par configuration, Make/Ninja non.
@@ -49,10 +40,28 @@ def test_new_game_through_the_binding(core: ModuleType) -> None:
     assert [state.gold(p) for p in range(1, 6)] == [7] * 5
 
 
-def test_snapshot_has_the_same_fields_as_the_python_engine(core: ModuleType) -> None:
+def test_snapshot_has_the_fields_of_the_recorded_traces(core: ModuleType) -> None:
+    traces = json.loads((ROOT / "core" / "tests" / "data" / "game_traces.json").read_text("utf-8"))
     state = core.new_game(core.Board.load(str(MAPS / "5p.json")), 1)
-    python_state, _ = new_game(load_map(5), random.Random(1))
-    assert set(json.loads(state.snapshot())) == set(snapshot(python_state))
+    assert set(json.loads(state.snapshot())) == set(traces[0]["initial"]["state"])
+
+
+def test_view_has_the_shape_the_client_reads(core: ModuleType) -> None:
+    """La vue du protocole garde les champs du fichier de référence du client."""
+    reference = json.loads(
+        (ROOT / "client" / "tests" / "data" / "state_p1.json").read_text("utf-8")
+    )
+    state = core.new_game(core.Board.load(str(MAPS / "5p.json")), 1)
+    view = json.loads(state.view(1))
+    assert set(view) == set(reference)
+    assert set(view["players"][0]) == set(reference["players"][0])  # PlayerState
+    assert set(view["turn"]) == set(reference["turn"])
+    assert [p["gold"] is None for p in view["players"]] == [False, True, True, True, True]
+    assert view["creature_draw"] == 16 and view["gods_hidden"] in (
+        0,
+        1,
+    )  # des nombres, pas des cartes
+    assert all(p["gold"] is None for p in json.loads(state.view(0))["players"])  # spectateur
 
 
 def test_binding_errors_become_python_exceptions(core: ModuleType) -> None:
@@ -61,59 +70,6 @@ def test_binding_errors_become_python_exceptions(core: ModuleType) -> None:
     state = core.new_game(core.Board.load(str(MAPS / "2p.json")), 3)
     with pytest.raises(IndexError):
         state.gold(3)
-
-
-def _canonical(data: Any) -> Any:
-    """Copie profonde ; les listes de paires venant de dictionnaires sont triées par l'appelant."""
-    if isinstance(data, dict):
-        return {k: _canonical(v) for k, v in data.items()}
-    if isinstance(data, list):
-        return [_canonical(v) for v in data]
-    return data
-
-
-def _normalized_view(view: dict[str, Any]) -> dict[str, Any]:
-    view = _canonical(view)
-    for key in ("island_owner", "buildings", "extra_prosperity", "fleets", "troops", "winners"):
-        value = view[key]
-        if isinstance(value, list):
-            if key == "extra_prosperity":
-                value = [pair for pair in value if pair[1]]
-            view[key] = sorted(value, key=lambda item: json.dumps(item))
-        elif key == "extra_prosperity":
-            view[key] = {}
-    return view
-
-
-def _random_python_game(players: int, seed: int, steps: int) -> list[GameState]:
-    """Des positions d'une partie jouée au hasard parmi les coups légaux de legal.py."""
-    rng = random.Random(seed)
-    state, _ = new_game(load_map(players), rng)
-    seen = [state]
-    for _ in range(steps):
-        if state.phase is Phase.FINISHED:
-            break
-        actions = legal_actions(state)
-        busy = [a for a in actions if type(a).__name__ != "EndTurn"]
-        state, _ = apply(state, rng.choice(busy if busy and rng.random() < 0.93 else actions), rng)
-        seen.append(state)
-    return seen
-
-
-@pytest.mark.parametrize("players", [2, 3, 4, 5])
-def test_state_view_and_legal_actions_match_the_python_engine(
-    core: ModuleType, players: int
-) -> None:
-    board = core.Board.load(str(MAPS / f"{players}p.json"))
-    positions = _random_python_game(players, seed=players, steps=250)
-    for state in positions:
-        loaded = core.state_from_snapshot(board, json.dumps(snapshot(state)), 1)
-        for viewer in range(players + 1):
-            expected = _normalized_view(state_view(state, viewer or None))
-            assert _normalized_view(json.loads(loaded.view(viewer))) == expected
-        theirs = sorted(json.dumps(to_data(a), sort_keys=True) for a in legal_actions(state))
-        mine = sorted(json.dumps(a, sort_keys=True) for a in json.loads(loaded.legal_actions()))
-        assert mine == theirs
 
 
 def test_apply_plays_a_whole_game_through_the_binding(core: ModuleType) -> None:

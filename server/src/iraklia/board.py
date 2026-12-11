@@ -21,10 +21,6 @@ class Island:
     horns: int  # cornes d'abondance (revenu)
     owner: int  # joueur de départ, 0 si neutre
 
-    @property
-    def size(self) -> int:
-        return len(self.tiles)
-
 
 @dataclass(frozen=True)
 class Board:

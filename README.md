@@ -4,17 +4,22 @@ Jeu de plateau en ligne, inspiré des règles de *Cyclades* (mer Égée, dieux, 
 Les règles sont réimplémentées à partir de zéro ; **les assets sont originaux**. Ce projet n'est
 affilié à aucun éditeur.
 
-- `server/` : serveur autoritaire en Python (logique de jeu pure + couche réseau asyncio)
+- `core/` + `bindings/` : cœur de règles en C++23 (état, actions, `apply`, coups légaux), et son module Python
+- `server/` : serveur autoritaire en Python (réseau asyncio, salons) ; il joue les parties avec le cœur
 - `client/` : client C++20 (SFML pour le plateau, Dear ImGui pour l'interface)
 - `docs/`   : protocole, règles, décisions d'architecture (ADR)
 
 ## Démarrage rapide
 
-Serveur :
+Serveur (il faut d'abord compiler le module Python du cœur C++) :
 
     cd server
     py -m venv .venv && .venv\Scripts\activate
-    pip install -e ".[dev]"
+    pip install -e ".[dev]" nanobind
+    cd ..
+    cmake -S core -B build-core -G "Visual Studio 17 2022" -DIRAKLIA_BUILD_PYTHON=ON -DPython_EXECUTABLE=%CD%\server\.venv\Scripts\python.exe
+    cmake --build build-core --config Release --target iraklia_core
+    cd server
     pytest
     python -m iraklia.server
 
@@ -75,7 +80,7 @@ traiter, par ordre d'intérêt :
 
 ## Principes
 
-1. La logique de jeu est pure (`apply(state, action) -> (state, events)`), sans I/O, et testée.
+1. La logique de jeu (le cœur C++, `core/`) est pure — `apply(state, action)` — sans I/O, et testée.
 2. Le serveur est autoritaire ; le client affiche l'état et envoie des intentions.
 3. Le protocole est documenté dans `docs/protocol.md` et versionné.
 

@@ -50,10 +50,10 @@ Actions acceptées : `PlaceBid`, `EndTurn`, `RecruitFleets`, `RecruitTroops`, `R
 `GiantEffect`, `CyclopsEffect`, `SphinxEffect`, `HarpyEffect`, `GriffinEffect`, `FatesEffect`,
 `SatyrEffect`, `DryadEffect`, `SylphEffect`, `ChimeraEffect`, `FigurineEffect`, `PolyphemusEffect`,
 `KrakenEffect`), `ReplaceCreature`. Le champ `player` d'une action **doit être votre propre
-numéro** de joueur, sinon `error`. Les définitions sont dans `server/src/iraklia/` (`engine.py`,
-`moves.py`, `movement.py`, `combat.py`, `creatures.py`, `figurines.py`) et la règle dans `docs/rules.md`.
+numéro** de joueur, sinon `error`. Les définitions sont dans `core/include/iraklia/action.hpp` (lecture et écriture JSON : `core/src/json_io.cpp`)
+et la règle dans `docs/rules.md`.
 
-Événements : les classes de `events.py` (`BidPlaced`, `Recruited`, `FleetsMoved`,
+Événements : les types de `core/include/iraklia/events.hpp` (`BidPlaced`, `Recruited`, `FleetsMoved`,
 `AssaultResolved`, `CreatureBought`, `GameWon`…), chacune avec son nom dans `_`.
 
 État (`update.state`) : les champs de `GameState` sans la carte (demandez-la avec `get_board`).
