@@ -61,6 +61,9 @@ enum class ErrorCode : std::uint8_t {
     no_battle,                 // aucun combat en cours
     not_deciding,              // ce n'est pas à ce joueur de décider
     bad_retreat,               // retraite impossible vers ce lieu
+    bad_track_slot,            // case de piste inconnue
+    empty_track_slot,          // aucune créature sur cette case
+    effect_mismatch,           // les paramètres fournis ne sont pas ceux de la créature
 };
 
 [[nodiscard]] constexpr std::string_view message(ErrorCode code) noexcept {
@@ -117,6 +120,9 @@ enum class ErrorCode : std::uint8_t {
         case ErrorCode::no_battle: return "aucun combat en cours";
         case ErrorCode::not_deciding: return "ce n'est pas à ce joueur de décider";
         case ErrorCode::bad_retreat: return "retraite impossible vers ce lieu";
+        case ErrorCode::bad_track_slot: return "case de piste inconnue";
+        case ErrorCode::empty_track_slot: return "aucune créature sur cette case";
+        case ErrorCode::effect_mismatch: return "les paramètres ne sont pas ceux de cette créature";
     }
     return "erreur inconnue";
 }

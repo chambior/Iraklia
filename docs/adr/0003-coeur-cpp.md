@@ -35,6 +35,12 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
 **Divergences assumées avec le moteur Python**
 
 - `OfferingsPaid.payments` est trié par joueur (Python suit l'ordre d'insertion des offrandes).
+- `ReplaceCreature` : quand la pioche est vide, Python remélange la défausse avec un
+  `random.Random(len(défausse))` à part (donc prévisible) ; le cœur utilise le hasard du jeu
+  (`Rng::shuffle`). Les traces enregistrent le tirage de Python, le C++ le rejoue : même résultat
+  dans les tests, mais pas la même source de hasard en production.
+- Les textes `detail` des événements `CreatureEffect` sont reconstruits par `event_to_json` à partir
+  de nombres : le cœur ne manipule pas de chaînes, mais produit les mêmes à l'envoi.
 - Zéphyr (Sylphe) restera fidèle aux règles de Poséidon (ramassage et dépôt en route) : sa charge
   utile est la plus grosse, d'où les 64 octets par action.
 
@@ -53,7 +59,9 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
    flottes, prise d'une île vide, règle de la dernière île) ; 2c ✔ : combats (`state.battle` reste dans l'état
    entre deux coups tant qu'une retraite est à décider), assauts aux dés, `Retreat` (deux champs,
    `sea` ou `island`), `Stand`, recruter sur une mer occupée. Les figurines (Minotaure, Méduse,
-   Polyphème) et le Kraken restent au jalon 3 : le cœur les refuse ou les assert. `Board`
+   Polyphème) et le Kraken restent au jalon 3 : le cœur les refuse ou les assert.
+   Jalon 3 en quatre temps : 3a ✔ piste, `BuyCreature` (prix, Temples, défausse), `ReplaceCreature`,
+   effet des Parques seul ; 3b effets simples ; 3c Sylphe et Chimère ; 3d figurines et Kraken. `Board`
    précalcule des masques de voisinage (`uint64` par case de mer) : la chaîne de flottes est un
    remplissage par opérations sur bits. 3. Créatures. 4. Génération directe des coups légaux
    (remplace le filtrage par essai de `server/src/iraklia/legal.py`). 5. Le serveur et le client

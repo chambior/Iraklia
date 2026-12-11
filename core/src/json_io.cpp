@@ -183,6 +183,20 @@ std::expected<Action, std::string> action_from_json(const Board& board, const js
             return Action::make(Retreat{player(), kNoSea, to.get<IslandId>()});
         }
         if (name == "Stand") return Action::make(Stand{player()});
+        if (name == "ReplaceCreature") {
+            return Action::make(ReplaceCreature{player(), data.at("slot").get<std::uint8_t>()});
+        }
+        if (name == "BuyCreature") {
+            const json& effect = data.at("effect");
+            const std::string effect_name = effect.at("_").get<std::string>();
+            Effect decoded;
+            if (effect_name == "FatesEffect") {
+                decoded = Effect::make(FatesEffect{});
+            } else {
+                return std::unexpected("effet pas encore porté : " + effect_name);
+            }
+            return Action::make(BuyCreature{player(), data.at("slot").get<std::uint8_t>(), decoded});
+        }
         if (name == "MoveTroops") {
             return Action::make(MoveTroops{player(), data.at("origin").get<IslandId>(),
                                            data.at("destination").get<IslandId>(), data.at("count").get<std::uint8_t>()});
@@ -202,6 +216,14 @@ json name_or_null(Creature creature) {
 }
 
 json hex_json(Hex hex) { return json::array({hex.x, hex.y}); }
+
+/// Le texte (`detail`) des événements `CreatureEffect`, identique à celui du moteur Python.
+std::string effect_detail(const Board& /*board*/, const CreatureEffect& e) {
+    switch (e.creature) {
+        case Creature::fates: return "revenus : " + std::to_string(e.values[0]) + " PO";
+        default: return "?";
+    }
+}
 
 std::string kind_name(BattleKind kind) { return kind == BattleKind::sea ? "sea" : "land"; }
 
@@ -319,6 +341,21 @@ json event_to_json(const Board& board, const Event& event) {
                     {"where", where_json(board, e.where_kind, e.where)},
                     {"winner", e.winner == 0 ? json(nullptr) : json(e.winner)},
                     {"how", e.how == EndedBy::elimination ? "elimination" : "retreat"}};
+        }
+        case EventKind::creature_bought: {
+            const auto e = event.get<CreatureBought>();
+            return {{"_", "CreatureBought"}, {"player", e.player}, {"creature", std::string(to_string(e.creature))},
+                    {"slot", e.slot}, {"cost", e.cost}};
+        }
+        case EventKind::creature_effect: {
+            const auto e = event.get<CreatureEffect>();
+            return {{"_", "CreatureEffect"}, {"player", e.player}, {"creature", std::string(to_string(e.creature))},
+                    {"detail", effect_detail(board, e)}};
+        }
+        case EventKind::track_replaced: {
+            const auto e = event.get<TrackReplaced>();
+            return {{"_", "TrackReplaced"}, {"player", e.player}, {"slot", e.slot},
+                    {"discarded", std::string(to_string(e.discarded))}, {"drawn", name_or_null(e.drawn)}};
         }
         case EventKind::turn_ended:
             return {{"_", "TurnEnded"}, {"player", event.get<TurnEnded>().player}};

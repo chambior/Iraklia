@@ -34,6 +34,9 @@ enum class EventKind : std::uint8_t {
     retreat_offered,
     retreated,
     battle_ended,
+    creature_bought,
+    creature_effect,
+    track_replaced,
 };
 
 struct CycleStarted {
@@ -187,6 +190,31 @@ struct BattleEnded {
     std::uint8_t where = 0;
     PlayerId winner = 0;  // 0 : les deux camps ont été anéantis
     EndedBy how = EndedBy::elimination;
+};
+
+struct CreatureBought {
+    static constexpr EventKind kind = EventKind::creature_bought;
+    PlayerId player = 0;
+    Creature creature = Creature::none;
+    std::uint8_t slot = 0;
+    std::uint8_t cost = 0;
+};
+
+/// Trace d'un effet de créature. Le texte (`detail` côté Python) est reconstruit à l'envoi à partir
+/// de ces nombres : leur sens dépend de la créature (voir `event_to_json`).
+struct CreatureEffect {
+    static constexpr EventKind kind = EventKind::creature_effect;
+    PlayerId player = 0;
+    Creature creature = Creature::none;
+    std::array<std::uint16_t, 3> values{};
+};
+
+struct TrackReplaced {
+    static constexpr EventKind kind = EventKind::track_replaced;
+    PlayerId player = 0;
+    std::uint8_t slot = 0;
+    Creature discarded = Creature::none;
+    Creature drawn = Creature::none;  // none : pioche et défausse vides
 };
 
 using Event = Tagged<EventKind, 48, 16>;

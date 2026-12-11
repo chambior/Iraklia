@@ -20,9 +20,11 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from iraklia import creatures
 from iraklia.board import load_map
 from iraklia.cards import ALL_CREATURES, MAIN_GODS, Building, Creature, God
 from iraklia.combat import Retreat, Stand, valid_retreats
+from iraklia.creatures import BuyCreature, FatesEffect, ReplaceCreature
 from iraklia.cycle import arrange_gods, refresh_creatures
 from iraklia.engine import Action, EndTurn, IllegalAction, PlaceBid, apply, new_game
 from iraklia.events import Event, OfferingsPaid
@@ -68,6 +70,29 @@ class RecordingRandom(random.Random):
         face = super().choice(seq)
         self.draws.append({"op": "die", "face": face})
         return face
+
+
+class _ReshuffleRandom:
+    """Remplace `random` dans `iraklia.creatures` : `ReplaceCreature` remélange la défausse avec un
+    `random.Random(len(défausse))` à part, qu'on enregistre comme les autres tirages (le C++ utilise
+    le hasard du jeu : voir docs/adr/0003-coeur-cpp.md)."""
+
+    def __init__(self, recorder: RecordingRandom) -> None:
+        self._recorder = recorder
+
+    def Random(self, seed: int) -> RecordingRandom:  # noqa: N802 (imite le module random)
+        shuffler = RecordingRandom(seed)
+        shuffler.draws = self._recorder.draws  # même liste : l'ordre des tirages est conservé
+        return shuffler
+
+
+def _apply(state: GameState, action: Action, rng: RecordingRandom) -> tuple[GameState, list[Event]]:
+    real = creatures.random  # type: ignore[attr-defined]
+    setattr(creatures, "random", _ReshuffleRandom(rng))  # noqa: B010
+    try:
+        return apply(state, action, rng)
+    finally:
+        setattr(creatures, "random", real)  # noqa: B010
 
 
 def _name(value: Any) -> Any:
@@ -296,6 +321,26 @@ def _random_battle_action(state: GameState, rng: random.Random, sloppy: bool) ->
     return Stand(decider)
 
 
+IMPLEMENTED_EFFECTS = {
+    Creature.FATES
+}  # les effets portés en C++ : s'élargit avec les jalons 3b à 3d
+
+
+def _random_creature_action(
+    state: GameState, player: int, god: God, rng: random.Random, sloppy: bool
+) -> Action | None:
+    """Acheter une créature dont l'effet est porté, ou remplacer (Zeus) ; sloppy : coups refusés."""
+    if god is God.ZEUS and rng.random() < 0.4:
+        slot = rng.randrange(3) if not (sloppy and rng.random() < 0.1) else rng.choice([3, 7])
+        return ReplaceCreature(player, slot)
+    slots = [i for i, c in enumerate(state.creature_track) if c in IMPLEMENTED_EFFECTS]
+    if slots:
+        return BuyCreature(player, rng.choice(slots), FatesEffect())
+    if sloppy and rng.random() < 0.5:  # des paramètres qui ne sont pas ceux de la créature visée
+        return BuyCreature(player, rng.randrange(0, 4), FatesEffect())
+    return None
+
+
 def _random_action(state: GameState, rng: random.Random, sloppy: bool, attempts: int) -> Action:
     """Un coup du tour d'actions : le plus souvent celui du dieu, sinon on termine le tour."""
     if state.battle is not None:
@@ -305,6 +350,8 @@ def _random_action(state: GameState, rng: random.Random, sloppy: bool, attempts:
         return _random_end_turn(state, rng, sloppy)
     if sloppy and rng.random() < 0.05:  # un coup d'un autre dieu
         god = rng.choice(MAIN_GODS)
+    if rng.random() < 0.15 and (bought := _random_creature_action(state, player, god, rng, sloppy)):
+        return bought
     owned = owned_islands(state, player)
     if god is God.POSEIDON and (roll := rng.random()) < 0.8:
         if roll < 0.35:
@@ -366,7 +413,7 @@ def play(
             action = _random_action(state, chooser, failures <= 25, attempts)
             attempts += 1
         try:
-            state, events = apply(state, action, rng)
+            state, events = _apply(state, action, rng)
         except IllegalAction:
             failures += 1
             trace["steps"].append({"action": to_data(action), "ok": False})
@@ -709,6 +756,80 @@ def _script_metropolis_overwrite() -> Script:
     return _acting([(4, God.ATHENA), (2, God.ZEUS)], fix=fix), actions
 
 
+def _script_creature_buy(temples: int) -> Script:
+    """La piste (Parques, Sirène, Parques) : prix des cases, réduction de Temple, refus."""
+
+    def fix(state: GameState) -> GameState:
+        cells = [(6, 0), (6, 1), (6, 2), (7, 0), (7, 1)]
+        layout: dict[tuple[int, int], Building | None] = {
+            cell: Building.TEMPLE for cell in cells[:temples]
+        }
+        state = _with_buildings(state, layout)
+        track = (Creature.FATES, Creature.SIREN, Creature.FATES)
+        return replace(state, creature_track=track, creature_discard=(Creature.GIANT,))
+
+    def actions(state: GameState) -> list[Action]:
+        fates = FatesEffect()
+        return [
+            BuyCreature(1, 1, fates),  # c'est la Sirène : paramètres refusés
+            BuyCreature(1, 3, fates),  # case inconnue
+            BuyCreature(2, 0, fates),  # ce n'est pas au joueur 2
+            BuyCreature(1, 0, fates),  # accepté : 4 PO moins les Temples
+            BuyCreature(1, 0, fates),  # la case est vide
+            BuyCreature(1, 2, fates),  # accepté : 2 PO, au moins 1 PO
+        ]
+
+    return _acting([(1, God.ATHENA), (2, God.ZEUS)], fix=fix), actions
+
+
+def _script_creature_apollo_and_poor() -> Script:
+    def fix(state: GameState) -> GameState:
+        track = (Creature.FATES, Creature.FATES, Creature.FATES)
+        return replace(state, creature_track=track)
+
+    def actions(state: GameState) -> list[Action]:
+        return [BuyCreature(1, 0, FatesEffect())]
+
+    return _acting([(1, God.APOLLO), (2, God.ZEUS)], fix=fix), actions
+
+
+def _script_creature_gold(gold: int) -> Script:
+    def fix(state: GameState) -> GameState:
+        return replace(state, creature_track=(Creature.FATES, Creature.FATES, Creature.FATES))
+
+    def actions(state: GameState) -> list[Action]:
+        return [BuyCreature(1, 0, FatesEffect()), BuyCreature(1, 1, FatesEffect())]
+
+    return _acting([(1, God.ARES), (2, God.ZEUS)], gold=gold, fix=fix), actions
+
+
+def _script_replace(gold: int, draw: int) -> Script:
+    """Zeus remplace des créatures : la pioche d'abord, puis la défausse remélangée."""
+
+    def fix(state: GameState) -> GameState:
+        track = (Creature.SIREN, Creature.PEGASUS, Creature.GIANT)
+        pool = (Creature.CYCLOPS, Creature.SPHINX, Creature.SYLPH)
+        return replace(
+            state,
+            creature_track=track,
+            creature_draw=pool[:draw],
+            creature_discard=(Creature.HARPY, Creature.GRIFFIN),
+        )
+
+    def actions(state: GameState) -> list[Action]:
+        return [
+            ReplaceCreature(2, 0),  # ce n'est pas au joueur 2
+            ReplaceCreature(1, 3),  # case inconnue
+            ReplaceCreature(1, 0),
+            ReplaceCreature(1, 1),
+            ReplaceCreature(1, 2),
+            ReplaceCreature(1, 0),
+            ReplaceCreature(1, 1),
+        ]
+
+    return _acting([(1, God.ZEUS), (2, God.ARES)], gold=gold, fix=fix), actions
+
+
 def _script_removal() -> Script:
     port, fort, temple = Building.PORT, Building.FORTRESS, Building.TEMPLE
 
@@ -919,6 +1040,17 @@ SCRIPTS: list[
     (5, 69, *_script_fleet_gold()),
     (5, 70, *_script_troop_moves()),
     (5, 71, *_script_troop_moves(metropolis=True)),
+    (5, 74, *_script_creature_buy(0)),
+    (5, 75, *_script_creature_buy(2)),
+    (5, 76, *_script_creature_buy(5)),
+    (5, 77, *_script_creature_apollo_and_poor()),
+    (5, 78, *_script_creature_gold(4)),
+    (5, 79, *_script_creature_gold(1)),
+    (5, 80, *_script_replace(100, 3)),
+    (5, 81, *_script_replace(100, 1)),
+    (5, 82, *_script_replace(100, 0)),
+    (5, 83, *_script_replace(3, 1)),
+    (5, 84, *_script_replace(0, 0)),
     (2, 72, *_script_last_island_two_players(1)),
     (2, 73, *_script_last_island_two_players(2)),
 ]
@@ -1045,7 +1177,7 @@ def play_battle(players: int, seed: int, script: Script, policy: str) -> dict[st
             action = decide(state, step)
             step += 1
         try:
-            state, events = apply(state, action, rng)
+            state, events = _apply(state, action, rng)
         except IllegalAction:
             trace["steps"].append({"action": to_data(action), "ok": False})
             continue
@@ -1077,7 +1209,7 @@ def play_script(
     trace["steps"] = []
     for action in actions(state):
         try:
-            state, events = apply(state, action, rng)
+            state, events = _apply(state, action, rng)
         except IllegalAction:
             trace["steps"].append({"action": to_data(action), "ok": False})
             continue

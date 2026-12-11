@@ -23,6 +23,8 @@ enum class ActionKind : std::uint8_t {
     move_troops,
     retreat,
     stand,
+    buy_creature,
+    replace_creature,
 };
 
 /// Miser sur un dieu (`amount` vaut 0 pour Apollon, qui est gratuit).
@@ -128,6 +130,37 @@ struct Retreat {
 struct Stand {
     static constexpr ActionKind kind = ActionKind::stand;
     PlayerId player = 0;
+};
+
+// --- créatures -----------------------------------------------------------------------------
+// Chaque créature a ses propres paramètres d'effet (une petite structure nommée). Un effet est un
+// type valeur étiqueté, comme les actions : `BasicEffect` (tous sauf la Chimère) et `Effect`
+// (la Chimère en plus : elle copie l'effet d'une carte de la défausse, donc en contient un).
+
+enum class EffectKind : std::uint8_t { fates };
+
+/// Les Parques : le joueur touche ses revenus. Aucun paramètre.
+struct FatesEffect {
+    static constexpr EffectKind kind = EffectKind::fates;
+    std::uint8_t reserved = 0;
+};
+
+using BasicEffect = Tagged<EffectKind, 48, 1>;
+using Effect = Tagged<EffectKind, 50, 1>;
+
+/// Acheter la créature de la case `slot` de la piste (0, 1, 2 : 4, 3, 2 PO) et appliquer son effet.
+struct BuyCreature {
+    static constexpr ActionKind kind = ActionKind::buy_creature;
+    PlayerId player = 0;
+    std::uint8_t slot = 0;
+    Effect effect{};
+};
+
+/// Zeus : 1 PO, défausse une créature visible et la remplace par la pioche.
+struct ReplaceCreature {
+    static constexpr ActionKind kind = ActionKind::replace_creature;
+    PlayerId player = 0;
+    std::uint8_t slot = 0;
 };
 
 using Action = Tagged<ActionKind, 64, 64>;

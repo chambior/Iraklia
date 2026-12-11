@@ -695,6 +695,107 @@ ErrorCode move_troops(const Board& board, State& state, const MoveTroops& a, Rng
     return ErrorCode::ok;
 }
 
+// --- créatures ---------------------------------------------------------------------------------
+
+constexpr std::array<std::uint8_t, 3> kSlotCosts{4, 3, 2};
+constexpr std::uint8_t kReplaceCost = 1;  // Zeus : remplacer une créature visible
+
+/// Créature dont les paramètres sont ceux de cet effet.
+constexpr Creature effect_creature(EffectKind kind) noexcept {
+    switch (kind) {
+        case EffectKind::fates: return Creature::fates;
+    }
+    return Creature::none;
+}
+
+/// Temples du joueur (une Métropole cumule les effets : elle compte aussi comme un Temple).
+unsigned temples(const Board& board, const State& state, PlayerId player) {
+    unsigned total = 0;
+    for (const IslandId island : board.island_ids) {
+        if (state.island_owner[island] != player) continue;
+        total += count_of(state.buildings[island], Building::temple) + count_of(state.buildings[island], Building::metropolis);
+    }
+    return total;
+}
+
+template <EventSink S>
+ErrorCode apply_effect(const Board& board, State& state, PlayerId player, const Effect& effect, Rng& /*rng*/, S& sink) {
+    switch (effect.kind()) {
+        case EffectKind::fates: {
+            const std::uint16_t gain = income(board, state, player);
+            state.player(player).gold = static_cast<std::uint16_t>(state.player(player).gold + gain);
+            emit(sink, CreatureEffect{player, Creature::fates, {gain, 0, 0}});
+            return ErrorCode::ok;
+        }
+    }
+    return ErrorCode::not_implemented;
+}
+
+template <EventSink S>
+ErrorCode buy_creature(const Board& board, State& state, const BuyCreature& a, Rng& rng, S& sink) {
+    const Acting who = acting_god(state, a.player);
+    if (who.error != ErrorCode::ok) return who.error;
+    if (who.god == God::apollo) return ErrorCode::wrong_god;  // Apollon ne permet pas d'appeler une créature
+    if (a.slot >= kSlotCosts.size()) return ErrorCode::bad_track_slot;
+    const Creature creature = state.creature_track[a.slot];
+    if (creature == Creature::none) return ErrorCode::empty_track_slot;
+    if (effect_creature(a.effect.kind()) != creature) return ErrorCode::effect_mismatch;
+
+    // Prix de la case après les réductions de Temple encore disponibles ce tour (au moins 1 PO).
+    const unsigned base = kSlotCosts[a.slot];
+    const unsigned temples_left = std::max(0, static_cast<int>(temples(board, state, a.player)) - state.turn.temple_discount_used);
+    const unsigned cost = std::max(1U, base > temples_left ? base - temples_left : 0U);
+    if (cost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
+
+    // L'effet peut échouer après avoir tout modifié : on travaille sur une copie.
+    State work = state;
+    BufferSink<96> events;
+    work.turn.temple_discount_used = static_cast<std::uint8_t>(work.turn.temple_discount_used + (base - cost));
+    spend(work, a.player, static_cast<std::uint8_t>(cost));
+    work.creature_track[a.slot] = Creature::none;
+    emit(events, CreatureBought{a.player, creature, a.slot, static_cast<std::uint8_t>(cost)});
+    if (const ErrorCode error = apply_effect(board, work, a.player, a.effect, rng, events); error != ErrorCode::ok) {
+        return error;
+    }
+    // La Chimère se remélange elle-même ; les figurines d'île gardent leur carte en jeu (jalon 3d).
+    work.creature_discard.push_back(creature);
+    state = work;
+    events.flush(sink);
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode replace_creature(State& state, const ReplaceCreature& a, Rng& rng, S& sink) {
+    const Acting who = acting_god(state, a.player);
+    if (who.error != ErrorCode::ok) return who.error;
+    if (who.god != God::zeus) return ErrorCode::wrong_god;
+    if (a.slot >= kSlotCosts.size()) return ErrorCode::bad_track_slot;
+    const Creature old = state.creature_track[a.slot];
+    if (old == Creature::none) return ErrorCode::empty_track_slot;
+
+    auto draw = state.creature_draw;
+    auto discard = state.creature_discard;
+    discard.push_back(old);
+    if (draw.empty()) {  // pioche vide : la défausse (avec l'ancienne) est remélangée
+        draw = discard;
+        shuffle(rng, draw.span());
+        discard.clear();
+    }
+    Creature drawn = Creature::none;
+    if (!draw.empty()) {
+        drawn = draw.front();
+        draw.pop_front();
+    }
+    if (kReplaceCost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
+
+    spend(state, a.player, kReplaceCost);
+    state.creature_track[a.slot] = drawn;
+    state.creature_draw = draw;
+    state.creature_discard = discard;
+    emit(sink, TrackReplaced{a.player, a.slot, old, drawn});
+    return ErrorCode::ok;
+}
+
 // --- décisions de combat -----------------------------------------------------------------------
 
 ErrorCode deciding_battle(const State& state, PlayerId player) {
@@ -872,6 +973,8 @@ ErrorCode apply(const Board& board, State& state, const Action& action, Rng& rng
         case ActionKind::move_troops: return move_troops(board, state, action.get<MoveTroops>(), rng, sink);
         case ActionKind::retreat: return retreat(board, state, action.get<Retreat>(), sink);
         case ActionKind::stand: return stand(board, state, action.get<Stand>(), rng, sink);
+        case ActionKind::buy_creature: return buy_creature(board, state, action.get<BuyCreature>(), rng, sink);
+        case ActionKind::replace_creature: return replace_creature(state, action.get<ReplaceCreature>(), rng, sink);
     }
     return ErrorCode::not_implemented;
 }
