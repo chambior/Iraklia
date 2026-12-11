@@ -8,6 +8,7 @@ La partie démarre quand toutes les places sont prises.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import secrets
 import time
@@ -17,6 +18,8 @@ from typing import Any
 
 from ._core import core, load_board
 from .board import available_maps
+
+log = logging.getLogger("iraklia.lobby")
 
 _ROOM_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 MAX_NAME = 24
@@ -81,6 +84,11 @@ class Room:
             if seat is None:
                 fresh = Seat(name, secrets.token_hex(16))
                 self.seats[index] = fresh
+                # Le jeton est écrit dans le journal : il permet de reprendre la partie après un
+                # redémarrage du serveur (voir `restore`). Le journal reste donc privé.
+                self._record(
+                    "join", players=self.players, seat=index + 1, name=name, token=fresh.token
+                )
                 return index + 1, fresh.token
         raise LobbyError("salon complet")  # pragma: no cover  (défensif)
 
@@ -117,10 +125,14 @@ class Room:
         if self.game is None:
             raise LobbyError("la partie n'a pas commencé")
         if action.get("player") != player:
+            self._record(
+                "rejected", player=player, action=action, reason="pas son numéro de joueur"
+            )
             raise LobbyError("cette action ne vous appartient pas")
         try:
             text = json.dumps(action)
         except (TypeError, ValueError) as exc:
+            self._record("rejected", player=player, action=repr(action), reason=str(exc))
             raise LobbyError(f"action illisible : {exc}") from exc
         try:
             events: list[dict[str, Any]] = json.loads(self.game.apply(text))
@@ -128,9 +140,44 @@ class Room:
             self._record("rejected", player=player, action=action, reason=str(exc))
             raise LobbyError(f"action refusée : {exc}") from exc
         except ValueError as exc:  # action mal formée
+            self._record("rejected", player=player, action=action, reason=f"mal formée : {exc}")
             raise LobbyError(f"action invalide : {exc}") from exc
         self._record("action", player=player, action=action, events=events)
         return events
+
+    def note(self, kind: str, **fields: Any) -> None:
+        """Ajoute une ligne au journal (connexions, messages invalides) : sans effet sur le jeu."""
+        self._record(kind, **fields)
+
+    @classmethod
+    def restore(cls, entries: list[dict[str, Any]], recorder: Recorder | None) -> Room | None:
+        """Reconstruit un salon depuis son journal : sièges, jetons, et la partie rejouée.
+
+        Renvoie None si le journal ne se rejoue pas (ancien moteur, journal sans joueurs)."""
+        joins = [e for e in entries if e.get("kind") == "join"]
+        start = next((e for e in entries if e.get("kind") == "start"), None)
+        if start is not None:
+            players, seed = int(start["players"]), int(start["seed"])
+            if start.get("rng") != "pcg32":
+                return None
+        elif joins:
+            players, seed = int(joins[0]["players"]), None
+        else:
+            return None
+        if start is not None and len({int(e["seat"]) for e in joins}) < players:
+            return None  # journal d'avant les jetons : les joueurs n'ont plus de siège à reprendre
+        room = cls(str(entries[0]["room"]), players, seed=seed)
+        for e in joins:
+            room.seats[int(e["seat"]) - 1] = Seat(str(e["name"]), str(e["token"]))
+        if start is not None:
+            game, _ = core.start_game(load_board(players), room.seed)
+            for e in entries:
+                if e.get("kind") == "action":
+                    game.apply(json.dumps(e["action"]))
+            room.game = game
+        room._seq = max((int(e.get("seq", 0)) for e in entries), default=0)
+        room._recorder = recorder
+        return room
 
     def _record(self, kind: str, **fields: Any) -> None:
         if self._recorder is None:
@@ -149,6 +196,20 @@ class Lobby:
     def __init__(self, recorder_for: Callable[[str], Recorder] | None = None) -> None:
         self.rooms: dict[str, Room] = {}
         self._recorder_for = recorder_for
+
+    def restore(self, resumable: list[tuple[list[dict[str, Any]], Recorder]]) -> int:
+        """Remet en place les salons d'avant un redémarrage ; renvoie combien ont été repris."""
+        count = 0
+        for entries, recorder in resumable:
+            try:
+                room = Room.restore(entries, recorder)
+            except Exception:  # un journal abîmé ne doit pas empêcher le serveur de démarrer
+                log.exception("journal non repris : %s", entries[0].get("room") if entries else "?")
+                continue
+            if room is not None:
+                self.rooms[room.id] = room
+                count += 1
+        return count
 
     def room(self, room_id: str, players: int) -> Room:
         """Le salon existant, ou un nouveau salon de `players` places."""

@@ -11,7 +11,7 @@ from pathlib import Path
 from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
-from .gamelog import file_recorders
+from .gamelog import file_recorders, load_resumable
 from .hub import Hub
 from .lobby import Lobby
 from .protocol import Error, Message, ProtocolError, decode, encode
@@ -43,6 +43,9 @@ def make_session(hub: Hub) -> Callable[[ServerConnection], Awaitable[None]]:
                     replies = hub.handle(conn_id, decode(raw))
                 except ProtocolError as exc:
                     log.warning("message invalide : %s", exc)
+                    hub.note(
+                        conn_id, "invalid", reason=str(exc), size=len(raw), head=raw[:200].hex()
+                    )
                     await ws.send(encode(Error(str(exc))))
                     continue
                 for out in replies:
@@ -60,6 +63,8 @@ async def start(
     host: str = "127.0.0.1", port: int = 39039, game_logs: Path | None = None
 ) -> Server:
     lobby = Lobby(file_recorders(game_logs)) if game_logs else Lobby()
+    if game_logs and game_logs.is_dir():
+        log.info("salons repris depuis les journaux : %d", lobby.restore(load_resumable(game_logs)))
     return await serve(make_session(Hub(lobby)), host, port)
 
 
