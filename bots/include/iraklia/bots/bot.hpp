@@ -30,7 +30,10 @@ public:
 /// (voir `Weights`) ; nullptr si le nom ou le fichier est invalide.
 [[nodiscard]] std::unique_ptr<Bot> make_bot(std::string_view name);
 [[nodiscard]] std::unique_ptr<Bot> make_heuristic_bot(const Weights& weights);
-[[nodiscard]] std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights& weights);
+/// `finalists` > 0 : les meilleures fins de tour sont jouées jusqu'au tour suivant, les adversaires
+/// répondant avec l'heuristique.
+[[nodiscard]] std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights& weights,
+                                                 unsigned finalists = 0);
 [[nodiscard]] std::span<const std::string_view> bot_names();
 
 }  // namespace iraklia::bots

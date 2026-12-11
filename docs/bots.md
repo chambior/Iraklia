@@ -53,6 +53,12 @@ Un bot prend ses poids d'un fichier avec `@` : `heuristic@fichier.json`, `beam:6
 `bots/weights/tuned-v1.json` est le résultat d'une session (120 générations de 32 variantes, 500
 parties : 408 s sur 16 threads).
 
+- `look` (ou `beam:LARGEUR:PROFONDEUR:FINALISTES`, 6, 6 et 6) : comme `beam`, mais les FINALISTES
+  meilleures fins de séquence sont jouées jusqu'à son prochain tour : il termine son tour, les
+  adversaires jouent avec l'heuristique (offrandes comprises, les siennes aussi), puis il juge la
+  position à ce moment-là. Toutes les fins sont comparées au même point du jeu, ce qui règle aussi
+  l'écart de comparaison entre « finir son tour » (qui change de cycle) et les autres coups.
+
 ## Évaluation (`evaluation.hpp`)
 
 Un score par joueur : Métropoles, types de bâtiments possédés (4 = une Métropole), Philosophes,
@@ -106,3 +112,18 @@ Ce que les poids disent : les revenus et les bâtiments isolés comptent beaucou
 l'écrivait (revenu 5 → 2,6 ; bâtiment 3 → 0,6), les Philosophes (5 → 8,7), les troupes (2 → 5,2) et
 les PO (1 → 1,8) comptent plus. À lire avec prudence : le réglage semble préférer les armées et les
 Philosophes à l'économie, pour atteindre vite 2 Métropoles.
+
+### Simulation des tours adverses (poids `tuned-v1`, parties à 2 joueurs, sièges alternés)
+
+| bot | contre | victoires | parties/s |
+|---|---|---|---|
+| `look` (6, 6, 6) | `beam` | 52,8 % (1000 parties) | ≈ 300 |
+| `look` (6, 6, 6) | `heuristic` | 59,6 % (1000 parties) | ≈ 300 |
+| `beam:6:6:3` | `beam` | 50,7 % (1500) | ≈ 330 |
+| `beam:6:6:15` | `beam` | 53,1 % (1500) | ≈ 250 |
+| `beam:10:8:15` | `beam` | 52,4 % (1500) | ≈ 190 |
+
+À 4 joueurs (2 `look`, 2 `beam`) : 26,9 % contre 23,1 % par siège. Le gain est faible (de l'ordre
+de 3 points, juste au-dessus du bruit à 1000–1500 parties) : prévoir les réponses de l'heuristique
+n'apprend pas grand-chose tant que l'évaluation de la position reste linéaire et peu informée. C'est
+l'argument pour la suite : une évaluation apprise donne à la recherche quelque chose à exploiter.

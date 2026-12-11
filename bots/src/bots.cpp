@@ -178,9 +178,9 @@ protected:
 /// combat, la séquence prévue n'a plus de raison d'être valable.
 class BeamBot final : public HeuristicBot {
 public:
-    BeamBot(unsigned width, unsigned depth, const Weights& weights)
-        : HeuristicBot(weights), width_(width), depth_(depth) {}
-    std::string_view name() const noexcept override { return "beam"; }
+    BeamBot(unsigned width, unsigned depth, unsigned finalists, const Weights& weights)
+        : HeuristicBot(weights), width_(width), depth_(depth), finalists_(finalists), opponents_(weights) {}
+    std::string_view name() const noexcept override { return finalists_ > 0 ? "look" : "beam"; }
 
 protected:
     Action choose_move(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) override {
@@ -208,6 +208,14 @@ protected:
         Action best = (*list_)[0];
         std::vector<Candidate> candidates;
         std::vector<Node> next_beam;
+        struct Finalist {
+            State state;
+            Action first;
+            double score;
+            std::uint64_t hash;
+            bool done;
+        };
+        std::vector<Finalist> finals;  // les fins de séquence, pour la simulation des tours adverses
 
         for (unsigned depth = 1; depth <= depth_ && !beam.empty(); ++depth) {
             candidates.clear();
@@ -221,7 +229,11 @@ protected:
                     if (apply(board, next, action, dice, sink) != ErrorCode::ok) continue;
                     const double score = advantage(evaluate(board, next, weights_), me, players);
                     const bool done = next.phase != Phase::actions || current_player(next) != me;
-                    candidates.push_back({index, action, score, hash_of(next), done, candidates.size()});
+                    const std::uint64_t hash = hash_of(next);
+                    candidates.push_back({index, action, score, hash, done, candidates.size()});
+                    if (finalists_ > 0 && (done || depth == depth_)) {
+                        finals.push_back({next, node.has_first ? node.first : action, score, hash, done});
+                    }
                     // un coup de plus qui ne rapporte rien ne vaut pas la peine : à score égal on garde le plus court
                     const double adjusted = score - 1e-6 * static_cast<double>(depth);
                     if (adjusted > best_score) {
@@ -250,13 +262,65 @@ protected:
             }
             beam.swap(next_beam);
         }
-        return best;
+        if (finalists_ == 0 || finals.empty()) return best;
+        return best_after_replies(board, me, seed, finals, rng);
     }
 
 private:
     unsigned width_;
     unsigned depth_;
+    unsigned finalists_;   // combien de fins de tour on regarde jusqu'à notre tour suivant (0 : aucune)
+    HeuristicBot opponents_;  // joue les tours des autres (et nos offrandes) dans la simulation
     ActionList scratch_;
+
+    /// Reprend les `finalists_` meilleures fins de séquence, termine notre tour si besoin, fait jouer
+    /// les autres par l'heuristique jusqu'à notre prochain tour (offrandes comprises), et juge la
+    /// position à ce moment : tous les finalistes sont comparés au même point du jeu.
+    template <typename Finalist>
+    Action best_after_replies(const Board& board, PlayerId me, std::uint64_t seed, std::vector<Finalist>& finals,
+                              Pcg32Rng& rng) {
+        std::sort(finals.begin(), finals.end(), [](const Finalist& a, const Finalist& b) { return a.score > b.score; });
+        std::vector<std::uint64_t> seen;
+        double best_value = -std::numeric_limits<double>::infinity();
+        Action best = finals[0].first;
+        unsigned kept = 0;
+        for (const Finalist& finalist : finals) {
+            if (kept >= finalists_) break;
+            if (std::find(seen.begin(), seen.end(), finalist.hash) != seen.end()) continue;
+            seen.push_back(finalist.hash);
+            ++kept;
+            State after = finalist.state;
+            Pcg32Rng dice(seed);
+            NullSink sink;
+            if (!finalist.done) {  // fin de profondeur : on termine le tour
+                legal_actions(board, after, scratch_);
+                bool ended = false;
+                for (const Action& action : scratch_) {
+                    if (action.kind() != ActionKind::end_turn) continue;
+                    ended = apply(board, after, action, dice, sink) == ErrorCode::ok;
+                    break;
+                }
+                if (!ended) continue;
+            }
+            const double value = after_replies(board, after, me, dice, rng);
+            if (value > best_value) {
+                best_value = value;
+                best = finalist.first;
+            }
+        }
+        return best;
+    }
+
+    double after_replies(const Board& board, State state, PlayerId me, Pcg32Rng& dice, Pcg32Rng& rng) {
+        NullSink sink;
+        Pcg32Rng thinking(rng.next());
+        for (unsigned step = 0; step < 600 && state.phase != Phase::finished; ++step) {
+            if (state.phase == Phase::actions && current_player(state) == me) break;
+            const Action action = opponents_.choose(board, state, thinking);
+            if (apply(board, state, action, dice, sink) != ErrorCode::ok) break;
+        }
+        return advantage(evaluate(board, state, weights_), me, state.player_count);
+    }
 
     static std::uint64_t hash_of(const State& state) {
         // `State` n'a aucun octet de remplissage (static_assert dans state.hpp) : ses octets suffisent
@@ -264,14 +328,32 @@ private:
     }
 };
 
-constexpr std::array<std::string_view, 3> kNames{"random", "heuristic", "beam"};
+constexpr std::array<std::string_view, 4> kNames{"random", "heuristic", "beam", "look"};
 
 }  // namespace
 
 std::unique_ptr<Bot> make_heuristic_bot(const Weights& weights) { return std::make_unique<HeuristicBot>(weights); }
 
-std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights& weights) {
-    return std::make_unique<BeamBot>(width, depth, weights);
+std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights& weights, unsigned finalists) {
+    return std::make_unique<BeamBot>(width, depth, finalists, weights);
+}
+
+/// `LARGEUR:PROFONDEUR` ou `LARGEUR:PROFONDEUR:FINALISTES` (les trois, des entiers > 0 ; le dernier peut valoir 0).
+std::unique_ptr<Bot> parse_beam(std::string_view text, const Weights& weights) {
+    std::array<unsigned, 3> numbers{0, 0, 0};
+    std::size_t count = 0;
+    while (true) {
+        if (count == numbers.size()) return nullptr;
+        const std::size_t colon = text.find(':');
+        const std::string_view part = text.substr(0, colon);
+        const auto [end, error] = std::from_chars(part.data(), part.data() + part.size(), numbers[count]);
+        if (error != std::errc{} || end != part.data() + part.size()) return nullptr;
+        ++count;
+        if (colon == std::string_view::npos) break;
+        text.remove_prefix(colon + 1);
+    }
+    if (count < 2 || numbers[0] == 0 || numbers[1] == 0) return nullptr;
+    return make_beam_bot(numbers[0], numbers[1], weights, numbers[2]);
 }
 
 std::unique_ptr<Bot> make_bot(std::string_view full_name) {
@@ -285,20 +367,9 @@ std::unique_ptr<Bot> make_bot(std::string_view full_name) {
     }
     if (name == "random") return std::make_unique<RandomBot>();
     if (name == "heuristic") return make_heuristic_bot(weights);
-    if (name == "beam") return make_beam_bot(6, 6, weights);
-    if (name.starts_with("beam:")) {  // beam:LARGEUR:PROFONDEUR
-        const std::string_view rest = name.substr(5);
-        const std::size_t colon = rest.find(':');
-        unsigned width = 0, depth = 0;
-        if (colon != std::string_view::npos) {
-            const char* end = rest.data() + rest.size();
-            const auto [p1, e1] = std::from_chars(rest.data(), rest.data() + colon, width);
-            const auto [p2, e2] = std::from_chars(rest.data() + colon + 1, end, depth);
-            if (e1 == std::errc{} && e2 == std::errc{} && p1 == rest.data() + colon && p2 == end && width > 0 && depth > 0) {
-                return make_beam_bot(width, depth, weights);
-            }
-        }
-    }
+    if (name == "beam") return make_beam_bot(6, 6, weights, 0);
+    if (name == "look") return make_beam_bot(6, 6, weights, 6);
+    if (name.starts_with("beam:")) return parse_beam(name.substr(5), weights);
     return nullptr;
 }
 

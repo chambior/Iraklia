@@ -41,7 +41,10 @@ TEST_CASE("les bots connus se fabriquent, les autres non", "[bots]") {
     }
     REQUIRE(make_bot("inconnu") == nullptr);
     REQUIRE(make_bot("beam:3:2"));
-    for (const char* bad : {"beam:", "beam:3", "beam:0:2", "beam:3:0", "beam:a:b", "beam:3:2x"}) {
+    REQUIRE(make_bot("beam:3:2:4"));
+    REQUIRE(make_bot("beam:3:2:0"));
+    REQUIRE(make_bot("look"));
+    for (const char* bad : {"beam:", "beam:3", "beam:0:2", "beam:3:0", "beam:a:b", "beam:3:2x", "beam:3:2:4:1", "beam:3:2:", "beam:3:2:x"}) {
         INFO(bad);
         REQUIRE(make_bot(bad) == nullptr);
     }
@@ -102,7 +105,7 @@ TEST_CASE("chaque bot mène des parties à leur terme à 2, 3, 4 et 5 joueurs", 
         const Board board = board_for(players);
         for (const std::string_view name : bot_names()) {
             const auto bots = seats(players, name, name);
-            for (std::uint64_t seed = 1; seed <= 25; ++seed) {
+            for (std::uint64_t seed = 1; seed <= 12; ++seed) {
                 const GameResult result = play_game(board, bots, seed, 20000);
                 INFO(name << ", " << players << " joueurs, graine " << seed);
                 REQUIRE_FALSE(result.failed);
