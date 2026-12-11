@@ -583,7 +583,13 @@ int main(int argc, char** argv) {
             if (pending.step == 0) {
                 if (isl && tr != view->troops.end() && tr->second.first == seat) { pending.island_a = isl; pending.step = 1; }
                 else say("Pégase : cliquez d'abord une île où vous avez des troupes.");
-            } else if (isl && isl != pending.island_a) { pending.island_b = isl; pending.step = 2; }
+            } else if (isl && isl != pending.island_a) {
+                pending.island_b = isl;
+                pending.step = 2;
+                // par défaut toute l'armée part (le nombre reste modifiable avant de valider)
+                const auto from = view->troops.find(pending.island_a);
+                pending.count = from != view->troops.end() ? std::max(1, from->second.second) : 1;
+            }
             else say("Pégase : cliquez l'île d'arrivée.");
         } else if (id == "siren") {
             const auto f = view->fleets.find(h);
@@ -1037,7 +1043,7 @@ int main(int argc, char** argv) {
                 if (session.active) {
                     if (last.drop > 0) { ImGui::SameLine(); ImGui::Text("(%d laissée(s) ici)", last.drop); }
                     ImGui::TextUnformatted(session.steps.size() >= 3 ? "Dernière case atteinte." : "Continuer : clic droit sur une mer voisine, « Avancer ici ».");
-                    if (ImGui::Button("Finir ici")) {
+                    if (ImGui::Button("Finir ici (1 PO)")) {
                         send_action(act::move_fleets(seat, session.origin, session.count, session.steps));
                         session = {};
                     }
@@ -1058,11 +1064,11 @@ int main(int argc, char** argv) {
                     if (ImGui::Selectable(std::to_string(k).c_str(), k == part_n)) part_n = k;
                 ImGui::EndCombo();
             }
-            if (ImGui::Button("Déplacer jusqu'à la case choisie")) {
+            if (ImGui::Button("Déplacer jusqu'à la case choisie (1 PO)")) {
                 send_action(act::move_fleets(seat, part_origin, part_n, part_steps));
                 ImGui::CloseCurrentPopup();
             }
-            if (ImGui::Button("Déplacer case par case (laisser ou ramasser des navires en chemin)…")) {
+            if (ImGui::Button("Déplacer case par case (laisser ou ramasser des navires en chemin, 1 PO)…")) {
                 session = {};
                 session.active = true;
                 session.origin = part_origin;
@@ -1154,7 +1160,7 @@ int main(int argc, char** argv) {
                     if (ImGui::Selectable(std::to_string(k).c_str(), k == tpart_n)) tpart_n = k;
                 ImGui::EndCombo();
             }
-            if (ImGui::Button("Déplacer")) {
+            if (ImGui::Button("Déplacer (1 PO)")) {
                 send_action(act::move_troops(seat, tpart_origin, tpart_dest, tpart_n));
                 ImGui::CloseCurrentPopup();
             }
@@ -1537,7 +1543,10 @@ int main(int argc, char** argv) {
                 else ImGui::Text("Mer (%d, %d)", ctx_hex->x, ctx_hex->y);
                 ImGui::Separator();
                 int shown = 0;
-                auto item = [&](const std::string& label) { ++shown; return ImGui::MenuItem(label.c_str()); };
+                auto item = [&](const std::string& label, bool enabled = true) { ++shown; return ImGui::MenuItem(label.c_str(), nullptr, false, enabled); };
+                // Un déplacement (Poséidon, Arès) coûte 1 PO : prix affiché, entrée grisée si on ne peut pas payer.
+                const std::string move_price = " (" + std::to_string(iraklia::prices::kMove) + " PO)";
+                const bool can_move = v.player(seat) && v.player(seat)->gold && *v.player(seat)->gold >= iraklia::prices::kMove;
                 const bool deciding = v.battle && v.battle->deciding && *v.battle->deciding == seat;
                 if (deciding) {  // clic droit pendant un combat : continuer ou battre en retraite vers la case/île visée
                     ++shown;
@@ -1580,9 +1589,9 @@ int main(int argc, char** argv) {
                             const int n = fl == v.fleets.end() ? 0 : fl->second.second;
                             std::vector<act::Step> steps;
                             for (const auto& c : it->second) steps.push_back({c, 0, 0});
-                            if (n > 0 && item("Déplacer"))
+                            if (n > 0 && item("Déplacer" + move_price, can_move))
                                 send_action(act::move_fleets(seat, *fleet_origin, n, steps));
-                            if (n > 1 && item("Déplacement avancé…")) {
+                            if (n > 1 && item("Déplacement avancé…" + move_price, can_move)) {
                                 part_origin = *fleet_origin; part_total = n; part_n = 1; part_steps = steps; open_part = true;
                             }
                         }
@@ -1590,9 +1599,9 @@ int main(int argc, char** argv) {
                     if (god == "ares" && troop_origin && isl && isl != *troop_origin && troop_reach.count(isl)) {
                         const auto tl = v.troops.find(*troop_origin);
                         const int n = tl == v.troops.end() ? 0 : tl->second.second;
-                        if (n > 0 && item("Déplacer"))
+                        if (n > 0 && item("Déplacer" + move_price, can_move))
                             send_action(act::move_troops(seat, *troop_origin, isl, n));
-                        if (n > 1 && item("Déplacement avancé…")) {  // les autres restent sur place
+                        if (n > 1 && item("Déplacement avancé…" + move_price, can_move)) {  // les autres restent sur place
                             tpart_origin = *troop_origin; tpart_dest = isl; tpart_total = n; tpart_n = 1; open_tpart = true;
                         }
                     }

@@ -16,6 +16,7 @@ inline constexpr std::array<std::uint8_t, 4> kTroop{0, 2, 3, 4};
 inline constexpr std::array<std::uint8_t, 2> kPriest{0, 4};
 inline constexpr std::array<std::uint8_t, 2> kPhilosopher{0, 4};
 inline constexpr std::uint8_t kBuild = 2;
+inline constexpr std::uint8_t kMove = 1;  // un déplacement de flottes (Poséidon) ou de troupes (Arès)
 
 /// Coût de `count` unités de plus quand `already` ont été recrutées ce tour ; rien si le tour n'en
 /// permet pas autant (ou si les paramètres sont absurdes).
