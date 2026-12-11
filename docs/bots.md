@@ -323,6 +323,13 @@ En jeu (`look` + réseau, poids v3) :
 Chaque itération gagne contre la précédente. **`look@bots/weights/tuned-v3.json#bots/weights/value-v3.bin`
 est le meilleur bot à ce jour.**
 
-Pistes : continuer d'itérer (en accumulant les données) ; un réseau par nombre de
+### Itération 3 : arrêt
+
+v4 (30 000 parties de `look` + v3, entraîné sur les quatre jeux de données) prédit un peu mieux
+(validation 0,457) mais ne gagne plus nettement : 52,1 % contre v3 à 2 joueurs (1200 parties) et
+25,8 % contre 24,8 % par siège à 4 joueurs (800 parties), dans le bruit. Pas retenu : la boucle
+plafonne avec cet encodage et cette recherche (gains successifs 55,8 %, 53,6 %, 52,1 %).
+
+Pistes : une recherche plus profonde ou mieux guidée par le réseau ; un réseau par nombre de
 joueurs, ou un encodage moins lié à la carte (les cases de mer et les îles sont rangées par
 identifiant).
