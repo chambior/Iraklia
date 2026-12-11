@@ -333,7 +333,6 @@ using prices::kTroop;
 constexpr unsigned kMaxFleets = 8;
 constexpr unsigned kMaxTroops = 8;
 constexpr std::uint8_t kBuildCost = prices::kBuild;
-constexpr unsigned kPriestPool = 16;
 constexpr std::array<Building, 4> kBasicBuildings{Building::port, Building::fortress,
                                                   Building::temple, Building::university};
 
@@ -452,7 +451,7 @@ ErrorCode recruit_troops(State& state, const RecruitTroops& a, S& sink) {
 }
 
 template <EventSink S>
-ErrorCode recruit_priests(State& state, const RecruitPriests& a, S& sink) {
+ErrorCode recruit_priests(const Board& board, State& state, const RecruitPriests& a, S& sink) {
     const Acting who = acting_god(state, a.player);
     if (who.error != ErrorCode::ok) return who.error;
     if (who.god != God::zeus) return ErrorCode::wrong_god;
@@ -460,7 +459,9 @@ ErrorCode recruit_priests(State& state, const RecruitPriests& a, S& sink) {
     if (!cost) return ErrorCode::bad_unit_count;
     unsigned taken = 0;
     for (PlayerId id = 1; id <= state.player_count; ++id) taken += state.player(id).priests;
-    if (taken + a.count > kPriestPool) return ErrorCode::priest_pool_empty;
+    if (const unsigned pool = board.material.priests; pool != 0 && taken + a.count > pool) {
+        return ErrorCode::priest_pool_empty;
+    }
     if (*cost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
 
     spend(state, a.player, *cost);
@@ -571,6 +572,11 @@ ErrorCode recruit_philosophers(const Board& board, State& state, const RecruitPh
     if (who.god != God::athena) return ErrorCode::wrong_god;
     const auto cost = unit_price(kPhilosopher, state.turn.recruited, a.count);
     if (!cost) return ErrorCode::bad_unit_count;
+    unsigned held = 0;  // cartes chez les joueurs ; les autres (défaussées ou jamais prises) sont à la pioche
+    for (PlayerId id = 1; id <= state.player_count; ++id) held += state.player(id).philosophers;
+    if (const unsigned pool = board.material.philosophers; pool != 0 && held + a.count > pool) {
+        return ErrorCode::philosopher_pool_empty;
+    }
     const unsigned total = state.player(a.player).philosophers + a.count;
     if (a.metropolis_islands.size() != total / 4) return ErrorCode::wrong_metropolis_count;  // chaque 4e : Métropole
 
@@ -1456,7 +1462,7 @@ ErrorCode dispatch(const Board& board, State& state, const Action& action, Rng& 
         case ActionKind::end_turn: return end_turn(board, state, action.get<EndTurn>(), rng, sink);
         case ActionKind::recruit_fleets: return recruit_fleets(board, state, action.get<RecruitFleets>(), rng, sink);
         case ActionKind::recruit_troops: return recruit_troops(state, action.get<RecruitTroops>(), sink);
-        case ActionKind::recruit_priests: return recruit_priests(state, action.get<RecruitPriests>(), sink);
+        case ActionKind::recruit_priests: return recruit_priests(board, state, action.get<RecruitPriests>(), sink);
         case ActionKind::recruit_philosophers:
             return recruit_philosophers(board, state, action.get<RecruitPhilosophers>(), sink);
         case ActionKind::build: return build(board, state, action.get<Build>(), sink);

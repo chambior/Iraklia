@@ -497,11 +497,11 @@ int main(int argc, char** argv) {
         if (!metro.conquest) cand[metro.kind].emplace_back(metro.island, metro.slot);  // le bâtiment qu'on pose
         return cand;
     };
-    // Réserve commune de prêtres (16, miroir de moves.PRIEST_POOL) : plus rien à recruter quand elle est vide.
+    // Réserves communes (18 Prêtres, 17 Philosophes : Material du cœur) : plus rien à recruter quand elles sont vides.
     auto priests_left = [&]() {
         int used = 0;
         if (view) for (const auto& pl : view->players) used += pl.priests;
-        return 16 - used;
+        return 18 - used;
     };
     // Zeus / Athéna : une unité de plus (4 PO). Le 4e philosophe devient une Métropole : choix de l'île d'abord.
     auto recruit_mind = [&](const std::string& god) {

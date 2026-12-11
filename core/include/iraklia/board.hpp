@@ -43,8 +43,18 @@ struct Island {
     std::array<Hex, kMaxSlots> tiles{};
 };
 
+/// Matériel limité de la boîte (cartes communes à tous les joueurs) ; 0 : pas de limite.
+struct Material {
+    std::uint8_t priests = 18;       // édition de l'auteur : 18 cartes Prêtre
+    std::uint8_t philosophers = 17;  // et 17 cartes Philosophe
+    friend bool operator==(const Material&, const Material&) = default;
+};
+/// Règles de la version 1.0.0 (traces de tests sans version) : 16 Prêtres, Philosophes sans limite.
+inline constexpr Material kMaterial_1_0_0{16, 0};
+
 struct Board {
     std::uint8_t players = 0;
+    Material material{};  // pas lu dans la carte : réglé par la partie (édition, variantes, anciennes traces)
     std::vector<Hex> sea;               // triées : l'indice est le SeaIndex
     std::bitset<kMaxSea> horns_at_sea;  // cases de mer avec une corne (commerce maritime)
     std::array<Island, kMaxIslands> islands{};  // indexé par identifiant (la case 0 est vide)

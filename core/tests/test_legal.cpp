@@ -72,7 +72,8 @@ TEST_CASE("les coups légaux sont ceux de legal.py sur toutes les positions des 
         for (const json& trace : traces) {
             const int players = trace.at("players").get<int>();
             INFO(file << " : joueurs = " << players << ", graine = " << trace.at("seed"));
-            const Board board = load_map(players);
+            Board board = load_map(players);
+            if (!trace.contains("rules")) board.material = kMaterial_1_0_0;  // trace sans version : règles 1.0.0
             const auto initial = state_from_snapshot(board, trace.at("initial").at("state"));
             REQUIRE(initial.has_value());
             check_state(board, *initial, trace.at("initial").at("legal"), totals);

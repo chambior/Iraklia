@@ -256,3 +256,15 @@ TEST_CASE("déplacer des troupes : refus, prise d'île, dernière île") {
     CHECK(line.state.player(1).gold == 9);
 
 }
+
+TEST_CASE("réserves de l'édition de l'auteur : 18 Prêtres et 17 Philosophes en tout") {
+    auto zeus = acting(1, God::zeus);
+    zeus.state.player(2).priests = 17;
+    REQUIRE(zeus.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::ok);  // le 18e
+    CHECK(zeus.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::priest_pool_empty);
+
+    auto athena = acting(1, God::athena);
+    athena.state.player(2).philosophers = 16;
+    REQUIRE(athena.apply(Action::make(RecruitPhilosophers{1, 1, {}})) == ErrorCode::ok);  // le 17e
+    CHECK(athena.apply(Action::make(RecruitPhilosophers{1, 1, {}})) == ErrorCode::philosopher_pool_empty);
+}

@@ -22,7 +22,10 @@ même cycle, celui qui a le plus de PO l'emporte. La partie n'est jamais arrêt�
   1 et 2 (seulement le 1 sur une île d'une case).
 - **Revenus** : marqueurs prospérité sur les îles (certaines en ont à l'origine, Apollon en
   ajoute) et sur certaines cases de mer « commerce maritime ».
-- Cartes : 17 créatures (voir §6), 16 Prêtres, 16 Philosophes. 4 tuiles Dieux : Poséidon, Arès,
+- Cartes : 17 créatures (voir §6), 18 Prêtres, 17 Philosophes (édition de l'auteur ; la v1.0.0
+  du moteur comptait 16 Prêtres et des Philosophes sans limite, voir `Material` dans
+  `core/include/iraklia/board.hpp`). Plus de carte à prendre : « plus de Prêtres / Philosophes ».
+  4 tuiles Dieux : Poséidon, Arès,
   Zeus, Athéna, plus Apollon qui a sa place fixe.
 - Bâtiments : Port, Forteresse, Temple, Université (10 de chaque), 10 Métropoles.
 - Dés spéciaux : un par combattant et par assaut (voir **Questions ouvertes**).
@@ -265,6 +268,8 @@ Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`,
 Options de salon, hors règles officielles, à ajouter plus tard :
 - **Sans remélange par la Chimère** : la carte prise dans la défausse et la Chimère y retournent ;
   la pioche n'est remélangée avec la défausse que lorsqu'elle est vide.
+- **Sans ramassage de navires** : en route, une flotte peut laisser des navires mais pas en
+  ramasser (`FleetStep.drop` seul).
 - **Sirène** : l'implémentation actuelle (§6) ne correspond sans doute pas à la carte ; chantier à
   cadrer avec l'auteur : relire le texte officiel, puis prévoir la règle exacte et ses variantes,
   dont un déplacement case par case comme le déplacement avancé des flottes.

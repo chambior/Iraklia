@@ -31,7 +31,7 @@ enum class ErrorCode : std::uint8_t {
     not_enough_gold,
     fleet_limit,               // 8 flottes au maximum
     troop_limit,               // 8 troupes au maximum
-    priest_pool_empty,         // 16 Prêtres en tout
+    priest_pool_empty,         // 18 Prêtres en tout
     not_a_sea,
     forbidden_sea,             // Kraken, rivage d'un Polyphème
     not_near_own_island,
@@ -94,6 +94,7 @@ enum class ErrorCode : std::uint8_t {
     not_adjacent_path,         // le Kraken avance de case voisine en case voisine
     metropolis_pending,        // une conquête a réuni les 4 types : fonder la Métropole d'abord
     no_metropolis_pending,     // aucune Métropole à fonder après une conquête
+    philosopher_pool_empty,    // 17 Philosophes en tout
 };
 
 [[nodiscard]] constexpr std::string_view message(ErrorCode code) noexcept {
@@ -184,6 +185,7 @@ enum class ErrorCode : std::uint8_t {
         case ErrorCode::metropolis_pending:
             return "les 4 types de bâtiments sont réunis : il faut d'abord fonder la Métropole";
         case ErrorCode::no_metropolis_pending: return "aucune Métropole à fonder";
+        case ErrorCode::philosopher_pool_empty: return "plus de Philosophes";
     }
     return "erreur inconnue";
 }
