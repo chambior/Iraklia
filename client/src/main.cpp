@@ -322,9 +322,11 @@ int main(int argc, char** argv) {
         std::map<iraklia::Hex, int> sph_fleets;
         std::map<int, int> sph_troops;
         int sph_priests = 0, sph_philos = 0;
-        // Zéphyr : déplacements déjà prêts (actions MoveFleets) et déplacement en cours
-        std::vector<json> syl_moves;
-        int syl_used = 0, syl_count = 1;
+        // Zéphyr : pas d'une case déjà prévus, case choisie et nombre de navires emmenés
+        std::vector<act::SylphHop> zep_hops;
+        std::optional<iraklia::Hex> zep_sel;
+        int zep_count = 1;
+        // Kraken et Sirène : case de départ et chemin
         bool syl_has_origin = false;
         iraklia::Hex syl_origin{}, syl_pos{};
         std::vector<act::Step> syl_steps;
@@ -512,6 +514,36 @@ int main(int argc, char** argv) {
         pending = {};
     };
     static constexpr int kNx[6] = {1, -1, 0, 0, 1, -1}, kNy[6] = {0, 0, 1, -1, 1, -1};
+    // Deux cases de mer voisines.
+    auto sea_adjacent = [&](iraklia::Hex a, iraklia::Hex b) {
+        const auto* t = board ? board->tile_at(b) : nullptr;
+        if (!t || t->land) return false;
+        for (int i = 0; i < 6; ++i)
+            if (iraklia::Hex{a.x + kNx[i], a.y + kNy[i]} == b) return true;
+        return false;
+    };
+    // Zéphyr : flottes du plateau une fois les pas prévus joués (un pas chez l'adversaire ouvre un combat :
+    // ses navires quittent leur case sans arriver).
+    auto zephyr_fleets = [&]() {
+        std::map<iraklia::Hex, std::pair<int, int>> out;
+        if (!view) return out;
+        out = view->fleets;
+        for (const auto& hp : pending.zep_hops) {
+            auto& from = out[hp.from];
+            from.second -= hp.count;
+            auto& to = out[hp.to];
+            if (to.second > 0 && to.first != seat) continue;
+            to = {seat, to.second + hp.count};
+        }
+        return out;
+    };
+    // Plus de pas possible : les 10 sont prévus, ou le dernier ouvre un combat.
+    auto zephyr_closed = [&]() {
+        if (pending.zep_hops.size() >= 10) return true;
+        if (pending.zep_hops.empty() || !view) return false;
+        const auto f = view->fleets.find(pending.zep_hops.back().to);
+        return f != view->fleets.end() && f->second.first != seat && f->second.second > 0;
+    };
     // Polyphème : repousse chaque flotte du rivage vers une case voisine libre (le serveur revérifie).
     auto polyphemus_pushes = [&](int island) {
         std::vector<std::pair<iraklia::Hex, std::optional<iraklia::Hex>>> out;
@@ -608,23 +640,26 @@ int main(int argc, char** argv) {
         } else if (id == "polyphemus") {
             if (isl) buy(act::polyphemus_effect(isl, polyphemus_pushes(isl))); else say("Cliquez l'île où poser Polyphème.");
         } else if (id == "sylph") {
-            // Comme Poséidon : on choisit une flotte, la zone atteignable (10 cases au total, ennemis inclus) s'éclaire,
-            // puis on clique la destination ; le chemin le plus court est pris.
-            const auto f = view->fleets.find(h);
-            std::set<iraklia::Hex> enemies, blocked;
-            for (const auto& [pos, fl] : view->fleets) if (fl.first != seat) enemies.insert(pos);
-            if (view->kraken) blocked.insert(*view->kraken);
-            const auto reach = pending.syl_has_origin
-                                   ? iraklia::reachable_in(*board, pending.syl_origin, 10 - pending.syl_used, enemies, blocked)
-                                   : std::map<iraklia::Hex, iraklia::Path>{};
-            if (const auto it = reach.find(h); it != reach.end()) {
-                pending.syl_steps.clear();
-                for (const auto& c : it->second) pending.syl_steps.push_back({c, 0, 0});
-                pending.syl_pos = h;
-            } else if (f != view->fleets.end() && f->second.first == seat) {
-                pending.syl_has_origin = true; pending.syl_origin = pending.syl_pos = h;
-                pending.syl_count = f->second.second; pending.syl_steps.clear();
-            } else say(pending.syl_has_origin ? "Zéphyr : case hors de portée (cases éclairées seulement)." : "Zéphyr : cliquez d'abord une de vos flottes.");
+            // Zéphyr : on choisit une case où l'on a des navires (après les pas déjà prévus), puis une case
+            // voisine ; chaque clic ajoute un pas d'une case et la sélection suit les navires.
+            const auto fleets = zephyr_fleets();
+            const auto here = fleets.find(h);
+            const bool mine = here != fleets.end() && here->second.first == seat && here->second.second > 0;
+            if (zephyr_closed()) say("Zéphyr : les 10 pas sont prévus, ou un combat clôt le déplacement. Appelez ou annulez le dernier pas.");
+            else if (pending.zep_sel && h != *pending.zep_sel && sea_adjacent(*pending.zep_sel, h)) {
+                if (view->kraken && *view->kraken == h) say("Zéphyr : le Kraken barre cette case.");
+                else {
+                    const auto from = fleets.find(*pending.zep_sel);
+                    const int have = from == fleets.end() ? 0 : from->second.second;
+                    const int n = std::clamp(pending.zep_count, 1, std::max(1, have));
+                    pending.zep_hops.push_back({*pending.zep_sel, h, n});
+                    const bool battle = here != fleets.end() && here->second.first != seat && here->second.second > 0;
+                    if (battle) pending.zep_sel.reset();
+                    else { pending.zep_sel = h; pending.zep_count = n; }
+                }
+            } else if (mine) { pending.zep_sel = h; pending.zep_count = here->second.second; }
+            else say(pending.zep_sel ? "Zéphyr : cliquez une case voisine, ou une autre case où vous avez des navires."
+                                     : "Zéphyr : cliquez une case où vous avez des navires.");
         } else if (id == "satyr" && pending.step == 1) {
             if (isl && view->island_owner.count(isl) && view->island_owner.at(isl) == seat) buy(act::satyr_effect(pending.target, isl));
             else say("Cliquez une de vos îles pour la Métropole.");
@@ -1165,6 +1200,19 @@ int main(int argc, char** argv) {
             for (const auto& [cell, f] : view->fleets) if (f.first == seat && k++ == 0) pending.sph_fleets[cell] = 1;
             for (const auto& [i2, tr] : view->troops) if (tr.first == seat) { pending.sph_troops[i2] = 1; break; }
         }
+        if (ui_shot_phase == "sylph" && view && board && !pending.active) {  // démo pour les captures : Zéphyr, un pas prévu
+            pending = {}; pending.active = true; pending.id = "sylph";
+            for (const auto& [cell, f] : view->fleets) {
+                if (f.first != seat || !pending.zep_hops.empty()) continue;
+                for (int i = 0; i < 6 && pending.zep_hops.empty(); ++i) {
+                    const iraklia::Hex n{cell.x + kNx[i], cell.y + kNy[i]};
+                    if (sea_adjacent(cell, n) && !view->fleets.count(n)) {
+                        pending.zep_hops.push_back({cell, n, 1});
+                        pending.zep_sel = n;
+                    }
+                }
+            }
+        }
         if (ui_shot_phase == "metro" && view && board && !metro.active) {  // démo pour les captures : fenêtre de la Métropole
             for (const auto& [i2, owner] : view->island_owner)
                 if (owner == seat) { metro = {}; metro.active = true; metro.island = i2; metro.slot = 0; metro.kind = "port"; break; }
@@ -1418,33 +1466,35 @@ int main(int argc, char** argv) {
                 ImGui::Text("Total : %d unité(s) = %d PO", sold, 2 * sold);
                 if (sold > 0 && ImGui::Button("Revendre")) buy(act::sphinx_effect(fl, tr, pending.sph_priests, pending.sph_philos));
             } else if (id == "sylph") {
-                const int budget = 10 - pending.syl_used - static_cast<int>(pending.syl_steps.size());
-                ImGui::Text("Cases restantes : %d / 10 — déplacements prêts : %d", budget, static_cast<int>(pending.syl_moves.size()));
-                if (!pending.syl_has_origin) ImGui::TextUnformatted("Cliquez une de vos flottes : les cases atteignables s'éclairent.");
-                else {
-                    const auto f = view->fleets.find(pending.syl_origin);
-                    const int have = f != view->fleets.end() ? f->second.second : 1;
-                    ImGui::Text("Flotte en (%d,%d), maintenant en (%d,%d)", pending.syl_origin.x, pending.syl_origin.y, pending.syl_pos.x, pending.syl_pos.y);
-                    if (pending.syl_steps.empty()) ImGui::TextUnformatted("Cliquez la case de destination (jaune : libre, rouge : flotte ennemie).");
+                const int left = 10 - static_cast<int>(pending.zep_hops.size());
+                ImGui::Text("Pas restants : %d / 10", left);
+                ImGui::TextWrapped("Un pas emmène des navires d'une case à sa voisine. Cliquez une case où vous avez des navires, "
+                                   "puis les cases voisines une à une ; entrer chez un adversaire ouvre un combat et termine le Zéphyr.");
+                if (pending.zep_sel) {
+                    const auto fleets = zephyr_fleets();
+                    const auto f = fleets.find(*pending.zep_sel);
+                    const int have = f == fleets.end() ? 0 : f->second.second;
+                    ImGui::Text("Case (%d,%d) : %d navire(s)", pending.zep_sel->x, pending.zep_sel->y, have);
                     ImGui::SetNextItemWidth(110);
-                    ImGui::InputInt("Navires emmenés", &pending.syl_count);
-                    pending.syl_count = std::clamp(pending.syl_count, 1, std::max(1, have));
-                    if (!pending.syl_steps.empty() && ImGui::Button("Valider ce déplacement")) {
-                        pending.syl_moves.push_back(act::move_fleets(seat, pending.syl_origin, pending.syl_count, pending.syl_steps));
-                        pending.syl_used += static_cast<int>(pending.syl_steps.size());
-                        pending.syl_steps.clear(); pending.syl_has_origin = false;
-                    }
+                    ImGui::InputInt("Navires emmenés", &pending.zep_count);
+                    pending.zep_count = std::clamp(pending.zep_count, 1, std::max(1, have));
                 }
-                const bool ready = !pending.syl_moves.empty() || !pending.syl_steps.empty();
-                if (ready && ImGui::Button("Terminer et appeler")) {
-                    if (!pending.syl_steps.empty()) pending.syl_moves.push_back(act::move_fleets(seat, pending.syl_origin, pending.syl_count, pending.syl_steps));
-                    buy(act::sylph_effect(pending.syl_moves));
+                for (std::size_t i = 0; i < pending.zep_hops.size(); ++i) {
+                    const auto& hp = pending.zep_hops[i];
+                    ImGui::BulletText("%d : %d navire(s) (%d,%d) -> (%d,%d)", static_cast<int>(i + 1), hp.count, hp.from.x, hp.from.y,
+                                      hp.to.x, hp.to.y);
                 }
+                if (!pending.zep_hops.empty() && ImGui::Button("Annuler le dernier pas")) {
+                    pending.zep_sel = pending.zep_hops.back().from;
+                    pending.zep_count = pending.zep_hops.back().count;
+                    pending.zep_hops.pop_back();
+                }
+                if (!pending.zep_hops.empty() && ImGui::Button("Appeler le Zéphyr")) buy(act::sylph_effect(pending.zep_hops));
             }
             if (ImGui::Button("Annuler")) pending = {};
             ImGui::End();
         }
-        if (pending.active && ui_shot_phase != "sphinx" && !(view && view->phase == "actions" && view->actor() == seat)) pending = {};
+        if (pending.active && ui_shot_phase != "sphinx" && ui_shot_phase != "sylph" && !(view && view->phase == "actions" && view->actor() == seat)) pending = {};
 
         // --- Défausse des créatures (clic sur la pile) -------------------------------------------------
         if (show_discard && view) {
@@ -1805,17 +1855,27 @@ int main(int argc, char** argv) {
                     }
                 }
             }
-            if (pending.active && pending.id == "sylph" && pending.syl_has_origin && view) {  // Zéphyr : portée de la flotte choisie
-                std::set<iraklia::Hex> enemies, blocked;
-                for (const auto& [pos, fl] : view->fleets) if (fl.first != seat) enemies.insert(pos);
-                if (view->kraken) blocked.insert(*view->kraken);
-                const auto reach = iraklia::reachable_in(*board, pending.syl_origin, 10 - pending.syl_used, enemies, blocked);
-                glow(pending.syl_origin, sf::Color(255, 255, 255, 120), 0.55f);
-                for (const auto& [cell, path] : reach)
-                    glow(cell, enemies.count(cell) ? sf::Color(255, 80, 60, 150) : sf::Color(255, 230, 80, 110), 0.45f);
-                if (const auto hv = hovered ? reach.find(*hovered) : reach.end(); hv != reach.end())
-                    for (const auto& c : hv->second) glow(c, sf::Color(255, 255, 255, 230), 0.2f);
-                for (const auto& st : pending.syl_steps) glow(st.to, sf::Color(120, 255, 140, 190), st.to == pending.syl_pos ? 0.5f : 0.3f);
+            if (pending.active && pending.id == "sylph" && view) {  // Zéphyr : pas prévus, case choisie et voisines
+                for (const auto& hp : pending.zep_hops) {
+                    glow(hp.from, sf::Color(120, 255, 140, 90), 0.3f);
+                    glow(hp.to, sf::Color(120, 255, 140, 170), 0.4f);
+                }
+                const auto fleets = zephyr_fleets();
+                for (const auto& [cell, fl] : fleets) {  // flottes après les pas prévus, là où elles diffèrent
+                    const auto now = view->fleets.find(cell);
+                    if (now != view->fleets.end() && now->second == fl) continue;
+                    if (fl.second > 0) glow(cell, sf::Color(120, 255, 140, 200), 0.25f);
+                }
+                if (pending.zep_sel && !zephyr_closed()) {
+                    glow(*pending.zep_sel, sf::Color(255, 255, 255, 150), 0.55f);
+                    for (int i = 0; i < 6; ++i) {
+                        const iraklia::Hex n{pending.zep_sel->x + kNx[i], pending.zep_sel->y + kNy[i]};
+                        if (!sea_adjacent(*pending.zep_sel, n) || (view->kraken && *view->kraken == n)) continue;
+                        const auto f = fleets.find(n);
+                        const bool enemy = f != fleets.end() && f->second.first != seat && f->second.second > 0;
+                        glow(n, enemy ? sf::Color(255, 80, 60, 150) : sf::Color(255, 230, 80, 110), 0.45f);
+                    }
+                }
             }
             if (sel_island && !fleet_origin)  // île sélectionnée : toutes ses cases
                 if (const auto it = board->islands.find(sel_island); it != board->islands.end())
@@ -2151,7 +2211,7 @@ int main(int argc, char** argv) {
         }
         ImGui::SFML::Render(window);
         if (ui_shot_arg && view) {
-            const bool mine = ui_shot_phase == "victory" ? victory_open : ui_shot_phase == "sphinx" ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
+            const bool mine = ui_shot_phase == "victory" ? victory_open : (ui_shot_phase == "sphinx" || ui_shot_phase == "sylph") ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
                               ((view->phase == "offerings" && view->bidder() == seat) ||
                                (view->phase == "actions" && view->actor() == seat));
             frames_since_my_turn = mine ? frames_since_my_turn + 1 : 0;

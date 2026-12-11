@@ -72,8 +72,10 @@ std::size_t replay_file(const char* file, std::size_t minimum) {
             const ErrorCode code = apply(board, state, *action, rng, log);
             if (step.at("ok").get<bool>()) {
                 REQUIRE(code == ErrorCode::ok);
-                CHECK(action_to_json(board, *action) == step.at("action"));  // et se réécrit à l'identique
-                CHECK(events_json(board, log) == step.at("events"));
+                if (!legacy_sylph(step.at("action"))) {
+                    CHECK(action_to_json(board, *action) == step.at("action"));  // et se réécrit à l'identique
+                    CHECK(events_json(board, log) == step.at("events"));
+                }
                 CHECK(snapshot(board, state) == step.at("state"));
                 // l'instantané se recharge à l'identique (octet pour octet)
                 const auto reloaded = state_from_snapshot(board, snapshot(board, state));

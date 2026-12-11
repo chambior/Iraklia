@@ -53,6 +53,11 @@ Actions acceptées : `PlaceBid`, `EndTurn`, `RecruitFleets`, `RecruitTroops`, `R
 numéro** de joueur, sinon `error`. Les définitions sont dans `core/include/iraklia/action.hpp` (lecture et écriture JSON : `core/src/json_io.cpp`)
 et la règle dans `docs/rules.md`.
 
+`SylphEffect` (Zéphyr) : `{"_": "SylphEffect", "moves": [{"from": [x, y], "to": [x, y], "count": n}, …]}`,
+au plus 10 pas d'une case, joués dans l'ordre ; chaque pas donne un événement `FleetsMoved` dont le
+chemin est la seule case d'arrivée. L'ancien format (des `MoveFleets` avec `FleetStep`, ramassage et
+dépôt) est encore lu, pour les traces figées, et récrit en pas d'une case.
+
 Événements : les types de `core/include/iraklia/events.hpp` (`BidPlaced`, `Recruited`, `FleetsMoved`,
 `AssaultResolved`, `CreatureBought`, `GameWon`…), chacune avec son nom dans `_`.
 

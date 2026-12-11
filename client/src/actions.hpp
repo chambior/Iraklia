@@ -128,8 +128,16 @@ inline json sphinx_effect(const std::vector<Hex>& fleets, const std::vector<int>
     for (const auto& h : fleets) f.push_back(hex(h));
     return effect("SphinxEffect", {{"fleets", f}, {"troops", troops}, {"priests", priests}, {"philosophers", philosophers}});
 }
-// `moves` : actions MoveFleets complètes (voir move_fleets), 10 cases au total.
-inline json sylph_effect(const std::vector<json>& moves) { return effect("SylphEffect", {{"moves", moves}}); }
+// Zéphyr : jusqu'à 10 pas d'une case, chacun emmène `count` navires de `from` vers la case voisine `to`.
+struct SylphHop {
+    Hex from{}, to{};
+    int count = 1;
+};
+inline json sylph_effect(const std::vector<SylphHop>& hops) {
+    json moves = json::array();
+    for (const auto& h : hops) moves.push_back({{"from", hex(h.from)}, {"to", hex(h.to)}, {"count", h.count}});
+    return effect("SylphEffect", {{"moves", moves}});
+}
 inline json chimera_effect(const std::string& pick, json inner) {
     return effect("ChimeraEffect", {{"pick", pick}, {"effect", std::move(inner)}});
 }

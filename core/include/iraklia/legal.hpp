@@ -6,7 +6,8 @@
 //
 //  - recruter : une unité par action (le prix ne dépend que du nombre d'unités déjà recrutées ce
 //    tour, donc enchaîner des actions revient au même) ;
-//  - flottes : déplacements sans ramassage ni dépôt en route ; Sylphe : un seul déplacement ;
+//  - flottes : déplacements sans ramassage ni dépôt en route ; Sylphe : un seul groupe, mené case
+//    par case le long d'un plus court chemin ;
 //  - Sphinx : on rachète un seul pion ; Polyphème : repousse chaque flotte vers la première case
 //    libre ; Kraken : se pose sur des flottes adverses (jusqu'à 3 cases voisines).
 //

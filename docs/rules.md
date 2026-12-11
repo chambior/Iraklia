@@ -173,7 +173,7 @@ n'en plus trouver. Apollon ne permet pas d'en appeler.
 | **Les Grées** | Touche de nouveau ses revenus, comme au début du cycle. |
 | **Pan** (`satyr`) | Vole un Philosophe au joueur de son choix. |
 | **Dryade** | Vole un Prêtre au joueur de son choix. |
-| **Zéphyr** (`sylph`) | Déplace nos flottes de **10 cases au total** ; seul moyen de bouger ses flottes sans Poséidon. |
+| **Zéphyr** (`sylph`) | **10 pas d'une case au total**, partagés librement entre nos flottes (détails en §7) ; seul moyen de bouger ses flottes sans Poséidon. |
 
 Dans le moteur (`creatures.py`) : `BuyCreature(player, slot, effect)` où `effect` est la classe de
 paramètres propre à la créature (cible, île, emplacement...). La **réduction de Temple** (−1 PO par
@@ -219,6 +219,16 @@ Confirmés sur le jeu physique :
 - **Kraken** : sa carte est défaussée immédiatement ; seule la figurine reste en mer.
 - **Sirène** : « flotte isolée » = la seule flotte de ce joueur dans sa case.
 - **Apollon** : revenus de 1 PO (plusieurs îles) ou 4 PO (une seule île).
+- **Zéphyr** : « The Sylph gives ten moves in total, and you can spend them on any of your fleets in
+  any order. […] Moving every fleet on one sea space to an adjacent one counts as a single move,
+  however many ships it holds. The Sylph moves fleets only, never troops. » (consensus des joueurs,
+  RulesPal / BoardGameGeek, retenu par l'auteur). Un pas emmène autant de navires qu'on veut d'une
+  case de mer à sa voisine ; on n'est pas obligé d'emmener toute la flotte, et un navire déjà déplacé
+  peut repartir. Il n'y a donc ni « ramassage » ni « dépôt » comme avec Poséidon : on enchaîne des
+  pas. Le livret dit que « les pouvoirs des créatures doivent être utilisés immédiatement » : les
+  10 pas se jouent d'une traite (pas d'Arès au milieu). Entrer chez une flotte adverse ouvre un combat
+  naval, ce qui ne peut être que le **dernier** pas. Le Kraken barre sa case ; le rivage d'un
+  Polyphème se traverse, mais aucun navire ne peut y rester.
 
 Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`, résumés des cartes) :
 - **Dernière île** : le livret dit « sauf si l'attaquant prouve qu'il peut gagner la partie en

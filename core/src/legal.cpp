@@ -207,7 +207,7 @@ private:
             reach(origin, max_steps, r);
             const std::uint8_t fleets = state_.fleets[origin].count();
             for (std::size_t i = 1; i <= r.reached; ++i) {
-                std::array<SeaIndex, kSylphCells> path{};
+                std::array<SeaIndex, kSylphMoves> path{};
                 const std::size_t length = r.depth[r.queue[i]];
                 SeaIndex cell = r.queue[i];
                 for (std::size_t k = length; k > 0; --k, cell = r.parent[cell]) path[k - 1] = cell;
@@ -368,13 +368,15 @@ private:
                     if (other != player_) out(DryadEffect{other});
                 }
                 break;
-            case Creature::sylph:
-                fleet_moves(static_cast<unsigned>(kSylphCells),
+            case Creature::sylph:  // un seul groupe, mené case par case le long d'un plus court chemin
+                fleet_moves(static_cast<unsigned>(kSylphMoves),
                             [&](SeaIndex origin, std::uint8_t count, std::span<const SeaIndex> path) {
-                                if (count > 15) return;  // la charge compactée ne tient que 4 bits
                                 SylphEffect sylph;
-                                sylph.legs.push_back(SylphLeg::pack(origin, count, static_cast<std::uint8_t>(path.size())));
-                                for (const SeaIndex cell : path) sylph.steps.push_back(SylphStep::pack(cell, 0, 0));
+                                SeaIndex from = origin;
+                                for (const SeaIndex cell : path) {
+                                    sylph.moves.push_back(SylphMove{from, cell, count});
+                                    from = cell;
+                                }
                                 out(sylph);
                             });
                 break;

@@ -1,6 +1,8 @@
 // Créatures : piste, achat, remplacement. Le détail des règles est comparé à Python par
 // game_traces.json ; ici le décodage JSON, les événements et quelques cas à la main.
 
+#include <bit>
+
 #include "helpers.hpp"
 #include "iraklia/cycle.hpp"
 #include "iraklia/queries.hpp"
@@ -158,47 +160,187 @@ TEST_CASE("les textes des effets de créatures sont ceux de Python") {
     CHECK(detail(Creature::dryad, {2, 0, 0}) == "Prêtre volé au joueur 2");
 }
 
-TEST_CASE("Sylphe : charge compactée, décodage et limites") {
+TEST_CASE("Zéphyr : décodage, écriture et ancien format des traces") {
     const Board board = load_map(5);
     using nlohmann::json;
     const auto cell = [&](std::size_t i) { return json::array({board.sea[i].x, board.sea[i].y}); };
-    const auto move = [&](PlayerId player, std::size_t origin, unsigned count, json steps) {
+    const auto hop = [&](std::size_t from, std::size_t to, unsigned count) {
+        return json{{"from", cell(from)}, {"to", cell(to)}, {"count", count}};
+    };
+
+    const json data = {{"_", "SylphEffect"}, {"moves", json::array({hop(2, 3, 2), hop(3, 4, 1)})}};
+    const auto decoded = decode(board, data);
+    REQUIRE(decoded);
+    const auto sylph = decoded->get<SylphEffect>();
+    REQUIRE(sylph.moves.size() == 2);
+    CHECK(sylph.moves[0] == SylphMove{2, 3, 2});
+    CHECK(sylph.moves[1] == SylphMove{3, 4, 1});
+    const json action = {{"_", "BuyCreature"}, {"player", 1}, {"slot", 0}, {"effect", data}};
+    CHECK(action_to_json(board, action_from_json(board, action).value()) == action);  // se réécrit à l'identique
+
+    // dix déplacements passent, onze non
+    json moves = json::array();
+    for (int i = 0; i < 10; ++i) moves.push_back(hop(2, 3, 1));
+    CHECK(decode(board, {{"_", "SylphEffect"}, {"moves", moves}}));
+    moves.push_back(hop(3, 2, 1));
+    CHECK_FALSE(decode(board, {{"_", "SylphEffect"}, {"moves", moves}}));
+
+    // ancien format (traces figées) : un groupe qui ramasse et laisse des navires en route devient
+    // une suite de pas d'une case
+    const auto leg = [&](PlayerId player, std::size_t origin, unsigned count, json steps) {
         return json{{"_", "MoveFleets"}, {"player", player}, {"origin", cell(origin)}, {"count", count}, {"steps", steps}};
     };
     const auto step = [&](std::size_t to, unsigned pickup = 0, unsigned drop = 0) {
         return json{{"_", "FleetStep"}, {"to", cell(to)}, {"pickup", pickup}, {"drop", drop}};
     };
+    const auto legacy = decode(board, {{"_", "SylphEffect"},
+                                       {"moves", json::array({leg(1, 2, 3, json::array({step(3, 2, 0), step(4, 0, 1)})),
+                                                              leg(1, 4, 4, json::array({step(5)}))})}});
+    REQUIRE(legacy);
+    const auto converted = legacy->get<SylphEffect>().moves;
+    REQUIRE(converted.size() == 3);
+    CHECK(converted[0] == SylphMove{2, 3, 3});
+    CHECK(converted[1] == SylphMove{3, 4, 5});  // 3 + 2 ramassés
+    CHECK(converted[2] == SylphMove{4, 5, 4});
+    // les flottes sont celles de l'acheteur ; laisser plus de navires qu'on n'en a donne un pas refusé
+    CHECK_FALSE(decode(board, {{"_", "SylphEffect"}, {"moves", json::array({leg(2, 2, 1, json::array({step(3)}))})}}));
+    const auto too_many = decode(board, {{"_", "SylphEffect"}, {"moves", json::array({leg(1, 2, 1, json::array({step(3, 0, 2)}))})}});
+    REQUIRE(too_many);
+    CHECK(too_many->get<SylphEffect>().moves[0].count == 0);
+}
 
-    const auto decoded = decode(board, {{"_", "SylphEffect"},
-                                        {"moves", json::array({move(1, 2, 3, json::array({step(3, 2, 0), step(4, 0, 1)})),
-                                                               move(1, 4, 15, json::array({step(5)}))})}});
-    REQUIRE(decoded);
-    const auto sylph = decoded->get<SylphEffect>();
-    REQUIRE(sylph.legs.size() == 2);
-    REQUIRE(sylph.steps.size() == 3);
-    CHECK(sylph.legs[0].origin == 2);
-    CHECK(sylph.legs[0].count() == 3);
-    CHECK(sylph.legs[0].length() == 2);
-    CHECK(sylph.legs[1].count() == 15);
-    CHECK(sylph.steps[0].to == 3);
-    CHECK(sylph.steps[0].pickup() == 2);
-    CHECK(sylph.steps[0].drop() == 0);
-    CHECK(sylph.steps[1].drop() == 1);
-    CHECK(sylph.steps[2].to == 5);
+namespace {
 
-    // dix cases passent, onze non (Python les refuse aussi : « 10 cases au total »)
-    json ten = json::array();
-    for (int i = 0; i < 10; ++i) ten.push_back(step(3));
-    CHECK(decode(board, {{"_", "SylphEffect"}, {"moves", json::array({move(1, 2, 1, ten)})}}));
-    ten.push_back(step(3));
-    CHECK_FALSE(decode(board, {{"_", "SylphEffect"}, {"moves", json::array({move(1, 2, 1, ten)})}}));
-    json split = json::array({move(1, 2, 1, json::array({step(3), step(4), step(5), step(6), step(7), step(8)})),
-                              move(1, 8, 1, json::array({step(9), step(10), step(11), step(12), step(13)}))});
-    CHECK_FALSE(decode(board, {{"_", "SylphEffect"}, {"moves", split}}));
-    // les flottes sont celles de l'acheteur ; les nombres tiennent dans un demi-octet
-    CHECK_FALSE(decode(board, {{"_", "SylphEffect"}, {"moves", json::array({move(2, 2, 1, json::array({step(3)}))})}}));
-    CHECK_FALSE(decode(board, {{"_", "SylphEffect"}, {"moves", json::array({move(1, 2, 16, json::array({step(3)}))})}}));
-    CHECK_FALSE(decode(board, {{"_", "SylphEffect"}, {"moves", json::array({move(1, 2, 1, json::array({step(3, 16)}))})}}));
+/// Partie à 5 joueurs où le joueur 1 peut appeler le Zéphyr (case 0 de la piste) ; aucune flotte posée.
+Game sylph_game() {
+    auto game = start();
+    game.state.phase = Phase::actions;
+    game.state.turn_order.clear();
+    game.state.action_order.clear();
+    game.state.action_order.push_back({1, God::ares});
+    game.state.action_cursor = 0;
+    game.state.player(1).gold = 10;
+    game.state.creature_track = {Creature::sylph, Creature::none, Creature::none};
+    game.state.creature_discard.clear();
+    game.state.figurines.clear();
+    game.state.kraken = kNoSea;
+    game.state.fleets = {};
+    return game;
+}
+
+std::vector<SeaIndex> sea_neighbours(const Board& board, SeaIndex cell) {
+    std::vector<SeaIndex> out;
+    for (std::uint64_t bits = board.sea_near[cell]; bits != 0; bits &= bits - 1) {
+        out.push_back(static_cast<SeaIndex>(std::countr_zero(bits)));
+    }
+    return out;
+}
+
+/// Trois cases de mer a - b - c en ligne (b voisine de a et de c, c différente de a).
+std::array<SeaIndex, 3> sea_line(const Board& board) {
+    for (SeaIndex a = 0; a < board.sea.size(); ++a) {
+        for (const SeaIndex b : sea_neighbours(board, a)) {
+            for (const SeaIndex c : sea_neighbours(board, b)) {
+                if (c != a && ((board.sea_near[a] >> c) & 1U) == 0) return {a, b, c};
+            }
+        }
+    }
+    FAIL("pas de ligne de trois cases de mer");
+    return {};
+}
+
+ErrorCode call_sylph(Game& game, std::initializer_list<SylphMove> moves) {
+    SylphEffect effect;
+    for (const SylphMove& move : moves) effect.moves.push_back(move);
+    return game.apply(Action::make(BuyCreature{1, 0, Effect::make(effect)}));
+}
+
+}  // namespace
+
+TEST_CASE("Zéphyr : dix pas d'une case, partagés entre les flottes, avec le nombre de navires choisi") {
+    auto game = sylph_game();
+    const auto [a, b, c] = sea_line(game.board);
+    game.state.fleets[a] = UnitStack(1, 3);
+
+    // 1 navire part seul, puis 2 autres le rejoignent et tous les 3 continuent : 4 pas
+    REQUIRE(call_sylph(game, {{a, b, 1}, {a, b, 2}, {b, c, 3}, {c, b, 1}}) == ErrorCode::ok);
+    CHECK(game.state.fleets[a].empty());
+    CHECK(game.state.fleets[b] == UnitStack(1, 1));
+    CHECK(game.state.fleets[c] == UnitStack(1, 2));
+    CHECK(game.count<FleetsMoved>() == 4);
+    CHECK(game.state.player(1).gold == 10 - game.find<CreatureBought>()->cost);  // le prix de la carte, rien de plus
+}
+
+TEST_CASE("Zéphyr : dix pas au plus, un pas va d'une case à sa voisine avec des navires présents") {
+    const auto ten = [](SeaIndex a, SeaIndex b, std::size_t n) {
+        SylphEffect effect;
+        for (std::size_t i = 0; i < n; ++i) effect.moves.push_back(i % 2 == 0 ? SylphMove{a, b, 1} : SylphMove{b, a, 1});
+        return effect;
+    };
+    auto game = sylph_game();
+    const auto [a, b, c] = sea_line(game.board);
+    game.state.fleets[a] = UnitStack(1, 2);
+    const State before = game.state;
+
+    CHECK(call_sylph(game, {}) == ErrorCode::bad_step_count);
+    CHECK(call_sylph(game, {{a, c, 1}}) == ErrorCode::not_adjacent);
+    CHECK(call_sylph(game, {{a, b, 3}}) == ErrorCode::not_enough_units);
+    CHECK(call_sylph(game, {{a, b, 0}}) == ErrorCode::not_enough_units);
+    CHECK(call_sylph(game, {{b, c, 1}}) == ErrorCode::no_fleet_here);
+    CHECK(call_sylph(game, {{a, b, 1}, {b, c, 2}}) == ErrorCode::not_enough_units);  // 1 seul navire arrivé en b
+    CHECK(game.state == before);  // un appel refusé ne laisse rien derrière lui
+
+    REQUIRE(game.apply(Action::make(BuyCreature{1, 0, Effect::make(ten(a, b, kSylphMoves))})) == ErrorCode::ok);
+    CHECK(game.state.fleets[a] == UnitStack(1, 2));  // aller-retour : 10 pas, le navire est revenu
+}
+
+TEST_CASE("Zéphyr : un combat ne peut venir que du dernier pas, et le Kraken barre la route") {
+    auto game = sylph_game();
+    const auto [a, b, c] = sea_line(game.board);
+    game.state.fleets[a] = UnitStack(1, 3);
+    game.state.fleets[b] = UnitStack(2, 1);
+    const State before = game.state;
+
+    CHECK(call_sylph(game, {{a, b, 2}, {a, b, 1}}) == ErrorCode::sylph_battle_not_last);
+    CHECK(game.state == before);
+
+    game.state.kraken = b;
+    CHECK(call_sylph(game, {{a, b, 1}}) == ErrorCode::forbidden_sea);
+    game.state.kraken = kNoSea;
+
+    REQUIRE(call_sylph(game, {{a, b, 2}}) == ErrorCode::ok);
+    CHECK(game.state.fleets[a] == UnitStack(1, 1));
+    const auto started = game.find<BattleStarted>();
+    REQUIRE(started);
+    CHECK(started->attacker == 1);
+    CHECK(started->attackers == 2);
+}
+
+TEST_CASE("Zéphyr : on traverse le rivage d'un Polyphème sans s'y arrêter") {
+    auto game = sylph_game();
+    const Board& board = game.board;
+    // une île, une case de son rivage s, et deux cases hors du rivage de part et d'autre de s
+    for (IslandId island = 1; island < kMaxIslands; ++island) {
+        const std::uint64_t shore = board.island_shore[island];
+        if (shore == 0) continue;
+        for (std::uint64_t bits = shore; bits != 0; bits &= bits - 1) {
+            const auto s = static_cast<SeaIndex>(std::countr_zero(bits));
+            std::vector<SeaIndex> outside;
+            for (const SeaIndex n : sea_neighbours(board, s)) {
+                if (((shore >> n) & 1U) == 0) outside.push_back(n);
+            }
+            if (outside.size() < 2) continue;
+            const SeaIndex a = outside[0];
+            const SeaIndex c = outside[1];
+            game.state.figurines.push_back(Figurine{Creature::polyphemus, 2, island});
+            game.state.fleets[a] = UnitStack(1, 1);
+            CHECK(call_sylph(game, {{a, s, 1}}) == ErrorCode::forbidden_sea);
+            REQUIRE(call_sylph(game, {{a, s, 1}, {s, c, 1}}) == ErrorCode::ok);
+            CHECK(game.state.fleets[c] == UnitStack(1, 1));
+            return;
+        }
+    }
+    FAIL("pas de rivage traversable sur la carte à 5 joueurs");
 }
 
 TEST_CASE("Chimère : décodage et copie d'une carte de la défausse") {
