@@ -31,10 +31,23 @@ Un message mal formé ou de version inconnue reçoit un `error` ; la connexion r
 | `action` | client → serveur | `action: map` | Une action de jeu (voir plus bas). |
 | `get_state` | client → serveur | — | Redemande l'état (après une reconnexion). |
 | `update` | serveur → client | `events: [map]`, `state: map` | Ce qui vient de se passer et l'état **tel que ce joueur le voit**. |
+| `legal_actions` | client → serveur | — | Demande les actions que ce joueur peut jouer maintenant (`error` hors salon ou avant le début de la partie). |
+| `legal` | serveur → client | `player: int`, `actions: [map]`, `truncated: bool` | Réponse : `player` est le joueur qui doit décider (0 si la partie est finie) ; `actions` ses actions légales, au format des actions (vide si ce n'est pas au tour du demandeur) ; `truncated` : la liste a été coupée à la capacité du générateur. |
 
 La partie démarre toute seule quand toutes les places sont prises (`update` avec les événements de
 début de partie). Le salon est limité aux nombres de joueurs pour lesquels une carte existe (aujourd'hui : 5).
 Noms de salon : 1 à 32 caractères parmi `A-Z a-z 0-9 - _` ; noms de joueur : 1 à 24 caractères.
+
+### Actions légales
+
+Le serveur est le seul à connaître les règles : plutôt que de les recopier, un client demande
+`legal_actions` après chaque `update` et propose à son joueur ce que `legal` contient. La liste
+vient de `core/include/iraklia/legal.hpp` (chaque action y a été essayée par `apply` sur une copie
+de l'état) avec ses simplifications : une unité par action de recrutement (enchaîner les actions
+coûte pareil), déplacements de flottes sans ramassage ni dépôt en route (`MoveFleets` avec des
+`steps` à `pickup`/`drop` nuls ; un client peut tout de même composer un déplacement plus riche à
+la main : `apply` reste l'arbitre), Sphinx, Polyphème et Kraken en version réduite. Une action
+absente de la liste n'est donc pas forcément illégale ; une action présente l'est toujours.
 
 ### Actions, événements, état
 
@@ -74,5 +87,5 @@ le champ `gold` des autres joueurs vaut `nil`. Les offrandes, la défausse et le
 Authentification (clé Ed25519, défi/signature : elle remplacera le jeton de siège), liste des salons,
 spectateurs, abandon d'un joueur. Toute modification incompatible incrémente `v`.
 
-Implémentations de référence : `server/src/iraklia/protocol.py`, `serial.py`, `hub.py`,
+Implémentations de référence : `server/src/iraklia/protocol.py`, `hub.py`, `lobby.py`,
 `client/src/protocol.hpp`.

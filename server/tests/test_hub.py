@@ -8,9 +8,11 @@ from iraklia.hub import Hub, Outgoing
 from iraklia.protocol import (
     ActionMessage,
     Error,
+    GetLegal,
     GetState,
     Join,
     Joined,
+    Legal,
     LobbyMessage,
     Ping,
     Pong,
@@ -198,3 +200,63 @@ def load_map_cells() -> list[list[int]]:
 def _neighbors(cell: tuple[int, int]) -> list[tuple[int, int]]:
     x, y = cell
     return [(x + dx, y + dy) for dx, dy in ((1, 0), (1, 1), (0, 1), (-1, 0), (-1, -1), (0, -1))]
+
+
+def test_legal_actions_are_only_given_to_the_player_who_decides() -> None:
+    hub, _ = seated_hub()
+    answers = {conn: only(hub.handle(conn, GetLegal()), conn)[0] for conn in range(1, 6)}
+    assert all(isinstance(a, Legal) for a in answers.values())
+    deciding = {a.player for a in answers.values() if isinstance(a, Legal)}
+    assert len(deciding) == 1
+    (current,) = deciding
+    for conn, answer in answers.items():
+        assert isinstance(answer, Legal)
+        assert answer.truncated is False
+        if conn == current:
+            assert answer.actions and all(a["player"] == conn for a in answer.actions)
+            assert {a["_"] for a in answer.actions} == {"PlaceBid"}
+        else:
+            assert answer.actions == ()
+
+
+def test_every_legal_action_is_accepted_by_the_game() -> None:
+    hub, _ = seated_hub()
+    current = only(hub.handle(1, GetLegal()), 1)[0]
+    assert isinstance(current, Legal)
+    seat = current.player
+    for action in current.actions:
+        before = snapshot_of(hub, seat)
+        room = hub._sessions[seat].room  # noqa: SLF001
+        assert room.game is not None
+        probe = room.game.copy()
+        probe.apply(json.dumps(action))  # ne lève pas : le serveur ne propose que du légal
+        assert snapshot_of(hub, seat) == before
+
+
+def test_legal_actions_follow_the_game_and_need_a_started_game() -> None:
+    hub = Hub()
+    hub.handle(1, Join("g", "ana", players=2))
+    out = hub.handle(1, GetLegal())
+    assert isinstance(out[0].message, Error)  # la partie n'a pas commencé
+    assert isinstance(Hub().handle("a", GetLegal())[0].message, Error)  # hors salon
+    hub.handle(2, Join("g", "bob", players=2))
+    first = only(hub.handle(1, GetLegal()), 1)[0]
+    second = only(hub.handle(2, GetLegal()), 2)[0]
+    assert isinstance(first, Legal) and isinstance(second, Legal)
+    mover, before = (1, first) if first.actions else (2, second)
+    chosen = before.actions[1]
+    hub.handle(mover, ActionMessage(dict(chosen)))
+    after = only(hub.handle(mover, GetLegal()), mover)[0]
+    assert isinstance(after, Legal)
+    other = only(hub.handle(3 - mover, GetLegal()), 3 - mover)[0]
+    assert isinstance(other, Legal) and other.player == after.player
+    assert bool(after.actions) != bool(other.actions)  # un seul des deux joueurs décide
+    # la mise jouée n'est plus proposée telle quelle
+    assert chosen not in (after.actions or other.actions)
+
+
+def test_legal_messages_on_the_wire() -> None:
+    assert msgpack.unpackb(encode(GetLegal()), raw=False) == {"v": 1, "type": "legal_actions"}
+    legal = Legal(2, ({"_": "EndTurn", "player": 2},), False)
+    assert decode(encode(legal)) == legal
+    assert decode(encode(GetLegal())) == GetLegal()

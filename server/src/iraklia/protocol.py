@@ -89,6 +89,25 @@ class GetState:
 
 
 @dataclass(frozen=True)
+class GetLegal:
+    """Client -> serveur : demande les actions que ce joueur peut jouer maintenant."""
+
+
+@dataclass(frozen=True)
+class Legal:
+    """Serveur -> client : joueur qui doit décider, et ses actions légales.
+
+    `actions` est vide si ce n'est pas au tour du demandeur. `truncated` : la liste a été coupée à
+    la capacité du générateur (voir `core/include/iraklia/legal.hpp` : une action par unité
+    recrutée, déplacements de flottes sans ramassage ni dépôt, etc.).
+    """
+
+    player: int
+    actions: tuple[dict[str, Any], ...]
+    truncated: bool
+
+
+@dataclass(frozen=True)
 class Update:
     """Serveur -> client : événements qui viennent d'avoir lieu et état vu par ce joueur."""
 
@@ -107,6 +126,8 @@ Message = (
     | LobbyMessage
     | ActionMessage
     | GetState
+    | GetLegal
+    | Legal
     | Update
 )
 
@@ -142,6 +163,15 @@ def encode(msg: Message) -> bytes:
             body = {"type": "action", "action": action}
         case GetState():
             body = {"type": "get_state"}
+        case GetLegal():
+            body = {"type": "legal_actions"}
+        case Legal(player, actions, truncated):
+            body = {
+                "type": "legal",
+                "player": player,
+                "actions": list(actions),
+                "truncated": truncated,
+            }
         case Update(events, state):  # pragma: no branch  (union de messages exhaustive)
             body = {"type": "update", "events": list(events), "state": state}
     return msgpack.packb({"v": PROTOCOL_VERSION, **body})  # type: ignore[no-any-return]
@@ -225,6 +255,13 @@ def decode(raw: bytes) -> Message:
             return ActionMessage(_map(data, "action"))
         case "get_state":
             return GetState()
+        case "legal_actions":
+            return GetLegal()
+        case "legal":
+            actions = data.get("actions")
+            if not isinstance(actions, list) or not all(isinstance(a, dict) for a in actions):
+                raise ProtocolError("champ 'actions' liste de maps attendue")
+            return Legal(_int(data, "player"), tuple(actions), _bool(data, "truncated"))
         case "update":
             events = data.get("events")
             if not isinstance(events, list) or not all(isinstance(e, dict) for e in events):

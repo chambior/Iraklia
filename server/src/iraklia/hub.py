@@ -16,9 +16,11 @@ from .protocol import (
     BoardMessage,
     Error,
     GetBoard,
+    GetLegal,
     GetState,
     Join,
     Joined,
+    Legal,
     LobbyMessage,
     Message,
     Ping,
@@ -82,6 +84,11 @@ class Hub:
                 if not session.room.started:
                     raise LobbyError("la partie n'a pas commencé")
                 return [Outgoing(conn, self._update(session.room, session.seat, []))]
+            case GetLegal():
+                session = self._session(conn)
+                info = session.room.legal(session.seat)
+                legal = Legal(info["player"], tuple(info["actions"]), info["truncated"])
+                return [Outgoing(conn, legal)]
             case _:
                 return [Outgoing(conn, Error("message inattendu côté serveur"))]
 
