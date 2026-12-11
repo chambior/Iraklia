@@ -195,7 +195,8 @@ Fait : arène, bots `random` / `heuristic` / `beam` / `look`, évaluation régl�
 Reste à faire, dans l'ordre que je recommande :
 
 1. **Menaces militaires** : grosse armée, Pégase et conquête d'une cité adverse (dans l'évaluation
-   et dans le choix des coups) ; ne pas déplacer la flotte qui tient une corne en mer sans raison.
+   et dans le choix des coups) ; ne jamais quitter une corne en mer sans énorme gain en échange (perte sèche de 1 PO par tour) et, à l'inverse,
+   aller prendre les cornes en mer des autres avec Poséidon en début de partie (classique), quitte à se battre.
 2. **Voies de victoire multiples** : récompenser le fait d'en avoir plusieurs ouvertes, et la
    menace de victoire en un tour d'un adversaire (Athéna : 2 Philosophes + 3 bâtiments).
 3. **Jouer contre un bot** avec le client existant (aucun bot n'est encore branché au serveur ;
