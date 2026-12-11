@@ -20,12 +20,12 @@ WANTED = {
     "philosophers": {"RecruitPhilosophers", "Build"},
     "battle": {"Retreat", "Stand"},
 }
-EXTRA = {"replace": "ReplaceCreature", "apollo": None}
+EXTRA = {"replace": "ReplaceCreature", "apollo": None, "metropolis": "FoundMetropolis"}
 
 
 def main() -> None:
     scenes: dict[str, dict] = {}
-    for seed in range(40):
+    for seed in range(400):
         for players in (2, 3, 5):
             game = core.new_game(load_board(players), seed)
             rng = random.Random(seed)
@@ -40,6 +40,8 @@ def main() -> None:
                         scenes[name] = {"players": players, "seed": seed, **info}
                 if "replace" not in scenes and "ReplaceCreature" in kinds and len(actions) < 150:
                     scenes["replace"] = {"players": players, "seed": seed, **info}
+                if "metropolis" not in scenes and "FoundMetropolis" in kinds:
+                    scenes["metropolis"] = {"players": players, "seed": seed, **info}
                 if "apollo" not in scenes and any(
                     a["_"] == "EndTurn" and a["apollo_island"] for a in actions
                 ):

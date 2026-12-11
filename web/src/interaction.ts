@@ -10,7 +10,7 @@ import {
   describeEffect,
   hexKey,
 } from "./actions";
-import { creatureEffect, creatureName } from "./names";
+import { buildingName, creatureEffect, creatureName } from "./names";
 import { h } from "./panels";
 import type { GameView } from "./state";
 
@@ -135,6 +135,12 @@ export class ActionController {
     const out: Highlights = { tiles: new Set(), islands: new Set(), selectedTile: null, selectedIsland: null };
     const l = this.legal;
     if (!l || this.busy) return out;
+    const metro = l.foundMetropolis();
+    if (metro.size) {
+      for (const i of metro.keys()) out.islands.add(i);
+      out.selectedIsland = this.buildIsland;
+      return out;
+    }
     switch (this.mode) {
       case "recruit":
         for (const k of l.recruitFleetCells().keys()) out.tiles.add(k);
@@ -170,6 +176,16 @@ export class ActionController {
     const l = this.legal;
     if (!l || this.busy) return;
     const key = hexKey([tile.x, tile.y]);
+    const metro = l.foundMetropolis();
+    if (metro.size) {
+      const variants = tile.land ? metro.get(tile.island) : undefined;
+      if (variants?.length === 1) this.act(variants[0]!);
+      else if (variants) {
+        this.buildIsland = tile.island;
+        this.changed();
+      }
+      return;
+    }
     switch (this.mode) {
       case "recruit": {
         const action = tile.land ? l.recruitTroopIslands().get(tile.island) : l.recruitFleetCells().get(key);
@@ -230,6 +246,9 @@ export class ActionController {
 
     if (l.bids().length) box.append(h("p", { class: "hint mine" }, "À vous de miser : cliquez une case de la piste d'un dieu."));
 
+    const metro = l.foundMetropolis();
+    if (metro.size) box.append(this.metropolisUi(metro, view));
+
     const retreats = l.retreats();
     const stand = l.stand();
     if (retreats.length || stand) box.append(this.battleUi(retreats, stand));
@@ -249,7 +268,7 @@ export class ActionController {
         box.append(this.recruitUi(l));
         break;
       case "build":
-        box.append(this.buildUi(l));
+        box.append(this.buildUi(l, view));
         break;
       case "move":
         box.append(this.moveUi());
@@ -271,6 +290,22 @@ export class ActionController {
     b.disabled = this.busy;
     b.addEventListener("click", () => this.act(action));
     return b;
+  }
+
+  private metropolisUi(metro: Map<number, Action[]>, view: GameView | null): HTMLElement {
+    const sec = h(
+      "section",
+      { class: "found-metropolis" },
+      h("p", { class: "hint mine" }, "Les 4 types de bâtiments sont réunis : fondez la Métropole (cliquez une île en surbrillance)."),
+    );
+    for (const [island, variants] of metro) {
+      if (this.buildIsland !== null && this.buildIsland !== island) continue;
+      for (const a of variants) {
+        const removed = removedLabel(a.remove, view);
+        sec.append(this.button(`Métropole sur l'île ${island}${removed ? ` — retire : ${removed}` : ""}`, a), " ");
+      }
+    }
+    return sec;
   }
 
   private battleUi(retreats: Action[], stand: Action | undefined): HTMLElement {
@@ -299,7 +334,7 @@ export class ActionController {
     return sec;
   }
 
-  private buildUi(l: LegalActions): HTMLElement {
+  private buildUi(l: LegalActions, view: GameView | null): HTMLElement {
     const sec = h("section", { class: "build" }, h("p", { class: "hint" }, "Cliquez une île en surbrillance, puis choisissez l'emplacement."));
     const variants = this.buildIsland !== null ? l.builds().get(this.buildIsland) : undefined;
     if (variants) {
@@ -307,8 +342,8 @@ export class ActionController {
       for (const a of variants) {
         const extra: string[] = [];
         if (a.metropolis_island) extra.push(`Métropole sur l'île ${String(a.metropolis_island)}`);
-        const remove = a.remove as unknown[];
-        if (remove.length) extra.push(`retire ${remove.length} bâtiment(s)`);
+        const removed = removedLabel(a.remove, view);
+        if (removed) extra.push(`retire : ${removed}`);
         sec.append(this.button(`Emplacement ${Number(a.slot) + 1}${extra.length ? ` (${extra.join(", ")})` : ""}`, a), " ");
       }
     }
@@ -387,4 +422,16 @@ export class ActionController {
     }
     return sec;
   }
+}
+
+/** Bâtiments retirés par une Métropole (`remove` : paires [île, emplacement]), nommés d'après l'état. */
+export function removedLabel(remove: unknown, view: GameView | null): string {
+  if (!Array.isArray(remove)) return "";
+  return remove
+    .map((r) => {
+      const [island, slot] = r as [number, number];
+      const kind = view?.buildings.get(island)?.[slot];
+      return `${kind ? buildingName(kind) : `emplacement ${slot + 1}`} de l'île ${island}`;
+    })
+    .join(", ");
 }

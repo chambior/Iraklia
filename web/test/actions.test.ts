@@ -76,13 +76,21 @@ describe("LegalActions", () => {
     expect(ends.map((a) => a.apollo_island)).toEqual([1, 2]);
   });
 
+  it("Métropole due : variantes par île", () => {
+    const l = legal("metropolis");
+    const metro = l.foundMetropolis();
+    expect([...metro.keys()].sort()).toEqual([1, 2, 6, 8]);
+    for (const [island, list] of metro) for (const a of list) expect(a.metropolis_island).toBe(island);
+    expect([...metro.values()].reduce((n, v) => n + v.length, 0)).toBe(l.all.length);
+  });
+
   it("une liste vide est vide", () => {
     expect(new LegalActions([]).isEmpty).toBe(true);
     expect(new LegalActions([]).bids()).toEqual([]);
   });
 
   it("toute situation ne contient que des types d'action connus du client", () => {
-    const known = new Set(["PlaceBid", "EndTurn", "RecruitFleets", "RecruitTroops", "RecruitPriests", "RecruitPhilosophers", "Build", "MoveFleets", "MoveTroops", "Retreat", "Stand", "BuyCreature", "ReplaceCreature"]);
+    const known = new Set(["PlaceBid", "EndTurn", "RecruitFleets", "RecruitTroops", "RecruitPriests", "RecruitPhilosophers", "Build", "MoveFleets", "MoveTroops", "Retreat", "Stand", "BuyCreature", "ReplaceCreature", "FoundMetropolis"]);
     for (const [name, scene] of Object.entries(S)) {
       for (const a of scene.actions) expect(known.has(a._), `${name} : ${a._}`).toBe(true);
     }

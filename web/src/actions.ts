@@ -132,6 +132,11 @@ export class LegalActions {
     return out;
   }
 
+  /** Métropole due après une conquête : une action par île possible (et bâtiments retirés). */
+  foundMetropolis(): Map<number, Action[]> {
+    return groupBy(this.of("FoundMetropolis"), (a) => Number(a.metropolis_island));
+  }
+
   retreats(): Action[] {
     return this.of("Retreat");
   }

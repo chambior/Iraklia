@@ -57,6 +57,14 @@ describe("parseState", () => {
     expect(currentPlayer(parseState({ ...d, phase: "finished", winners: [2] }))).toBeNull();
   });
 
+  it("Métropole due : absente des anciens serveurs (0) ; quand elle est due, ce joueur a la main", () => {
+    expect(parseState(demoState()).pendingMetropolis).toBe(0);
+    const v = parseState({ ...demoState(), turn_order: [3, 1], bid_cursor: 0, pending_metropolis: 2 });
+    expect(v.pendingMetropolis).toBe(2);
+    expect(currentPlayer(v)).toBe(2);
+    expect(() => parseState({ ...demoState(), pending_metropolis: "2" })).toThrow(StateError);
+  });
+
   it.each([
     ["phase inconnue", { phase: "dodo" }],
     ["cycle absent", { cycle: undefined }],

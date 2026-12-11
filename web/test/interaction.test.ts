@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Action, LegalActions, hexKey } from "../src/actions";
 import { type Board, type Tile, parseBoard } from "../src/board";
-import { ActionController } from "../src/interaction";
+import { ActionController, removedLabel } from "../src/interaction";
 import { parseState } from "../src/state";
 import { demoState, mapJson, scenes } from "./helpers";
 
@@ -212,6 +212,33 @@ describe("ActionController : fin de tour, combat, créatures", () => {
     const b = [...panel.querySelectorAll("button")].find((x) => x.textContent?.includes("prêtre"))!;
     b.click();
     expect(sent[0]).toMatchObject({ _: "RecruitPriests" });
+  });
+});
+
+describe("ActionController : Métropole due", () => {
+  it("seules les îles possibles sont en surbrillance ; un clic choisit l'île, puis on choisit les bâtiments retirés", () => {
+    const { c, s, sent, tileOfIsland, panel, render } = setup("metropolis");
+    const metro = new LegalActions(s.actions).foundMetropolis();
+    expect(c.highlights().islands).toEqual(new Set(metro.keys()));
+    render();
+    expect(panel.textContent).toContain("fondez la Métropole");
+    expect(panel.querySelectorAll(".found-metropolis button")).toHaveLength(s.actions.length);
+    const [island, variants] = [...metro].find(([, v]) => v.length > 1)!;
+    c.clickTile(tileOfIsland(island));
+    render();
+    expect(sent).toEqual([]);
+    const buttons = panel.querySelectorAll<HTMLButtonElement>(".found-metropolis button");
+    expect(buttons).toHaveLength(variants.length);
+    expect(buttons[0]!.textContent).toContain(`Métropole sur l'île ${island} — retire :`);
+    buttons[0]!.click();
+    expect(sent).toEqual([variants[0]]);
+  });
+
+  it("bâtiments retirés nommés d'après l'état", () => {
+    const view = parseState(demoState());
+    expect(removedLabel([[2, 0], [4, 1]], view)).toBe("Forteresse de l'île 2, Port de l'île 4");
+    expect(removedLabel([[13, 0]], view)).toBe("emplacement 1 de l'île 13");
+    expect(removedLabel([], view)).toBe("");
   });
 });
 

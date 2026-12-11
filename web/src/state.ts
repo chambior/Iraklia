@@ -65,6 +65,8 @@ export interface GameView {
   kraken: Hex | null;
   winners: number[];
   turn: { recruited: number; templeDiscountUsed: number };
+  /** Joueur qui doit fonder la Métropole due après une conquête (0 : personne). */
+  pendingMetropolis: number;
 }
 
 export class StateError extends Error {}
@@ -207,6 +209,8 @@ export function parseState(data: unknown): GameView {
     kraken: d.kraken === null ? null : hex(d.kraken, "kraken"),
     winners: ints(d.winners, "winners"),
     turn: { recruited: int(turn.recruited, "turn.recruited"), templeDiscountUsed: int(turn.temple_discount_used, "turn.temple_discount_used") },
+    // absent des serveurs plus anciens : personne
+    pendingMetropolis: d.pending_metropolis === undefined ? 0 : int(d.pending_metropolis, "pending_metropolis"),
   };
 }
 
@@ -230,7 +234,8 @@ export function actingGod(v: GameView): string | null {
   return v.actionOrder[v.actionCursor]?.god ?? null;
 }
 
-/** Joueur dont c'est le tour, quelle que soit la phase. */
+/** Joueur dont c'est le tour, quelle que soit la phase (la Métropole due passe avant tout). */
 export function currentPlayer(v: GameView): number | null {
+  if (v.pendingMetropolis > 0) return v.pendingMetropolis;
   return bidder(v) ?? actor(v);
 }

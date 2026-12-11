@@ -47,6 +47,7 @@ function turnLine(v: GameView, ctx: PanelContext): HTMLElement {
   const god = actingGod(v);
   if (v.phase === "actions" && god) p.append(` — ${godName(god)}`);
   if (v.battle?.deciding != null) p.append(" (retraite ou combat)");
+  if (v.pendingMetropolis > 0) p.append(" (fonder la Métropole)");
   return p;
 }
 
