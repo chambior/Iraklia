@@ -1,9 +1,11 @@
 // Interface du jalon a : connexion, salon, aperçu de la carte. L'état de partie (jalon b) et les
 // actions (jalon c) s'ajouteront ici. Le client n'applique aucune règle : il affiche ce qu'il reçoit.
-import { BoardError, parseBoard } from "./board";
+import { type Board, BoardError, parseBoard } from "./board";
 import { renderBoard } from "./board_view";
 import { Connection, type SocketFactory } from "./connection";
+import { renderPanels } from "./panels";
 import type { ServerMessage } from "./protocol";
+import { type GameView, StateError, parseState } from "./state";
 import { saveSeat } from "./storage";
 
 export interface AppOptions {
@@ -20,10 +22,15 @@ export class App {
   private roomName = "";
   private playerName = "";
   private players = 5;
+  private board: Board | null = null;
+  private view: GameView | null = null;
+  private seat = 0;
+  private seats: (string | null)[] = [];
 
   private readonly status: HTMLElement;
   private readonly seatsEl: HTMLElement;
   private readonly boardEl: HTMLElement;
+  private readonly panelsEl: HTMLElement;
   private readonly form: HTMLFormElement;
 
   constructor(
@@ -44,11 +51,15 @@ export class App {
       </form>
       <p class="status" role="status"></p>
       <ul class="seats"></ul>
-      <main class="board-area"></main>`;
+      <div class="game">
+        <main class="board-area"></main>
+        <aside class="side"></aside>
+      </div>`;
     this.form = root.querySelector("form")!;
     this.status = root.querySelector(".status")!;
     this.seatsEl = root.querySelector(".seats")!;
     this.boardEl = root.querySelector(".board-area")!;
+    this.panelsEl = root.querySelector(".side")!;
     (this.form.elements.namedItem("url") as HTMLInputElement).value = options.defaultUrl;
     (this.form.elements.namedItem("players") as HTMLSelectElement).value = "5";
     this.form.addEventListener("submit", (e) => {
@@ -79,6 +90,11 @@ export class App {
     }
     this.seatsEl.replaceChildren();
     this.boardEl.replaceChildren();
+    this.panelsEl.replaceChildren();
+    this.board = null;
+    this.view = null;
+    this.seat = 0;
+    this.seats = [];
     this.setStatus("Connexion…");
     const conn = new Connection(
       this.url,
@@ -109,11 +125,13 @@ export class App {
     switch (msg.type) {
       case "board":
         try {
-          this.boardEl.replaceChildren(renderBoard(parseBoard(msg.board), { showStartOwners: true }));
+          this.board = parseBoard(msg.board);
         } catch (e) {
           if (!(e instanceof BoardError)) throw e;
           this.setStatus(`Carte invalide : ${e.message}`, true);
+          break;
         }
+        this.redraw();
         break;
       case "joined":
         saveSeat(this.options.storage, this.url, msg.room, {
@@ -122,6 +140,7 @@ export class App {
           name: this.playerName,
           players: this.players,
         });
+        this.seat = msg.seat;
         this.setStatus(`Vous êtes le joueur ${msg.seat} du salon « ${msg.room} ».`);
         this.showSeats(msg.seats, msg.started);
         break;
@@ -129,7 +148,14 @@ export class App {
         this.showSeats(msg.seats, msg.started);
         break;
       case "update":
-        this.setStatus("La partie a commencé (affichage de l'état : jalon suivant).");
+        try {
+          this.view = parseState(msg.state);
+        } catch (e) {
+          if (!(e instanceof StateError)) throw e;
+          this.setStatus(`État illisible : ${e.message}`, true);
+          break;
+        }
+        this.redraw();
         break;
       case "error":
         this.setStatus(`Refusé par le serveur : ${msg.reason}`, true);
@@ -139,7 +165,16 @@ export class App {
     }
   }
 
+  /** Redessine plateau et panneaux avec la carte et l'état connus. */
+  private redraw(): void {
+    if (!this.board) return;
+    this.boardEl.replaceChildren(renderBoard(this.board, this.view ? { view: this.view } : { showStartOwners: true }));
+    if (this.view) this.panelsEl.replaceChildren(renderPanels(this.view, { seat: this.seat, names: this.seats }));
+  }
+
   private showSeats(seats: (string | null)[], started: boolean): void {
+    this.seats = seats;
+    if (this.view) this.redraw();
     this.seatsEl.replaceChildren(
       ...seats.map((name, i) => {
         const li = document.createElement("li");
@@ -147,6 +182,6 @@ export class App {
         return li;
       }),
     );
-    if (started) this.setStatus("La partie a commencé.");
+    if (started) this.setStatus(this.seat ? `Partie en cours — vous êtes le joueur ${this.seat}.` : "La partie a commencé.");
   }
 }

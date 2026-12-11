@@ -7,6 +7,7 @@ import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseBoard } from "../src/board";
+import { parseState } from "../src/state";
 import { Connection } from "../src/connection";
 import type { ServerMessage } from "../src/protocol";
 
@@ -119,6 +120,10 @@ describe.skipIf(!available)("contre un vrai serveur", () => {
     const updB = await b.next("update");
     expect(updA.events.length).toBeGreaterThan(0);
     expect(updB.state).toMatchObject({ cycle: 1, phase: "offerings" });
+    // La vraie vue du serveur est comprise par le client : l'or des autres est caché.
+    const view = parseState(updB.state);
+    expect(view.players.map((p) => p.gold !== null)).toEqual([false, true]);
+    expect(view.godsVisible.length).toBeGreaterThanOrEqual(3);
     a.conn.close();
     b.conn.close();
   });

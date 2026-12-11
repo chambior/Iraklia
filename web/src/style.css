@@ -10,3 +10,26 @@ button { cursor: pointer; background: #3b4a6b; }
 .seats { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; list-style: none; padding: 0; margin: 0; }
 .board-area { min-height: 0; }
 .board-area svg { max-height: calc(100vh - 12rem); }
+.game { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 1rem; min-height: 0; }
+@media (max-width: 900px) { .game { grid-template-columns: 1fr; } }
+.side { font-size: 0.9rem; overflow-y: auto; max-height: calc(100vh - 11rem); }
+.side h2 { font-size: 1rem; margin: 0.8rem 0 0.3rem; border-bottom: 1px solid #334; }
+.side h2.cycle { margin-top: 0; }
+.swatch { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 50%; margin-right: 0.4em; border: 1px solid #fff8; vertical-align: -0.05em; }
+.godmark { display: inline-block; width: 0.7em; height: 0.7em; margin-right: 0.4em; border-radius: 2px; }
+.turn { font-weight: bold; margin: 0.3rem 0; }
+.turn.mine { color: #8fe08f; }
+.turn.finished { color: #ffd966; }
+table.players { width: 100%; border-collapse: collapse; }
+table.players th, table.players td { padding: 0.15rem 0.3rem; text-align: left; }
+table.players td.num, table.players th:not(:first-child) { text-align: right; }
+table.players tr.current { background: #2a3350; }
+.god { padding: 0.12rem 0; }
+.god.acting { background: #2a3350; }
+.note { color: #aab; margin: 0.25rem 0; font-size: 0.82rem; }
+.track-slot { display: flex; gap: 0.6rem; padding: 0.12rem 0; }
+.track-slot .price { color: #f0c040; min-width: 3.2em; }
+.track-slot .empty { color: #778; }
+.creature { cursor: help; text-decoration: underline dotted; }
+.figurines { margin: 0; padding-left: 1rem; }
+.battle-note { color: #ff9a9a; }
