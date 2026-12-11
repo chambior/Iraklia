@@ -289,7 +289,7 @@ def _apply_effect(
             return place_figurine(state, player, effect)
         case PolyphemusEffect():
             return polyphemus(state, player, effect)
-        case KrakenEffect():
+        case KrakenEffect():  # pragma: no branch  (union d'effets exhaustive)
             return kraken(state, player, effect)
 
 

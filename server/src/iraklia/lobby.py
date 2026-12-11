@@ -82,12 +82,12 @@ class Room:
             raise LobbyError("la partie a déjà commencé")
         if any(s is not None and s.name == name for s in self.seats):
             raise LobbyError("ce nom est déjà pris dans le salon")
-        for index, seat in enumerate(self.seats):
+        for index, seat in enumerate(self.seats):  # pragma: no branch  (complet => démarrée)
             if seat is None:
                 fresh = Seat(name, secrets.token_hex(16))
                 self.seats[index] = fresh
                 return index + 1, fresh.token
-        raise LobbyError("salon complet")
+        raise LobbyError("salon complet")  # pragma: no cover  (défensif)
 
     @property
     def full(self) -> bool:

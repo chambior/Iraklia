@@ -86,5 +86,5 @@ def main() -> None:
     asyncio.run(_main(args.host, args.port, None if args.no_game_logs else args.game_logs))
 
 
-if __name__ == "__main__":
+if __name__ == "__main__":  # pragma: no cover
     main()

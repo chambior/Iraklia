@@ -192,7 +192,7 @@ def apply(state: GameState, action: Action, rng: random.Random) -> tuple[GameSta
             return stand(state, action, rng)
         case BuyCreature():
             return _fight_if_needed(*buy_creature(state, action, rng), rng)
-        case ReplaceCreature():
+        case ReplaceCreature():  # pragma: no branch  (union d'actions exhaustive)
             return replace_creature(state, action)
 
 

@@ -142,7 +142,7 @@ def encode(msg: Message) -> bytes:
             body = {"type": "action", "action": action}
         case GetState():
             body = {"type": "get_state"}
-        case Update(events, state):
+        case Update(events, state):  # pragma: no branch  (union de messages exhaustive)
             body = {"type": "update", "events": list(events), "state": state}
     return msgpack.packb({"v": PROTOCOL_VERSION, **body})  # type: ignore[no-any-return]
 

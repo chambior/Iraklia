@@ -196,5 +196,5 @@ def main() -> None:
     asyncio.run(run_bots(args.url, args.room, args.count, args.players, args.seed, args.delay))
 
 
-if __name__ == "__main__":
+if __name__ == "__main__":  # pragma: no cover
     main()
