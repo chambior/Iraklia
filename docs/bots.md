@@ -263,6 +263,41 @@ positions) : même qualité de prédiction (0,467) ; en jeu, 51,4 % contre le r�
 (1200 parties, égalité) et 22,3 % contre 27,7 % par siège pour `look` v3 à 4 joueurs (800 parties) :
 pas retenu.
 
-Pistes : plus de parties, et des parties jouées par le bot au réseau lui-même (itérer : il génère de
-meilleures parties, qui entraînent un meilleur réseau) ; un réseau par nombre de joueurs, ou un
-encodage moins lié à la carte (les cases de mer et les îles sont rangées par identifiant).
+### Itération 1 : `value-v2.bin`
+
+Le bot au réseau génère ses propres parties, puis un nouveau réseau apprend sur les anciennes et les
+nouvelles données :
+
+    build-core\bin\Release\iraklia-selfplay.exe --games 30000 --sample 0.03 --seed 3 --bots look@bots/weights/tuned-v3.json#bots/weights/value-v1.bin --weights bots/weights/tuned-v3.json --out nn/data/iter1.bin
+    nn\.venv\Scripts\python nn/train.py nn/data/iter1.bin nn/data/v1.bin --out bots/weights/value-v2.bin --epochs 8
+
+La génération prend ≈ 90 minutes (≈ 6 parties/s) pour 807 000 positions ; l'entraînement prend
+quelques secondes.
+
+Prédiction (validation, réseau / évaluation à la main / constante) :
+
+| joueurs | réseau | évaluation à la main | constante |
+|---|---|---|---|
+| 2 | 0,548 | 0,565 | 0,693 |
+| 3 | 0,502 | 0,522 | 0,637 |
+| 4 | 0,466 | 0,486 | 0,562 |
+| 5 | 0,425 | 0,442 | 0,500 |
+
+En jeu (`look` + réseau, poids v3) :
+
+| réseau | contre | joueurs | résultat | parties |
+|---|---|---|---|---|
+| v2 (iter1 + v1) | v1 | 2 | **55,8 %** | 1200 |
+| v2a (iter1 seul) | v1 | 2 | 49,2 % | 1200 |
+| v2 | `look` v3 sans réseau | 4 | **27,6 %** contre 24,1 % par siège | 800 |
+| v2a | `look` v3 sans réseau | 4 | 24,2 % contre 25,3 % par siège | 800 |
+| v2 | `look` v3 sans réseau | 2 | 55,0 % | 1000 |
+| v2 | `look` v3 sans réseau | 3 | **40,8 %** contre 29,6 % par siège | 900 |
+
+Garder les anciennes données compte : v2a, qui n'apprend que sur les nouvelles parties, n'est pas
+meilleur que v1. v2 progresse contre v1, et c'est le premier réseau qui gagne aussi à 4 joueurs.
+**`look@bots/weights/tuned-v3.json#bots/weights/value-v2.bin` est le meilleur bot à ce jour.**
+
+Pistes : continuer d'itérer (iter2 avec v2, en accumulant les données) ; un réseau par nombre de
+joueurs, ou un encodage moins lié à la carte (les cases de mer et les îles sont rangées par
+identifiant).
