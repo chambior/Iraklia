@@ -19,3 +19,35 @@ jobs:
       - run: cmake -S client -B build
       - run: cmake --build build --config Release
       - run: ctest --test-dir build -C Release --output-on-failure
+  # Cœur de règles C++ : trois chaînes d'outils (MSVC, GCC, Clang), avertissements en erreurs.
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: msvc,  os: windows-latest, flags: "" }
+          - { name: gcc,   os: ubuntu-latest,  flags: "-DCMAKE_CXX_COMPILER=g++" }
+          - { name: clang, os: ubuntu-latest,  flags: "-DCMAKE_CXX_COMPILER=clang++" }
+    name: core (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S core -B build-core -DCMAKE_BUILD_TYPE=Release ${{ matrix.flags }}
+      - run: cmake --build build-core --config Release --parallel
+      - run: ctest --test-dir build-core -C Release --output-on-failure
+  # Module Python (nanobind) : compilé sous Linux puis testé depuis pytest.
+  python-module:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e "server[dev]" nanobind
+      - run: >
+          cmake -S core -B build-core -DCMAKE_BUILD_TYPE=Release
+          -DIRAKLIA_BUILD_TESTS=OFF -DIRAKLIA_BUILD_PYTHON=ON
+          -DPython_EXECUTABLE=$(which python)
+      - run: cmake --build build-core --target iraklia_core --parallel
+      - run: pytest tests/test_core_module.py -v
+        working-directory: server
+        env: { IRAKLIA_REQUIRE_CORE: "1" }

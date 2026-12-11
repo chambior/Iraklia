@@ -4,7 +4,9 @@ cmake -S core -B build-core -DIRAKLIA_BUILD_PYTHON=ON -DPython_EXECUTABLE=<pytho
 cmake --build build-core --config Release --target iraklia_core
 """
 
+import importlib
 import json
+import os
 import random
 import sys
 from pathlib import Path
@@ -18,14 +20,18 @@ from iraklia.engine import new_game
 from .core_trace import snapshot
 
 ROOT = Path(__file__).parents[2]
-BUILD = ROOT / "build-core" / "bindings" / "Release"
+# Visual Studio range le module dans un sous-dossier par configuration, Make/Ninja non.
+BUILDS = [ROOT / "build-core" / "bindings" / "Release", ROOT / "build-core" / "bindings"]
 MAPS = ROOT / "server" / "src" / "iraklia" / "maps"
 
 
 @pytest.fixture(scope="module")
 def core() -> ModuleType:
-    if BUILD.is_dir() and str(BUILD) not in sys.path:
-        sys.path.insert(0, str(BUILD))
+    for build in BUILDS:
+        if build.is_dir() and str(build) not in sys.path:
+            sys.path.insert(0, str(build))
+    if os.environ.get("IRAKLIA_REQUIRE_CORE"):  # en CI : un module absent est une erreur
+        return importlib.import_module("iraklia_core")
     module = pytest.importorskip("iraklia_core")
     assert isinstance(module, ModuleType)
     return module
