@@ -1,6 +1,11 @@
 #include "iraklia/bots/bot.hpp"
 
+#include <algorithm>
 #include <array>
+#include <charconv>
+#include <functional>
+#include <string>
+#include <string_view>
 #include <limits>
 #include <vector>
 
@@ -13,6 +18,10 @@
 namespace iraklia::bots {
 
 namespace {
+
+#ifdef _MSC_VER
+#pragma warning(disable : 4324)  // `State` est aligné : le remplissage de nos structures locales est voulu
+#endif
 
 /// Un coup légal au hasard, mais plutôt autre chose que finir son tour (sinon les parties ne vont
 /// nulle part : on passerait presque toujours la main avant d'avoir joué).
@@ -37,7 +46,7 @@ private:
 
 /// Joue le coup qui améliore le plus l'évaluation de la position (un coup d'avance, dés tirés au
 /// hasard). Termine son tour quand plus aucun coup n'améliore la position.
-class HeuristicBot final : public Bot {
+class HeuristicBot : public Bot {
 public:
     Action choose(const Board& board, const State& state, Pcg32Rng& rng) override {
         legal_actions(board, state, *list_);
@@ -49,8 +58,13 @@ public:
     }
     std::string_view name() const noexcept override { return "heuristic"; }
 
-private:
+protected:
     std::unique_ptr<ActionList> list_ = std::make_unique<ActionList>();
+
+    /// Le coup à jouer hors offrandes et combats ; `list_` contient les coups légaux.
+    virtual Action choose_move(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
+        return best_single_move(board, state, me, rng);
+    }
 
     /// Ce qu'on attend de chaque dieu, à peu près : le plus cher est Athéna (Métropoles).
     static double god_value(const State& state, PlayerId me, God god) {
@@ -112,7 +126,7 @@ private:
         return legal ? advantage(evaluate(board, next), me, state.player_count) : 0.0;
     }
 
-    Action choose_move(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
+    Action best_single_move(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
         const std::uint64_t dice_seed = rng.next();
         const double now = advantage(evaluate(board, state), me, state.player_count);
 
@@ -154,13 +168,119 @@ private:
     }
 };
 
-constexpr std::array<std::string_view, 2> kNames{"random", "heuristic"};
+/// Recherche en faisceau sur le tour : explore des séquences d'actions du joueur (jusqu'à `depth`
+/// actions, les `width` meilleures positions gardées à chaque étape), les juge par l'évaluation de la
+/// position atteinte et joue la première action de la meilleure séquence. Les dés sont tirés avec la
+/// même graine pour tous les coups comparés. La recherche est refaite à chaque action : après un
+/// combat, la séquence prévue n'a plus de raison d'être valable.
+class BeamBot final : public HeuristicBot {
+public:
+    BeamBot(unsigned width, unsigned depth) : width_(width), depth_(depth) {}
+    std::string_view name() const noexcept override { return "beam"; }
+
+protected:
+    Action choose_move(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) override {
+        const std::uint64_t seed = rng.next();
+        const unsigned players = state.player_count;
+
+        struct Node {
+            State state;
+            Action first;
+            bool has_first = false;
+        };
+        struct Candidate {
+            std::size_t parent;
+            Action action;
+            double score;
+            std::uint64_t hash;
+            bool done;
+            std::size_t order;
+        };
+        std::vector<Node> beam;
+        beam.push_back({state, (*list_)[0], false});
+
+        // Terminer le tour tout de suite est toujours possible : c'est la référence à battre.
+        double best_score = -std::numeric_limits<double>::infinity();
+        Action best = (*list_)[0];
+        std::vector<Candidate> candidates;
+        std::vector<Node> next_beam;
+
+        for (unsigned depth = 1; depth <= depth_ && !beam.empty(); ++depth) {
+            candidates.clear();
+            for (std::size_t index = 0; index < beam.size(); ++index) {
+                const Node& node = beam[index];
+                legal_actions(board, node.state, scratch_);
+                for (const Action& action : scratch_) {
+                    State next = node.state;
+                    Pcg32Rng dice(seed);
+                    NullSink sink;
+                    if (apply(board, next, action, dice, sink) != ErrorCode::ok) continue;
+                    const double score = advantage(evaluate(board, next), me, players);
+                    const bool done = next.phase != Phase::actions || current_player(next) != me;
+                    candidates.push_back({index, action, score, hash_of(next), done, candidates.size()});
+                    // un coup de plus qui ne rapporte rien ne vaut pas la peine : à score égal on garde le plus court
+                    const double adjusted = score - 1e-6 * static_cast<double>(depth);
+                    if (adjusted > best_score) {
+                        best_score = adjusted;
+                        best = node.has_first ? node.first : action;
+                    }
+                }
+            }
+            if (candidates.empty()) break;
+            std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+                return a.score != b.score ? a.score > b.score : a.order < b.order;
+            });
+            next_beam.clear();
+            std::vector<std::uint64_t> seen;
+            for (const Candidate& candidate : candidates) {
+                if (next_beam.size() >= width_) break;
+                if (candidate.done) continue;
+                if (std::find(seen.begin(), seen.end(), candidate.hash) != seen.end()) continue;
+                seen.push_back(candidate.hash);
+                Node node{beam[candidate.parent].state, candidate.action, true};
+                if (beam[candidate.parent].has_first) node.first = beam[candidate.parent].first;
+                Pcg32Rng dice(seed);
+                NullSink sink;
+                (void)apply(board, node.state, candidate.action, dice, sink);
+                next_beam.push_back(node);
+            }
+            beam.swap(next_beam);
+        }
+        return best;
+    }
+
+private:
+    unsigned width_;
+    unsigned depth_;
+    ActionList scratch_;
+
+    static std::uint64_t hash_of(const State& state) {
+        // `State` n'a aucun octet de remplissage (static_assert dans state.hpp) : ses octets suffisent
+        return std::hash<std::string_view>{}(std::string_view(reinterpret_cast<const char*>(&state), sizeof(State)));
+    }
+};
+
+constexpr std::array<std::string_view, 3> kNames{"random", "heuristic", "beam"};
 
 }  // namespace
 
 std::unique_ptr<Bot> make_bot(std::string_view name) {
     if (name == "random") return std::make_unique<RandomBot>();
     if (name == "heuristic") return std::make_unique<HeuristicBot>();
+    if (name == "beam") return std::make_unique<BeamBot>(6, 6);
+    if (name.starts_with("beam:")) {  // beam:LARGEUR:PROFONDEUR
+        const std::string_view rest = name.substr(5);
+        const std::size_t colon = rest.find(':');
+        unsigned width = 0, depth = 0;
+        if (colon != std::string_view::npos) {
+            const char* end = rest.data() + rest.size();
+            const auto [p1, e1] = std::from_chars(rest.data(), rest.data() + colon, width);
+            const auto [p2, e2] = std::from_chars(rest.data() + colon + 1, end, depth);
+            if (e1 == std::errc{} && e2 == std::errc{} && p1 == rest.data() + colon && p2 == end && width > 0 && depth > 0) {
+                return std::make_unique<BeamBot>(width, depth);
+            }
+        }
+    }
     return nullptr;
 }
 

@@ -39,6 +39,11 @@ TEST_CASE("les bots connus se fabriquent, les autres non", "[bots]") {
         REQUIRE(bot->name() == name);
     }
     REQUIRE(make_bot("inconnu") == nullptr);
+    REQUIRE(make_bot("beam:3:2"));
+    for (const char* bad : {"beam:", "beam:3", "beam:0:2", "beam:3:0", "beam:a:b", "beam:3:2x"}) {
+        INFO(bad);
+        REQUIRE(make_bot(bad) == nullptr);
+    }
 }
 
 TEST_CASE("chaque bot mène des parties à leur terme à 2, 3, 4 et 5 joueurs", "[bots]") {
@@ -99,6 +104,23 @@ TEST_CASE("l'heuristique bat nettement le hasard", "[bots]") {
         if ((result.winners & heuristic_bit) != 0) ++wins;
     }
     REQUIRE(wins >= 60);
+}
+
+TEST_CASE("la recherche en faisceau bat l'heuristique à un coup", "[bots]") {
+    // mesuré : ≈ 61 % de victoires à 2 joueurs ; le seuil laisse de la marge au bruit
+    const Board board = board_for(2);
+    unsigned wins = 0;
+    constexpr unsigned kGames = 300;
+    for (std::uint64_t seed = 1; seed <= kGames; ++seed) {
+        const bool first = seed % 2 == 0;
+        std::vector<std::unique_ptr<Bot>> bots;
+        bots.push_back(make_bot(first ? "beam" : "heuristic"));
+        bots.push_back(make_bot(first ? "heuristic" : "beam"));
+        const GameResult result = play_game(board, bots, seed, 20000);
+        REQUIRE(result.finished);
+        if ((result.winners & (first ? 1U : 2U)) != 0) ++wins;
+    }
+    REQUIRE(wins * 100 >= kGames * 52);
 }
 
 TEST_CASE("l'évaluation : début de partie symétrique, victoire hors de portée", "[bots][evaluation]") {

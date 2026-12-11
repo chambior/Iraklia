@@ -29,6 +29,13 @@ joué un coup refusé.
   Les offrandes et les combats ont leur règle propre (valeur de chaque dieu moins le prix de la mise ;
   battre en retraite quand on est en infériorité).
 
+- `beam` (ou `beam:LARGEUR:PROFONDEUR`, 6 et 6 par défaut) : recherche en faisceau sur le tour. Il
+  explore des séquences de ses propres actions (au plus PROFONDEUR, en gardant les LARGEUR meilleures
+  positions distinctes à chaque étape), juge chaque position par `advantage` et joue la première
+  action de la meilleure séquence ; la recherche est refaite à chaque action. Les dés sont tirés avec
+  la même graine pour tous les coups comparés. Les offrandes et les combats suivent la règle de
+  `heuristic`. Il ne regarde pas encore les tours des adversaires.
+
 ## Évaluation (`evaluation.hpp`)
 
 Un score par joueur : Métropoles, types de bâtiments possédés (4 = une Métropole), Philosophes,
@@ -51,3 +58,15 @@ heuristiques ; à 3 joueurs le siège heuristique gagne 50,7 % des parties sur 3
 Une partie d'heuristiques dure ≈ 11 cycles contre ≈ 23 pour des bots au hasard. Entre heuristiques,
 les sièges ne sont pas équilibrés à 4 joueurs (≈ 24 %, 20 %, 25 %, 31 %) : à vérifier plus tard,
 avec plus de parties, avant de conclure à un biais du plateau ou de l'ordre des offrandes.
+
+### La recherche en faisceau contre l'heuristique à un coup (2000 parties)
+
+| bot | joueurs | victoires | parties/s |
+|---|---|---|---|
+| `beam:3:3` | 2 | 53,8 % | ≈ 2 150 |
+| `beam` (6, 6) | 2 | 61,4 % | ≈ 720 |
+| `beam:12:10` | 2 | 64,8 % | ≈ 310 |
+| `beam` (2 sièges) contre `heuristic` (2 sièges) | 4 | 31,9 % contre 18,1 % par siège | ≈ 320 |
+
+Chercher plus large et plus profond aide, avec des rendements décroissants : le plafond est surtout
+celui de l'évaluation, que les prochaines étapes remplacent.
