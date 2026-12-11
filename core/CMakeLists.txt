@@ -17,6 +17,7 @@ else()
 endif()
 option(IRAKLIA_WERROR "Les avertissements sont des erreurs" ON)
 option(IRAKLIA_BUILD_PYTHON "Compile le module Python (nanobind)" OFF)
+option(IRAKLIA_BUILD_BOTS "Compile les bots et l'arène" ON)
 
 include(FetchContent)
 set(FETCHCONTENT_QUIET OFF)
@@ -63,4 +64,8 @@ endif()
 
 if(IRAKLIA_BUILD_PYTHON)
     add_subdirectory(../bindings bindings)
+endif()
+
+if(IRAKLIA_BUILD_BOTS)
+    add_subdirectory(../bots bots)
 endif()

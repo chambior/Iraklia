@@ -1,0 +1,129 @@
+// Les bots et l'arène : les parties vont à leur terme, sont reproductibles, et l'évaluation
+// donne un sens aux scores.
+
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <filesystem>
+#include <memory>
+#include <vector>
+
+#include "iraklia/bots/arena.hpp"
+#include "iraklia/bots/evaluation.hpp"
+#include "iraklia/engine.hpp"
+#include "iraklia/json_io.hpp"
+#include "iraklia/sink.hpp"
+
+using namespace iraklia;
+using namespace iraklia::bots;
+
+namespace {
+
+Board board_for(unsigned players) {
+    auto board = load_board(std::filesystem::path(MAPS_DIR) / (std::to_string(players) + "p.json"));
+    REQUIRE(board.has_value());
+    return *board;
+}
+
+std::vector<std::unique_ptr<Bot>> seats(unsigned players, std::string_view first, std::string_view others) {
+    std::vector<std::unique_ptr<Bot>> out;
+    for (unsigned i = 0; i < players; ++i) out.push_back(make_bot(i == 0 ? first : others));
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("les bots connus se fabriquent, les autres non", "[bots]") {
+    for (const std::string_view name : bot_names()) {
+        const auto bot = make_bot(name);
+        REQUIRE(bot);
+        REQUIRE(bot->name() == name);
+    }
+    REQUIRE(make_bot("inconnu") == nullptr);
+}
+
+TEST_CASE("chaque bot mène des parties à leur terme à 2, 3, 4 et 5 joueurs", "[bots]") {
+    for (unsigned players = 2; players <= 5; ++players) {
+        const Board board = board_for(players);
+        for (const std::string_view name : bot_names()) {
+            const auto bots = seats(players, name, name);
+            for (std::uint64_t seed = 1; seed <= 25; ++seed) {
+                const GameResult result = play_game(board, bots, seed, 20000);
+                INFO(name << ", " << players << " joueurs, graine " << seed);
+                REQUIRE_FALSE(result.failed);
+                REQUIRE(result.finished);
+                REQUIRE(result.winners != 0);
+                REQUIRE(result.winners < (1U << players));
+            }
+        }
+    }
+}
+
+TEST_CASE("une partie dépend de sa graine et d'elle seule", "[bots]") {
+    const Board board = board_for(4);
+    const auto bots = seats(4, "heuristic", "random");
+    const GameResult first = play_game(board, bots, 7, 20000);
+    const GameResult again = play_game(board, bots, 7, 20000);
+    REQUIRE(first.winners == again.winners);
+    REQUIRE(first.actions == again.actions);
+    REQUIRE(first.cycles == again.cycles);
+    bool differs = false;
+    for (std::uint64_t seed = 8; seed < 20 && !differs; ++seed) {
+        const GameResult other = play_game(board, bots, seed, 20000);
+        differs = other.actions != first.actions || other.winners != first.winners;
+    }
+    REQUIRE(differs);
+}
+
+TEST_CASE("la limite d'actions arrête une partie sans la déclarer finie", "[bots]") {
+    const Board board = board_for(3);
+    const auto bots = seats(3, "random", "random");
+    const GameResult result = play_game(board, bots, 1, 10);
+    REQUIRE_FALSE(result.finished);
+    REQUIRE_FALSE(result.failed);
+    REQUIRE(result.actions == 10);
+}
+
+TEST_CASE("l'heuristique bat nettement le hasard", "[bots]") {
+    // À 2 joueurs le hasard gagne ~4 % des parties : 60 % de victoires sur 100 parties laisse une
+    // marge énorme, un échec ici veut dire que l'évaluation ou le bot est cassé.
+    const Board board = board_for(2);
+    unsigned wins = 0;
+    for (std::uint64_t seed = 1; seed <= 100; ++seed) {
+        std::vector<std::unique_ptr<Bot>> bots;
+        const bool first = seed % 2 == 0;  // on alterne les sièges
+        bots.push_back(make_bot(first ? "heuristic" : "random"));
+        bots.push_back(make_bot(first ? "random" : "heuristic"));
+        const GameResult result = play_game(board, bots, seed, 20000);
+        REQUIRE(result.finished);
+        const unsigned heuristic_bit = first ? 1U : 2U;
+        if ((result.winners & heuristic_bit) != 0) ++wins;
+    }
+    REQUIRE(wins >= 60);
+}
+
+TEST_CASE("l'évaluation : début de partie symétrique, victoire hors de portée", "[bots][evaluation]") {
+    const Board board = board_for(4);
+    Pcg32Rng rng(3);
+    NullSink sink;
+    auto created = new_game(board, rng, sink);
+    REQUIRE(created.has_value());
+    State state = *created;
+
+    const Evaluation start = evaluate(board, state);
+    for (unsigned player = 1; player <= 4; ++player) {
+        REQUIRE(start.score[player - 1U] > 0);
+        REQUIRE(start.score[player - 1U] < kWinScore);
+    }
+    // l'avantage est un écart : la somme des avantages sur les joueurs vaut zéro
+    double total = 0;
+    for (PlayerId player = 1; player <= 4; ++player) total += advantage(start, player, 4);
+    REQUIRE(std::abs(total) < 1e-9);
+
+    // une partie finie : les vainqueurs passent devant tout le monde
+    state.phase = Phase::finished;
+    state.winners = 0b0100;
+    const Evaluation end = evaluate(board, state);
+    REQUIRE(end.score[2] >= kWinScore);
+    for (const unsigned other : {0U, 1U, 3U}) REQUIRE(end.score[other] < kWinScore);
+    REQUIRE(advantage(end, 3, 4) > advantage(end, 1, 4));
+}

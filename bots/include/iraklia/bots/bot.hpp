@@ -1,0 +1,31 @@
+#pragma once
+
+// Un bot choisit une action parmi les coups légaux quand c'est à lui de jouer. Il peut garder de la
+// mémoire d'un appel à l'autre (une partie = un bot par siège).
+
+#include <memory>
+#include <span>
+#include <string_view>
+
+#include "iraklia/action.hpp"
+#include "iraklia/board.hpp"
+#include "iraklia/rng.hpp"
+#include "iraklia/state.hpp"
+
+namespace iraklia::bots {
+
+class Bot {
+public:
+    virtual ~Bot() = default;
+
+    /// L'action à jouer. `state.phase` n'est pas `finished` et c'est à `current_player(state)`.
+    [[nodiscard]] virtual Action choose(const Board& board, const State& state, Pcg32Rng& rng) = 0;
+    [[nodiscard]] virtual std::string_view name() const noexcept = 0;
+};
+
+/// `random` : un coup légal au hasard (il termine rarement son tour avant d'avoir joué).
+/// `heuristic` : joue le coup qui améliore le plus l'évaluation ; voir evaluation.hpp.
+[[nodiscard]] std::unique_ptr<Bot> make_bot(std::string_view name);
+[[nodiscard]] std::span<const std::string_view> bot_names();
+
+}  // namespace iraklia::bots
