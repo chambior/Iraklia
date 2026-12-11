@@ -8,6 +8,7 @@
 #include <string>
 
 #include <nanobind/nanobind.h>
+#include <nanobind/stl/pair.h>
 #include <nanobind/stl/string.h>
 #include <nlohmann/json.hpp>
 
@@ -107,6 +108,19 @@ NB_MODULE(iraklia_core, m) {
               return PyState{board, *state, rng};
           },
           nb::arg("board"), nb::arg("seed"), "Crée une partie et lance le premier cycle.");
+
+    m.def("start_game",
+          [](const std::shared_ptr<const Board>& board, std::uint64_t seed) {
+              Pcg32Rng rng(seed);
+              EventLog log;
+              auto state = new_game(*board, rng, log);
+              if (!state) throw std::runtime_error(std::string(message(state.error())));
+              nlohmann::json events = nlohmann::json::array();
+              for (const Event& event : log.events) events.push_back(event_to_json(*board, event));
+              return std::make_pair(PyState{board, *state, rng}, events.dump());
+          },
+          nb::arg("board"), nb::arg("seed"),
+          "Comme new_game, mais renvoie aussi les événements du début de partie (JSON).");
 
     m.def("state_from_snapshot",
           [](const std::shared_ptr<const Board>& board, const std::string& snapshot_json, std::uint64_t seed) {

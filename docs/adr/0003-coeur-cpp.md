@@ -88,7 +88,10 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
    `current_player`, `view(joueur)`, `copy`, `state_from_snapshot`) ; actions, événements et vues
    passent en JSON, dans le format du protocole (`action_to_json` et `state_view` reproduisent
    l'écriture de `serial.py`, vérifiées contre Python) ; un refus lève `IllegalAction` (sous-classe
-   de `ValueError`) sans consommer de tirage. 5b le serveur (salon, bots) utilise le module ;
-   5c le client lie le cœur à la place de ses règles dupliquées ; 5d le moteur Python est retiré
+   de `ValueError`) sans consommer de tirage. 5b ✔ le serveur joue avec le module : `Room` garde une
+   partie du cœur (graine PCG32, enregistrée dans le journal avec `rng: "pcg32"`), le hub lui passe
+   les actions JSON telles que le client les envoie et lui demande la vue de chaque joueur ; le
+   module est cherché dans `build-core/bindings` s'il n'est pas installé (`iraklia/_core.py`), et la CI
+   le compile avant les tests du serveur. Les robots restent des clients réseau. 5c le client lie le cœur à la place de ses règles dupliquées ; 5d le moteur Python est retiré
    (les traces de tests sont figées, le seuil de couverture ne vise plus que le code Python restant).
    Le serveur reste en Python (réseau, salons) au-dessus du cœur : à revoir si besoin.

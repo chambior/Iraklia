@@ -34,6 +34,7 @@ show_missing = true
 [tool.mypy]
 strict = true
 files = ["src", "tests"]
+mypy_path = "stubs"
 
 [tool.ruff]
 line-length = 100

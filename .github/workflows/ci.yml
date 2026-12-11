@@ -8,7 +8,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -e ".[dev]"
+      - run: pip install -e ".[dev]" nanobind
+      # le serveur joue ses parties avec le cœur C++ : on compile d'abord son module Python
+      - run: >
+          cmake -S ../core -B ../build-core -DCMAKE_BUILD_TYPE=Release
+          -DIRAKLIA_BUILD_TESTS=OFF -DIRAKLIA_BUILD_PYTHON=ON
+          -DPython_EXECUTABLE=$(which python)
+      - run: cmake --build ../build-core --target iraklia_core --parallel
       - run: ruff check .
       - run: mypy
       - run: pytest
@@ -35,19 +41,3 @@ jobs:
       - run: cmake -S core -B build-core -DCMAKE_BUILD_TYPE=Release ${{ matrix.flags }}
       - run: cmake --build build-core --config Release --parallel
       - run: ctest --test-dir build-core -C Release --output-on-failure
-  # Module Python (nanobind) : compilé sous Linux puis testé depuis pytest.
-  python-module:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install -e "server[dev]" nanobind
-      - run: >
-          cmake -S core -B build-core -DCMAKE_BUILD_TYPE=Release
-          -DIRAKLIA_BUILD_TESTS=OFF -DIRAKLIA_BUILD_PYTHON=ON
-          -DPython_EXECUTABLE=$(which python)
-      - run: cmake --build build-core --target iraklia_core --parallel
-      - run: pytest tests/test_core_module.py -v
-        working-directory: server
-        env: { IRAKLIA_REQUIRE_CORE: "1" }

@@ -1,14 +1,18 @@
-import random
+import json
+from typing import Any
 
 import pytest
 
-from iraklia.cards import God
-from iraklia.engine import EndTurn, PlaceBid
+from iraklia._core import core, load_board
 from iraklia.lobby import Lobby, LobbyError, Room
 
 
+def bid(player: int, god: str, amount: int = 0) -> dict[str, Any]:
+    return {"_": "PlaceBid", "player": player, "god": god, "amount": amount}
+
+
 def full_room() -> Room:
-    room = Room("salle", 5, random.Random(1))
+    room = Room("salle", 5, seed=1)
     for name in "abcde":
         room.join(name)
     return room
@@ -47,7 +51,7 @@ def test_room_validation() -> None:
 
 
 def test_game_starts_when_full_and_not_before() -> None:
-    room = Room("salle", 5, random.Random(1))
+    room = Room("salle", 5, seed=1)
     room.join("a")
     with pytest.raises(LobbyError):
         room.start()
@@ -71,17 +75,32 @@ def test_a_started_game_still_accepts_reconnection() -> None:
 def test_actions_are_applied_for_the_right_player_only() -> None:
     room = full_room()
     with pytest.raises(LobbyError):
-        room.act(1, EndTurn(1))  # avant le début
+        room.act(1, {"_": "EndTurn", "player": 1})  # avant le début
     room.start()
-    assert room.state is not None
-    first = room.state.turn_order[0]
+    assert room.game is not None
+    state = json.loads(room.game.snapshot())
+    first, god = state["turn_order"][0], state["gods_visible"][0]
     other = first % 5 + 1
     with pytest.raises(LobbyError):
-        room.act(other, PlaceBid(first, room.state.gods_visible[0], 1))  # usurpation
-    events = room.act(first, PlaceBid(first, room.state.gods_visible[0], 1))
-    assert events
+        room.act(other, bid(first, god, 1))  # usurpation
+    events = room.act(first, bid(first, god, 1))
+    assert events and events[0]["_"] == "BidPlaced"
     with pytest.raises(LobbyError):
-        room.act(first, PlaceBid(first, God.APOLLO))  # ce n'est plus son tour (action illégale)
+        room.act(first, bid(first, "apollo"))  # ce n'est plus son tour (action illégale)
+
+
+def test_malformed_actions_are_refused_without_a_crash() -> None:
+    room = full_room()
+    room.start()
+    assert room.game is not None
+    first = json.loads(room.game.snapshot())["turn_order"][0]
+    for action in (
+        {"_": "Teleport", "player": first},  # action inconnue
+        {"_": "PlaceBid", "player": first, "god": "zeus", "amount": "beaucoup"},
+        {"_": "PlaceBid", "player": first, "god": "zeus", "amount": 1, "extra": object()},
+    ):
+        with pytest.raises(LobbyError):
+            room.act(first, action)
 
 
 def test_lobby_reuses_rooms_and_limits_their_number() -> None:
@@ -95,29 +114,25 @@ def test_lobby_reuses_rooms_and_limits_their_number() -> None:
 
 def test_recorded_game_can_be_replayed_exactly() -> None:
     """Le journal (graine + actions acceptées) suffit à reconstruire la partie, dés compris."""
-    from iraklia.board import load_map
-    from iraklia.engine import apply, new_game
-    from iraklia.serial import decode_action
-
     log: list[dict[str, object]] = []
     room = Room("salle", 5, recorder=log.append)
     for name in ("a", "robot2", "c", "d", "e"):
         room.join(name)
     room.start()
-    assert room.state is not None
-    first = room.state.turn_order[0] if hasattr(room.state, "turn_order") else 1
+    assert room.game is not None
+    first = json.loads(room.game.snapshot())["turn_order"][0]
     with pytest.raises(LobbyError):
-        room.act(first, EndTurn(first))  # refusé : hors phase d'actions
-    room.act(first, PlaceBid(first, God.ZEUS, 1))
+        room.act(first, {"_": "EndTurn", "player": first})  # refusé : hors phase d'actions
+    room.act(first, bid(first, "zeus", 1))
 
     kinds = [e["kind"] for e in log]
     assert kinds == ["start", "rejected", "action"]
     assert log[0]["bots"] == [False, True, False, False, False]
+    assert log[0]["rng"] == "pcg32"
     assert [e["seq"] for e in log] == [1, 2, 3]
 
-    rng = random.Random(int(str(log[0]["seed"])))
-    state, _ = new_game(load_map(5), rng)
+    replay = core.new_game(load_board(5), int(str(log[0]["seed"])))
     for entry in log:
         if entry["kind"] == "action":
-            state, _ = apply(state, decode_action(entry["action"]), rng)
-    assert state == room.state
+            replay.apply(json.dumps(entry["action"]))
+    assert replay.snapshot() == room.game.snapshot()

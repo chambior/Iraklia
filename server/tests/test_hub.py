@@ -1,7 +1,9 @@
+import json
+from typing import Any
+
 import msgpack
 
-from iraklia.cards import God
-from iraklia.engine import EndTurn, PlaceBid
+from iraklia._core import core, load_board
 from iraklia.hub import Hub, Outgoing
 from iraklia.protocol import (
     ActionMessage,
@@ -16,7 +18,17 @@ from iraklia.protocol import (
     decode,
     encode,
 )
-from iraklia.serial import to_data
+
+
+def bid(player: int, god: str, amount: int = 0) -> dict[str, Any]:
+    return {"_": "PlaceBid", "player": player, "god": god, "amount": amount}
+
+
+def snapshot_of(hub: Hub, conn: int) -> dict[str, Any]:
+    game = hub._sessions[conn].room.game  # noqa: SLF001
+    assert game is not None
+    data: dict[str, Any] = json.loads(game.snapshot())
+    return data
 
 
 def only(out: list[Outgoing], conn: object) -> list[object]:
@@ -40,7 +52,7 @@ def test_ping_without_a_room() -> None:
 
 
 def test_actions_need_a_room() -> None:
-    out = Hub().handle("a", ActionMessage(to_data(EndTurn(1))))
+    out = Hub().handle("a", ActionMessage({"_": "EndTurn", "player": 1}))
     assert isinstance(out[0].message, Error)
     assert isinstance(Hub().handle("a", GetState())[0].message, Error)
 
@@ -70,18 +82,17 @@ def test_fifth_player_starts_the_game_and_everyone_gets_their_own_view() -> None
 
 def test_actions_are_broadcast_and_impersonation_is_refused() -> None:
     hub, _ = seated_hub()
-    state = hub._sessions[1].room.state  # noqa: SLF001
-    assert state is not None
-    first = state.turn_order[0]
-    god = state.gods_visible[0]
+    state = snapshot_of(hub, 1)
+    first = state["turn_order"][0]
+    god = state["gods_visible"][0]
     other = first % 5 + 1
-    out = hub.handle(other, ActionMessage(to_data(PlaceBid(first, god, 1))))
+    out = hub.handle(other, ActionMessage(bid(first, god, 1)))
     assert isinstance(out[0].message, Error)  # usurpation
-    out = hub.handle(first, ActionMessage(to_data(PlaceBid(first, god, 1))))
+    out = hub.handle(first, ActionMessage(bid(first, god, 1)))
     assert sorted(int(str(o.conn)) for o in out) == [1, 2, 3, 4, 5]
     updates = [o.message for o in out]
     assert all(isinstance(u, Update) and u.events[0]["_"] == "BidPlaced" for u in updates)
-    bad = hub.handle(first, ActionMessage(to_data(PlaceBid(first, God.APOLLO))))
+    bad = hub.handle(first, ActionMessage(bid(first, "apollo")))
     assert isinstance(bad[0].message, Error)  # hors tour
 
 
@@ -105,11 +116,10 @@ def test_reconnect_with_token_restores_the_seat() -> None:
 def test_a_newer_connection_replaces_the_old_one_for_a_seat() -> None:
     hub, tokens = seated_hub()
     hub.handle(30, Join("g", token=tokens[3]))
-    state = hub._sessions[30].room.state  # noqa: SLF001
-    assert state is not None
-    first = state.turn_order[0]
+    state = snapshot_of(hub, 30)
+    first = state["turn_order"][0]
     conn = 30 if first == 3 else first  # la connexion 3 a été remplacée par la 30
-    out = hub.handle(conn, ActionMessage(to_data(PlaceBid(first, state.gods_visible[0], 1))))
+    out = hub.handle(conn, ActionMessage(bid(first, state["gods_visible"][0], 1)))
     assert 3 not in [o.conn for o in out] and 30 in [o.conn for o in out]
 
 
@@ -135,44 +145,56 @@ def test_new_messages_roundtrip_on_the_wire() -> None:
 
 def test_client_style_fleet_and_troop_moves_work_over_the_hub() -> None:
     """Les actions telles que le client les construit (JSON) sont acceptées et appliquées."""
-    from dataclasses import replace
-
-    from iraklia.hexgrid import Hex
-    from iraklia.state import Phase, TurnState
-
     hub, _ = seated_hub()
     room = hub._sessions[5].room  # noqa: SLF001
-    assert room.state is not None
-    state = room.state
     me = 5
-    origin = next(pos for pos, (owner, _) in state.fleets.items() if owner == me)
-    target = next(n for n in origin.neighbors() if n in state.board.sea and n not in state.fleets)
-    room.state = replace(
-        state,
-        phase=Phase.ACTIONS,
-        action_order=((me, God.POSEIDON), (1, God.APOLLO)),
+    position = snapshot_of(hub, me)
+    position.update(  # c'est au joueur 5 de jouer Poséidon
+        phase="actions",
+        action_order=[[me, "poseidon"], [1, "apollo"]],
         action_cursor=0,
-        turn=TurnState(),
+        turn=[0, 0],
+        bids=[],
     )
+    room.game = core.state_from_snapshot(load_board(5), json.dumps(position), 1)
+    gold = position["players"][me - 1][0]
+    fleets = {(x, y): (owner, n) for x, y, owner, n in position["fleets"]}
+    origin = next(pos for pos, (owner, _) in fleets.items() if owner == me)
+    sea = {tuple(cell) for cell in load_map_cells()}
+    target = next(n for n in _neighbors(origin) if n in sea and n not in fleets)
+
     move = {
         "_": "MoveFleets",
         "player": me,
-        "origin": [origin.x, origin.y],
+        "origin": list(origin),
         "count": 1,
-        "steps": [{"_": "FleetStep", "to": [target.x, target.y], "pickup": 0, "drop": 0}],
+        "steps": [{"_": "FleetStep", "to": list(target), "pickup": 0, "drop": 0}],
     }
     out = hub.handle(5, ActionMessage(move))
     assert all(isinstance(o.message, Update) for o in out), [o.message for o in out]
-    assert room.state.fleets[Hex(target.x, target.y)] == (me, 1)
-    assert origin not in room.state.fleets
-    assert room.state.player(me).gold == state.player(me).gold - 1  # 1 PO
+    after = snapshot_of(hub, me)
+    assert [*target, me, 1] in after["fleets"]
+    assert not any(f[:2] == list(origin) for f in after["fleets"])
+    assert after["players"][me - 1][0] == gold - 1  # 1 PO
 
     # Un chemin de plusieurs cases, comme les clics du client.
-    far = next(n for n in target.neighbors() if n in state.board.sea and n != origin)
+    far = next(n for n in _neighbors(target) if n in sea and n != origin)
     again = {
         **move,
-        "origin": [target.x, target.y],
-        "steps": [{"_": "FleetStep", "to": [far.x, far.y], "pickup": 0, "drop": 0}],
+        "origin": list(target),
+        "steps": [{"_": "FleetStep", "to": list(far), "pickup": 0, "drop": 0}],
     }
     out = hub.handle(5, ActionMessage(again))
     assert all(isinstance(o.message, Update) for o in out), [o.message for o in out]
+
+
+def load_map_cells() -> list[list[int]]:
+    """Les cases de mer de la carte à 5 joueurs."""
+    from iraklia.board import load_map_dict
+
+    return [[t["x"], t["y"]] for t in load_map_dict(5)["tiles"] if t["kind"] == "sea"]
+
+
+def _neighbors(cell: tuple[int, int]) -> list[tuple[int, int]]:
+    x, y = cell
+    return [(x + dx, y + dy) for dx, dy in ((1, 0), (1, 1), (0, 1), (-1, 0), (-1, -1), (0, -1))]

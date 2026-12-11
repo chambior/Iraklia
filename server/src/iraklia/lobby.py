@@ -7,7 +7,7 @@ La partie démarre quand toutes les places sont prises.
 
 from __future__ import annotations
 
-import random
+import json
 import re
 import secrets
 import time
@@ -15,11 +15,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from .board import available_maps, load_map
-from .engine import Action, IllegalAction, apply, new_game
-from .events import Event
-from .serial import to_data
-from .state import GameState
+from ._core import core, load_board
+from .board import available_maps
 
 _ROOM_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 MAX_NAME = 24
@@ -43,7 +40,7 @@ class Room:
         self,
         room_id: str,
         players: int,
-        rng: random.Random | None = None,
+        seed: int | None = None,
         recorder: Recorder | None = None,
     ) -> None:
         if not _ROOM_ID.match(room_id):
@@ -53,17 +50,15 @@ class Room:
         self.id = room_id
         self.players = players
         self.seats: list[Seat | None] = [None] * players
-        self.state: GameState | None = None
+        self.game: core.State | None = None
         # La graine suffit à rejouer la partie à l'identique : mêmes dés, même pioche.
-        self.seed = secrets.randbits(64)
-        self._owns_seed = rng is None
-        self._rng = rng or random.Random(self.seed)
+        self.seed = secrets.randbits(64) if seed is None else seed
         self._recorder = recorder
         self._seq = 0
 
     @property
     def started(self) -> bool:
-        return self.state is not None
+        return self.game is not None
 
     def names(self) -> list[str | None]:
         return [s.name if s else None for s in self.seats]
@@ -93,37 +88,48 @@ class Room:
     def full(self) -> bool:
         return all(s is not None for s in self.seats)
 
-    def start(self) -> list[Event]:
+    def start(self) -> list[dict[str, Any]]:
         if self.started:
             raise LobbyError("la partie a déjà commencé")
         if not self.full:
             raise LobbyError("il manque des joueurs")
-        self.state, events = new_game(load_map(self.players), self._rng)
+        self.game, raw = core.start_game(load_board(self.players), self.seed)
+        events: list[dict[str, Any]] = json.loads(raw)
         self._record(
             "start",
             players=self.players,
             names=self.names(),
             bots=[bool(n and n.startswith("robot")) for n in self.names()],
-            seed=self.seed if self._owns_seed else None,
-            events=to_data(events),
+            seed=self.seed,
+            rng="pcg32",
+            events=events,
         )
         return events
 
-    def act(self, player: int, action: Action) -> list[Event]:
+    def view(self, seat: int) -> dict[str, Any]:
+        """L'état tel que le joueur `seat` peut le voir (voir docs/protocol.md)."""
+        assert self.game is not None
+        view: dict[str, Any] = json.loads(self.game.view(seat))
+        return view
+
+    def act(self, player: int, action: dict[str, Any]) -> list[dict[str, Any]]:
         """Applique l'action de `player` ; l'action doit porter son propre numéro de joueur."""
-        if self.state is None:
+        if self.game is None:
             raise LobbyError("la partie n'a pas commencé")
-        if action.player != player:
+        if action.get("player") != player:
             raise LobbyError("cette action ne vous appartient pas")
-        # Un refus ne doit jamais consommer de dés : on rejoue sur une copie du générateur.
-        rng_before = self._rng.getstate()
         try:
-            self.state, events = apply(self.state, action, self._rng)
-        except IllegalAction as exc:
-            self._rng.setstate(rng_before)
-            self._record("rejected", player=player, action=to_data(action), reason=str(exc))
+            text = json.dumps(action)
+        except (TypeError, ValueError) as exc:
+            raise LobbyError(f"action illisible : {exc}") from exc
+        try:
+            events: list[dict[str, Any]] = json.loads(self.game.apply(text))
+        except core.IllegalAction as exc:  # le cœur ne consomme aucun dé quand il refuse
+            self._record("rejected", player=player, action=action, reason=str(exc))
             raise LobbyError(f"action refusée : {exc}") from exc
-        self._record("action", player=player, action=to_data(action), events=to_data(events))
+        except ValueError as exc:  # action mal formée
+            raise LobbyError(f"action invalide : {exc}") from exc
+        self._record("action", player=player, action=action, events=events)
         return events
 
     def _record(self, kind: str, **fields: Any) -> None:

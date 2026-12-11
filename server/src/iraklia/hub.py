@@ -25,7 +25,6 @@ from .protocol import (
     Pong,
     Update,
 )
-from .serial import DecodeError, decode_action, state_view, to_data
 
 log = logging.getLogger("iraklia.hub")
 
@@ -54,7 +53,7 @@ class Hub:
     def handle(self, conn: Hashable, msg: Message) -> list[Outgoing]:
         try:
             return self._handle(conn, msg)
-        except (LobbyError, DecodeError) as exc:
+        except LobbyError as exc:
             session = self._sessions.get(conn)
             who = f"joueur {session.seat} ({session.room.id})" if session else "hors salon"
             log.warning("refus pour %s : %s | message : %s", who, exc, _short(msg))
@@ -76,8 +75,8 @@ class Hub:
                 log.info(
                     "action du joueur %d (%s) : %s", session.seat, session.room.id, _short(msg)
                 )
-                events = session.room.act(session.seat, decode_action(action))
-                return self._broadcast(session.room, [to_data(e) for e in events])
+                events = session.room.act(session.seat, action)
+                return self._broadcast(session.room, events)
             case GetState():
                 session = self._session(conn)
                 if not session.room.started:
@@ -106,7 +105,7 @@ class Hub:
             return out
         events: list[dict[str, object]] = []
         if room.full and not room.started:
-            events = [to_data(e) for e in room.start()]
+            events = room.start()
         lobby = LobbyMessage(room.id, tuple(room.names()), room.started)
         out += [Outgoing(c, lobby) for c in self._members(room) if c != conn]
         if room.started:
@@ -117,8 +116,7 @@ class Hub:
         return [c for c, s in self._sessions.items() if s.room is room]
 
     def _update(self, room: Room, seat: int, events: list[dict[str, object]]) -> Update:
-        assert room.state is not None
-        return Update(tuple(events), state_view(room.state, seat))
+        return Update(tuple(events), room.view(seat))
 
     def _broadcast(self, room: Room, events: list[dict[str, object]]) -> list[Outgoing]:
         return [

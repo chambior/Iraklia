@@ -18,18 +18,17 @@ peut ainsi ne garder que les coups des humains.
 
 ## Rejouer une partie
 
-La graine et les actions acceptées suffisent, dés compris :
+La graine et les actions acceptées suffisent, dés compris (`rng` vaut `"pcg32"` : le hasard du cœur
+C++ ; les journaux plus anciens, sans ce champ, viennent du moteur Python et ne se rejouent plus) :
 
 ```python
-rng = random.Random(start["seed"])
-state, _ = new_game(load_map(start["players"]), rng)
+game = core.new_game(load_board(start["players"]), start["seed"])
 for e in entries:
     if e["kind"] == "action":
-        state, _ = apply(state, decode_action(e["action"]), rng)
+        game.apply(json.dumps(e["action"]))
 ```
 
-Un coup refusé ne consomme jamais de dés (le générateur est restauré), donc `rejected` peut être
-ignoré pour rejouer. Il reste utile : il montre ce que les joueurs essaient de faire et que la
+Un coup refusé ne consomme jamais de dés, donc `rejected` peut être ignoré pour rejouer. Il reste utile : il montre ce que les joueurs essaient de faire et que la
 règle interdit (bon indicateur de confusion d'interface).
 
 `test_recorded_game_can_be_replayed_exactly` (tests/test_lobby.py) garantit cette propriété.
