@@ -31,8 +31,9 @@ Le serveur doit être démarré à part (voir le README racine : module `iraklia
 | `src/panels.ts` | Panneaux : tour, joueurs, offrandes, créatures, figurines |
 | `src/actions.ts` | Classement des actions légales reçues (`legal`) : offrandes, recrutements, déplacements, constructions, créatures |
 | `src/interaction.ts` | Contrôleur des actions : modes, surbrillance et clics sur le plateau, panneau « Vos actions » |
+| `src/journal.ts` | Journal : événements du serveur mis en phrases (repli générique pour un type inconnu) |
 | `src/storage.ts` | Jeton de siège par salon dans `localStorage` |
-| `src/app.ts`, `src/main.ts` | Interface |
+| `src/app.ts`, `src/main.ts` | Interface, reconnexion, lien d'invitation (`?salon=…&joueurs=…`) |
 
 ## État
 
@@ -42,7 +43,20 @@ Le serveur doit être démarré à part (voir le README racine : module `iraklia
   légales (`legal_actions` → `legal`, voir `docs/protocol.md`) et propose uniquement celles-là ; le
   serveur revérifie. Limites de la liste légale (ramassage et dépôt de flottes en route, Sphinx,
   Polyphème, Kraken réduits) : voir `core/include/iraklia/legal.hpp`.
-- À venir : d) reconnexion, journal, finitions.
+- Jalon d : reconnexion et finitions.
+  - Le jeton de siège est gardé par serveur et par salon. Après une coupure, le client réessaie
+    (1, 2, 4, 8 puis 15 s) et reprend sa place ; le serveur renvoie l'état. « Quitter » garde la
+    place, le bouton devient « Reprendre ma place ». Un jeton refusé (serveur redémarré) est oublié.
+  - Journal lisible, titre de l'onglet « ● À vous » quand c'est son tour, barre du salon avec un
+    lien d'invitation à copier.
+
+## Limites connues
+
+- Les parties ne survivent pas à un redémarrage du serveur (voir `docs/todo.md`) : les jetons sont
+  alors refusés et les joueurs doivent recréer le salon.
+- Déplacements de flottes sans ramassage ni dépôt en route, effets de créatures choisis dans une
+  liste textuelle : ce sont les limites de la liste légale du cœur (`legal.hpp`).
+- Pas d'authentification : qui connaît le nom du salon peut s'y asseoir tant qu'il reste une place.
 
 `test/fixtures/legal.json` : listes d'actions légales réelles par situation, générées par `make_legal_fixtures.py` (venv du serveur).
 `test/fixtures/demo5.json` : état « avec un peu de tout », généré par `tools/demo_state.py` sur la carte à 5 joueurs.

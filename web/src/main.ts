@@ -9,5 +9,24 @@ export function defaultServerUrl(loc: Location, dev: boolean): string {
   return url.toString();
 }
 
+/** Salon et nombre de joueurs d'un lien d'invitation (`?salon=…&joueurs=…`). */
+export function invitation(search: string): { room?: string; players?: number } {
+  const params = new URLSearchParams(search);
+  const room = params.get("salon") ?? undefined;
+  const players = Number(params.get("joueurs"));
+  return {
+    ...(room && /^[A-Za-z0-9_-]{1,32}$/.test(room) ? { room } : {}),
+    ...(players >= 2 && players <= 5 ? { players } : {}),
+  };
+}
+
 const root = document.getElementById("app");
-if (root) new App(root, { defaultUrl: defaultServerUrl(location, import.meta.env.DEV), storage: localStorage });
+if (root) {
+  new App(root, {
+    defaultUrl: defaultServerUrl(location, import.meta.env.DEV),
+    storage: localStorage,
+    initial: invitation(location.search),
+    pageUrl: location.href,
+    setTitle: (t) => (document.title = t),
+  });
+}
