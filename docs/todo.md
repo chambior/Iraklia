@@ -35,6 +35,16 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
       noir, le noir n'étant plus pris par un joueur (le joueur 1 est violet).
 - [ ] Partie complète jouée à la main par des humains pour valider les règles.
 
+## Client web (`web/`)
+
+- [ ] Partie complète jouée à la main dans le navigateur par des humains ; essai sur tablette.
+- [ ] Déplacement de flottes case par case (ramasser, lâcher) : la liste légale ne le propose pas,
+      le client pourrait le composer et laisser `apply` trancher (comme le client C++).
+- [ ] Créatures à cibler sur le plateau (Sirène, Harpie, Géant, Kraken…) au lieu d'une liste
+      textuelle des variantes.
+- [ ] Déploiement sur un vrai serveur (`web/deploy/`), après la sauvegarde des parties et
+      l'authentification.
+
 ## Client
 
 - [ ] **Pathfinding autoritaire côté serveur** : aujourd'hui le client recalcule les chemins avec

@@ -1,0 +1,33 @@
+# Serveur de jeu Iraklia (WebSocket + MessagePack), derrière un reverse proxy HTTPS.
+# Exemple : à adapter (chemins, compte) puis installer dans /etc/systemd/system/.
+# Le serveur n'écoute que sur 127.0.0.1 : seul le reverse proxy y accède, en wss:// pour les joueurs.
+[Unit]
+Description=Serveur de jeu Iraklia
+After=network.target
+
+[Service]
+Type=simple
+User=iraklia
+Group=iraklia
+WorkingDirectory=/srv/iraklia/server
+ExecStart=/srv/iraklia/server/.venv/bin/python -m iraklia.server --host 127.0.0.1 --port 39039 --game-logs /var/lib/iraklia/games
+Restart=on-failure
+RestartSec=5
+
+# Le compte n'a besoin que d'écrire ses journaux de parties.
+StateDirectory=iraklia
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target
