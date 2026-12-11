@@ -56,5 +56,64 @@ int main() {
     threw = false;
     try { (void)game_view_from_json(bad); } catch (const std::exception&) { threw = true; }
     CHECK(threw);
+
+    // bidder() : seulement pendant les offrandes ; un joueur délogé passe avant le curseur.
+    GameView g = v;
+    CHECK(*g.bidder() == 1);
+    g.displaced = std::pair{4, std::string("zeus")};
+    CHECK(*g.bidder() == 4);
+    g.displaced.reset();
+    g.bid_cursor = -1;
+    CHECK(!g.bidder());
+    g.bid_cursor = static_cast<int>(g.turn_order.size());
+    CHECK(!g.bidder());
+    g.bid_cursor = 0;
+    g.phase = "actions";
+    CHECK(!g.bidder());
+
+    // actor() / acting_god() : curseur hors limites ou phase différente => personne.
+    g.action_order = {{2, "ares"}, {4, "apollo"}};
+    g.action_cursor = 1;
+    CHECK(*g.actor() == 4 && *g.acting_god() == "apollo");
+    g.action_cursor = 2;
+    CHECK(!g.actor() && !g.acting_god());
+    g.action_cursor = -1;
+    CHECK(!g.actor() && !g.acting_god());
+    g.action_cursor = 0;
+    g.battle = BattleInfo{};
+    CHECK(*g.actor() == 2);  // combat sans décision en cours : c'est le joueur du dieu
+    g.battle->deciding = 5;
+    CHECK(*g.actor() == 5 && *g.acting_god() == "ares");
+    g.phase = "finished";
+    CHECK(!g.actor() && !g.acting_god());
+    CHECK(v.player(99) == nullptr);
+
+    // Champs facultatifs de l'état : délogé, Kraken, figurines, gagnants.
+    auto k = json;
+    k["displaced"] = {3, "athena", 4};
+    k["kraken"] = {2, 1};
+    k["figurines"] = {{{"creature", "medusa"}, {"player", 2}, {"island", 5}}};
+    k["winners"] = {2, 4};
+    const auto kv = game_view_from_json(k);
+    CHECK(kv.displaced && kv.displaced->first == 3 && kv.displaced->second == "athena" && kv.displaced_amount == 4);
+    CHECK(*kv.bidder() == 3);
+    CHECK(kv.kraken == Hex(2, 1));
+    CHECK(kv.figurines.size() == 1 && kv.figurines[0].creature == "medusa" && kv.figurines[0].island == 5);
+    CHECK(kv.winners == (std::vector<int>{2, 4}));
+    CHECK(v.turn_recruited >= 0 && v.turn_temple_used >= 0);
+
+    // Chaque champ obligatoire manquant fait échouer l'analyse (aucune valeur par défaut silencieuse).
+    for (const char* key : {"cycle", "phase", "players", "island_owner", "buildings", "extra_prosperity",
+                            "fleets", "troops", "creature_track", "creature_draw", "creature_discard",
+                            "gods_visible", "bids", "turn", "turn_order", "bid_cursor", "displaced",
+                            "action_order", "action_cursor", "apollo_order", "battle", "figurines",
+                            "kraken", "winners"}) {
+        auto miss = json;
+        miss.erase(key);
+        bool t = false;
+        try { (void)game_view_from_json(miss); } catch (const std::exception&) { t = true; }
+        if (!t) std::printf("pas d'erreur sans le champ %s\n", key);
+        CHECK(t);
+    }
     std::puts("ok");
 }

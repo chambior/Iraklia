@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <fstream>
 
+#include <set>
+#include <map>
 using namespace iraklia;
 
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); std::exit(1); } } while (0)
@@ -74,5 +76,40 @@ int main() {
     CHECK(!open.empty());
     const Hex first = open.begin()->first;
     CHECK(reachable_in(board, {5, 5}, 2, {}, {first}).count(first) == 0);
+
+    // Mini-plateau : mer en ligne (1..5, 0), île 1 à gauche en (0,0), île 2 à droite en (6,0).
+    Board line;
+    auto add_tile = [&](int x, bool land, int island = 0) { Tile t; t.pos = {x, 0}; t.land = land; t.island = island; line.tiles.push_back(t); };
+    add_tile(0, true, 1);
+    for (int x = 1; x <= 5; ++x) add_tile(x, false);
+    add_tile(6, true, 2);
+    line.islands[1] = {1, {{0, 0}}, 0, 0};
+    line.islands[2] = {2, {{6, 0}}, 0, 0};
+
+    const auto three = reachable_in(line, {3, 0}, 2);
+    CHECK(three.size() == 4);  // 1..5 sauf le départ : 2 pas de chaque côté
+    CHECK(three.at({5, 0}) == (Path{{4, 0}, {5, 0}}));
+    CHECK(reachable_in(line, {3, 0}, 0).empty());                    // zéro pas : nulle part
+    CHECK(reachable_in(line, {3, 0}, 1).size() == 2);
+    CHECK(reachable_in(line, {99, 99}, 3).empty());                  // départ hors plateau
+    CHECK(reachable_in(line, {0, 0}, 3).empty());                    // départ sur une île
+    // Un ennemi arrête le mouvement : on peut entrer sur sa case, pas la traverser.
+    const auto stopped = reachable_in(line, {1, 0}, 5, {{3, 0}});
+    CHECK(stopped.count({3, 0}) == 1 && stopped.count({4, 0}) == 0 && stopped.count({5, 0}) == 0);
+    // Un ennemi sur la case de départ ne bloque pas la sortie.
+    CHECK(reachable_in(line, {1, 0}, 2, {{1, 0}}).size() == 2);
+    // Une case bloquée (Kraken) est infranchissable : on ne la franchit ni n'y entre.
+    const auto walled = reachable_in(line, {1, 0}, 5, {}, {{3, 0}});
+    CHECK(walled.size() == 1 && walled.count({2, 0}) == 1);
+
+    // Armées : il faut une flotte contiguë à l'île de départ, puis une chaîne jusqu'à l'île d'arrivée.
+    CHECK(army_destinations(line, {}, 1).empty());                              // pas de flotte
+    CHECK(army_destinations(line, {{1, 0}, {2, 0}}, 1).empty());                // chaîne trop courte
+    CHECK(army_destinations(line, {{1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}}, 1) == std::set<int>{2});
+    CHECK(army_destinations(line, {{2, 0}, {3, 0}, {4, 0}, {5, 0}}, 1).empty());  // pas contiguë à l'île 1
+    CHECK(army_destinations(line, {{1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}}, 2) == std::set<int>{1});
+    CHECK(army_destinations(line, {{1, 0}, {3, 0}, {4, 0}, {5, 0}}, 1).empty());  // trou dans la chaîne
+    CHECK(army_destinations(line, {{1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}}, 42).empty());  // île inconnue
+    CHECK(army_destinations(line, {{0, 0}, {50, 50}}, 1).empty());              // flottes hors mer ignorées
     std::puts("ok");
 }

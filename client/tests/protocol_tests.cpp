@@ -75,5 +75,66 @@ int main() {
              {"seats", 3}, {"started", false}});
         CHECK(!decode(bad.data(), bad.size()));
     }
+
+    // Tous les messages font l'aller-retour, y compris ceux que seul le serveur envoie.
+    {
+        auto roundtrip = [](const Message& m) {
+            const auto b = encode(m);
+            const auto d = decode(b.data(), b.size());
+            CHECK(d.has_value());
+            return *d;
+        };
+        CHECK(std::get<Pong>(roundtrip(Pong{9})).seq == 9);
+        CHECK(std::get<Error>(roundtrip(Error{"boum"})).reason == "boum");
+        CHECK(std::get<GetBoard>(roundtrip(GetBoard{3})).players == 3);
+        CHECK(std::get<BoardMsg>(roundtrip(BoardMsg{{{"version", 1}}})).board.at("version") == 1);
+        const auto joined = std::get<Joined>(roundtrip(Joined{"r", 4, "t", {std::nullopt, "bob"}, true}));
+        CHECK(joined.seat == 4 && joined.started && joined.seats.size() == 2 && !joined.seats[0] &&
+              joined.seats[1] == "bob");
+        const auto lobby = std::get<Lobby>(roundtrip(Lobby{"r", {"a", std::nullopt, "c"}, false}));
+        CHECK(lobby.room == "r" && !lobby.started && lobby.seats.size() == 3 && !lobby.seats[1]);
+        const auto up = std::get<Update>(roundtrip(Update{{{{"_", "X"}}, {{"_", "Y"}}}, {{"cycle", 2}}}));
+        CHECK(up.events.size() == 2 && up.events[1].at("_") == "Y" && up.state.at("cycle") == 2);
+        CHECK(std::holds_alternative<GetState>(roundtrip(GetState{})));
+        // Valeurs par défaut du salon : 5 places, pas de jeton, nom vide accepté.
+        const auto minimal = nlohmann::json::to_msgpack({{"v", 1}, {"type", "join"}, {"room", "r"}});
+        const auto jm = decode(minimal.data(), minimal.size());
+        CHECK(jm && std::get<Join>(*jm).players == 5 && std::get<Join>(*jm).name.empty() && !std::get<Join>(*jm).token);
+        const auto err = nlohmann::json::to_msgpack({{"v", 1}, {"type", "error"}});
+        CHECK(std::get<Error>(*decode(err.data(), err.size())).reason.empty());
+    }
+
+    // Messages mal formés : refus silencieux (nullopt), jamais d'exception ni de plantage.
+    {
+        using nlohmann::json;
+        const json bad[] = {
+            json::array({1, 2}),                                             // pas une map
+            {{"v", 2}, {"type", "ping"}, {"seq", 1}},                        // mauvaise version
+            {{"type", "ping"}, {"seq", 1}},                                  // pas de version
+            {{"v", 1}},                                                      // pas de type
+            {{"v", 1}, {"type", "inconnu"}},                                 // type inconnu
+            {{"v", 1}, {"type", "ping"}},                                    // champ manquant
+            {{"v", 1}, {"type", "ping"}, {"seq", "x"}},                      // mauvais type de champ
+            {{"v", 1}, {"type", "pong"}},
+            {{"v", 1}, {"type", "get_board"}},
+            {{"v", 1}, {"type", "board"}, {"board", 3}},                     // carte absente de forme
+            {{"v", 1}, {"type", "join"}},                                    // salon manquant
+            {{"v", 1}, {"type", "join"}, {"room", "r"}, {"token", 3}},       // jeton non textuel
+            {{"v", 1}, {"type", "joined"}, {"room", "r"}},                   // reste manquant
+            {{"v", 1}, {"type", "joined"}, {"room", "r"}, {"seat", 1}, {"token", "t"},
+             {"seats", {1}}, {"started", true}},                              // place non textuelle
+            {{"v", 1}, {"type", "lobby"}, {"room", "r"}, {"seats", 3}, {"started", true}},
+            {{"v", 1}, {"type", "action"}, {"action", 3}},
+            {{"v", 1}, {"type", "update"}, {"events", 3}, {"state", json::object()}},
+            {{"v", 1}, {"type", "update"}, {"events", json::array()}, {"state", 3}},
+        };
+        for (const auto& j : bad) {
+            const auto bytes = json::to_msgpack(j);
+            CHECK(!decode(bytes.data(), bytes.size()));
+        }
+        CHECK(!decode(nullptr, 0));  // message vide
+        const std::uint8_t truncated[] = {0x83, 0xa1, 'v'};
+        CHECK(!decode(truncated, sizeof truncated));
+    }
     std::puts("ok");
 }
