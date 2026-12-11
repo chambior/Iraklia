@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "../src/app";
 import { defaultServerUrl } from "../src/main";
 import { loadSeat } from "../src/storage";
-import { FakeSocket, mapJson } from "./helpers";
+import { FakeSocket, demoState, mapJson } from "./helpers";
 
 function mount() {
   document.body.innerHTML = '<div id="app"></div>';
@@ -44,6 +44,37 @@ describe("App", () => {
 
     sock.receive({ type: "lobby", room: "salle", seats: ["X", "Ana", "Y", null, null], started: false });
     expect(root.querySelector(".seats li:nth-child(3)")!.textContent).toContain("Y");
+  });
+
+  it("affiche la partie à chaque update, dans un sens comme dans l'autre (carte avant ou après l'état)", async () => {
+    for (const boardFirst of [true, false]) {
+      const { root, sock, form, set, flush } = mount();
+      set("name", "Ana");
+      form.dispatchEvent(new Event("submit", { cancelable: true }));
+      sock.open();
+      await flush();
+      sock.receive({ type: "joined", room: "salle", seat: 1, token: "t", seats: ["Ana", "Bob", "C", "D", "E"], started: true });
+      const board = () => sock.receive({ type: "board", board: mapJson(5) });
+      const update = () => sock.receive({ type: "update", events: [], state: demoState() });
+      if (boardFirst) { board(); update(); } else { update(); board(); }
+      expect(root.querySelectorAll("g.fleet")).toHaveLength(11);
+      expect(root.querySelector(".side h2.cycle")!.textContent).toBe("Cycle 7 — Offrandes");
+      expect(root.querySelector(".side")!.textContent).toContain("Ana (vous)");
+      // un second update remplace le premier
+      sock.receive({ type: "update", events: [], state: { ...demoState(), cycle: 8 } });
+      expect(root.querySelector(".side h2.cycle")!.textContent).toBe("Cycle 8 — Offrandes");
+      expect(root.querySelectorAll(".board")).toHaveLength(1);
+    }
+  });
+
+  it("signale un état illisible sans planter", async () => {
+    const { root, sock, form, set, flush } = mount();
+    set("name", "Ana");
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    sock.open();
+    await flush();
+    sock.receive({ type: "update", events: [], state: { phase: "dodo" } });
+    expect(root.querySelector(".status")!.textContent).toContain("État illisible");
   });
 
   it("affiche une erreur du serveur", async () => {

@@ -38,3 +38,10 @@ export class FakeSocket implements SocketLike {
     this.onmessage?.({ data: wire(msg) });
   }
 }
+
+import { readFileSync as readFile } from "node:fs";
+
+/** État « avec un peu de tout » (généré par `tools/demo_state.py` sur la carte à 5 joueurs). */
+export function demoState(): Record<string, unknown> {
+  return JSON.parse(readFile(resolve(__dirname, "fixtures/demo5.json"), "utf8"));
+}

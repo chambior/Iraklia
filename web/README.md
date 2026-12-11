@@ -26,11 +26,17 @@ Le serveur doit être démarré à part (voir le README racine : module `iraklia
 | `src/connection.ts` | WebSocket (injectable pour les tests) |
 | `src/board.ts` | Modèle de carte (`docs/board.md`), géométrie hexagonale, couleurs |
 | `src/board_view.ts` | Rendu SVG du plateau (mise en page pure + élément SVG) |
+| `src/state.ts` | État de partie (`update.state`) typé et validé, qui doit jouer |
+| `src/names.ts` | Libellés français des dieux, créatures et bâtiments |
+| `src/panels.ts` | Panneaux : tour, joueurs, offrandes, créatures, figurines |
 | `src/storage.ts` | Jeton de siège par salon dans `localStorage` |
 | `src/app.ts`, `src/main.ts` | Interface |
 
 ## État
 
 - Jalon a : connexion, salon, carte (2 à 5 joueurs). Fait.
-- À venir : b) affichage d'une partie, c) actions (avec des requêtes au serveur pour les coups
+- Jalon b : affichage d'une partie (flottes, troupes, bâtiments, Kraken, figurines, offrandes, créatures). Fait.
+- À venir : c) actions (avec des requêtes au serveur pour les coups
   légaux et les chemins, plutôt qu'une copie des règles), d) reconnexion, journal, finitions.
+
+`test/fixtures/demo5.json` : état « avec un peu de tout », généré par `tools/demo_state.py` sur la carte à 5 joueurs.
