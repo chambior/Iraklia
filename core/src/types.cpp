@@ -44,6 +44,16 @@ std::optional<Creature> creature_from_string(std::string_view name) noexcept {
     return std::nullopt;
 }
 
+std::string_view to_string(Unit unit) noexcept {
+    switch (unit) {
+        case Unit::fleet: return "fleet";
+        case Unit::troop: return "troop";
+        case Unit::priest: return "priest";
+        case Unit::philosopher: return "philosopher";
+    }
+    return "?";
+}
+
 std::optional<Building> building_from_string(std::string_view name) noexcept {
     for (std::size_t i = 0; i < kBuildingNames.size(); ++i) {
         if (kBuildingNames[i] == name) return static_cast<Building>(i);

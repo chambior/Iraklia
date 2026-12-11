@@ -5,6 +5,7 @@
 
 #include <cstdint>
 
+#include "iraklia/small_vec.hpp"
 #include "iraklia/tagged.hpp"
 #include "iraklia/types.hpp"
 
@@ -13,6 +14,11 @@ namespace iraklia {
 enum class ActionKind : std::uint8_t {
     place_bid,
     end_turn,
+    recruit_fleets,
+    recruit_troops,
+    recruit_priests,
+    recruit_philosophers,
+    build,
 };
 
 /// Miser sur un dieu (`amount` vaut 0 pour Apollon, qui est gratuit).
@@ -29,6 +35,54 @@ struct EndTurn {
     static constexpr ActionKind kind = ActionKind::end_turn;
     PlayerId player = 0;
     IslandId apollo_island = 0;
+};
+
+/// Poséidon : une flotte par case de mer indiquée (au plus 4 par tour).
+struct RecruitFleets {
+    static constexpr ActionKind kind = ActionKind::recruit_fleets;
+    PlayerId player = 0;
+    SmallVec<SeaIndex, 4> seas{};  // `kNoSea` : une case qui n'est pas de la mer (refusée)
+};
+
+/// Arès : une troupe par île indiquée (au plus 4 par tour).
+struct RecruitTroops {
+    static constexpr ActionKind kind = ActionKind::recruit_troops;
+    PlayerId player = 0;
+    SmallVec<IslandId, 4> islands{};
+};
+
+/// Zeus : des Prêtres (au plus 2 par tour).
+struct RecruitPriests {
+    static constexpr ActionKind kind = ActionKind::recruit_priests;
+    PlayerId player = 0;
+    std::uint8_t count = 0;
+};
+
+/// Athéna : des Philosophes (au plus 2 par tour). Chaque 4e devient une Métropole : une île à
+/// indiquer pour chacune.
+struct RecruitPhilosophers {
+    static constexpr ActionKind kind = ActionKind::recruit_philosophers;
+    PlayerId player = 0;
+    std::uint8_t count = 0;
+    SmallVec<IslandId, 2> metropolis_islands{};
+};
+
+/// Emplacement de bâtiment : île et numéro d'emplacement.
+struct SlotRef {
+    IslandId island = 0;
+    std::uint8_t slot = 0;
+};
+
+/// Construire le bâtiment du dieu (2 PO). Si les 4 types sont réunis, une Métropole se crée sur
+/// `metropolis_island` et un bâtiment de chaque type est retiré ; `remove` précise lesquels quand
+/// un type existe en plusieurs exemplaires (vide, ou 4 emplacements).
+struct Build {
+    static constexpr ActionKind kind = ActionKind::build;
+    PlayerId player = 0;
+    IslandId island = 0;
+    std::uint8_t slot = 0;
+    IslandId metropolis_island = 0;  // 0 : aucune
+    SmallVec<SlotRef, 4> remove{};
 };
 
 using Action = Tagged<ActionKind, 64, 64>;

@@ -292,11 +292,12 @@ TEST_CASE("à deux joueurs, deux pions d'Apollon donnent deux revenus mais un se
 // --- décodage et rechargement ---------------------------------------------------------------
 
 TEST_CASE("décodage de EndTurn") {
-    CHECK(action_from_json({{"_", "EndTurn"}, {"player", 3}, {"apollo_island", 7}}).value() ==
+    const Board board = load_map(2);
+    CHECK(action_from_json(board, {{"_", "EndTurn"}, {"player", 3}, {"apollo_island", 7}}).value() ==
           Action::make(EndTurn{3, 7}));
-    CHECK(action_from_json({{"_", "EndTurn"}, {"player", 3}, {"apollo_island", nullptr}}).value() ==
+    CHECK(action_from_json(board, {{"_", "EndTurn"}, {"player", 3}, {"apollo_island", nullptr}}).value() ==
           Action::make(EndTurn{3, 0}));
-    CHECK(action_from_json({{"_", "EndTurn"}, {"player", 3}}).value() == Action::make(EndTurn{3, 0}));
+    CHECK(action_from_json(board, {{"_", "EndTurn"}, {"player", 3}}).value() == Action::make(EndTurn{3, 0}));
 }
 
 TEST_CASE("state_from_snapshot refuse ce qu'il ne sait pas représenter") {

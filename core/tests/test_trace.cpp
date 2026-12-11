@@ -64,7 +64,7 @@ std::size_t replay_file(const char* file, std::size_t minimum) {
         std::size_t step_number = 0;
         for (const json& step : trace.at("steps")) {
             INFO("coup " << step_number++ << " : " << step.at("action").dump());
-            const auto action = action_from_json(step.at("action"));
+            const auto action = action_from_json(board, step.at("action"));
             REQUIRE(action.has_value());
 
             const State before = state;
@@ -98,7 +98,7 @@ TEST_CASE("les parties d'offrandes de Python se rejouent à l'identique") {
 }
 
 TEST_CASE("les parties sur plusieurs cycles et les victoires de Python se rejouent à l'identique") {
-    replay_file("game_traces.json", 14);
+    replay_file("game_traces.json", 20);
 }
 
 namespace {
@@ -179,11 +179,12 @@ TEST_CASE("arrange_gods et refresh_creatures reproduisent Python sur des entrée
 }
 
 TEST_CASE("décodage des actions JSON") {
-    CHECK(action_from_json({{"_", "PlaceBid"}, {"player", 2}, {"god", "ares"}, {"amount", 4}}).value() ==
+    const Board board = load_map(2);
+    CHECK(action_from_json(board, {{"_", "PlaceBid"}, {"player", 2}, {"god", "ares"}, {"amount", 4}}).value() ==
           Action::make(PlaceBid{2, God::ares, 4}));
-    CHECK(action_from_json({{"_", "PlaceBid"}, {"player", 2}, {"god", "apollo"}}).value() ==
+    CHECK(action_from_json(board, {{"_", "PlaceBid"}, {"player", 2}, {"god", "apollo"}}).value() ==
           Action::make(PlaceBid{2, God::apollo, 0}));
-    CHECK_FALSE(action_from_json({{"_", "PlaceBid"}, {"player", 2}, {"god", "hermes"}}).has_value());
-    CHECK_FALSE(action_from_json({{"_", "Teleport"}}).has_value());
-    CHECK_FALSE(action_from_json({{"player", 2}}).has_value());
+    CHECK_FALSE(action_from_json(board, {{"_", "PlaceBid"}, {"player", 2}, {"god", "hermes"}}).has_value());
+    CHECK_FALSE(action_from_json(board, {{"_", "Teleport"}}).has_value());
+    CHECK_FALSE(action_from_json(board, {{"player", 2}}).has_value());
 }

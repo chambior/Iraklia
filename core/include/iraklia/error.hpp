@@ -26,6 +26,25 @@ enum class ErrorCode : std::uint8_t {
     battle_in_progress,
     bad_apollo_island,         // le premier joueur d'Apollon doit choisir une de ses îles
     unexpected_apollo_island,  // île d'Apollon donnée à qui n'en a pas besoin
+    wrong_god,                 // ce dieu ne permet pas cette action
+    bad_unit_count,            // pas d'unité, ou plus que le maximum d'un tour
+    not_enough_gold,
+    fleet_limit,               // 8 flottes au maximum
+    troop_limit,               // 8 troupes au maximum
+    priest_pool_empty,         // 16 Prêtres en tout
+    not_a_sea,
+    forbidden_sea,             // Kraken, rivage d'un Polyphème
+    not_near_own_island,
+    several_attacked_seas,     // on n'attaque qu'une case à la fois en recrutant
+    not_your_island,
+    foreign_troops,            // l'île porte des troupes adverses
+    slot_not_free,
+    metropolis_island_needed,  // 4 bâtiments réunis : il faut dire où poser la Métropole
+    nothing_to_remove,         // aucune Métropole à créer : rien à retirer
+    bad_removal,               // emplacement à retirer invalide, ou types incomplets
+    ambiguous_removal,         // plusieurs bâtiments du même type : dire lesquels retirer
+    metropolis_island_taken,   // l'île a déjà une Métropole alors qu'une autre île est libre
+    wrong_metropolis_count,    // autant d'îles que de Métropoles à créer
 };
 
 [[nodiscard]] constexpr std::string_view message(ErrorCode code) noexcept {
@@ -47,6 +66,25 @@ enum class ErrorCode : std::uint8_t {
         case ErrorCode::battle_in_progress: return "un combat est en cours";
         case ErrorCode::bad_apollo_island: return "le premier joueur d'Apollon doit choisir l'une de ses îles";
         case ErrorCode::unexpected_apollo_island: return "pas de marqueur de prospérité pour ce joueur";
+        case ErrorCode::wrong_god: return "ce dieu ne permet pas cette action";
+        case ErrorCode::bad_unit_count: return "nombre d'unités invalide pour ce tour";
+        case ErrorCode::not_enough_gold: return "pas assez de PO";
+        case ErrorCode::fleet_limit: return "8 flottes au maximum";
+        case ErrorCode::troop_limit: return "8 troupes au maximum";
+        case ErrorCode::priest_pool_empty: return "plus de Prêtres";
+        case ErrorCode::not_a_sea: return "ce n'est pas une case de mer";
+        case ErrorCode::forbidden_sea: return "aucune flotte ne peut accoster sur cette case";
+        case ErrorCode::not_near_own_island: return "la case n'est pas voisine d'une île du joueur";
+        case ErrorCode::several_attacked_seas: return "on n'attaque qu'une case à la fois en recrutant";
+        case ErrorCode::not_your_island: return "cette île n'est pas au joueur";
+        case ErrorCode::foreign_troops: return "l'île porte des troupes adverses";
+        case ErrorCode::slot_not_free: return "cet emplacement n'est pas libre";
+        case ErrorCode::metropolis_island_needed: return "4 bâtiments réunis : indiquer l'île Métropole";
+        case ErrorCode::nothing_to_remove: return "aucune Métropole à créer : rien à retirer";
+        case ErrorCode::bad_removal: return "bâtiments à retirer invalides";
+        case ErrorCode::ambiguous_removal: return "plusieurs bâtiments d'un même type : indiquer lesquels retirer";
+        case ErrorCode::metropolis_island_taken: return "il faut choisir une île sans Métropole";
+        case ErrorCode::wrong_metropolis_count: return "mauvais nombre de Métropoles à placer";
     }
     return "erreur inconnue";
 }

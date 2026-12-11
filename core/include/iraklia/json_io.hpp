@@ -22,8 +22,11 @@ namespace iraklia {
 [[nodiscard]] std::expected<Board, std::string> board_from_json(const nlohmann::json& data);
 [[nodiscard]] std::expected<Board, std::string> load_board(const std::filesystem::path& file);
 
-/// Décode une action au format du protocole (`{"_": "PlaceBid", ...}`).
-[[nodiscard]] std::expected<Action, std::string> action_from_json(const nlohmann::json& data);
+/// Décode une action au format du protocole (`{"_": "PlaceBid", ...}`). Le plateau sert à
+/// transformer les cases `[x, y]` en indices de mer ; une case qui n'est pas de la mer devient
+/// `kNoSea`, que le moteur refuse (comme le moteur Python refuse la case).
+[[nodiscard]] std::expected<Action, std::string> action_from_json(const Board& board,
+                                                                  const nlohmann::json& data);
 
 [[nodiscard]] nlohmann::json event_to_json(const Event& event);
 [[nodiscard]] nlohmann::json snapshot(const Board& board, const State& state);

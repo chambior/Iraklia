@@ -21,12 +21,23 @@ from pathlib import Path
 from typing import Any
 
 from iraklia.board import load_map
-from iraklia.cards import ALL_CREATURES, MAIN_GODS, Creature, God
+from iraklia.cards import ALL_CREATURES, MAIN_GODS, Building, Creature, God
 from iraklia.cycle import arrange_gods, refresh_creatures
-from iraklia.engine import EndTurn, IllegalAction, PlaceBid, apply, new_game
-from iraklia.events import Event, OfferingsPaid
+from iraklia.engine import Action, EndTurn, IllegalAction, PlaceBid, apply, new_game
+from iraklia.events import BattleStarted, Event, OfferingsPaid
+from iraklia.hexgrid import Hex
+from iraklia.moves import (
+    BASIC_BUILDINGS,
+    GOD_BUILDING,
+    Build,
+    RecruitFleets,
+    RecruitPhilosophers,
+    RecruitPriests,
+    RecruitTroops,
+)
+from iraklia.queries import owned_islands
 from iraklia.serial import to_data
-from iraklia.slots import with_metropolis
+from iraklia.slots import has_metropolis, with_building, with_metropolis
 from iraklia.state import GameState, Phase
 
 DATA = Path(__file__).parents[2] / "core" / "tests" / "data"
@@ -133,6 +144,111 @@ def _random_end_turn(state: GameState, rng: random.Random, sloppy: bool) -> EndT
     return EndTurn(player, island)
 
 
+def _enemy_fleets(state: GameState, player: int) -> set[Hex]:
+    return {pos for pos, (owner, _) in state.fleets.items() if owner != player}
+
+
+def _random_recruit_fleets(
+    state: GameState, player: int, rng: random.Random, sloppy: bool
+) -> Action:
+    enemy = _enemy_fleets(state, player)
+    land = state.board.land
+    near = sorted(
+        (
+            pos
+            for pos in state.board.sea
+            if pos not in enemy
+            and any(state.island_owner.get(land.get(n, 0)) == player for n in pos.neighbors())
+        ),
+        key=lambda h: (h.x, h.y),
+    )
+    seas = [rng.choice(near) for _ in range(rng.choice([1, 1, 2, 3, 4]))] if near else []
+    if sloppy and rng.random() < 0.4:
+        anywhere = sorted(state.board.sea - enemy, key=lambda h: (h.x, h.y))
+        kind = rng.random()
+        del seas[3:]  # une action porte 4 cases au plus
+        if kind < 0.6:
+            seas.append(rng.choice(anywhere))  # souvent trop loin de ses îles
+        elif kind < 0.8:
+            seas.append(rng.choice(sorted(land, key=lambda h: (h.x, h.y))))  # de la terre
+    return RecruitFleets(player, tuple(seas))
+
+
+def _random_build(
+    state: GameState, player: int, god: God, rng: random.Random, sloppy: bool
+) -> Build:
+    owned = owned_islands(state, player)
+    island = (
+        rng.choice(owned) if owned and not (sloppy and rng.random() < 0.1) else rng.randrange(1, 16)
+    )
+    size = len(state.board.islands[island].tiles) if island in state.board.islands else 1
+    slot = rng.randrange(size) if not (sloppy and rng.random() < 0.1) else rng.randrange(0, 6)
+    # Les Métropoles : on prévoit l'effet pour fournir `metropolis_island` et, parfois, `remove`.
+    after = dict(state.buildings)
+    if island in after and 0 <= slot < len(after[island]):
+        slots = list(after[island])
+        slots[slot] = GOD_BUILDING.get(god)
+        after[island] = tuple(slots)
+    sites = {
+        kind: [(i, s) for i in owned for s, b in enumerate(after[i]) if b is kind]
+        for kind in BASIC_BUILDINGS
+    }
+    complete = all(sites.values())
+    metropolis = rng.choice(owned) if owned and (complete or rng.random() < 0.3) else None
+    remove: tuple[tuple[int, int], ...] = ()
+    if complete and (rng.random() < 0.5 or any(len(v) > 1 for v in sites.values())):
+        remove = tuple(rng.choice(v) for v in sites.values())
+    elif sloppy and rng.random() < 0.1:
+        remove = ((island, slot),) * rng.choice([1, 4])
+    return Build(player, island, slot, metropolis, remove)
+
+
+def _random_philosophers(
+    state: GameState, player: int, rng: random.Random, sloppy: bool
+) -> RecruitPhilosophers:
+    count = rng.choice([1, 1, 2]) if not (sloppy and rng.random() < 0.1) else rng.choice([0, 3])
+    owned = owned_islands(state, player)
+    triggers = (state.player(player).philosophers + count) // 4
+    free = [i for i in owned if not has_metropolis(state.buildings[i])]
+    islands = tuple(rng.choice(free or owned or [1]) for _ in range(triggers))
+    if sloppy and rng.random() < 0.15:
+        islands = islands + (rng.randrange(1, 16),) if rng.random() < 0.5 else ()
+    return RecruitPhilosophers(player, count, islands)
+
+
+def _random_action(state: GameState, rng: random.Random, sloppy: bool, attempts: int) -> Action:
+    """Un coup du tour d'actions : le plus souvent celui du dieu, sinon on termine le tour."""
+    player, god = state.action_order[state.action_cursor]
+    if god is God.APOLLO or attempts >= 4 or rng.random() < 0.3:
+        return _random_end_turn(state, rng, sloppy)
+    if sloppy and rng.random() < 0.05:  # un coup d'un autre dieu
+        god = rng.choice(MAIN_GODS)
+    owned = owned_islands(state, player)
+    action: Action
+    if god is God.POSEIDON and rng.random() < 0.7:
+        action = _random_recruit_fleets(state, player, rng, sloppy)
+        if isinstance(action, RecruitFleets):  # pas de combat : ce n'est pas encore porté
+            try:
+                _, events = apply(state, action, random.Random(0))
+            except IllegalAction:
+                return action
+            if any(isinstance(e, BattleStarted) for e in events):
+                return _random_end_turn(state, rng, sloppy)
+        return action
+    if god is God.ARES and rng.random() < 0.7:
+        islands = [rng.choice(owned or [1]) for _ in range(rng.choice([1, 1, 2, 3, 4]))]
+        if sloppy and rng.random() < 0.3:
+            del islands[3:]
+            islands.append(rng.randrange(0, 18))
+        return RecruitTroops(player, tuple(islands))
+    if god is God.ZEUS and rng.random() < 0.7:
+        count = rng.choice([1, 1, 2]) if not (sloppy and rng.random() < 0.1) else rng.choice([0, 3])
+        return RecruitPriests(player, count)
+    if god is God.ATHENA and rng.random() < 0.5:
+        return _random_philosophers(state, player, rng, sloppy)
+    return _random_build(state, player, god, rng, sloppy)
+
+
 def play(
     players: int,
     seed: int,
@@ -158,13 +274,18 @@ def play(
         return state.phase is not Phase.FINISHED and state.cycle <= cycles
 
     failures = 0
+    attempts = 0  # coups tentés pendant le tour d'actions en cours
+    turn_key: tuple[int, int] | None = None
     while running():
+        if state.phase is Phase.ACTIONS and turn_key != (state.cycle, state.action_cursor):
+            turn_key, attempts = (state.cycle, state.action_cursor), 0
         if state.phase is Phase.OFFERINGS:
-            action: PlaceBid | EndTurn = _random_bid(state, chooser)
+            action: Action = _random_bid(state, chooser)
             if failures > 25:  # garantit la fin de la phase
                 action = PlaceBid(action.player, God.APOLLO, 0)
         else:
-            action = _random_end_turn(state, chooser, sloppy=failures <= 25)
+            action = _random_action(state, chooser, failures <= 25, attempts)
+            attempts += 1
         try:
             state, events = apply(state, action, rng)
         except IllegalAction:
@@ -303,6 +424,289 @@ def _single_island(player: int) -> Callable[[GameState], GameState]:
     return setup
 
 
+def _stocked(
+    missing: int, duplicates: bool = False, philosophers: int = 0, gold: int = 40
+) -> Callable[[GameState], GameState]:
+    """Chaque joueur a trois des quatre types de bâtiments (celui d'indice `missing + joueur`
+    manque), `duplicates` ajoute un second Port ; de l'or et des Philosophes pour tester les
+    Métropoles."""
+
+    def setup(state: GameState) -> GameState:
+        buildings = dict(state.buildings)
+        players = []
+        for p in state.players:
+            kinds = [k for n, k in enumerate(BASIC_BUILDINGS) if n != (missing + p.id) % 4]
+            if duplicates:
+                kinds.append(Building.PORT)
+            cells = [
+                (i, s)
+                for i in owned_islands(state, p.id)
+                for s in range(len(buildings[i]))
+                if buildings[i][s] is None
+            ]
+            for kind, (island, slot) in zip(kinds, cells, strict=False):
+                buildings[island] = with_building(buildings[island], slot, kind)
+            players.append(replace(p, gold=gold, philosophers=philosophers))
+        return replace(state, buildings=buildings, players=tuple(players))
+
+    return setup
+
+
+# --- scénarios scriptés ------------------------------------------------------------------------
+# Des coups précis joués depuis une position préparée : les cas limites que le hasard atteint
+# rarement (limites d'unités, Métropoles ambiguës, troupes adverses...). Python reste la référence.
+
+
+def _acting(
+    order: list[tuple[int, God]],
+    gold: int = 100,
+    fix: Callable[[GameState], GameState] | None = None,
+) -> Callable[[GameState], GameState]:
+    """Phase d'actions avec cet ordre de jeu ; chaque joueur a `gold` PO ; `fix` retouche l'état."""
+
+    def setup(state: GameState) -> GameState:
+        players = tuple(replace(p, gold=gold) for p in state.players)
+        state = replace(
+            state,
+            players=players,
+            phase=Phase.ACTIONS,
+            action_order=tuple(order),
+            action_cursor=0,
+            turn_order=(),
+            bids={},
+            apollo_order=(),
+            displaced=None,
+        )
+        return fix(state) if fix else state
+
+    return setup
+
+
+Script = tuple[Callable[[GameState], GameState], Callable[[GameState], list[Action]]]
+
+
+def _sea_next_to(state: GameState, player: int, count: int) -> list[Hex]:
+    """`count` cases de mer libres, voisines d'une île du joueur."""
+    mine = set(owned_islands(state, player))
+    cells = sorted(
+        (
+            pos
+            for pos in state.board.sea
+            if pos not in state.fleets
+            and any(state.board.land.get(n) in mine for n in pos.neighbors())
+        ),
+        key=lambda h: (h.x, h.y),
+    )
+    return cells[:count]
+
+
+def _script_fleet_limit() -> tuple[
+    Callable[[GameState], GameState], Callable[[GameState], list[Action]]
+]:
+    def fix(state: GameState) -> GameState:
+        seas = _sea_next_to(state, 1, 3) + sorted(state.fleets, key=lambda h: (h.x, h.y))[:3]
+        fleets = {pos: owner for pos, owner in state.fleets.items() if owner[0] != 1}
+        fleets.update({pos: (1, 2) for pos in seas[:3]})  # 6 flottes
+        return replace(state, fleets=fleets)
+
+    def actions(state: GameState) -> list[Action]:
+        seas = _sea_next_to(state, 1, 3)
+        return [
+            RecruitFleets(1, (seas[0], seas[1], seas[2])),  # 9 flottes : refusé
+            RecruitFleets(1, (seas[0], seas[1])),  # 8 : accepté
+            RecruitFleets(1, (seas[2],)),  # 9 : refusé
+        ]
+
+    return _acting([(1, God.POSEIDON), (2, God.ARES)], fix=fix), actions
+
+
+def _script_troop_limit() -> tuple[
+    Callable[[GameState], GameState], Callable[[GameState], list[Action]]
+]:
+    def fix(state: GameState) -> GameState:
+        troops = {i: o for i, o in state.troops.items() if o[0] != 1}
+        for island in owned_islands(state, 1)[:2]:
+            troops[island] = (1, 3)  # 6 troupes
+        return replace(state, troops=troops)
+
+    def actions(state: GameState) -> list[Action]:
+        a, b = owned_islands(state, 1)[:2]
+        return [
+            RecruitTroops(1, (a, a, b)),  # 9 : refusé
+            RecruitTroops(1, (a, b)),  # 8 : accepté
+            RecruitTroops(1, (b,)),  # 9 : refusé
+        ]
+
+    return _acting([(1, God.ARES), (2, God.ZEUS)], fix=fix), actions
+
+
+def _script_priest_pool() -> tuple[
+    Callable[[GameState], GameState], Callable[[GameState], list[Action]]
+]:
+    def fix(state: GameState) -> GameState:
+        players = tuple(replace(p, priests=[0, 6, 6, 3, 0][p.id - 1]) for p in state.players)
+        return replace(state, players=players)
+
+    def actions(state: GameState) -> list[Action]:
+        # il reste 1 Prêtre dans la réserve
+        return [RecruitPriests(1, 2), RecruitPriests(1, 1), RecruitPriests(1, 1)]
+
+    return _acting([(1, God.ZEUS), (2, God.POSEIDON)], fix=fix), actions
+
+
+def _script_foreign_troops() -> tuple[
+    Callable[[GameState], GameState], Callable[[GameState], list[Action]]
+]:
+    def fix(state: GameState) -> GameState:
+        island = owned_islands(state, 1)[0]
+        return replace(state, troops={**state.troops, island: (2, 1)})
+
+    def actions(state: GameState) -> list[Action]:
+        island = owned_islands(state, 1)[0]
+        other = owned_islands(state, 1)[1]
+        return [RecruitTroops(1, (island,)), RecruitTroops(1, (other,))]
+
+    return _acting([(1, God.ARES), (2, God.ZEUS)], fix=fix), actions
+
+
+def _with_buildings(state: GameState, layout: dict[tuple[int, int], Building | None]) -> GameState:
+    """`layout` : (île, emplacement) -> bâtiment ; `None` pose une Métropole sur l'île."""
+    buildings = dict(state.buildings)
+    for (island, slot), kind in layout.items():
+        if kind is None:
+            buildings[island] = with_metropolis(buildings[island])
+        else:
+            buildings[island] = with_building(buildings[island], slot, kind)
+    return replace(state, buildings=buildings)
+
+
+def _owning(state: GameState, player: int, islands: list[int]) -> GameState:
+    """Le joueur possède exactement ces îles (les autres redeviennent neutres)."""
+    owners = {
+        i: (player if i in islands else (0 if o == player else o))
+        for i, o in state.island_owner.items()
+    }
+    return replace(state, island_owner=owners)
+
+
+def _script_metropolis_taken() -> Script:
+    """Joueur 4 : l'île 4 a déjà une Métropole, l'île 8 non. Athéna complète les 4 types."""
+    port, fort, temple = Building.PORT, Building.FORTRESS, Building.TEMPLE
+
+    def fix(state: GameState) -> GameState:
+        state = _owning(state, 4, [4, 5, 8])
+        return _with_buildings(state, {(4, 0): None, (4, 2): port, (4, 3): fort, (5, 0): temple})
+
+    def actions(state: GameState) -> list[Action]:
+        every = ((4, 2), (4, 3), (5, 0), (5, 1))
+        return [
+            Build(4, 5, 1, 4),  # l'île 4 a une Métropole et l'île 8 est libre : refusé
+            Build(4, 5, 1, 4, every),  # idem avec les retraits indiqués
+            Build(4, 5, 1, None),  # 4 types réunis : où poser la Métropole ?
+            Build(4, 5, 1, 1),  # l'île 1 n'est pas au joueur
+            Build(4, 5, 1, 8),  # accepté
+            Build(4, 5, 1, 8, every),  # plus de Métropole à créer : rien à retirer
+        ]
+
+    return _acting([(4, God.ATHENA), (2, God.ZEUS)], fix=fix), actions
+
+
+def _script_metropolis_overwrite() -> Script:
+    """Toutes les îles du joueur ont déjà une Métropole : la nouvelle écrase l'ancienne."""
+    port, fort, temple = Building.PORT, Building.FORTRESS, Building.TEMPLE
+
+    def fix(state: GameState) -> GameState:
+        state = _owning(state, 4, [4, 11])
+        return _with_buildings(
+            state, {(4, 0): None, (4, 2): port, (4, 3): fort, (11, 0): None, (11, 2): temple}
+        )
+
+    def actions(state: GameState) -> list[Action]:
+        return [
+            Build(4, 11, 1, 4),  # emplacement 1 bloqué par la Métropole
+            Build(4, 11, 3, 4),  # accepté : rien ne change côté Métropoles
+        ]
+
+    return _acting([(4, God.ATHENA), (2, God.ZEUS)], fix=fix), actions
+
+
+def _script_removal() -> Script:
+    port, fort, temple = Building.PORT, Building.FORTRESS, Building.TEMPLE
+
+    def fix(state: GameState) -> GameState:
+        # joueur 1 : îles 6 (3 emplacements) et 7 (2) ; Port en double, Athéna ajoute l'Université
+        layout: dict[tuple[int, int], Building | None] = {
+            (6, 0): port,
+            (6, 1): fort,
+            (7, 0): temple,
+            (7, 1): port,
+            (11, 0): Building.UNIVERSITY,  # chez le joueur 2 : on ne peut pas la retirer
+        }
+        return _with_buildings(state, layout)
+
+    def actions(state: GameState) -> list[Action]:
+        a, b = 6, 7
+        return [
+            Build(1, a, 2, b),  # deux Ports : indiquer lesquels retirer
+            Build(1, a, 2, b, ((a, 0), (a, 1), (b, 0), (b, 0))),  # deux fois la même case
+            Build(1, a, 2, b, ((a, 0), (a, 1), (b, 0), (b, 2))),  # emplacement inexistant
+            Build(1, a, 2, b, ((a, 0), (a, 1), (b, 0))),  # 3 emplacements seulement
+            Build(1, a, 2, b, ((a, 0), (a, 1), (b, 0), (11, 0))),  # bâtiment d'un autre joueur
+            Build(1, a, 2, b, ((a, 0), (a, 1), (b, 0), (a, 3))),  # emplacement inexistant
+            Build(1, a, 2, b, ((a, 0), (a, 1), (b, 0), (a, 2))),  # accepté
+            Build(1, a, 0, None, ((a, 0),)),  # pas de Métropole à créer : rien à retirer
+            Build(1, b, 1, a),  # emplacement 1 de l'île 7, bloqué par la Métropole
+            Build(1, a, 0, b),  # accepté : 4 types non réunis, l'île de la Métropole est ignorée
+        ]
+
+    return _acting([(1, God.ATHENA), (2, God.ZEUS)], fix=fix), actions
+
+
+SCRIPTS: list[
+    tuple[int, int, Callable[[GameState], GameState], Callable[[GameState], list[Action]]]
+] = [
+    (5, 61, *_script_fleet_limit()),
+    (5, 62, *_script_troop_limit()),
+    (5, 63, *_script_priest_pool()),
+    (5, 64, *_script_foreign_troops()),
+    (5, 65, *_script_metropolis_taken()),
+    (5, 66, *_script_metropolis_overwrite()),
+    (5, 67, *_script_removal()),
+]
+
+
+def play_script(
+    players: int,
+    seed: int,
+    setup: Callable[[GameState], GameState],
+    actions: Callable[[GameState], list[Action]],
+) -> dict[str, Any]:
+    rng = RecordingRandom(seed)
+    state, _ = new_game(load_map(players), rng)
+    state = setup(state)
+    rng.draws = []
+    trace: dict[str, Any] = {"players": players, "seed": seed, "from_snapshot": True}
+    trace["initial"] = {"state": snapshot(state), "events": []}
+    trace["steps"] = []
+    for action in actions(state):
+        try:
+            state, events = apply(state, action, rng)
+        except IllegalAction:
+            trace["steps"].append({"action": to_data(action), "ok": False})
+            continue
+        trace["steps"].append(
+            {
+                "action": to_data(action),
+                "ok": True,
+                "events": [event_data(e) for e in events],
+                "state": snapshot(state),
+            }
+        )
+    trace["draws"] = rng.draws
+    trace["final_phase"] = state.phase.value
+    return trace
+
+
 GAME_SCENARIOS: list[tuple[int, int, int, Callable[[GameState], GameState] | None]] = [
     *((players, seed, 4, None) for players in (2, 3, 4, 5) for seed in (11, 12)),
     (5, 21, 3, _with_metropolises({3: 2})),  # victoire à la fin du premier cycle
@@ -316,11 +720,29 @@ GAME_SCENARIOS: list[tuple[int, int, int, Callable[[GameState], GameState] | Non
     (2, 24, 3, _with_metropolises({1: 3}, owned_only=False)),  # 3 Métropoles à 2 joueurs
     (2, 25, 3, _with_metropolises({1: 2})),  # 2 Métropoles ne suffisent pas à 2 joueurs
     (5, 26, 3, _single_island(1)),  # une seule île : Apollon rapporte 4 PO
+    # positions préparées pour les Métropoles (graines choisies : plusieurs Métropoles, retraits
+    # précisés, refus variés) : (joueurs, graine, doublons de Port, Philosophes)
+    *(
+        (players, seed, 3, _stocked(seed % 4, duplicates, philosophers, 12 if philosophers else 40))
+        for players, seed, duplicates, philosophers in [
+            (5, 103, True, 3),
+            (5, 103, False, 3),
+            (5, 123, True, 3),
+            (5, 112, False, 0),
+            (4, 110, False, 3),
+            (5, 125, False, 0),
+            (4, 128, True, 0),
+            (3, 113, True, 0),
+            (2, 127, True, 3),
+            (5, 127, False, 3),
+        ]
+    ),
 ]
 
 
 def build_games() -> str:
     traces = [play(*scenario) for scenario in GAME_SCENARIOS]
+    traces += [play_script(*script) for script in SCRIPTS]
     return json.dumps(traces, sort_keys=True, separators=(",", ":")) + "\n"
 
 

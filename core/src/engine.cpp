@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
+#include <span>
 
 #include "iraklia/cycle.hpp"
 #include "iraklia/queries.hpp"
@@ -146,6 +148,292 @@ ErrorCode place_bid(State& state, const PlaceBid& a, S& sink) {
     return ErrorCode::ok;
 }
 
+// --- recruter et construire ------------------------------------------------------------------
+
+constexpr std::array<std::uint8_t, 4> kFleetPrices{0, 1, 2, 3};
+constexpr std::array<std::uint8_t, 4> kTroopPrices{0, 2, 3, 4};
+constexpr std::array<std::uint8_t, 2> kPriestPrices{0, 4};
+constexpr std::array<std::uint8_t, 2> kPhilosopherPrices{0, 4};
+constexpr unsigned kMaxFleets = 8;
+constexpr unsigned kMaxTroops = 8;
+constexpr std::uint8_t kBuildCost = 2;
+constexpr unsigned kPriestPool = 16;
+constexpr std::array<Building, 4> kBasicBuildings{Building::port, Building::fortress,
+                                                  Building::temple, Building::university};
+
+/// Le joueur dont c'est le tour d'actions, et son dieu (ou l'erreur : phase, combat, joueur).
+struct Acting {
+    ErrorCode error = ErrorCode::ok;
+    God god = God::apollo;
+};
+
+Acting acting_god(const State& state, PlayerId player) {
+    if (state.phase != Phase::actions) return {ErrorCode::not_actions_phase};
+    if (state.battle.kind != BattleKind::none) return {ErrorCode::battle_in_progress};
+    const ActionSlot slot = state.action_order[state.action_cursor];
+    if (player != slot.player) return {ErrorCode::wrong_player};
+    return {ErrorCode::ok, slot.god};
+}
+
+/// Prix de `count` unités quand `already` ont déjà été recrutées ce tour ; `cost < 0` si refusé.
+template <std::size_t N>
+std::optional<std::uint8_t> unit_price(const std::array<std::uint8_t, N>& prices, unsigned already,
+                                       unsigned count) {
+    if (count < 1 || already + count > N) return std::nullopt;
+    unsigned total = 0;
+    for (unsigned i = already; i < already + count; ++i) total += prices[i];
+    return static_cast<std::uint8_t>(total);
+}
+
+unsigned units_in_play(std::span<const UnitStack> stacks, PlayerId player) {
+    unsigned total = 0;
+    for (const UnitStack& stack : stacks) {
+        if (stack.owner() == player) total += stack.count();
+    }
+    return total;
+}
+
+bool owns_island(const State& state, PlayerId player, IslandId island) {
+    return island > 0 && island < kMaxIslands && state.island_owner[island] == player;
+}
+
+void spend(State& state, PlayerId player, std::uint8_t cost) {
+    state.player(player).gold = static_cast<std::uint16_t>(state.player(player).gold - cost);
+}
+
+template <EventSink S>
+ErrorCode recruit_fleets(const Board& board, State& state, const RecruitFleets& a, S& sink) {
+    const Acting who = acting_god(state, a.player);
+    if (who.error != ErrorCode::ok) return who.error;
+    if (who.god != God::poseidon) return ErrorCode::wrong_god;
+    const auto cost = unit_price(kFleetPrices, state.turn.recruited, static_cast<unsigned>(a.seas.size()));
+    if (!cost) return ErrorCode::bad_unit_count;
+    if (units_in_play(state.fleets, a.player) + a.seas.size() > kMaxFleets) return ErrorCode::fleet_limit;
+
+    bool attacks = false;
+    for (const SeaIndex sea : a.seas) {
+        if (sea >= board.sea.size()) return ErrorCode::not_a_sea;
+        if (sea == state.kraken) return ErrorCode::forbidden_sea;
+        IRAKLIA_ASSERT(state.figurines.empty());  // rivage d'un Polyphème : créatures, jalon 3
+        bool near_own_island = false;
+        for (const Hex& neighbour : board.sea[sea].neighbors()) {
+            if (owns_island(state, a.player, board.island_at(neighbour))) near_own_island = true;
+        }
+        if (!near_own_island) return ErrorCode::not_near_own_island;
+        const UnitStack stack = state.fleets[sea];
+        if (!stack.empty() && stack.owner() != a.player) {
+            for (const SeaIndex other : a.seas) {
+                if (other != a.seas[0]) return ErrorCode::several_attacked_seas;
+            }
+            attacks = true;
+        }
+    }
+    if (*cost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
+    if (attacks) return ErrorCode::not_implemented;  // recruter sur une mer occupée : combats, jalon 2b
+
+    for (const SeaIndex sea : a.seas) {
+        const std::uint8_t count = state.fleets[sea].count();
+        state.fleets[sea] = UnitStack(a.player, static_cast<std::uint8_t>(count + 1));
+    }
+    spend(state, a.player, *cost);
+    state.turn.recruited = static_cast<std::uint8_t>(state.turn.recruited + a.seas.size());
+    emit(sink, Recruited{a.player, Unit::fleet, static_cast<std::uint8_t>(a.seas.size()), *cost});
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode recruit_troops(State& state, const RecruitTroops& a, S& sink) {
+    const Acting who = acting_god(state, a.player);
+    if (who.error != ErrorCode::ok) return who.error;
+    if (who.god != God::ares) return ErrorCode::wrong_god;
+    const auto cost = unit_price(kTroopPrices, state.turn.recruited, static_cast<unsigned>(a.islands.size()));
+    if (!cost) return ErrorCode::bad_unit_count;
+    if (units_in_play(state.troops, a.player) + a.islands.size() > kMaxTroops) return ErrorCode::troop_limit;
+    for (const IslandId island : a.islands) {
+        if (!owns_island(state, a.player, island)) return ErrorCode::not_your_island;
+        const UnitStack stack = state.troops[island];
+        if (!stack.empty() && stack.owner() != a.player) return ErrorCode::foreign_troops;
+    }
+    if (*cost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
+
+    for (const IslandId island : a.islands) {
+        const std::uint8_t count = state.troops[island].count();
+        state.troops[island] = UnitStack(a.player, static_cast<std::uint8_t>(count + 1));
+    }
+    spend(state, a.player, *cost);
+    state.turn.recruited = static_cast<std::uint8_t>(state.turn.recruited + a.islands.size());
+    emit(sink, Recruited{a.player, Unit::troop, static_cast<std::uint8_t>(a.islands.size()), *cost});
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode recruit_priests(State& state, const RecruitPriests& a, S& sink) {
+    const Acting who = acting_god(state, a.player);
+    if (who.error != ErrorCode::ok) return who.error;
+    if (who.god != God::zeus) return ErrorCode::wrong_god;
+    const auto cost = unit_price(kPriestPrices, state.turn.recruited, a.count);
+    if (!cost) return ErrorCode::bad_unit_count;
+    unsigned taken = 0;
+    for (PlayerId id = 1; id <= state.player_count; ++id) taken += state.player(id).priests;
+    if (taken + a.count > kPriestPool) return ErrorCode::priest_pool_empty;
+    if (*cost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
+
+    spend(state, a.player, *cost);
+    state.player(a.player).priests = static_cast<std::uint8_t>(state.player(a.player).priests + a.count);
+    state.turn.recruited = static_cast<std::uint8_t>(state.turn.recruited + a.count);
+    emit(sink, Recruited{a.player, Unit::priest, a.count, *cost});
+    return ErrorCode::ok;
+}
+
+using Buildings = std::array<std::array<Building, kMaxSlots>, kMaxIslands>;
+
+bool has_metropolis(const std::array<Building, kMaxSlots>& slots) {
+    return std::ranges::find(slots, Building::metropolis) != slots.end();
+}
+
+bool slot_is_free(const Board& board, const Buildings& buildings, IslandId island, unsigned slot) {
+    if (slot >= board.islands[island].size) return false;
+    if (buildings[island][slot] != Building::none) return false;
+    // l'emplacement 1 est pris par la Métropole qui occupe aussi l'emplacement 0
+    return !(slot == 1 && buildings[island][0] == Building::metropolis);
+}
+
+/// Pose une Métropole sur `island` dans `buildings` (copie de travail). Elle écrase les
+/// emplacements 0 et 1. Si l'île en a déjà une : il faut une autre île du joueur sans Métropole ;
+/// s'il n'y en a pas, la nouvelle « écrase » l'ancienne et rien ne change.
+ErrorCode place_metropolis(const Board& board, const State& state, PlayerId player, IslandId island,
+                           Buildings& buildings) {
+    if (!owns_island(state, player, island)) return ErrorCode::not_your_island;
+    if (has_metropolis(buildings[island])) {
+        for (const IslandId other : board.island_ids) {
+            if (state.island_owner[other] == player && !has_metropolis(buildings[other])) {
+                return ErrorCode::metropolis_island_taken;
+            }
+        }
+        return ErrorCode::ok;
+    }
+    buildings[island][0] = Building::metropolis;
+    if (board.islands[island].size >= 2) buildings[island][1] = Building::none;
+    return ErrorCode::ok;
+}
+
+/// Si les 4 types sont réunis, les remplace par une Métropole sur `metropolis_island`.
+/// `buildings` est la disposition déjà modifiée ; elle n'est touchée qu'en cas de succès.
+ErrorCode finish_buildings(const Board& board, const State& state, PlayerId player, Buildings& buildings,
+                           IslandId metropolis_island, const SmallVec<SlotRef, 4>& remove, bool& created) {
+    created = false;
+    std::array<bool, 4> found{};
+    for (const IslandId island : board.island_ids) {
+        if (state.island_owner[island] != player) continue;
+        for (std::size_t kind = 0; kind < 4; ++kind) {
+            if (std::ranges::find(buildings[island], kBasicBuildings[kind]) != buildings[island].end()) {
+                found[kind] = true;
+            }
+        }
+    }
+    if (!std::ranges::all_of(found, [](bool f) { return f; })) {
+        return remove.empty() ? ErrorCode::ok : ErrorCode::nothing_to_remove;
+    }
+    if (metropolis_island == 0) return ErrorCode::metropolis_island_needed;
+
+    // un bâtiment de chaque type à retirer
+    std::array<SlotRef, 4> doomed{};
+    if (!remove.empty()) {
+        if (remove.size() != 4) return ErrorCode::bad_removal;
+        std::array<bool, 4> seen{};
+        for (std::size_t i = 0; i < 4; ++i) {
+            const SlotRef ref = remove[i];
+            if (!owns_island(state, player, ref.island) || ref.slot >= board.islands[ref.island].size) {
+                return ErrorCode::bad_removal;
+            }
+            const auto kind = std::ranges::find(kBasicBuildings, buildings[ref.island][ref.slot]);
+            if (kind == kBasicBuildings.end()) return ErrorCode::bad_removal;
+            seen[static_cast<std::size_t>(kind - kBasicBuildings.begin())] = true;
+            doomed[i] = ref;
+        }
+        if (!std::ranges::all_of(seen, [](bool f) { return f; })) return ErrorCode::bad_removal;
+    } else {
+        for (std::size_t kind = 0; kind < 4; ++kind) {
+            std::size_t sites = 0;
+            for (const IslandId island : board.island_ids) {
+                if (state.island_owner[island] != player) continue;
+                for (std::uint8_t slot = 0; slot < board.islands[island].size; ++slot) {
+                    if (buildings[island][slot] != kBasicBuildings[kind]) continue;
+                    if (++sites == 1) doomed[kind] = SlotRef{island, slot};
+                }
+            }
+            if (sites != 1) return ErrorCode::ambiguous_removal;
+        }
+    }
+    for (const SlotRef ref : doomed) buildings[ref.island][ref.slot] = Building::none;
+    if (const ErrorCode error = place_metropolis(board, state, player, metropolis_island, buildings);
+        error != ErrorCode::ok) {
+        return error;
+    }
+    created = true;
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode recruit_philosophers(const Board& board, State& state, const RecruitPhilosophers& a, S& sink) {
+    const Acting who = acting_god(state, a.player);
+    if (who.error != ErrorCode::ok) return who.error;
+    if (who.god != God::athena) return ErrorCode::wrong_god;
+    const auto cost = unit_price(kPhilosopherPrices, state.turn.recruited, a.count);
+    if (!cost) return ErrorCode::bad_unit_count;
+    const unsigned total = state.player(a.player).philosophers + a.count;
+    if (a.metropolis_islands.size() != total / 4) return ErrorCode::wrong_metropolis_count;  // chaque 4e : Métropole
+
+    Buildings buildings = state.buildings;
+    for (const IslandId island : a.metropolis_islands) {
+        if (const ErrorCode error = place_metropolis(board, state, a.player, island, buildings);
+            error != ErrorCode::ok) {
+            return error;
+        }
+    }
+    if (*cost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
+
+    spend(state, a.player, *cost);
+    state.player(a.player).philosophers = static_cast<std::uint8_t>(total % 4);
+    state.buildings = buildings;
+    state.turn.recruited = static_cast<std::uint8_t>(state.turn.recruited + a.count);
+    emit(sink, Recruited{a.player, Unit::philosopher, a.count, *cost});
+    for (const IslandId island : a.metropolis_islands) emit(sink, MetropolisCreated{a.player, island});
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode build(const Board& board, State& state, const Build& a, S& sink) {
+    const Acting who = acting_god(state, a.player);
+    if (who.error != ErrorCode::ok) return who.error;
+    Building building = Building::none;
+    switch (who.god) {
+        case God::poseidon: building = Building::port; break;
+        case God::ares: building = Building::fortress; break;
+        case God::zeus: building = Building::temple; break;
+        case God::athena: building = Building::university; break;
+        case God::apollo: return ErrorCode::wrong_god;
+    }
+    if (!owns_island(state, a.player, a.island)) return ErrorCode::not_your_island;
+    if (!slot_is_free(board, state.buildings, a.island, a.slot)) return ErrorCode::slot_not_free;
+
+    Buildings buildings = state.buildings;
+    buildings[a.island][a.slot] = building;
+    bool created = false;
+    if (const ErrorCode error =
+            finish_buildings(board, state, a.player, buildings, a.metropolis_island, a.remove, created);
+        error != ErrorCode::ok) {
+        return error;
+    }
+    if (kBuildCost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
+
+    spend(state, a.player, kBuildCost);
+    state.buildings = buildings;
+    emit(sink, Built{a.player, a.island, a.slot, building, kBuildCost});
+    if (created) emit(sink, MetropolisCreated{a.player, a.metropolis_island});
+    return ErrorCode::ok;
+}
+
 // --- actions, Apollon, fin de cycle ----------------------------------------------------------
 
 template <EventSink S>
@@ -264,6 +552,12 @@ ErrorCode apply(const Board& board, State& state, const Action& action, Rng& rng
     switch (action.kind()) {
         case ActionKind::place_bid: return place_bid(state, action.get<PlaceBid>(), sink);
         case ActionKind::end_turn: return end_turn(board, state, action.get<EndTurn>(), rng, sink);
+        case ActionKind::recruit_fleets: return recruit_fleets(board, state, action.get<RecruitFleets>(), sink);
+        case ActionKind::recruit_troops: return recruit_troops(state, action.get<RecruitTroops>(), sink);
+        case ActionKind::recruit_priests: return recruit_priests(state, action.get<RecruitPriests>(), sink);
+        case ActionKind::recruit_philosophers:
+            return recruit_philosophers(board, state, action.get<RecruitPhilosophers>(), sink);
+        case ActionKind::build: return build(board, state, action.get<Build>(), sink);
     }
     return ErrorCode::not_implemented;
 }

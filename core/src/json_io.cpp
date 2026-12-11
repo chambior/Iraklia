@@ -100,7 +100,19 @@ std::expected<Board, std::string> load_board(const std::filesystem::path& file) 
 
 // --- actions -------------------------------------------------------------------------------
 
-std::expected<Action, std::string> action_from_json(const json& data) {
+namespace {
+
+template <class Vec, class Convert>
+std::optional<Vec> list_of(const json& items, Convert convert) {
+    Vec out;
+    if (!items.is_array() || items.size() > Vec::capacity()) return std::nullopt;
+    for (const json& item : items) out.push_back(convert(item));
+    return out;
+}
+
+}  // namespace
+
+std::expected<Action, std::string> action_from_json(const Board& board, const json& data) {
     try {
         const std::string name = data.at("_").get<std::string>();
         if (name == "PlaceBid") {
@@ -113,6 +125,43 @@ std::expected<Action, std::string> action_from_json(const json& data) {
             const json& island = data.contains("apollo_island") ? data.at("apollo_island") : json();
             return Action::make(EndTurn{data.at("player").get<PlayerId>(),
                                         island.is_null() ? IslandId{0} : island.get<IslandId>()});
+        }
+        const auto player = [&] { return data.at("player").get<PlayerId>(); };
+        const auto island_list = [&](const char* key) {
+            return list_of<SmallVec<IslandId, 4>>(data.at(key), [](const json& j) { return j.get<IslandId>(); });
+        };
+        if (name == "RecruitFleets") {
+            const auto seas = list_of<SmallVec<SeaIndex, 4>>(data.at("seas"), [&](const json& j) {
+                const auto index = board.sea_index(Hex{j.at(0).get<std::int16_t>(), j.at(1).get<std::int16_t>()});
+                return index.value_or(kNoSea);
+            });
+            if (!seas) return std::unexpected("trop de cases de mer");
+            return Action::make(RecruitFleets{player(), *seas});
+        }
+        if (name == "RecruitTroops") {
+            const auto islands = island_list("islands");
+            if (!islands) return std::unexpected("trop d'îles");
+            return Action::make(RecruitTroops{player(), *islands});
+        }
+        if (name == "RecruitPriests") {
+            return Action::make(RecruitPriests{player(), data.value("count", std::uint8_t{1})});
+        }
+        if (name == "RecruitPhilosophers") {
+            const auto islands = list_of<SmallVec<IslandId, 2>>(
+                data.value("metropolis_islands", json::array()), [](const json& j) { return j.get<IslandId>(); });
+            if (!islands) return std::unexpected("trop de Métropoles");
+            return Action::make(RecruitPhilosophers{player(), data.value("count", std::uint8_t{1}), *islands});
+        }
+        if (name == "Build") {
+            const json none = nullptr;
+            const json& metropolis = data.contains("metropolis_island") ? data.at("metropolis_island") : none;
+            const auto remove = list_of<SmallVec<SlotRef, 4>>(
+                data.value("remove", json::array()), [](const json& j) {
+                    return SlotRef{j.at(0).get<IslandId>(), j.at(1).get<std::uint8_t>()};
+                });
+            if (!remove) return std::unexpected("trop d'emplacements à retirer");
+            return Action::make(Build{player(), data.at("island").get<IslandId>(), data.at("slot").get<std::uint8_t>(),
+                                      metropolis.is_null() ? IslandId{0} : metropolis.get<IslandId>(), *remove});
         }
         return std::unexpected("action non gérée : " + name);
     } catch (const json::exception& error) {
@@ -175,6 +224,20 @@ json event_to_json(const Event& event) {
             const auto e = event.get<ApolloIncome>();
             return {{"_", "ApolloIncome"}, {"player", e.player}, {"amount", e.amount},
                     {"prosperity_island", e.prosperity_island == 0 ? json(nullptr) : json(e.prosperity_island)}};
+        }
+        case EventKind::recruited: {
+            const auto e = event.get<Recruited>();
+            return {{"_", "Recruited"}, {"player", e.player}, {"unit", std::string(to_string(e.unit))},
+                    {"count", e.count}, {"cost", e.cost}};
+        }
+        case EventKind::built: {
+            const auto e = event.get<Built>();
+            return {{"_", "Built"}, {"player", e.player}, {"island", e.island}, {"slot", e.slot},
+                    {"building", std::string(to_string(e.building))}, {"cost", e.cost}};
+        }
+        case EventKind::metropolis_created: {
+            const auto e = event.get<MetropolisCreated>();
+            return {{"_", "MetropolisCreated"}, {"player", e.player}, {"island", e.island}};
         }
         case EventKind::turn_ended:
             return {{"_", "TurnEnded"}, {"player", event.get<TurnEnded>().player}};

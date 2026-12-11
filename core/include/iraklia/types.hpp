@@ -38,6 +38,9 @@ enum class Building : std::uint8_t { none, port, fortress, temple, university, m
 
 enum class Phase : std::uint8_t { offerings, actions, finished };
 
+/// Ce que recrute un dieu (événement `Recruited`).
+enum class Unit : std::uint8_t { fleet, troop, priest, philosopher };
+
 inline constexpr std::size_t kMaxBid = 20;  // plateau d'origine : cases 1 à 10 + « +10 »
 inline constexpr std::uint16_t kStartingGold = 5;
 
@@ -47,6 +50,7 @@ inline constexpr std::uint16_t kStartingGold = 5;
 [[nodiscard]] std::string_view to_string(Creature creature) noexcept;  // "none" pour Creature::none
 [[nodiscard]] std::string_view to_string(Building building) noexcept;
 [[nodiscard]] std::string_view to_string(Phase phase) noexcept;
+[[nodiscard]] std::string_view to_string(Unit unit) noexcept;
 
 [[nodiscard]] std::optional<God> god_from_string(std::string_view name) noexcept;
 [[nodiscard]] std::optional<Creature> creature_from_string(std::string_view name) noexcept;
