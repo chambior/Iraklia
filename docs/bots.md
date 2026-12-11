@@ -185,3 +185,23 @@ va dans le sens du principe « l'économie d'abord, empêcher les autres ensuite
   plus sont toujours celles dont tout le revenu vient des îles. Les taux par siège de l'arène sont
   donc des taux par position ; les comparaisons de bots, elles, sont faites sièges tournants.
 - Le bot qui connaît la menace reste un bot : les mesures sont bots contre bots, pas contre un humain.
+
+## Où on en est, et la suite
+
+Fait : arène, bots `random` / `heuristic` / `beam` / `look`, évaluation réglée par auto-jeu
+(`tuned-v3.json`), offrandes contextuelles. Les principes de jeu qui les guident sont dans
+`docs/strategy.md`. Pas de test contre un humain à ce jour.
+
+Reste à faire, dans l'ordre que je recommande :
+
+1. **Menaces militaires** : grosse armée, Pégase et conquête d'une cité adverse (dans l'évaluation
+   et dans le choix des coups) ; ne pas déplacer la flotte qui tient une corne en mer sans raison.
+2. **Voies de victoire multiples** : récompenser le fait d'en avoir plusieurs ouvertes, et la
+   menace de victoire en un tour d'un adversaire (Athéna : 2 Philosophes + 3 bâtiments).
+3. **Jouer contre un bot** avec le client existant (aucun bot n'est encore branché au serveur ;
+   `server/src/iraklia/bot.py` est l'ancien robot Python).
+4. **Évaluation par réseau de neurones**, entraînée sur le GPU à partir de parties de l'arène
+   (le C++ joue et enregistre, PyTorch entraîne, le C++ évalue le réseau exporté). À faire une fois
+   que les parties d'entraînement ressemblent à de vraies parties.
+5. Recommencer le réglage (`iraklia-tune`) après chaque changement de l'évaluation, sur les 4
+   formats (2 à 5 joueurs), et vérifier contre les versions précédentes (`tuned-v1/2/3`).
