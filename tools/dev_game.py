@@ -46,6 +46,9 @@ def main() -> None:
     parser.add_argument("--bots", type=int, default=4)
     parser.add_argument("--delay", type=float, default=0.6, help="pause des robots entre coups (s)")
     parser.add_argument("--no-client", action="store_true", help="ne pas lancer le client")
+    parser.add_argument("--replay", help="journal de partie (.jsonl) à rejouer jusqu'à --upto")
+    parser.add_argument("--upto", type=int, default=10**9, help="dernier coup rejoué (champ s)")
+    parser.add_argument("--seat", type=int, default=0, help="place gardée pour vous (rejeu)")
     parser.add_argument("--scenario", choices=["poseidon"], help="situation préparée : voir tools/dev_scenario_server.py")
     args = parser.parse_args()
 
@@ -59,7 +62,7 @@ def main() -> None:
     try:
         children.append(
             subprocess.Popen(
-                [str(python), *(["../tools/dev_scenario_server.py", "--scenario", args.scenario] if args.scenario
+                [str(python), *(["../tools/dev_scenario_server.py", "--replay", str(Path(args.replay).resolve()), "--upto", str(args.upto), "--seat", str(args.seat)] if args.replay else ["../tools/dev_scenario_server.py", "--scenario", args.scenario] if args.scenario
                                 else ["-m", "iraklia.server"]), "--port", str(args.port)],
                 cwd=ROOT / "server",
                 stdout=server_log,
