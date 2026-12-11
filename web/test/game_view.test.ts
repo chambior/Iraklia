@@ -49,6 +49,16 @@ describe("renderBoard avec une partie", () => {
     expect(svg.querySelectorAll("circle.horn")).toHaveLength(horns);
   });
 
+  it("plus de trois cornes sur une île : trois pastilles et le total, pas une rangée sans fin", () => {
+    const many = parseState({ ...raw, extra_prosperity: [[13, 27]] });
+    const svg = renderBoard(board, { view: many });
+    const island13 = board.islands.find((i) => i.id === 13)!;
+    const seaHorns = board.tiles.filter((t) => t.horn).length;
+    const otherIslands = board.islands.filter((i) => i.id !== 13).reduce((n, i) => n + Math.min(i.horns, 3), 0);
+    expect(svg.querySelectorAll("circle.horn")).toHaveLength(seaHorns + otherIslands + 3);
+    expect(svg.querySelector(".horn-total")!.textContent).toBe(String(island13.horns + 27));
+  });
+
   it("n'écrit pas de numéros d'îles en partie et entoure un combat", () => {
     expect(svg.querySelectorAll(".marks text")).toHaveLength(0);
     expect(svg.querySelectorAll("g.battle")).toHaveLength(0);

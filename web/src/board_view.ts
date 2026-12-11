@@ -82,7 +82,16 @@ function el<K extends keyof SVGElementTagNameMap>(
   return e;
 }
 
+export interface BoardHighlights {
+  tiles: Set<string>; // cases de mer, "x,y"
+  islands: Set<number>; // îles entières
+  selectedTile: string | null;
+  selectedIsland: number | null;
+}
+
 export interface BoardOptions {
+  /** Cases et îles à mettre en évidence (cliquables). */
+  highlights?: BoardHighlights;
   /** Montre le propriétaire de départ des îles (aperçu de la carte, hors partie). */
   showStartOwners?: boolean;
   /** État de la partie à dessiner (propriétaires, bâtiments, troupes, flottes, créatures). */
@@ -142,6 +151,8 @@ export function renderBoard(board: Board, options: BoardOptions = {}): SVGSVGEle
     }
   }
 
+  if (options.highlights) drawHighlights(svg, layout, options.highlights);
+
   const bordersG = el("g", { class: "borders", fill: "none", "stroke-linecap": "round", "pointer-events": "none" }, svg);
   for (const [id, segs] of layout.borders) {
     const owner = owners.get(id) ?? 0;
@@ -170,12 +181,37 @@ export function renderBoard(board: Board, options: BoardOptions = {}): SVGSVGEle
       const label = el("text", { x: c.x, y: c.y + 0.12, "text-anchor": "middle", "font-size": 0.38, fill: "#33290f" }, marksG);
       label.textContent = String(isl.id);
     }
-    const horns = isl.horns + (view?.extraProsperity.get(isl.id) ?? 0);
-    for (let i = 0; i < horns; i++) hornMark(marksG, c.x + (i - (horns - 1) / 2) * 0.4, c.y - 0.42);
+    hornFan(marksG, c.x, c.y - 0.42, isl.horns + (view?.extraProsperity.get(isl.id) ?? 0));
   }
 
   if (view) drawGame(svg, board, view, tilePos);
   return svg;
+}
+
+function drawHighlights(svg: SVGSVGElement, layout: Layout, hl: BoardHighlights): void {
+  const g = el("g", { class: "highlights", "pointer-events": "none" }, svg);
+  for (const t of layout.tiles) {
+    const key = `${t.tile.x},${t.tile.y}`;
+    const selected = hl.selectedTile === key || (t.tile.land && hl.selectedIsland === t.tile.island);
+    const lit = (t.tile.land ? hl.islands.has(t.tile.island) : hl.tiles.has(key)) || selected;
+    if (!lit) continue;
+    el(
+      "polygon",
+      {
+        points: t.corners.map((c) => `${c[0].toFixed(3)},${c[1].toFixed(3)}`).join(" "),
+        fill: selected ? "#ffd84d" : "#ffffff",
+        "fill-opacity": selected ? 0.35 : 0.22,
+        stroke: selected ? "#ffd84d" : "#ffffff",
+        "stroke-width": selected ? 0.1 : 0.06,
+        "stroke-dasharray": selected ? "" : "0.2 0.12",
+        class: selected ? "hl selected" : "hl",
+        "data-x": t.tile.x,
+        "data-y": t.tile.y,
+      },
+      g,
+    );
+    svg.querySelector(`polygon[data-x="${t.tile.x}"][data-y="${t.tile.y}"]`)?.setAttribute("data-clickable", "true");
+  }
 }
 
 type TilePos = Map<string, TileLayout>;
@@ -292,6 +328,16 @@ function ship(parent: Element, x: number, y: number, player: number, count: numb
   el("circle", { cx: x + 0.28, cy: y + 0.28, r: 0.17, fill: "#14100e" }, parent);
   const txt = el("text", { x: x + 0.28, y: y + 0.35, "text-anchor": "middle", "font-size": 0.22, fill: "#fff", "font-weight": "bold" }, parent);
   txt.textContent = String(count);
+}
+
+/** Cornes d'une île en éventail : trois au plus, la dernière porte le total au-delà. */
+export function hornFan(parent: Element, cx: number, cy: number, count: number): void {
+  const shown = Math.min(count, 3);
+  for (let i = 0; i < shown; i++) hornMark(parent, cx + (i - (shown - 1) / 2) * 0.4, cy);
+  if (count > 3) {
+    const t = el("text", { x: cx + 0.4, y: cy + 0.08, "text-anchor": "middle", "font-size": 0.26, "font-weight": "bold", fill: "#3a2a00", class: "horn-total" }, parent);
+    t.textContent = String(count);
+  }
 }
 
 /** Corne d'abondance : un petit lingot doré. */

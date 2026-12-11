@@ -12,7 +12,8 @@ export type ClientMessage =
   | { type: "get_board"; players: number }
   | { type: "join"; room: string; name: string; players: number; token?: string }
   | { type: "action"; action: EngineObject }
-  | { type: "get_state" };
+  | { type: "get_state" }
+  | { type: "legal_actions" };
 
 export type ServerMessage =
   | { type: "pong"; seq: number }
@@ -20,7 +21,8 @@ export type ServerMessage =
   | { type: "board"; board: unknown }
   | { type: "joined"; room: string; seat: number; token: string; seats: (string | null)[]; started: boolean }
   | { type: "lobby"; room: string; seats: (string | null)[]; started: boolean }
-  | { type: "update"; events: EngineObject[]; state: unknown };
+  | { type: "update"; events: EngineObject[]; state: unknown }
+  | { type: "legal"; player: number; actions: EngineObject[]; truncated: boolean };
 
 export class ProtocolError extends Error {}
 
@@ -96,6 +98,13 @@ export function decodeMessage(data: ArrayBuffer | Uint8Array): ServerMessage {
         seats: seatList(raw.seats, type),
         started: bool(raw, "started", type),
       };
+    case "legal": {
+      const actions = raw.actions;
+      if (!Array.isArray(actions) || !actions.every((a) => isRecord(a) && typeof a._ === "string")) {
+        throw new ProtocolError("legal : « actions » invalide");
+      }
+      return { type, player: int(raw, "player", type), actions: actions as EngineObject[], truncated: bool(raw, "truncated", type) };
+    }
     case "update": {
       const events = raw.events;
       if (!Array.isArray(events) || !events.every(isRecord)) throw new ProtocolError("update : « events » invalide");

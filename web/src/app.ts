@@ -1,11 +1,13 @@
 // Interface du jalon a : connexion, salon, aperçu de la carte. L'état de partie (jalon b) et les
 // actions (jalon c) s'ajouteront ici. Le client n'applique aucune règle : il affiche ce qu'il reçoit.
-import { type Board, BoardError, parseBoard } from "./board";
+import { LegalActions } from "./actions";
+import { type Board, BoardError, type Tile, parseBoard } from "./board";
 import { renderBoard } from "./board_view";
 import { Connection, type SocketFactory } from "./connection";
+import { ActionController } from "./interaction";
 import { renderPanels } from "./panels";
 import type { ServerMessage } from "./protocol";
-import { type GameView, StateError, parseState } from "./state";
+import { type GameView, StateError, currentPlayer, parseState } from "./state";
 import { saveSeat } from "./storage";
 
 export interface AppOptions {
@@ -31,6 +33,8 @@ export class App {
   private readonly seatsEl: HTMLElement;
   private readonly boardEl: HTMLElement;
   private readonly panelsEl: HTMLElement;
+  private readonly actionsEl: HTMLElement;
+  private readonly controller: ActionController;
   private readonly form: HTMLFormElement;
 
   constructor(
@@ -53,13 +57,18 @@ export class App {
       <ul class="seats"></ul>
       <div class="game">
         <main class="board-area"></main>
-        <aside class="side"></aside>
+        <aside class="side"><div class="act"></div><div class="info"></div></aside>
       </div>`;
     this.form = root.querySelector("form")!;
     this.status = root.querySelector(".status")!;
     this.seatsEl = root.querySelector(".seats")!;
     this.boardEl = root.querySelector(".board-area")!;
-    this.panelsEl = root.querySelector(".side")!;
+    this.panelsEl = root.querySelector(".side .info")!;
+    this.actionsEl = root.querySelector(".side .act")!;
+    this.controller = new ActionController(
+      (action) => this.conn?.send({ type: "action", action }),
+      () => this.redraw(),
+    );
     (this.form.elements.namedItem("url") as HTMLInputElement).value = options.defaultUrl;
     (this.form.elements.namedItem("players") as HTMLSelectElement).value = "5";
     this.form.addEventListener("submit", (e) => {
@@ -91,6 +100,8 @@ export class App {
     this.seatsEl.replaceChildren();
     this.boardEl.replaceChildren();
     this.panelsEl.replaceChildren();
+    this.actionsEl.replaceChildren();
+    this.controller.setLegal(null);
     this.board = null;
     this.view = null;
     this.seat = 0;
@@ -155,10 +166,16 @@ export class App {
           this.setStatus(`État illisible : ${e.message}`, true);
           break;
         }
-        this.redraw();
+        // Nouvel état : les anciens coups légaux ne valent plus ; on redemande si c'est à nous.
+        this.controller.setLegal(null);
+        if (this.seat > 0 && currentPlayer(this.view) === this.seat) this.conn?.send({ type: "legal_actions" });
+        break;
+      case "legal":
+        this.controller.setLegal(new LegalActions(msg.actions));
         break;
       case "error":
         this.setStatus(`Refusé par le serveur : ${msg.reason}`, true);
+        this.controller.unlock();
         break;
       case "pong":
         break;
@@ -168,8 +185,18 @@ export class App {
   /** Redessine plateau et panneaux avec la carte et l'état connus. */
   private redraw(): void {
     if (!this.board) return;
-    this.boardEl.replaceChildren(renderBoard(this.board, this.view ? { view: this.view } : { showStartOwners: true }));
-    if (this.view) this.panelsEl.replaceChildren(renderPanels(this.view, { seat: this.seat, names: this.seats }));
+    const options = this.view
+      ? {
+          view: this.view,
+          highlights: this.controller.highlights(),
+          onTileClick: (tile: Tile) => this.controller.clickTile(tile),
+        }
+      : { showStartOwners: true };
+    this.boardEl.replaceChildren(renderBoard(this.board, options));
+    if (this.view) {
+      this.panelsEl.replaceChildren(renderPanels(this.view, { seat: this.seat, names: this.seats }));
+      this.controller.render(this.actionsEl, this.view);
+    }
   }
 
   private showSeats(seats: (string | null)[], started: boolean): void {
