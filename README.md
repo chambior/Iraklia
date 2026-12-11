@@ -53,6 +53,26 @@ passent pour l'instant par la zone « Action JSON » (voir `docs/protocol.md`).
   robots de test : **prototype jouable à 5 joueurs**. À venir : authentification, cartes 3/4/2 joueurs,
   interface des créatures, extensions.
 
+## Revue de code (2026-12-10)
+
+Revue des 5 derniers commits (rendu du plateau côté client) : aucun bug sérieux, aucune violation
+des règles du projet (pas d'asset commité, format de carte et protocole inchangés). Points à
+traiter, par ordre d'intérêt :
+
+- `client/src/main.cpp`, `screenshot()` : `view.troops[arm.island] = {arm.player, 1}` écrase la
+  valeur ; deux armées d'un même joueur sur une île afficheraient 1 (incrémenter, comme pour les
+  flottes). Aucun effet sur les cartes actuelles.
+- `client/src/main.cpp:44-45` : le dossier d'art est cherché relativement au répertoire courant ;
+  hors de la racine du dépôt, la capture n'applique pas les textures, sans erreur.
+- `client/src/track_view.cpp` : couleur du philosophe `{170,120,220}` proche du violet du joueur 1
+  `{138,64,200}` (icônes confondables dans la réserve) ; sans `icon_priest.png` /
+  `icon_philosopher.png`, le buste est un médaillon vide.
+- `client/src/board_view.cpp` : bord dessiné avant les cases, un contour de case de mer voisine
+  pourrait le recouvrir (à vérifier visuellement).
+- `tools/prepare_art.py` : `x0` peut être négatif si l'image source est très étroite.
+- Tests manquants : `player_color`, `emblem_back` (5 couleurs distinctes, fond lisible) et la
+  capture hors-ligne.
+
 ## Principes
 
 1. La logique de jeu est pure (`apply(state, action) -> (state, events)`), sans I/O, et testée.
