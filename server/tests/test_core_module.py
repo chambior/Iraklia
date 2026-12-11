@@ -123,3 +123,12 @@ def test_copies_and_seeds_are_independent(core: ModuleType) -> None:
         core.state_from_snapshot(board, "pas du json", 1)
     with pytest.raises(ValueError):
         core.state_from_snapshot(board, json.dumps({"cycle": 1}), 1)
+
+
+def test_legal_info_names_the_deciding_player_and_matches_legal_actions(core: ModuleType) -> None:
+    board = core.Board.load(str(MAPS / "2p.json"))
+    state = core.new_game(board, 4)
+    info = json.loads(state.legal_info())
+    assert info["player"] == state.current_player
+    assert info["actions"] == json.loads(state.legal_actions())
+    assert info["truncated"] is False

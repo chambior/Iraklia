@@ -112,6 +112,15 @@ class Room:
         view: dict[str, Any] = json.loads(self.game.view(seat))
         return view
 
+    def legal(self, seat: int) -> dict[str, Any]:
+        """Actions légales de `seat` (vides si ce n'est pas son tour), voir docs/protocol.md."""
+        if self.game is None:
+            raise LobbyError("la partie n'a pas commencé")
+        info: dict[str, Any] = json.loads(self.game.legal_info())
+        if info["player"] != seat:
+            info["actions"], info["truncated"] = [], False
+        return info
+
     def act(self, player: int, action: dict[str, Any]) -> list[dict[str, Any]]:
         """Applique l'action de `player` ; l'action doit porter son propre numéro de joueur."""
         if self.game is None:

@@ -80,6 +80,19 @@ NB_MODULE(iraklia_core, m) {
                  return out.dump();
              },
              "Les actions que `current_player` peut jouer (JSON), avec les simplifications de legal.hpp.")
+        .def("legal_info",
+             [](const PyState& s) {
+                 ActionList list;
+                 legal_actions(*s.board, s.state, list);
+                 nlohmann::json actions = nlohmann::json::array();
+                 for (const Action& action : list) actions.push_back(action_to_json(*s.board, action));
+                 return nlohmann::json{{"player", int{current_player(s.state)}},
+                                       {"actions", std::move(actions)},
+                                       {"truncated", list.truncated()}}
+                     .dump();
+             },
+             "Comme legal_actions, avec le joueur qui décide et `truncated` (liste coupée à la capacité) : "
+             "`{\"player\", \"actions\", \"truncated\"}` en JSON.")
         .def("apply",
              [](PyState& s, const std::string& action_json) {
                  const auto data = nlohmann::json::parse(action_json, nullptr, /*allow_exceptions=*/false);
