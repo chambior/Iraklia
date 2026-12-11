@@ -64,7 +64,10 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
    Polyphème) et le Kraken restent au jalon 3 : le cœur les refuse ou les assert.
    Jalon 3 en quatre temps : 3a ✔ piste, `BuyCreature` (prix, Temples, défausse), `ReplaceCreature`,
    effet des Parques seul ; 3b ✔ effets simples (Sirène, Pégase, Géant, Cyclope, Sphinx, Harpie, Griffon,
-   Satyre, Dryade ; un achat qui échoue ne laisse rien derrière lui) ; 3c Sylphe et Chimère ; 3d figurines et Kraken. `Board`
+   Satyre, Dryade ; un achat qui échoue ne laisse rien derrière lui)  ;
+   3c ✔ Sylphe et Chimère (la charge de Sylphe est compactée : 2 octets par case et par déplacement,
+   jusqu'à 10 cases, pour tenir dans un `BasicEffect` que la Chimère peut contenir ; les nombres de
+   flottes, ramassées ou laissées, vont jusqu'à 15) ; 3d figurines et Kraken. `Board`
    précalcule des masques de voisinage (`uint64` par case de mer) : la chaîne de flottes est un
    remplissage par opérations sur bits. 3. Créatures. 4. Génération directe des coups légaux
    (remplace le filtrage par essai de `server/src/iraklia/legal.py`). 5. Le serveur et le client

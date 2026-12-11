@@ -138,7 +138,7 @@ struct Stand {
 // (la Chimère en plus : elle copie l'effet d'une carte de la défausse, donc en contient un).
 
 enum class EffectKind : std::uint8_t {
-    fates, siren, pegasus, giant, cyclops, sphinx, harpy, griffin, satyr, dryad,
+    fates, siren, pegasus, giant, cyclops, sphinx, harpy, griffin, satyr, dryad, sylph, chimera,
 };
 
 /// Les Parques : le joueur touche ses revenus. Aucun paramètre.
@@ -214,8 +214,50 @@ struct DryadEffect {
     PlayerId target = 0;
 };
 
+/// Sylphe : jusqu'à 10 cases au total, réparties sur plusieurs déplacements de flottes (comme
+/// Poséidon, sans limite de 3 cases ni PO). Pour que la Chimère puisse en contenir un, la charge est
+/// compactée : 2 octets par case (`to`, ramassage et dépôt en demi-octets) et 2 par déplacement
+/// (`origin`, nombre de flottes et nombre de cases en demi-octets) ; les valeurs vont jusqu'à 15.
+struct SylphStep {
+    SeaIndex to = 0;
+    std::uint8_t loads = 0;  // ramassage << 4 | dépôt
+    [[nodiscard]] static constexpr SylphStep pack(SeaIndex to, std::uint8_t pickup, std::uint8_t drop) noexcept {
+        return {to, static_cast<std::uint8_t>(pickup << 4 | drop)};
+    }
+    [[nodiscard]] constexpr std::uint8_t pickup() const noexcept { return loads >> 4; }
+    [[nodiscard]] constexpr std::uint8_t drop() const noexcept { return loads & 15U; }
+    friend constexpr bool operator==(const SylphStep&, const SylphStep&) = default;
+};
+
+struct SylphLeg {
+    SeaIndex origin = 0;
+    std::uint8_t shape = 0;  // nombre de flottes << 4 | nombre de cases
+    [[nodiscard]] static constexpr SylphLeg pack(SeaIndex origin, std::uint8_t count, std::uint8_t length) noexcept {
+        return {origin, static_cast<std::uint8_t>(count << 4 | length)};
+    }
+    [[nodiscard]] constexpr std::uint8_t count() const noexcept { return shape >> 4; }
+    [[nodiscard]] constexpr std::uint8_t length() const noexcept { return shape & 15U; }
+    friend constexpr bool operator==(const SylphLeg&, const SylphLeg&) = default;
+};
+
+inline constexpr std::size_t kSylphCells = 10;
+
+struct SylphEffect {
+    static constexpr EffectKind kind = EffectKind::sylph;
+    SmallVec<SylphLeg, kSylphCells> legs{};   // un déplacement par entrée
+    SmallVec<SylphStep, kSylphCells> steps{};  // les cases de tous les déplacements, bout à bout
+};
+
 using BasicEffect = Tagged<EffectKind, 48, 1>;
 using Effect = Tagged<EffectKind, 50, 1>;
+
+/// Chimère : copie l'effet d'une créature de la défausse (`pick`) avec les paramètres de celle-ci.
+/// La Chimère ne s'imite pas elle-même, donc l'effet copié n'est jamais une Chimère.
+struct ChimeraEffect {
+    static constexpr EffectKind kind = EffectKind::chimera;
+    Creature pick = Creature::none;
+    BasicEffect effect{};
+};
 
 /// Acheter la créature de la case `slot` de la piste (0, 1, 2 : 4, 3, 2 PO) et appliquer son effet.
 struct BuyCreature {

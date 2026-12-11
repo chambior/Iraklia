@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <concepts>
 #include <optional>
 #include <span>
 
@@ -593,58 +594,74 @@ void add_fleets(std::array<UnitStack, kMaxSea>& fleets, SeaIndex cell, PlayerId 
     fleets[cell] = UnitStack(player, static_cast<std::uint8_t>(fleets[cell].count() + count));
 }
 
-template <EventSink S>
-ErrorCode move_fleets(const Board& board, State& state, const MoveFleets& a, Rng& rng, S& sink) {
-    const Acting who = acting_god(state, a.player);
-    if (who.error != ErrorCode::ok) return who.error;
-    if (who.god != God::poseidon) return ErrorCode::wrong_god;
-    if (a.steps.empty()) return ErrorCode::bad_step_count;
-    if (a.origin >= board.sea.size() || state.fleets[a.origin].owner() != a.player ||
-        state.fleets[a.origin].empty()) {
+/// Résultat d'un déplacement de groupe, calculé sur une copie : l'état n'est touché que si tout est valide.
+struct GroupMove {
+    std::array<UnitStack, kMaxSea> fleets{};
+    SmallVec<SeaIndex, kSylphCells> path{};
+    Battle battle{};  // combat ouvert par l'arrivée du groupe, s'il y en a un
+};
+
+/// Déplace `count` flottes de `origin` le long de `steps` (au plus 3 cases pour Poséidon, davantage pour
+/// Sylphe : la limite est vérifiée par l'appelant), en ramassant et en laissant des flottes en route.
+ErrorCode group_move(const Board& board, const State& state, PlayerId player, SeaIndex origin, std::uint8_t count,
+                     std::span<const FleetStep> steps, GroupMove& out) {
+    if (steps.empty()) return ErrorCode::bad_step_count;
+    if (origin >= board.sea.size() || state.fleets[origin].owner() != player || state.fleets[origin].empty()) {
         return ErrorCode::no_fleet_here;
     }
-    if (a.count < 1 || a.count > state.fleets[a.origin].count()) return ErrorCode::not_enough_units;
+    if (count < 1 || count > state.fleets[origin].count()) return ErrorCode::not_enough_units;
 
-    auto fleets = state.fleets;  // copie de travail : l'état n'est modifié qu'une fois tout validé
-    remove_fleets(fleets, a.origin, a.count);
-    std::uint8_t group = a.count;
-    SeaIndex position = a.origin;
-    SmallVec<SeaIndex, 3> path;
-    Battle battle;  // combat ouvert par l'arrivée du groupe, s'il y en a un
-    for (std::size_t index = 0; index < a.steps.size(); ++index) {
-        const FleetStep step = a.steps[index];
+    out.fleets = state.fleets;  // copie de travail : l'état n'est modifié qu'une fois tout validé
+    remove_fleets(out.fleets, origin, count);
+    std::uint8_t group = count;
+    SeaIndex position = origin;
+    for (std::size_t index = 0; index < steps.size(); ++index) {
+        const FleetStep step = steps[index];
         if (group == 0) return ErrorCode::group_empty;
         if (step.to >= board.sea.size()) return ErrorCode::not_a_sea;
         if (((board.sea_near[position] >> step.to) & 1U) == 0) return ErrorCode::not_adjacent;
         if (step.to == state.kraken) return ErrorCode::forbidden_sea;
-        path.push_back(step.to);
+        out.path.push_back(step.to);
         position = step.to;
-        const UnitStack occupant = fleets[position];
-        if (!occupant.empty() && occupant.owner() != a.player) {
-            if (index + 1 != a.steps.size()) return ErrorCode::enemy_in_the_way;
+        const UnitStack occupant = out.fleets[position];
+        if (!occupant.empty() && occupant.owner() != player) {
+            if (index + 1 != steps.size()) return ErrorCode::enemy_in_the_way;
             if (step.pickup != 0 || step.drop != 0) return ErrorCode::bad_drop;
-            battle = Battle{BattleKind::sea, position, a.player, group, occupant.owner(), 0};
+            out.battle = Battle{BattleKind::sea, position, player, group, occupant.owner(), 0};
             group = 0;
             break;
         }
         if (step.pickup != 0) {
             if (occupant.empty() || occupant.count() < step.pickup) return ErrorCode::nothing_to_pick_up;
-            remove_fleets(fleets, position, step.pickup);
+            remove_fleets(out.fleets, position, step.pickup);
             group = static_cast<std::uint8_t>(group + step.pickup);
         }
         if (step.drop > group) return ErrorCode::bad_drop;
         if (step.drop != 0) {
-            IRAKLIA_ASSERT(state.figurines.empty());  // rivage d'un Polyphème : créatures, jalon 3
-            add_fleets(fleets, position, a.player, step.drop);
+            IRAKLIA_ASSERT(state.figurines.empty());  // rivage d'un Polyphème : créatures, jalon 3d
+            add_fleets(out.fleets, position, player, step.drop);
             group = static_cast<std::uint8_t>(group - step.drop);
         }
     }
-    if (group != 0) add_fleets(fleets, position, a.player, group);
+    if (group != 0) add_fleets(out.fleets, position, player, group);
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode move_fleets(const Board& board, State& state, const MoveFleets& a, Rng& rng, S& sink) {
+    const Acting who = acting_god(state, a.player);
+    if (who.error != ErrorCode::ok) return who.error;
+    if (who.god != God::poseidon) return ErrorCode::wrong_god;
+    GroupMove move;
+    if (const ErrorCode error = group_move(board, state, a.player, a.origin, a.count, a.steps.span(), move);
+        error != ErrorCode::ok) {
+        return error;
+    }
     if (kMoveCost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
-    state.fleets = fleets;
+    state.fleets = move.fleets;
     spend(state, a.player, kMoveCost);
-    emit(sink, FleetsMoved{a.player, a.origin, path});
-    if (battle.kind != BattleKind::none) open_battle(board, state, battle, rng, sink);
+    emit(sink, FleetsMoved{a.player, a.origin, move.path});
+    if (move.battle.kind != BattleKind::none) open_battle(board, state, move.battle, rng, sink);
     return ErrorCode::ok;
 }
 
@@ -737,6 +754,8 @@ constexpr Creature effect_creature(EffectKind kind) noexcept {
         case EffectKind::griffin: return Creature::griffin;
         case EffectKind::satyr: return Creature::satyr;
         case EffectKind::dryad: return Creature::dryad;
+        case EffectKind::sylph: return Creature::sylph;
+        case EffectKind::chimera: return Creature::chimera;
     }
     return Creature::none;
 }
@@ -924,8 +943,66 @@ ErrorCode pegasus(const Board& board, State& state, PlayerId player, const Pegas
     return ErrorCode::ok;
 }
 
+/// Sylphe : plusieurs déplacements de flottes, sans PO. Un combat ne peut venir qu'à la fin du dernier.
 template <EventSink S>
-ErrorCode apply_effect(const Board& board, State& state, PlayerId player, const Effect& effect, Rng& /*rng*/, S& sink) {
+ErrorCode sylph(const Board& board, State& state, PlayerId player, const SylphEffect& e, S& sink) {
+    if (e.legs.empty()) return ErrorCode::bad_step_count;
+    std::size_t first = 0;
+    for (std::size_t index = 0; index < e.legs.size(); ++index) {
+        const SylphLeg leg = e.legs[index];
+        std::array<FleetStep, kSylphCells> steps{};
+        for (std::size_t i = 0; i < leg.length(); ++i) {
+            const SylphStep step = e.steps[first + i];
+            steps[i] = FleetStep{step.to, step.pickup(), step.drop()};
+        }
+        first += leg.length();
+        GroupMove move;
+        if (const ErrorCode error = group_move(board, state, player, leg.origin, leg.count(),
+                                               std::span<const FleetStep>(steps.data(), leg.length()), move);
+            error != ErrorCode::ok) {
+            return error;
+        }
+        state.fleets = move.fleets;
+        emit(sink, FleetsMoved{player, leg.origin, move.path});
+        if (move.battle.kind != BattleKind::none) {
+            state.battle = move.battle;
+            emit(sink, BattleStarted{BattleKind::sea, move.battle.where, player, move.battle.attackers, move.battle.defender});
+            if (index + 1 != e.legs.size()) return ErrorCode::sylph_battle_not_last;
+        }
+    }
+    return ErrorCode::ok;
+}
+
+template <EventSink S, class E>
+ErrorCode apply_effect(const Board& board, State& state, PlayerId player, const E& effect, Rng& rng, S& sink);
+
+/// Chimère : joue l'effet d'une carte de la défausse, puis remélange pioche, défausse et Chimère.
+template <EventSink S>
+ErrorCode chimera(const Board& board, State& state, PlayerId player, const ChimeraEffect& e, Rng& rng, S& sink) {
+    if (e.pick == Creature::chimera || e.pick == Creature::none) return ErrorCode::effect_mismatch;
+    std::size_t at = 0;
+    while (at < state.creature_discard.size() && state.creature_discard[at] != e.pick) ++at;
+    if (at == state.creature_discard.size()) return ErrorCode::not_in_discard;
+    if (effect_creature(e.effect.kind()) != e.pick) return ErrorCode::effect_mismatch;
+    state.creature_discard.erase(at);
+
+    if (const ErrorCode error = apply_effect(board, state, player, e.effect, rng, sink); error != ErrorCode::ok) {
+        return error;
+    }
+    // la carte copiée revient dans la défausse (sauf figurine en jeu : jalon 3d), puis tout est remélangé
+    IRAKLIA_ASSERT(state.figurines.empty());
+    SmallVec<Creature, kCreatureCount> pool = state.creature_draw;
+    for (const Creature card : state.creature_discard) pool.push_back(card);
+    if (!state.creature_discard.contains(e.pick)) pool.push_back(e.pick);
+    pool.push_back(Creature::chimera);
+    shuffle(rng, pool.span());
+    state.creature_draw = pool;
+    state.creature_discard.clear();
+    return ErrorCode::ok;
+}
+
+template <EventSink S, class E>
+ErrorCode apply_effect(const Board& board, State& state, PlayerId player, const E& effect, Rng& rng, S& sink) {
     switch (effect.kind()) {
         case EffectKind::fates: {
             const std::uint16_t gain = income(board, state, player);
@@ -933,15 +1010,22 @@ ErrorCode apply_effect(const Board& board, State& state, PlayerId player, const 
             emit(sink, CreatureEffect{player, Creature::fates, {gain, 0, 0}});
             return ErrorCode::ok;
         }
-        case EffectKind::siren: return siren(board, state, player, effect.get<SirenEffect>(), sink);
-        case EffectKind::pegasus: return pegasus(board, state, player, effect.get<PegasusEffect>(), sink);
-        case EffectKind::giant: return giant(board, state, player, effect.get<GiantEffect>(), sink);
-        case EffectKind::cyclops: return cyclops(board, state, player, effect.get<CyclopsEffect>(), sink);
-        case EffectKind::sphinx: return sphinx(board, state, player, effect.get<SphinxEffect>(), sink);
-        case EffectKind::harpy: return harpy(state, player, effect.get<HarpyEffect>(), sink);
-        case EffectKind::griffin: return griffin(state, player, effect.get<GriffinEffect>(), sink);
-        case EffectKind::satyr: return satyr(board, state, player, effect.get<SatyrEffect>(), sink);
-        case EffectKind::dryad: return dryad(state, player, effect.get<DryadEffect>(), sink);
+        case EffectKind::siren: return siren(board, state, player, effect.template get<SirenEffect>(), sink);
+        case EffectKind::pegasus: return pegasus(board, state, player, effect.template get<PegasusEffect>(), sink);
+        case EffectKind::giant: return giant(board, state, player, effect.template get<GiantEffect>(), sink);
+        case EffectKind::cyclops: return cyclops(board, state, player, effect.template get<CyclopsEffect>(), sink);
+        case EffectKind::sphinx: return sphinx(board, state, player, effect.template get<SphinxEffect>(), sink);
+        case EffectKind::harpy: return harpy(state, player, effect.template get<HarpyEffect>(), sink);
+        case EffectKind::griffin: return griffin(state, player, effect.template get<GriffinEffect>(), sink);
+        case EffectKind::satyr: return satyr(board, state, player, effect.template get<SatyrEffect>(), sink);
+        case EffectKind::dryad: return dryad(state, player, effect.template get<DryadEffect>(), sink);
+        case EffectKind::sylph: return sylph(board, state, player, effect.template get<SylphEffect>(), sink);
+        case EffectKind::chimera:
+            if constexpr (std::same_as<E, Effect>) {
+                return chimera(board, state, player, effect.template get<ChimeraEffect>(), rng, sink);
+            } else {
+                return ErrorCode::effect_mismatch;  // la Chimère n'en copie pas une autre
+            }
     }
     return ErrorCode::not_implemented;
 }
@@ -975,7 +1059,7 @@ ErrorCode buy_creature(const Board& board, State& state, const BuyCreature& a, R
         return error;
     }
     // La Chimère se remélange elle-même ; les figurines d'île gardent leur carte en jeu (jalon 3d).
-    work.creature_discard.push_back(creature);
+    if (a.effect.kind() != EffectKind::chimera) work.creature_discard.push_back(creature);
     state = work;
     events.flush(sink);
     // un Pégase qui entre chez un adversaire ouvre un combat : le premier assaut se joue maintenant

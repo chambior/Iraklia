@@ -126,7 +126,7 @@ struct FleetsMoved {
     static constexpr EventKind kind = EventKind::fleets_moved;
     PlayerId player = 0;
     SeaIndex origin = 0;
-    SmallVec<SeaIndex, 3> path{};  // cases traversées, arrivée comprise
+    SmallVec<SeaIndex, 10> path{};  // cases traversées, arrivée comprise (10 : Sylphe)
 };
 
 struct TroopsMoved {

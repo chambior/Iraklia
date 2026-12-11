@@ -26,6 +26,7 @@ from iraklia.cards import ALL_CREATURES, MAIN_GODS, Building, Creature, God
 from iraklia.combat import Retreat, Stand, valid_retreats
 from iraklia.creatures import (
     BuyCreature,
+    ChimeraEffect,
     CyclopsEffect,
     DryadEffect,
     Effect,
@@ -38,6 +39,7 @@ from iraklia.creatures import (
     SatyrEffect,
     SirenEffect,
     SphinxEffect,
+    SylphEffect,
 )
 from iraklia.cycle import arrange_gods, refresh_creatures
 from iraklia.engine import Action, EndTurn, IllegalAction, PlaceBid, apply, new_game
@@ -346,11 +348,36 @@ IMPLEMENTED_EFFECTS = {
     Creature.GRIFFIN,
     Creature.SATYR,
     Creature.DRYAD,
-}  # les effets portés en C++ : s'élargit avec les jalons 3c et 3d
+    Creature.SYLPH,
+    Creature.CHIMERA,
+}  # les effets portés en C++ : s'élargit avec le jalon 3d
 
 
 def _cells(cells: Iterable[Hex]) -> list[Hex]:
     return sorted(cells, key=lambda h: (h.x, h.y))
+
+
+def _random_sylph(state: GameState, player: int, rng: random.Random, wild: bool) -> SylphEffect:
+    """Un à trois déplacements qui se suivent (chacun repart d'où le précédent s'est arrêté)."""
+    mine = _cells(p for p, (o, _) in state.fleets.items() if o == player)
+    seas = _cells(state.board.sea)
+    here = rng.choice(mine or seas)
+    moves: list[MoveFleets] = []
+    cells = 0
+    for _ in range(rng.choice([1, 1, 2, 3])):
+        length = min(rng.choice([1, 2, 3, 4]), 10 - cells)
+        if length == 0:
+            break
+        count = rng.randint(1, state.fleets[here][1]) if here in state.fleets else 1
+        steps: list[FleetStep] = []
+        origin = here
+        for _ in range(length):
+            around = [n for n in here.neighbors() if n in state.board.sea]
+            here = rng.choice(seas if wild and rng.random() < 0.1 else around)
+            steps.append(FleetStep(here, rng.choice([0, 0, 0, 1]), rng.choice([0, 0, 0, 1])))
+        cells += length
+        moves.append(MoveFleets(player, origin, min(count, 15), tuple(steps)))
+    return SylphEffect(tuple(moves))
 
 
 def _random_effect(
@@ -409,6 +436,16 @@ def _random_effect(
             return SatyrEffect(rng.choice(others + ([player] if wild else [])), metropolis)
         case Creature.DRYAD:
             return DryadEffect(rng.choice(others + ([player] if wild else [])))
+        case Creature.SYLPH:
+            return _random_sylph(state, player, rng, wild)
+        case Creature.CHIMERA:
+            copies = [
+                c for c in state.creature_discard if c in IMPLEMENTED_EFFECTS - {Creature.CHIMERA}
+            ]
+            pick = rng.choice(copies) if copies else Creature.FATES
+            if wild and rng.random() < 0.3:
+                pick = rng.choice(sorted(IMPLEMENTED_EFFECTS - {Creature.CHIMERA}))
+            return ChimeraEffect(pick, _random_effect(state, player, pick, rng, sloppy))
     return FatesEffect()
 
 
@@ -1222,6 +1259,112 @@ def _script_dryad() -> Script:
     ), actions
 
 
+def _script_sylph() -> Script:
+    """Sylphe : plusieurs déplacements, ramassage et dépôt, 10 cases, combat à la fin."""
+
+    def chain_of(state: GameState) -> list[Hex]:
+        return _free_chain(replace(state, fleets={}), 1, 12)
+
+    def fix(state: GameState) -> GameState:
+        c = chain_of(state)  # seules ces flottes restent : aucune autre sur le chemin
+        return replace(state, fleets={c[0]: (1, 3), c[4]: (1, 2), c[9]: (2, 1)})
+
+    def actions(state: GameState) -> list[Action]:
+        c = chain_of(state)
+
+        def move(origin: Hex, count: int, *steps: FleetStep) -> MoveFleets:
+            return MoveFleets(1, origin, count, steps)
+
+        def step(cells: list[Hex], pickup: int = 0, drop: int = 0) -> list[FleetStep]:
+            return [FleetStep(h, pickup, drop) for h in cells]
+
+        far = FleetStep(c[11])
+        return [
+            BuyCreature(1, 0, SylphEffect(())),  # aucun déplacement
+            BuyCreature(1, 0, SylphEffect((move(c[0], 1),))),  # un déplacement sans case
+            BuyCreature(1, 0, SylphEffect((move(c[0], 1, far),))),  # case non voisine
+            BuyCreature(1, 0, SylphEffect((move(c[0], 9, FleetStep(c[1])),))),  # trop de flottes
+            BuyCreature(1, 0, SylphEffect((move(c[1], 1, FleetStep(c[2])),))),  # rien à l'origine
+            BuyCreature(
+                1, 0, SylphEffect((move(c[4], 1, *step(c[5:10])), move(c[0], 1, FleetStep(c[1]))))
+            ),  # le combat clôt le déplacement : rien après
+            BuyCreature(  # trois déplacements, 8 cases : ramasse, laisse, repart
+                1,
+                0,
+                SylphEffect(
+                    (
+                        move(c[0], 2, *step(c[1:4])),
+                        move(c[3], 2, FleetStep(c[4], pickup=2), *step(c[5:7])),
+                        move(c[6], 4, FleetStep(c[7], drop=1), FleetStep(c[8])),
+                    )
+                ),
+            ),
+            BuyCreature(1, 1, SylphEffect((move(c[0], 2, *step(c[1:4])),))),  # il n'en reste qu'une
+            BuyCreature(  # 10 cases en un seul déplacement, en repassant sur ses pas
+                1,
+                1,
+                SylphEffect((move(c[8], 3, *step([*c[7::-1], c[1], c[2]])),)),
+            ),
+            BuyCreature(1, 2, SylphEffect((move(c[2], 1, *step(c[3:10])),))),  # combat
+        ]
+
+    return (
+        _acting(
+            [(1, God.POSEIDON), (2, God.ARES)], fix=_chain(fix, _stocked_track(Creature.SYLPH))
+        ),
+        actions,
+    )
+
+
+def _script_chimera(copy: Creature) -> Script:
+    """La Chimère copie une carte de la défausse, puis tout est remélangé."""
+    others = (Creature.DRYAD, Creature.GRIFFIN)
+
+    def fix(state: GameState) -> GameState:
+        state = _stocked_track(Creature.CHIMERA)(state)
+        state = replace(
+            state,
+            creature_draw=(Creature.SATYR, Creature.HARPY),
+            creature_discard=(others[0], copy, others[1]),
+        )
+        chain = _free_chain(replace(state, fleets={}), 1, 4)
+        fleets = {chain[0]: (1, 2), chain[2]: (2, 1)}
+        buildings = dict(state.buildings)
+        buildings[6] = with_building(buildings[6], 0, Building.PORT)
+        troops = {**state.troops, 6: (1, 4)}
+        return replace(state, fleets=fleets, buildings=buildings, troops=troops)
+
+    def effects(state: GameState) -> tuple[Effect, Effect]:
+        chain = _free_chain(replace(state, fleets={}), 1, 4)
+        match copy:
+            case Creature.GIANT:
+                return GiantEffect(6, 2), GiantEffect(6, 0)  # emplacement vide, puis le Port
+            case Creature.SIREN:
+                return SirenEffect(chain[0]), SirenEffect(chain[2])  # sa flotte, puis l'adverse
+            case Creature.SYLPH:
+                leg = MoveFleets(1, chain[0], 1, (FleetStep(chain[1]),))
+                return SylphEffect(()), SylphEffect((leg,))
+            case Creature.PEGASUS:
+                return PegasusEffect(6, 6, 1), PegasusEffect(6, 1, 3)  # même île, puis un combat
+            case _:
+                return FatesEffect(), FatesEffect()
+
+    def actions(state: GameState) -> list[Action]:
+        bad, good = effects(state)
+        return [
+            BuyCreature(1, 0, ChimeraEffect(Creature.CHIMERA, FatesEffect())),  # pas elle-même
+            BuyCreature(
+                1, 0, ChimeraEffect(Creature.HARPY, HarpyEffect(1))
+            ),  # pas dans la défausse
+            BuyCreature(1, 0, ChimeraEffect(copy, GriffinEffect(2))),  # autres paramètres
+            *([BuyCreature(1, 0, ChimeraEffect(copy, bad))] if bad != good else []),
+            BuyCreature(1, 0, ChimeraEffect(copy, good)),  # accepté : tout est remélangé
+            BuyCreature(1, 1, ChimeraEffect(copy, good)),  # la défausse est vide
+        ]
+
+    return _acting([(1, God.POSEIDON), (2, God.ARES)], fix=fix), actions
+
+
 def _script_removal() -> Script:
     port, fort, temple = Building.PORT, Building.FORTRESS, Building.TEMPLE
 
@@ -1456,6 +1599,12 @@ SCRIPTS: list[
     (5, 94, *_script_satyr()),
     (5, 95, *_script_satyr(owned_all=True)),
     (5, 96, *_script_dryad()),
+    (5, 98, *_script_sylph()),
+    (5, 99, *_script_chimera(Creature.FATES)),
+    (5, 100, *_script_chimera(Creature.GIANT)),
+    (5, 101, *_script_chimera(Creature.SIREN)),
+    (5, 102, *_script_chimera(Creature.SYLPH)),
+    (5, 103, *_script_chimera(Creature.PEGASUS)),
     (2, 72, *_script_last_island_two_players(1)),
     (2, 73, *_script_last_island_two_players(2)),
 ]

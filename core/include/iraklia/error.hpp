@@ -82,6 +82,8 @@ enum class ErrorCode : std::uint8_t {
     target_has_no_philosopher,
     target_has_no_priest,
     unexpected_metropolis,     // pas de Métropole à créer
+    not_in_discard,            // la Chimère ne copie qu'une carte de la défausse
+    sylph_battle_not_last,     // un combat clôt les déplacements de Sylphe
 };
 
 [[nodiscard]] constexpr std::string_view message(ErrorCode code) noexcept {
@@ -159,6 +161,8 @@ enum class ErrorCode : std::uint8_t {
         case ErrorCode::target_has_no_philosopher: return "cette cible n'a pas de Philosophe";
         case ErrorCode::target_has_no_priest: return "cette cible n'a pas de Prêtre";
         case ErrorCode::unexpected_metropolis: return "pas de Métropole à créer";
+        case ErrorCode::not_in_discard: return "cette créature n'est pas dans la défausse";
+        case ErrorCode::sylph_battle_not_last: return "un combat clôt le déplacement";
     }
     return "erreur inconnue";
 }
