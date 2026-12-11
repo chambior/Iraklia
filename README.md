@@ -8,6 +8,7 @@ affilié à aucun éditeur.
 - `bots/` : joueurs automatiques en C++ et l'arène qui les fait jouer (`iraklia-arena`)
 - `server/` : serveur autoritaire en Python (réseau asyncio, salons) ; il joue les parties avec le cœur
 - `client/` : client C++20 (SFML pour le plateau, Dear ImGui pour l'interface)
+- `web/`    : client web (TypeScript + Vite, rendu SVG), même protocole ; voir `web/README.md`
 - `docs/`   : protocole, règles, décisions d'architecture (ADR)
 
 ## Démarrage rapide
