@@ -296,8 +296,33 @@ En jeu (`look` + réseau, poids v3) :
 
 Garder les anciennes données compte : v2a, qui n'apprend que sur les nouvelles parties, n'est pas
 meilleur que v1. v2 progresse contre v1, et c'est le premier réseau qui gagne aussi à 4 joueurs.
-**`look@bots/weights/tuned-v3.json#bots/weights/value-v2.bin` est le meilleur bot à ce jour.**
+### Itération 2 : `value-v3.bin`
 
-Pistes : continuer d'itérer (iter2 avec v2, en accumulant les données) ; un réseau par nombre de
+Même recette : 30 000 parties de `look` + v2 (`--seed 4`, `nn/data/iter2.bin`), puis un entraînement
+sur les trois jeux de données :
+
+    nn\.venv\Scripts\python nn/train.py nn/data/iter2.bin nn/data/iter1.bin nn/data/v1.bin --out bots/weights/value-v3.bin --epochs 8
+
+Prédiction (validation, réseau / évaluation à la main / constante) :
+
+| joueurs | réseau | évaluation à la main | constante |
+|---|---|---|---|
+| 2 | 0,538 | 0,562 | 0,693 |
+| 3 | 0,499 | 0,522 | 0,637 |
+| 4 | 0,461 | 0,484 | 0,562 |
+| 5 | 0,425 | 0,442 | 0,500 |
+
+En jeu (`look` + réseau, poids v3) :
+
+| réseau | contre | joueurs | résultat | parties |
+|---|---|---|---|---|
+| v3 | v2 | 2 | **53,6 %** | 1200 |
+| v3 | v2 (×3) | 4 | **29,7 %** contre 23,4 % par siège | 800 |
+| v3 | `look` v3 sans réseau | 4 | **31,5 %** contre 22,8 % par siège | 800 |
+
+Chaque itération gagne contre la précédente. **`look@bots/weights/tuned-v3.json#bots/weights/value-v3.bin`
+est le meilleur bot à ce jour.**
+
+Pistes : continuer d'itérer (en accumulant les données) ; un réseau par nombre de
 joueurs, ou un encodage moins lié à la carte (les cases de mer et les îles sont rangées par
 identifiant).
