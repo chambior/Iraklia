@@ -1,5 +1,6 @@
 #include "actions.hpp"
 #include "board_view.hpp"
+#include "console.hpp"
 #include <iraklia/prices.hpp>
 #include "creature_info.hpp"
 #include "game_view.hpp"
@@ -220,6 +221,7 @@ void apply_theme() {
 }
 
 int main(int argc, char** argv) {
+    iraklia::hide_own_console();
     std::optional<std::string> board_arg, shot_arg, state_arg, ui_shot_arg, url_arg;
     float perspective_arg = 0.f;
     unsigned win_w = kWidth, win_h = kHeight;
