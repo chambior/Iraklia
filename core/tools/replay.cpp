@@ -1,0 +1,106 @@
+// Rejoue un journal de partie du serveur (docs/game-logs.md : une ligne `start` avec la graine,
+// puis une ligne par action acceptée) et affiche, coup par coup, les événements et l'état des
+// créatures (piste, pioche, défausse). Sert à reproduire un bug signalé après une partie.
+//
+//   iraklia-replay <carte.json> <journal.jsonl> [--state N]
+//
+// --state N : écrit en plus l'instantané complet après l'action numéro N du journal (champ "s").
+// Code de sortie 1 si une action du journal est refusée par le moteur actuel.
+
+#include <cstdio>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <set>
+#include <string>
+
+#include <nlohmann/json.hpp>
+
+#include "iraklia/engine.hpp"
+#include "iraklia/error.hpp"
+#include "iraklia/json_io.hpp"
+#include "iraklia/rng.hpp"
+#include "iraklia/sink.hpp"
+
+using namespace iraklia;
+using nlohmann::json;
+
+namespace {
+
+std::string creatures_line(const json& snap) {
+    auto list = [](const json& l) {
+        std::string out;
+        for (const json& c : l) out += (out.empty() ? "" : ",") + (c.is_null() ? std::string("-") : c.get<std::string>());
+        return out;
+    };
+    return "piste=[" + list(snap.at("creature_track")) + "] pioche(" + std::to_string(snap.at("creature_draw").size()) +
+           ")=[" + list(snap.at("creature_draw")) + "] défausse(" + std::to_string(snap.at("creature_discard").size()) +
+           ")=[" + list(snap.at("creature_discard")) + "]";
+}
+
+/// Joueurs qui possèdent les 4 types de bâtiments (Port, Forteresse, Temple, Université) sur leurs îles.
+std::string four_types_line(const json& snap) {
+    std::map<int, int> owner;
+    for (const json& pair : snap.at("island_owner")) owner[pair[0].get<int>()] = pair[1].get<int>();
+    std::map<int, std::set<std::string>> kinds;
+    for (const json& pair : snap.at("buildings"))
+        for (const json& b : pair[1])
+            if (b.is_string() && b != "metropolis") kinds[owner[pair[0].get<int>()]].insert(b.get<std::string>());
+    std::string out;
+    for (const auto& [player, set] : kinds)
+        if (player > 0 && set.size() == 4) out += " " + std::to_string(player);
+    return out.empty() ? "" : "REMARQUE : 4 types de bâtiments sans Métropole, joueur(s)" + out;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 3) {
+        std::fprintf(stderr, "usage : iraklia-replay <carte.json> <journal.jsonl> [--state N]\n");
+        return 2;
+    }
+    long dump_at = -1;
+    for (int i = 3; i + 1 < argc; ++i)
+        if (std::string(argv[i]) == "--state") dump_at = std::stol(argv[i + 1]);
+
+    const auto board = load_board(argv[1]);
+    if (!board) { std::fprintf(stderr, "carte : %s\n", board.error().c_str()); return 2; }
+    std::ifstream in(argv[2]);
+    if (!in) { std::fprintf(stderr, "journal introuvable : %s\n", argv[2]); return 2; }
+
+    std::string line;
+    std::optional<State> state;
+    std::optional<Pcg32Rng> rng;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        const json entry = json::parse(line);
+        if (entry.value("kind", "") == "start") {
+            rng.emplace(entry.at("seed").get<std::uint64_t>());
+            EventLog log;
+            auto created = new_game(*board, *rng, log);
+            if (!created) { std::fprintf(stderr, "new_game : %s\n", std::string(message(created.error())).c_str()); return 2; }
+            state = *created;
+            std::cout << "start graine=" << entry.at("seed") << " joueurs=" << entry.at("players") << "\n";
+            for (const Event& e : log.events) std::cout << "    " << event_to_json(*board, e).dump() << "\n";
+            std::cout << "    " << creatures_line(snapshot(*board, *state)) << "\n";
+            continue;
+        }
+        if (!state) { std::fprintf(stderr, "action avant la ligne start\n"); return 2; }
+        const long s = entry.at("s").get<long>();
+        const auto action = action_from_json(*board, entry.at("a"));
+        if (!action) { std::fprintf(stderr, "s=%ld : action illisible : %s\n", s, action.error().c_str()); return 1; }
+        EventLog log;
+        const ErrorCode code = apply(*board, *state, *action, *rng, log);
+        std::cout << "s=" << s << " " << entry.at("a").dump() << "\n";
+        if (code != ErrorCode::ok) {
+            std::cout << "    REFUSÉE : " << message(code) << "\n";
+            return 1;
+        }
+        for (const Event& e : log.events) std::cout << "    " << event_to_json(*board, e).dump() << "\n";
+        const json snap = snapshot(*board, *state);
+        std::cout << "    " << creatures_line(snap) << "\n";
+        if (const std::string note = four_types_line(snap); !note.empty()) std::cout << "    " << note << "\n";
+        if (s == dump_at) std::cout << "ÉTAT " << snap.dump() << "\n";
+    }
+    return 0;
+}
