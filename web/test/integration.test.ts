@@ -8,6 +8,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseBoard } from "../src/board";
 import { LegalActions } from "../src/actions";
+import { describeEvent } from "../src/journal";
 import { currentPlayer, parseState } from "../src/state";
 import { Connection } from "../src/connection";
 import type { ServerMessage } from "../src/protocol";
@@ -156,10 +157,15 @@ describe.skipIf(!available)("contre un vrai serveur", () => {
     const room = `partie${players}`;
     const clients = await Promise.all(Array.from({ length: players }, () => client(url)));
     const seats: number[] = [];
+    const tokens: string[] = [];
     for (const [i, c] of clients.entries()) {
       c.conn.send({ type: "join", room, name: `j${i + 1}`, players });
-      seats.push((await c.next("joined")).seat);
+      const joined = await c.next("joined");
+      seats.push(joined.seat);
+      tokens.push(joined.token);
     }
+    const eventTypes = new Set<string>();
+    let resumed = false;
     let views = await Promise.all(clients.map(async (c) => parseState((await c.next("update")).state)));
     let seed = 12345;
     const random = () => {
@@ -170,6 +176,19 @@ describe.skipIf(!available)("contre un vrai serveur", () => {
     const kinds = new Set<string>();
     while (views[0]!.phase !== "finished" && played < 6000) {
       const mover = currentPlayer(views[0]!)!;
+      if (played === 40) {
+        // Coupure en pleine partie : le joueur qui doit jouer revient avec son jeton.
+        const i = seats.indexOf(mover);
+        clients[i]!.conn.close();
+        const back = await client(url);
+        back.conn.send({ type: "join", room, name: "", players, token: tokens[i] });
+        const joined = await back.next("joined");
+        expect(joined.seat).toBe(mover);
+        expect(joined.started).toBe(true);
+        expect(currentPlayer(parseState((await back.next("update")).state))).toBe(mover);
+        clients[i] = back;
+        resumed = true;
+      }
       expect(views.every((v) => currentPlayer(v) === mover)).toBe(true);
       const c = clients[seats.indexOf(mover)]!;
       c.conn.send({ type: "legal_actions" });
@@ -192,6 +211,11 @@ describe.skipIf(!available)("contre un vrai serveur", () => {
           const m = await cl.nextOf(["update", "error"]);
           if (m.type === "error") throw new Error(`action refusée : ${m.reason} ${JSON.stringify(action)}`);
           if (m.type !== "update") throw new Error(`message inattendu : ${m.type}`);
+          for (const e of m.events) {
+            eventTypes.add(e._);
+            const line = describeEvent(e, (id) => `j${id}`);
+            expect(line === null || !line.startsWith(e._), `événement sans phrase : ${e._}`).toBe(true);
+          }
           return parseState(m.state);
         }),
       );
@@ -201,6 +225,8 @@ describe.skipIf(!available)("contre un vrai serveur", () => {
     expect(views[0]!.winners.length).toBeGreaterThan(0);
     expect(played).toBeGreaterThan(50);
     expect(kinds.has("PlaceBid")).toBe(true);
+    expect(resumed).toBe(true);
+    expect(eventTypes.has("GameWon")).toBe(true);
     for (const c of clients) c.conn.close();
   }, 120000);
 });
