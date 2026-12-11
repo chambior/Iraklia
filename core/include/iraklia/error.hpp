@@ -45,6 +45,19 @@ enum class ErrorCode : std::uint8_t {
     ambiguous_removal,         // plusieurs bâtiments du même type : dire lesquels retirer
     metropolis_island_taken,   // l'île a déjà une Métropole alors qu'une autre île est libre
     wrong_metropolis_count,    // autant d'îles que de Métropoles à créer
+    bad_step_count,            // un déplacement fait 1 à 3 cases
+    no_fleet_here,             // aucune flotte du joueur à l'origine
+    not_enough_units,          // plus d'unités demandées qu'il n'y en a (ou aucune)
+    not_adjacent,              // le pas ne mène pas à une case voisine
+    group_empty,               // plus aucune flotte à déplacer
+    enemy_in_the_way,          // on s'arrête devant une flotte adverse
+    nothing_to_pick_up,        // pas assez de flottes amies à ramasser
+    bad_drop,                  // on ne laisse que des flottes du groupe
+    same_island,               // l'île de départ et d'arrivée sont identiques
+    no_troops_here,            // aucune troupe du joueur sur l'île de départ
+    unknown_island,
+    no_fleet_chain,            // aucune chaîne de flottes amies ne mène à cette île
+    last_island,               // on n'attaque pas la dernière île d'un joueur
 };
 
 [[nodiscard]] constexpr std::string_view message(ErrorCode code) noexcept {
@@ -85,6 +98,19 @@ enum class ErrorCode : std::uint8_t {
         case ErrorCode::ambiguous_removal: return "plusieurs bâtiments d'un même type : indiquer lesquels retirer";
         case ErrorCode::metropolis_island_taken: return "il faut choisir une île sans Métropole";
         case ErrorCode::wrong_metropolis_count: return "mauvais nombre de Métropoles à placer";
+        case ErrorCode::bad_step_count: return "un déplacement fait 1 à 3 cases";
+        case ErrorCode::no_fleet_here: return "aucune flotte du joueur à l'origine";
+        case ErrorCode::not_enough_units: return "pas assez d'unités à l'origine";
+        case ErrorCode::not_adjacent: return "la case n'est pas voisine de la précédente";
+        case ErrorCode::group_empty: return "plus aucune flotte à déplacer";
+        case ErrorCode::enemy_in_the_way: return "un déplacement s'arrête devant une flotte adverse";
+        case ErrorCode::nothing_to_pick_up: return "pas assez de flottes amies à ramasser";
+        case ErrorCode::bad_drop: return "on ne laisse que des flottes du groupe, et pas au combat";
+        case ErrorCode::same_island: return "l'île de départ et d'arrivée sont identiques";
+        case ErrorCode::no_troops_here: return "aucune troupe du joueur sur l'île de départ";
+        case ErrorCode::unknown_island: return "île inconnue";
+        case ErrorCode::no_fleet_chain: return "aucune chaîne de flottes amies ne mène à cette île";
+        case ErrorCode::last_island: return "on n'attaque pas la dernière île d'un joueur";
     }
     return "erreur inconnue";
 }

@@ -26,6 +26,7 @@ from iraklia.cycle import arrange_gods, refresh_creatures
 from iraklia.engine import Action, EndTurn, IllegalAction, PlaceBid, apply, new_game
 from iraklia.events import BattleStarted, Event, OfferingsPaid
 from iraklia.hexgrid import Hex
+from iraklia.movement import FleetStep, MoveFleets, MoveTroops
 from iraklia.moves import (
     BASIC_BUILDINGS,
     GOD_BUILDING,
@@ -35,6 +36,7 @@ from iraklia.moves import (
     RecruitPriests,
     RecruitTroops,
 )
+from iraklia.pathfinding import army_destinations
 from iraklia.queries import owned_islands
 from iraklia.serial import to_data
 from iraklia.slots import has_metropolis, with_building, with_metropolis
@@ -216,6 +218,60 @@ def _random_philosophers(
     return RecruitPhilosophers(player, count, islands)
 
 
+def _random_move_fleets(
+    state: GameState, player: int, rng: random.Random, sloppy: bool
+) -> Action | None:
+    mine = sorted(
+        (p for p, (o, _) in state.fleets.items() if o == player), key=lambda h: (h.x, h.y)
+    )
+    if not mine:
+        return None
+    origin = rng.choice(mine)
+    count = rng.randint(1, state.fleets[origin][1])
+    steps: list[FleetStep] = []
+    here = origin
+    for _ in range(rng.choice([1, 2, 3])):
+        around = [n for n in here.neighbors() if n in state.board.sea]
+        if sloppy and rng.random() < 0.05:
+            around = sorted(state.board.sea, key=lambda h: (h.x, h.y))  # souvent trop loin
+        here = rng.choice(around)
+        pickup = rng.choice([0, 0, 1, 2]) if rng.random() < 0.4 else 0
+        drop = rng.choice([0, 0, 1, 2]) if rng.random() < 0.4 else 0
+        steps.append(FleetStep(here, pickup, drop))
+    return MoveFleets(player, origin, count, tuple(steps))
+
+
+def _random_move_troops(
+    state: GameState, player: int, rng: random.Random, sloppy: bool
+) -> Action | None:
+    mine = sorted(i for i, (o, _) in state.troops.items() if o == player)
+    if not mine:
+        return None
+    origin = rng.choice(mine)
+    fleets = [p for p, (o, _) in state.fleets.items() if o == player]
+    reachable = sorted(army_destinations(state.board, fleets, origin))
+    if reachable and not (sloppy and rng.random() < 0.2):
+        destination = rng.choice(reachable)
+    else:
+        destination = rng.randrange(0, 17) if sloppy else rng.choice(list(state.board.islands))
+    return MoveTroops(player, origin, destination, rng.randint(1, state.troops[origin][1]))
+
+
+def _without_battle(
+    state: GameState, action: Action | None, rng: random.Random, sloppy: bool
+) -> Action:
+    """Le coup, sauf s'il ouvre un combat (pas encore porté en C++) : alors on finit le tour."""
+    if action is None:
+        return _random_end_turn(state, rng, sloppy)
+    try:
+        _, events = apply(state, action, random.Random(0))
+    except IllegalAction:
+        return action
+    if any(isinstance(e, BattleStarted) for e in events):
+        return _random_end_turn(state, rng, sloppy)
+    return action
+
+
 def _random_action(state: GameState, rng: random.Random, sloppy: bool, attempts: int) -> Action:
     """Un coup du tour d'actions : le plus souvent celui du dieu, sinon on termine le tour."""
     player, god = state.action_order[state.action_cursor]
@@ -224,18 +280,17 @@ def _random_action(state: GameState, rng: random.Random, sloppy: bool, attempts:
     if sloppy and rng.random() < 0.05:  # un coup d'un autre dieu
         god = rng.choice(MAIN_GODS)
     owned = owned_islands(state, player)
-    action: Action
-    if god is God.POSEIDON and rng.random() < 0.7:
-        action = _random_recruit_fleets(state, player, rng, sloppy)
-        if isinstance(action, RecruitFleets):  # pas de combat : ce n'est pas encore porté
-            try:
-                _, events = apply(state, action, random.Random(0))
-            except IllegalAction:
-                return action
-            if any(isinstance(e, BattleStarted) for e in events):
-                return _random_end_turn(state, rng, sloppy)
-        return action
-    if god is God.ARES and rng.random() < 0.7:
+    if god is God.POSEIDON and (roll := rng.random()) < 0.8:
+        if roll < 0.35:
+            return _without_battle(
+                state, _random_recruit_fleets(state, player, rng, sloppy), rng, sloppy
+            )
+        return _without_battle(state, _random_move_fleets(state, player, rng, sloppy), rng, sloppy)
+    if god is God.ARES and (roll := rng.random()) < 0.8:
+        if roll >= 0.35:
+            return _without_battle(
+                state, _random_move_troops(state, player, rng, sloppy), rng, sloppy
+            )
         islands = [rng.choice(owned or [1]) for _ in range(rng.choice([1, 1, 2, 3, 4]))]
         if sloppy and rng.random() < 0.3:
             del islands[3:]
@@ -662,6 +717,170 @@ def _script_removal() -> Script:
     return _acting([(1, God.ATHENA), (2, God.ZEUS)], fix=fix), actions
 
 
+def _walk(state: GameState, start: Hex, length: int, taken: set[Hex]) -> list[Hex] | None:
+    """Une chaîne de `length` cases de mer libres et voisines deux à deux, à partir de `start`."""
+    if length == 0:
+        return []
+    if start not in state.board.sea or start in taken or start in state.fleets:
+        return None
+    for n in sorted(start.neighbors(), key=lambda h: (h.x, h.y)):
+        rest = _walk(state, n, length - 1, taken | {start})
+        if rest is not None:
+            return [start, *rest]
+    return None
+
+
+def _free_chain(state: GameState, player: int, length: int) -> list[Hex]:
+    near = sorted(
+        (
+            h
+            for h in state.board.sea
+            if any(
+                state.island_owner.get(state.board.land.get(n, 0)) == player for n in h.neighbors()
+            )
+        ),
+        key=lambda h: (h.x, h.y),
+    )
+    for start in near:
+        chain = _walk(state, start, length, set())
+        if chain is not None:
+            return chain
+    raise AssertionError("pas de chaîne libre")
+
+
+def _script_fleet_moves(gold: int = 100) -> Script:
+    def fix(state: GameState) -> GameState:
+        c = _free_chain(state, 1, 6)
+        fleets = {p: o for p, o in state.fleets.items() if o[0] != 1}
+        fleets.update({c[0]: (1, 3), c[2]: (1, 2), c[4]: (2, 1)})
+        return replace(state, fleets=fleets)
+
+    def actions(state: GameState) -> list[Action]:
+        c = sorted((p for p, o in state.fleets.items() if o[0] == 1), key=lambda h: (h.x, h.y))
+        # la chaîne est reconstruite depuis les piles posées : c0 (3 flottes), c2 (2), ennemi en c4
+        chain = _free_chain(replace(state, fleets={}), 1, 6)
+        c0, c1, c2, c3, c4, c5 = chain
+        del c
+        land = next(
+            (n for n in c0.neighbors() if n in state.board.land),
+            c0,
+        )
+        move = MoveFleets
+        return [
+            move(1, c0, 1, (FleetStep(c1),)),  # accepté
+            move(1, c0, 2, (FleetStep(c1, pickup=1), FleetStep(c2, drop=1))),  # ramasse, laisse
+            move(1, c2, 1, (FleetStep(c5),)),  # case non voisine
+            move(1, c2, 0, (FleetStep(c3),)),  # aucune flotte
+            move(1, c2, 9, (FleetStep(c3),)),  # trop de flottes
+            move(1, c5, 1, (FleetStep(c4),)),  # rien à l'origine
+            move(1, c2, 1, ()),  # aucune case
+            move(1, c2, 1, (FleetStep(c3, pickup=1),)),  # rien à ramasser en c3
+            move(1, c2, 1, (FleetStep(c3, drop=5),)),  # laisse plus que le groupe
+            move(1, c2, 1, (FleetStep(c3, drop=1), FleetStep(c2))),  # plus de flotte à déplacer
+            move(
+                1, c2, 1, (FleetStep(c3), FleetStep(c4), FleetStep(c5))
+            ),  # s'arrête devant l'ennemi
+            move(1, c2, 1, (FleetStep(c3), FleetStep(land))),  # pas une case de mer
+            move(1, c2, 2, (FleetStep(c3), FleetStep(c2), FleetStep(c1))),  # accepté, 3 pas
+            move(2, c4, 1, (FleetStep(c5),)),  # ce n'est pas au joueur 2
+        ]
+
+    return _acting([(1, God.POSEIDON), (2, God.ARES)], gold=gold, fix=fix), actions
+
+
+def _script_fleet_gold() -> Script:
+    setup, actions = _script_fleet_moves(gold=2)
+
+    def few(state: GameState) -> list[Action]:
+        return actions(state)[:2] + actions(state)[12:13] * 2
+
+    return setup, few
+
+
+def _chain_to(state: GameState, player: int, start: int, goal: int) -> list[Hex]:
+    """Cases de mer libres reliant deux îles (plus court chemin), pour une chaîne de flottes."""
+    board = state.board
+    tiles_start = board.islands[start].tiles
+    tiles_goal = set(board.islands[goal].tiles)
+    queue = [
+        (h, [h])
+        for h in sorted(board.sea, key=lambda h: (h.x, h.y))
+        if any(n in tiles_start for n in h.neighbors()) and h not in state.fleets
+    ]
+    seen = {h for h, _ in queue}
+    while queue:
+        here, path = queue.pop(0)
+        if any(n in tiles_goal for n in here.neighbors()):
+            return path
+        for n in sorted(here.neighbors(), key=lambda h: (h.x, h.y)):
+            if n in board.sea and n not in seen and n not in state.fleets:
+                seen.add(n)
+                queue.append((n, [*path, n]))
+    raise AssertionError("pas de chaîne")
+
+
+def _script_troop_moves(metropolis: bool = False) -> Script:
+    """Joueur 1 (îles 6, 7) : prises sans combat, règle de la dernière île."""
+
+    def fix(state: GameState) -> GameState:
+        troops = {i: o for i, o in state.troops.items() if o[0] == 1}
+        troops[6], troops[7] = (1, 4), (1, 1)
+        fleets = {p: o for p, o in state.fleets.items() if o[0] != 1}
+        state = replace(state, troops=troops)
+        for goal in (5, 11, 3):  # île neutre, île d'un joueur qui en a deux, sa dernière île
+            for h in _chain_to(replace(state, fleets=fleets), 1, 6, goal):
+                fleets[h] = (1, 1)
+        state = replace(state, fleets=fleets)
+        if metropolis:
+            buildings = dict(state.buildings)
+            buildings[3] = with_metropolis(
+                buildings[3]
+            )  # île 3 : Métropole => la conquête fait gagner
+            buildings[7] = with_metropolis(buildings[7])
+            state = replace(state, buildings=buildings)
+        return state
+
+    def actions(state: GameState) -> list[Action]:
+        move = MoveTroops
+        return [
+            move(1, 6, 6, 1),  # même île
+            move(1, 6, 5, 0),  # aucune troupe
+            move(1, 6, 5, 9),  # trop de troupes
+            move(1, 8, 5, 1),  # pas de troupes sur l'île 8
+            move(1, 6, 0, 1),  # île inconnue
+            move(1, 6, 99, 1),  # île inconnue
+            move(1, 6, 5, 1),  # accepté : île neutre prise, il reste 3 troupes
+            move(1, 6, 5, 3),  # accepté : l'île 6 reste au joueur, sans troupe
+            move(1, 5, 6, 2),  # retour : on rejoint sa propre île
+            move(1, 7, 11, 1),  # pas de chaîne depuis l'île 7 (flottes non voisines)
+            move(1, 6, 11, 1),  # île d'un joueur qui en a plusieurs : prise sans combat
+            move(1, 6, 3, 1),  # dernière île du joueur 2 : refusé sauf Métropole
+            move(2, 3, 6, 1),  # ce n'est pas au joueur 2
+        ]
+
+    return _acting([(1, God.ARES), (2, God.POSEIDON)], fix=fix), actions
+
+
+def _script_last_island_two_players(metropolises: int) -> Script:
+    """À deux joueurs, la conquête de la dernière île adverse demande 3 Métropoles en tout."""
+
+    def fix(state: GameState) -> GameState:
+        state = _owning(state, 2, [1])
+        troops = {3: (1, 3)}
+        fleets = {p: o for p, o in state.fleets.items() if o[0] != 1}
+        for h in _chain_to(replace(state, fleets=fleets), 1, 3, 1):
+            fleets[h] = (1, 1)
+        layout: dict[tuple[int, int], Building | None] = {(1, 0): None, (3, 0): None}
+        if metropolises == 2:
+            layout[(4, 0)] = None
+        return _with_buildings(replace(state, troops=troops, fleets=fleets), layout)
+
+    def actions(state: GameState) -> list[Action]:
+        return [MoveTroops(1, 3, 1, 1)]
+
+    return _acting([(1, God.ARES), (2, God.POSEIDON)], fix=fix), actions
+
+
 SCRIPTS: list[
     tuple[int, int, Callable[[GameState], GameState], Callable[[GameState], list[Action]]]
 ] = [
@@ -672,6 +891,12 @@ SCRIPTS: list[
     (5, 65, *_script_metropolis_taken()),
     (5, 66, *_script_metropolis_overwrite()),
     (5, 67, *_script_removal()),
+    (5, 68, *_script_fleet_moves()),
+    (5, 69, *_script_fleet_gold()),
+    (5, 70, *_script_troop_moves()),
+    (5, 71, *_script_troop_moves(metropolis=True)),
+    (2, 72, *_script_last_island_two_players(1)),
+    (2, 73, *_script_last_island_two_players(2)),
 ]
 
 

@@ -53,6 +53,14 @@ struct Board {
     std::vector<std::pair<PlayerId, SeaIndex>> fleets;  // flottes de départ
     std::vector<std::pair<PlayerId, IslandId>> armies;  // armées de départ
 
+    // Voisinages précalculés (`build_masks`) : les parcours du plateau se font en opérations sur bits.
+    std::array<std::uint64_t, kMaxSea> sea_near{};      // cases de mer voisines (bit = SeaIndex)
+    std::array<std::uint16_t, kMaxSea> sea_islands{};   // îles voisines de la case (bit = IslandId)
+    std::array<std::uint64_t, kMaxIslands> island_shore{};  // cases de mer voisines de l'île
+
+    /// Remplit les masques ci-dessus ; à appeler une fois les cases et les îles connues.
+    void build_masks();
+
     [[nodiscard]] std::optional<SeaIndex> sea_index(Hex hex) const noexcept;
     [[nodiscard]] IslandId island_at(Hex hex) const noexcept;  // 0 si ce n'est pas de la terre
 };

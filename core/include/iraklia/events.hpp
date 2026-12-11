@@ -26,6 +26,9 @@ enum class EventKind : std::uint8_t {
     recruited,
     built,
     metropolis_created,
+    fleets_moved,
+    troops_moved,
+    island_captured,
 };
 
 struct CycleStarted {
@@ -109,6 +112,27 @@ struct MetropolisCreated {
     static constexpr EventKind kind = EventKind::metropolis_created;
     PlayerId player = 0;
     IslandId island = 0;
+};
+
+struct FleetsMoved {
+    static constexpr EventKind kind = EventKind::fleets_moved;
+    PlayerId player = 0;
+    SeaIndex origin = 0;
+    SmallVec<SeaIndex, 3> path{};  // cases traversées, arrivée comprise
+};
+
+struct TroopsMoved {
+    static constexpr EventKind kind = EventKind::troops_moved;
+    PlayerId player = 0;
+    IslandId origin = 0;
+    IslandId destination = 0;
+    std::uint8_t count = 0;
+};
+
+struct IslandCaptured {
+    static constexpr EventKind kind = EventKind::island_captured;
+    PlayerId player = 0;
+    IslandId island = 0;  // prise sans combat (aucune troupe adverse)
 };
 
 using Event = Tagged<EventKind, 48, 16>;

@@ -19,6 +19,8 @@ enum class ActionKind : std::uint8_t {
     recruit_priests,
     recruit_philosophers,
     build,
+    move_fleets,
+    move_troops,
 };
 
 /// Miser sur un dieu (`amount` vaut 0 pour Apollon, qui est gratuit).
@@ -83,6 +85,32 @@ struct Build {
     std::uint8_t slot = 0;
     IslandId metropolis_island = 0;  // 0 : aucune
     SmallVec<SlotRef, 4> remove{};
+};
+
+/// Un pas du groupe de flottes. À l'arrivée : on ramasse `pickup` flottes amies qui y sont, puis on
+/// laisse `drop` flottes sur place.
+struct FleetStep {
+    SeaIndex to = 0;
+    std::uint8_t pickup = 0;
+    std::uint8_t drop = 0;
+};
+
+/// Poséidon : `count` flottes partent de `origin` et avancent d'au plus 3 cases (1 PO).
+struct MoveFleets {
+    static constexpr ActionKind kind = ActionKind::move_fleets;
+    PlayerId player = 0;
+    SeaIndex origin = 0;
+    std::uint8_t count = 0;
+    SmallVec<FleetStep, 3> steps{};
+};
+
+/// Arès : `count` troupes d'une île vers une autre, reliée par une chaîne de flottes amies (1 PO).
+struct MoveTroops {
+    static constexpr ActionKind kind = ActionKind::move_troops;
+    PlayerId player = 0;
+    IslandId origin = 0;
+    IslandId destination = 0;
+    std::uint8_t count = 0;
 };
 
 using Action = Tagged<ActionKind, 64, 64>;

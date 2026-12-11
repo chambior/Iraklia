@@ -2,6 +2,7 @@
 // portés, Kraken) et décodage JSON. Les règles elles-mêmes sont vérifiées par game_traces.json.
 
 #include "helpers.hpp"
+#include "iraklia/queries.hpp"
 
 using namespace testing_helpers;
 
@@ -144,10 +145,133 @@ TEST_CASE("décodage des actions de recrutement et de construction") {
 }
 
 TEST_CASE("événements de recrutement et de construction au format du protocole") {
-    CHECK(event_to_json(Event::make(Recruited{2, Unit::philosopher, 1, 4})) ==
+    const Board board = load_map(5);
+    CHECK(event_to_json(board, Event::make(Recruited{2, Unit::philosopher, 1, 4})) ==
           nlohmann::json{{"_", "Recruited"}, {"player", 2}, {"unit", "philosopher"}, {"count", 1}, {"cost", 4}});
-    CHECK(event_to_json(Event::make(Built{3, 5, 1, Building::temple, 2})) ==
+    CHECK(event_to_json(board, Event::make(Built{3, 5, 1, Building::temple, 2})) ==
           nlohmann::json{{"_", "Built"}, {"player", 3}, {"island", 5}, {"slot", 1}, {"building", "temple"}, {"cost", 2}});
-    CHECK(event_to_json(Event::make(MetropolisCreated{3, 5})) ==
+    CHECK(event_to_json(board, Event::make(MetropolisCreated{3, 5})) ==
           nlohmann::json{{"_", "MetropolisCreated"}, {"player", 3}, {"island", 5}});
+}
+
+// --- déplacements : codes d'erreur exacts et parcours du plateau ---------------------------------
+// Plateau en ligne : mer (0,0)..(4,0) (indices 0 à 4), île 1 en (0,1) (voisine de la case 0) et
+// île 2 en (4,1) (voisine des cases 3 et 4).
+
+namespace {
+
+struct Line {
+    Board board = make_board({{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}}, {{1, {{0, 1}}}, {2, {{4, 1}}}});
+    State state;
+    Pcg32Rng rng{1};
+    NullSink sink;
+
+    explicit Line(God god) {
+        state.player_count = 2;
+        state.phase = Phase::actions;
+        state.action_order.push_back({1, god});
+        state.action_order.push_back({2, God::apollo});
+        state.players[0].gold = 10;
+        state.island_owner[1] = 1;
+        state.island_owner[2] = 2;
+    }
+    ErrorCode apply(const Action& action) { return iraklia::apply(board, state, action, rng, sink); }
+};
+
+}  // namespace
+
+TEST_CASE("les masques de voisinage du plateau") {
+    const Line line(God::poseidon);
+    CHECK(line.board.sea_near[1] == 0b00101);   // voisines de la case 1 : 0 et 2
+    CHECK(line.board.sea_near[0] == 0b00010);
+    CHECK(line.board.sea_islands[0] == 0b010);  // l'île 1 touche la case 0
+    CHECK(line.board.sea_islands[3] == 0b100);
+    CHECK(line.board.sea_islands[2] == 0);
+    CHECK(line.board.island_shore[1] == 0b00001);
+    CHECK(line.board.island_shore[2] == 0b11000);
+}
+
+TEST_CASE("une armée n'atteint une île que par une chaîne continue de flottes amies") {
+    Line line(God::ares);
+    line.state.fleets[0] = UnitStack(1, 1);
+    CHECK(reachable_islands(line.board, line.state, 1, 1) == 0);
+    for (const SeaIndex cell : std::array<SeaIndex, 2>{1, 3}) line.state.fleets[cell] = UnitStack(1, 1);  // trou en 2
+    CHECK(reachable_islands(line.board, line.state, 1, 1) == 0);
+    line.state.fleets[2] = UnitStack(2, 1);  // flotte adverse : ne prolonge pas la chaîne
+    CHECK(reachable_islands(line.board, line.state, 1, 1) == 0);
+    line.state.fleets[2] = UnitStack(1, 1);
+    CHECK(reachable_islands(line.board, line.state, 1, 1) == 0b100);
+    CHECK(reachable_islands(line.board, line.state, 1, 2) == 0b010);  // et dans l'autre sens
+    CHECK(reachable_islands(line.board, line.state, 2, 1) == 0);      // les flottes sont à l'autre joueur
+}
+
+TEST_CASE("déplacer des flottes : chaque refus a son code") {
+    Line line(God::poseidon);
+    line.state.fleets[0] = UnitStack(1, 3);
+    const auto go = [&](SeaIndex origin, std::uint8_t count, SmallVec<FleetStep, 3> steps) {
+        return line.apply(Action::make(MoveFleets{1, origin, count, steps}));
+    };
+    CHECK(go(0, 1, {}) == ErrorCode::bad_step_count);
+    CHECK(go(1, 1, {{2, 0, 0}}) == ErrorCode::no_fleet_here);
+    CHECK(go(kNoSea, 1, {{1, 0, 0}}) == ErrorCode::no_fleet_here);
+    CHECK(go(0, 0, {{1, 0, 0}}) == ErrorCode::not_enough_units);
+    CHECK(go(0, 4, {{1, 0, 0}}) == ErrorCode::not_enough_units);
+    CHECK(go(0, 1, {{2, 0, 0}}) == ErrorCode::not_adjacent);
+    CHECK(go(0, 1, {{kNoSea, 0, 0}}) == ErrorCode::not_a_sea);
+    CHECK(go(0, 1, {{1, 1, 0}}) == ErrorCode::nothing_to_pick_up);
+    CHECK(go(0, 1, {{1, 0, 2}}) == ErrorCode::bad_drop);
+    CHECK(go(0, 1, {{1, 0, 1}, {2, 0, 0}}) == ErrorCode::group_empty);
+    line.state.kraken = 1;
+    CHECK(go(0, 1, {{1, 0, 0}}) == ErrorCode::forbidden_sea);
+    line.state.kraken = kNoSea;
+
+    line.state.fleets[2] = UnitStack(2, 1);  // flotte adverse en 2
+    CHECK(go(0, 1, {{1, 0, 0}, {2, 0, 0}, {3, 0, 0}}) == ErrorCode::enemy_in_the_way);
+    CHECK(go(0, 1, {{1, 0, 0}, {2, 1, 0}}) == ErrorCode::bad_drop);  // rien à ramasser au combat
+    const State before = line.state;
+    CHECK(go(0, 1, {{1, 0, 0}, {2, 0, 0}}) == ErrorCode::not_implemented);  // combat : jalon 2c
+    CHECK(line.state == before);
+
+    line.state.player(1).gold = 0;
+    CHECK(go(0, 1, {{1, 0, 0}}) == ErrorCode::not_enough_gold);
+    line.state.player(1).gold = 1;
+    CHECK(go(0, 2, {{1, 0, 1}}) == ErrorCode::ok);
+    CHECK(line.state.player(1).gold == 0);
+    CHECK(line.state.fleets[0] == UnitStack(1, 1));
+    CHECK(line.state.fleets[1] == UnitStack(1, 2));
+}
+
+TEST_CASE("déplacer des troupes : refus, prise d'île, dernière île") {
+    Line line(God::ares);
+    for (const SeaIndex cell : std::array<SeaIndex, 4>{0, 1, 2, 3}) line.state.fleets[cell] = UnitStack(1, 1);
+    line.state.troops[1] = UnitStack(1, 3);
+    const auto go = [&](IslandId from, IslandId to, std::uint8_t count) {
+        return line.apply(Action::make(MoveTroops{1, from, to, count}));
+    };
+    CHECK(go(1, 1, 1) == ErrorCode::same_island);
+    CHECK(go(2, 1, 1) == ErrorCode::no_troops_here);
+    CHECK(go(1, 2, 0) == ErrorCode::not_enough_units);
+    CHECK(go(1, 2, 4) == ErrorCode::not_enough_units);
+    CHECK(go(1, 3, 1) == ErrorCode::unknown_island);
+    CHECK(go(1, 0, 1) == ErrorCode::unknown_island);
+    CHECK(go(1, 99, 1) == ErrorCode::unknown_island);
+
+    // île 2 : dernière île du joueur 2, sans Métropole ; l'attaquant n'a pas de quoi gagner
+    CHECK(go(1, 2, 1) == ErrorCode::last_island);
+    // l'attaquant a assez de Métropoles : la conquête gagne la partie, elle est permise
+    line.state.buildings[1][0] = Building::metropolis;
+    line.state.buildings[2][0] = Building::metropolis;  // 1 + 1 >= 2 (5 joueurs : seuil 2)
+    line.state.player_count = 5;
+    CHECK(go(1, 2, 1) == ErrorCode::ok);
+    CHECK(line.state.island_owner[2] == 1);
+    CHECK(line.state.troops[2] == UnitStack(1, 1));
+    CHECK(line.state.troops[1] == UnitStack(1, 2));
+    CHECK(line.state.player(1).gold == 9);
+
+    // une île défendue ouvre un combat : pas encore porté
+    line.state.island_owner[2] = 2;
+    line.state.troops[2] = UnitStack(2, 1);
+    const State before = line.state;
+    CHECK(go(1, 2, 1) == ErrorCode::not_implemented);
+    CHECK(line.state == before);
 }

@@ -28,7 +28,8 @@ namespace iraklia {
 [[nodiscard]] std::expected<Action, std::string> action_from_json(const Board& board,
                                                                   const nlohmann::json& data);
 
-[[nodiscard]] nlohmann::json event_to_json(const Event& event);
+/// Le plateau sert à retrouver les coordonnées `[x, y]` des cases de mer.
+[[nodiscard]] nlohmann::json event_to_json(const Board& board, const Event& event);
 [[nodiscard]] nlohmann::json snapshot(const Board& board, const State& state);
 
 /// Inverse de `snapshot` : reconstruit un état (tests qui démarrent d'une position préparée).

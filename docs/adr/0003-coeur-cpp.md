@@ -1,6 +1,6 @@
 # ADR 0003 — Cœur de règles en C++
 
-**Statut** : accepté (jalons 0, 1 et 2a réalisés : offrandes, phase d'actions, fin de cycle, victoire, recrutement et construction)
+**Statut** : accepté (jalons 0, 1, 2a et 2b réalisés : offrandes, actions, victoire, recrutement, construction, déplacements)
 
 **Pourquoi** : les bots à recherche (MCTS) et un éventuel entraînement demandent des millions de
 coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le client, le serveur
@@ -49,6 +49,10 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
    Philosophes) et construire, Métropoles comprises (`game_traces.json` : parties au hasard avec
    coups illégaux, positions préparées, scénarios scriptés pour les cas limites). Recruter une
    flotte sur une mer occupée ouvre un combat : refusé (`not_implemented`) jusqu'à 2b. 2b : déplacer
-   et combats. 3. Créatures. 4. Génération directe des coups légaux
+   et combats. 2b ✔ : déplacer des flottes (groupes, ramassage, dépôt) et des troupes (chaîne de
+   flottes, prise d'une île vide, règle de la dernière île) ; entrer chez un adversaire reste
+   `not_implemented` jusqu'à 2c (combats, retraite, recruter sur une mer occupée). `Board`
+   précalcule des masques de voisinage (`uint64` par case de mer) : la chaîne de flottes est un
+   remplissage par opérations sur bits. 3. Créatures. 4. Génération directe des coups légaux
    (remplace le filtrage par essai de `server/src/iraklia/legal.py`). 5. Le serveur et le client
    passent au cœur C++ ; le moteur Python est retiré.

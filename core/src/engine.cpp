@@ -434,6 +434,120 @@ ErrorCode build(const Board& board, State& state, const Build& a, S& sink) {
     return ErrorCode::ok;
 }
 
+// --- déplacer --------------------------------------------------------------------------------
+
+constexpr std::uint8_t kMoveCost = 1;
+
+void remove_fleets(std::array<UnitStack, kMaxSea>& fleets, SeaIndex cell, std::uint8_t count) {
+    const UnitStack here = fleets[cell];
+    fleets[cell] = here.count() == count ? UnitStack{}
+                                         : UnitStack(here.owner(), static_cast<std::uint8_t>(here.count() - count));
+}
+
+void add_fleets(std::array<UnitStack, kMaxSea>& fleets, SeaIndex cell, PlayerId player, std::uint8_t count) {
+    fleets[cell] = UnitStack(player, static_cast<std::uint8_t>(fleets[cell].count() + count));
+}
+
+template <EventSink S>
+ErrorCode move_fleets(const Board& board, State& state, const MoveFleets& a, S& sink) {
+    const Acting who = acting_god(state, a.player);
+    if (who.error != ErrorCode::ok) return who.error;
+    if (who.god != God::poseidon) return ErrorCode::wrong_god;
+    if (a.steps.empty()) return ErrorCode::bad_step_count;
+    if (a.origin >= board.sea.size() || state.fleets[a.origin].owner() != a.player ||
+        state.fleets[a.origin].empty()) {
+        return ErrorCode::no_fleet_here;
+    }
+    if (a.count < 1 || a.count > state.fleets[a.origin].count()) return ErrorCode::not_enough_units;
+
+    auto fleets = state.fleets;  // copie de travail : l'état n'est modifié qu'une fois tout validé
+    remove_fleets(fleets, a.origin, a.count);
+    std::uint8_t group = a.count;
+    SeaIndex position = a.origin;
+    SmallVec<SeaIndex, 3> path;
+    bool attacks = false;
+    for (std::size_t index = 0; index < a.steps.size(); ++index) {
+        const FleetStep step = a.steps[index];
+        if (group == 0) return ErrorCode::group_empty;
+        if (step.to >= board.sea.size()) return ErrorCode::not_a_sea;
+        if (((board.sea_near[position] >> step.to) & 1U) == 0) return ErrorCode::not_adjacent;
+        if (step.to == state.kraken) return ErrorCode::forbidden_sea;
+        path.push_back(step.to);
+        position = step.to;
+        const UnitStack occupant = fleets[position];
+        if (!occupant.empty() && occupant.owner() != a.player) {
+            if (index + 1 != a.steps.size()) return ErrorCode::enemy_in_the_way;
+            if (step.pickup != 0 || step.drop != 0) return ErrorCode::bad_drop;
+            attacks = true;
+            group = 0;
+            break;
+        }
+        if (step.pickup != 0) {
+            if (occupant.empty() || occupant.count() < step.pickup) return ErrorCode::nothing_to_pick_up;
+            remove_fleets(fleets, position, step.pickup);
+            group = static_cast<std::uint8_t>(group + step.pickup);
+        }
+        if (step.drop > group) return ErrorCode::bad_drop;
+        if (step.drop != 0) {
+            IRAKLIA_ASSERT(state.figurines.empty());  // rivage d'un Polyphème : créatures, jalon 3
+            add_fleets(fleets, position, a.player, step.drop);
+            group = static_cast<std::uint8_t>(group - step.drop);
+        }
+    }
+    if (group != 0) add_fleets(fleets, position, a.player, group);
+    if (kMoveCost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
+    if (attacks) return ErrorCode::not_implemented;  // entrer chez un adversaire : combats, jalon 2c
+
+    state.fleets = fleets;
+    spend(state, a.player, kMoveCost);
+    emit(sink, FleetsMoved{a.player, a.origin, path});
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode move_troops(const Board& board, State& state, const MoveTroops& a, S& sink) {
+    const Acting who = acting_god(state, a.player);
+    if (who.error != ErrorCode::ok) return who.error;
+    if (who.god != God::ares) return ErrorCode::wrong_god;
+    if (a.origin == a.destination) return ErrorCode::same_island;
+    if (a.origin >= kMaxIslands || state.troops[a.origin].empty() || state.troops[a.origin].owner() != a.player) {
+        return ErrorCode::no_troops_here;
+    }
+    const UnitStack here = state.troops[a.origin];
+    if (a.count < 1 || a.count > here.count()) return ErrorCode::not_enough_units;
+    if (a.destination == 0 || a.destination >= kMaxIslands || board.islands[a.destination].id != a.destination) {
+        return ErrorCode::unknown_island;
+    }
+    if (((reachable_islands(board, state, a.player, a.origin) >> a.destination) & 1U) == 0) {
+        return ErrorCode::no_fleet_chain;
+    }
+
+    const PlayerId owner = state.island_owner[a.destination];
+    const UnitStack defenders = state.troops[a.destination];
+    if (owner != 0 && owner != a.player && owned_island_count(board, state, owner) <= 1) {
+        // on n'attaque pas la dernière île d'un joueur, sauf si la conquête fait gagner l'attaquant
+        const unsigned target = state.player_count == 2 ? 3 : 2;
+        const unsigned gain = has_metropolis(state.buildings[a.destination]) ? 1 : 0;
+        if (metropolis_count(board, state, a.player) + gain < target) return ErrorCode::last_island;
+    }
+    const bool attacks = !defenders.empty() && defenders.owner() != a.player;
+    if (kMoveCost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
+    if (attacks) return ErrorCode::not_implemented;  // attaquer une île défendue : combats, jalon 2c
+
+    state.troops[a.origin] = here.count() == a.count
+                                 ? UnitStack{}
+                                 : UnitStack(a.player, static_cast<std::uint8_t>(here.count() - a.count));
+    state.troops[a.destination] =
+        UnitStack(a.player, static_cast<std::uint8_t>(defenders.count() + a.count));
+    spend(state, a.player, kMoveCost);
+    emit(sink, TroopsMoved{a.player, a.origin, a.destination, a.count});
+    if (owner != a.player) {  // île vide : prise sans combat, même avec une Forteresse
+        state.island_owner[a.destination] = a.player;
+        emit(sink, IslandCaptured{a.player, a.destination});
+    }
+    return ErrorCode::ok;
+}
+
 // --- actions, Apollon, fin de cycle ----------------------------------------------------------
 
 template <EventSink S>
@@ -558,6 +672,8 @@ ErrorCode apply(const Board& board, State& state, const Action& action, Rng& rng
         case ActionKind::recruit_philosophers:
             return recruit_philosophers(board, state, action.get<RecruitPhilosophers>(), sink);
         case ActionKind::build: return build(board, state, action.get<Build>(), sink);
+        case ActionKind::move_fleets: return move_fleets(board, state, action.get<MoveFleets>(), sink);
+        case ActionKind::move_troops: return move_troops(board, state, action.get<MoveTroops>(), sink);
     }
     return ErrorCode::not_implemented;
 }

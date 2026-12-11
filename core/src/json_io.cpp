@@ -84,6 +84,7 @@ std::expected<Board, std::string> board_from_json(const json& data) {
             }
             board.armies.emplace_back(army.at("player").get<PlayerId>(), static_cast<IslandId>(island));
         }
+        board.build_masks();
         return board;
     } catch (const json::exception& error) {
         return std::unexpected(std::string("carte mal formée : ") + error.what());
@@ -163,6 +164,20 @@ std::expected<Action, std::string> action_from_json(const Board& board, const js
             return Action::make(Build{player(), data.at("island").get<IslandId>(), data.at("slot").get<std::uint8_t>(),
                                       metropolis.is_null() ? IslandId{0} : metropolis.get<IslandId>(), *remove});
         }
+        if (name == "MoveFleets") {
+            const auto cell = [&](const json& j) {
+                return board.sea_index(Hex{j.at(0).get<std::int16_t>(), j.at(1).get<std::int16_t>()}).value_or(kNoSea);
+            };
+            const auto steps = list_of<SmallVec<FleetStep, 3>>(data.at("steps"), [&](const json& j) {
+                return FleetStep{cell(j.at("to")), j.value("pickup", std::uint8_t{0}), j.value("drop", std::uint8_t{0})};
+            });
+            if (!steps) return std::unexpected("un déplacement fait 1 à 3 cases");
+            return Action::make(MoveFleets{player(), cell(data.at("origin")), data.at("count").get<std::uint8_t>(), *steps});
+        }
+        if (name == "MoveTroops") {
+            return Action::make(MoveTroops{player(), data.at("origin").get<IslandId>(),
+                                           data.at("destination").get<IslandId>(), data.at("count").get<std::uint8_t>()});
+        }
         return std::unexpected("action non gérée : " + name);
     } catch (const json::exception& error) {
         return std::unexpected(std::string("action mal formée : ") + error.what());
@@ -176,6 +191,8 @@ namespace {
 json name_or_null(Creature creature) {
     return creature == Creature::none ? json(nullptr) : json(std::string(to_string(creature)));
 }
+
+json hex_json(Hex hex) { return json::array({hex.x, hex.y}); }
 
 template <class Vec>
 json players_list(const Vec& list) {
@@ -192,7 +209,7 @@ json gods_list(const SmallVec<God, 4>& gods) {
 
 }  // namespace
 
-json event_to_json(const Event& event) {
+json event_to_json(const Board& board, const Event& event) {
     switch (event.kind()) {
         case EventKind::cycle_started: {
             const auto e = event.get<CycleStarted>();
@@ -238,6 +255,22 @@ json event_to_json(const Event& event) {
         case EventKind::metropolis_created: {
             const auto e = event.get<MetropolisCreated>();
             return {{"_", "MetropolisCreated"}, {"player", e.player}, {"island", e.island}};
+        }
+        case EventKind::fleets_moved: {
+            const auto e = event.get<FleetsMoved>();
+            json path = json::array();
+            for (const SeaIndex cell : e.path) path.push_back(hex_json(board.sea[cell]));
+            return {{"_", "FleetsMoved"}, {"player", e.player}, {"origin", hex_json(board.sea[e.origin])},
+                    {"path", path}};
+        }
+        case EventKind::troops_moved: {
+            const auto e = event.get<TroopsMoved>();
+            return {{"_", "TroopsMoved"}, {"player", e.player}, {"origin", e.origin},
+                    {"destination", e.destination}, {"count", e.count}};
+        }
+        case EventKind::island_captured: {
+            const auto e = event.get<IslandCaptured>();
+            return {{"_", "IslandCaptured"}, {"player", e.player}, {"island", e.island}};
         }
         case EventKind::turn_ended:
             return {{"_", "TurnEnded"}, {"player", event.get<TurnEnded>().player}};

@@ -11,9 +11,9 @@ using nlohmann::json;
 
 namespace {
 
-json events_json(const EventLog& log) {
+json events_json(const Board& board, const EventLog& log) {
     json out = json::array();
-    for (const Event& event : log.events) out.push_back(event_to_json(event));
+    for (const Event& event : log.events) out.push_back(event_to_json(board, event));
     return out;
 }
 
@@ -57,7 +57,7 @@ std::size_t replay_file(const char* file, std::size_t minimum) {
             auto created = new_game(board, rng, log);
             REQUIRE(created.has_value());
             state = *created;
-            CHECK(events_json(log) == trace.at("initial").at("events"));
+            CHECK(events_json(board, log) == trace.at("initial").at("events"));
         }
         CHECK(snapshot(board, state) == trace.at("initial").at("state"));
 
@@ -72,7 +72,7 @@ std::size_t replay_file(const char* file, std::size_t minimum) {
             const ErrorCode code = apply(board, state, *action, rng, log);
             if (step.at("ok").get<bool>()) {
                 REQUIRE(code == ErrorCode::ok);
-                CHECK(events_json(log) == step.at("events"));
+                CHECK(events_json(board, log) == step.at("events"));
                 CHECK(snapshot(board, state) == step.at("state"));
                 // l'instantané se recharge à l'identique (octet pour octet)
                 const auto reloaded = state_from_snapshot(board, snapshot(board, state));
@@ -98,7 +98,7 @@ TEST_CASE("les parties d'offrandes de Python se rejouent à l'identique") {
 }
 
 TEST_CASE("les parties sur plusieurs cycles et les victoires de Python se rejouent à l'identique") {
-    replay_file("game_traces.json", 20);
+    replay_file("game_traces.json", 28);
 }
 
 namespace {
