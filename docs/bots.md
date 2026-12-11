@@ -211,3 +211,48 @@ Reste à faire, dans l'ordre que je recommande :
    que les parties d'entraînement ressemblent à de vraies parties.
 5. Recommencer le réglage (`iraklia-tune`) après chaque changement de l'évaluation, sur les 4
    formats (2 à 5 joueurs), et vérifier contre les versions précédentes (`tuned-v1/2/3`).
+
+## Réseau de valeur (branche `bots-reseau`, expérimental)
+
+Un petit réseau (perceptron 950 → 256 → 128 → 1) estime la part de victoire d'un joueur à partir
+de la position, vue par lui (`features.hpp` : joueurs dans l'ordre relatif, îles, mers, piste des
+créatures, phase). Il est entraîné sur le GPU, puis évalué en C++ sur le CPU.
+
+    :: une fois : l'environnement d'entraînement (PyTorch avec CUDA)
+    py -m venv nn\.venv
+    nn\.venv\Scripts\python -m pip install numpy
+    nn\.venv\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cu130
+    :: données : 30 000 parties de v3 (≈ 3 Go, régénérables, ignorées par git)
+    build-core\bin\Release\iraklia-selfplay.exe --games 30000 --sample 0.03 --bots heuristic@bots/weights/tuned-v3.json --weights bots/weights/tuned-v3.json --out nn/data/v1.bin
+    :: entraînement (quelques secondes sur une RTX 4070 Ti Super) et export
+    nn\.venv\Scripts\python nn/train.py nn/data/v1.bin --out bots/weights/value-v1.bin
+    :: jouer avec : nom@poids.json#réseau.bin (les offrandes gardent leurs poids)
+    build-core\bin\Release\iraklia-arena.exe --players 2 --bots look@bots/weights/tuned-v3.json#bots/weights/value-v1.bin,look@bots/weights/tuned-v3.json
+
+`iraklia-selfplay` joue des parties (2 à 5 joueurs, 3 % de coups au hasard pour varier), garde 3 %
+des positions, une fois par joueur, avec sa part de victoire finale comme cible. Il enregistre aussi
+l'avantage selon l'évaluation écrite à la main, pour comparer.
+
+**Qualité de prédiction** (validation, perte logistique) : prédiction constante 1/joueurs 0,562 ;
+évaluation écrite à la main (v3, régression logistique) 0,484 ; **réseau 0,467**. Le réseau prédit
+mieux le vainqueur, mais surapprend vite (meilleure époque : la 3e) : les positions d'une même partie
+sont corrélées.
+
+**En jeu** (`value-v1.bin`) :
+
+| bot | contre | joueurs | résultat | parties |
+|---|---|---|---|---|
+| `heuristic` + réseau | `heuristic` v3 | 2 | 45,9 % | 1000 |
+| `heuristic` + réseau + 0,3 à 3 x main | `heuristic` v3 | 2 | 46 à 49 % | 600 |
+| `look` + réseau | `look` v3 | 2 | **56,8 %** | 1500 |
+| `look` + réseau | `look` v3 | 4 | 24,2 % contre 25,8 % par siège | 800 |
+
+Le réseau aide quand il juge toujours au même moment du jeu (`look` : au début de son tour suivant),
+pas quand il doit départager deux coups voisins au milieu d'un tour (`heuristic`). Le gain se voit à
+2 joueurs, pas à 4. Avec le réseau, `look` tourne à ≈ 10 parties/s (16 threads) ; l'inférence ne
+parcourt que les entrées non nulles de la première couche.
+
+Pistes : entraîner sur des positions prises en début de tour seulement (le moment où `look` juge) ;
+plus de parties, et des parties jouées par le bot au réseau lui-même (itérer : il génère de
+meilleures parties, qui entraînent un meilleur réseau) ; un réseau par nombre de joueurs, ou un
+encodage moins lié à la carte (les cases de mer et les îles sont rangées par identifiant).

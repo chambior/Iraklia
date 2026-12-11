@@ -10,7 +10,9 @@
 
 #include "iraklia/bots/arena.hpp"
 #include "iraklia/bots/evaluation.hpp"
+#include "iraklia/bots/features.hpp"
 #include "iraklia/bots/offerings.hpp"
+#include "iraklia/bots/value_net.hpp"
 #include "iraklia/engine.hpp"
 #include "iraklia/json_io.hpp"
 #include "iraklia/sink.hpp"
@@ -283,4 +285,76 @@ TEST_CASE("les mises contextuelles battent les anciennes", "[bots][offerings]") 
         if ((result.winners & (first ? 1U : 2U)) != 0) ++wins;
     }
     REQUIRE(wins * 100 >= kGames * 55);
+}
+
+TEST_CASE("l'encodage d'une position : bornes, et chaque joueur se voit en premier", "[bots][nn]") {
+    for (unsigned players = 2; players <= 5; ++players) {
+        const Board board = board_for(players);
+        Pcg32Rng rng(players);
+        NullSink sink;
+        const State state = *new_game(board, rng, sink);
+        Features first, second;
+        encode(board, state, 1, first);
+        encode(board, state, 2, second);
+        for (const float value : first) {
+            REQUIRE(value >= -1.0F);
+            REQUIRE(value <= 3.0F);  // une case de mer peut porter 8 flottes (8 / 3)
+        }
+        // le bloc « soi » du joueur 2 est le bloc « suivant » du joueur 1
+        const auto self_of_two = std::span(second).subspan(kGlobalFeatures, kPlayerFeatures);
+        const auto next_of_one = std::span(first).subspan(kGlobalFeatures + kPlayerFeatures, kPlayerFeatures);
+        for (std::size_t i = 0; i + 1 < kPlayerFeatures; ++i) {  // sauf « c'est à lui de jouer »
+            INFO(i);
+            REQUIRE(self_of_two[i] == next_of_one[i]);
+        }
+        // les joueurs absents restent à zéro
+        for (unsigned rel = players; rel < kMaxPlayers; ++rel) {
+            for (std::size_t i = 0; i < kPlayerFeatures; ++i) REQUIRE(first[kGlobalFeatures + rel * kPlayerFeatures + i] == 0.0F);
+        }
+    }
+}
+
+TEST_CASE("le réseau de valeur : lecture du fichier et calcul", "[bots][nn]") {
+    const auto file = std::filesystem::temp_directory_path() / "iraklia-test-net.bin";
+    const auto write = [&](std::uint32_t version, std::uint32_t first_inputs, bool truncate) {
+        std::ofstream out(file, std::ios::binary);
+        out.write("IRVN", 4);
+        const auto u32 = [&](std::uint32_t v) { out.write(reinterpret_cast<const char*>(&v), 4); };
+        u32(version);
+        u32(2);
+        u32(first_inputs);
+        u32(2);
+        std::vector<float> w(std::size_t{first_inputs} * 2, 0.0F);
+        w[0] = 1.0F;               // sortie 0 = entrée 0
+        w[first_inputs + 1] = -1.0F;  // sortie 1 = -entrée 1 (coupée par ReLU si positive)
+        out.write(reinterpret_cast<const char*>(w.data()), static_cast<std::streamsize>(w.size() * 4));
+        const std::array<float, 2> b1{0.0F, 0.5F};
+        out.write(reinterpret_cast<const char*>(b1.data()), 8);
+        u32(2);
+        u32(1);
+        const std::array<float, 2> w2{2.0F, 1.0F};
+        out.write(reinterpret_cast<const char*>(w2.data()), truncate ? 4 : 8);
+        const float b2 = -1.0F;
+        if (!truncate) out.write(reinterpret_cast<const char*>(&b2), 4);
+    };
+    write(kFeatureVersion, kFeatureCount, false);
+    const auto net = ValueNet::load(file);
+    REQUIRE(net.has_value());
+    Features features{};
+    features[0] = 0.75F;
+    features[1] = 0.25F;
+    // couche 1 : [0.75, relu(0.5 - 0.25) = 0.25] ; sortie : 2 x 0.75 + 0.25 - 1 = 0.75
+    REQUIRE(std::abs((*net)->predict(features) - 1.0 / (1.0 + std::exp(-0.75))) < 1e-6);
+
+    write(kFeatureVersion + 1, kFeatureCount, false);
+    REQUIRE_FALSE(ValueNet::load(file).has_value());  // autre encodage
+    write(kFeatureVersion, kFeatureCount - 1, false);
+    REQUIRE_FALSE(ValueNet::load(file).has_value());  // mauvaise taille d'entrée
+    write(kFeatureVersion, kFeatureCount, true);
+    REQUIRE_FALSE(ValueNet::load(file).has_value());  // tronqué
+    std::ofstream(file) << "pas un réseau";
+    REQUIRE_FALSE(ValueNet::load(file).has_value());
+    REQUIRE(make_bot("heuristic#" + file.string()) == nullptr);
+    std::filesystem::remove(file);
+    REQUIRE_FALSE(ValueNet::load(file).has_value());
 }

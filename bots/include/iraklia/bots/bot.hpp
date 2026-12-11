@@ -10,6 +10,7 @@
 #include "iraklia/action.hpp"
 #include "iraklia/board.hpp"
 #include "iraklia/bots/evaluation.hpp"
+#include "iraklia/bots/value_net.hpp"
 #include "iraklia/rng.hpp"
 #include "iraklia/state.hpp"
 
@@ -26,14 +27,16 @@ public:
 
 /// `random` : un coup légal au hasard (il termine rarement son tour avant d'avoir joué).
 /// `heuristic` : joue le coup qui améliore le plus l'évaluation ; voir evaluation.hpp.
-/// `name` peut finir par `@fichier.json` : les poids de l'évaluation viennent alors de ce fichier
-/// (voir `Weights`) ; nullptr si le nom ou le fichier est invalide.
+/// `name` peut finir par `@fichier.json` : les poids de l'évaluation (et des offrandes) viennent
+/// alors de ce fichier (voir `Weights`) ; puis par `#réseau.bin` : le réseau de valeur remplace
+/// l'évaluation écrite à la main (les offrandes gardent leurs poids). nullptr si invalide.
 [[nodiscard]] std::unique_ptr<Bot> make_bot(std::string_view name);
-[[nodiscard]] std::unique_ptr<Bot> make_heuristic_bot(const Weights& weights);
+[[nodiscard]] std::unique_ptr<Bot> make_heuristic_bot(const Weights& weights,
+                                                      std::shared_ptr<const ValueNet> net = nullptr);
 /// `finalists` > 0 : les meilleures fins de tour sont jouées jusqu'au tour suivant, les adversaires
 /// répondant avec l'heuristique.
 [[nodiscard]] std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights& weights,
-                                                 unsigned finalists = 0);
+                                                 unsigned finalists = 0, std::shared_ptr<const ValueNet> net = nullptr);
 [[nodiscard]] std::span<const std::string_view> bot_names();
 
 }  // namespace iraklia::bots

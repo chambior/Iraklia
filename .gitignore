@@ -25,3 +25,7 @@ logs/
 # Illustrations locales (provenance à établir) : voir tools/prepare_art.py
 ressources/
 client/assets/art/
+
+# Réseau de valeur : environnement et données d entraînement (régénérables)
+nn/.venv/
+nn/data/

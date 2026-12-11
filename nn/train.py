@@ -1,0 +1,148 @@
+"""Entraîne le réseau de valeur sur les positions de `iraklia-selfplay` et l'exporte pour le C++.
+
+    nn/.venv/Scripts/python nn/train.py nn/data/v1.bin --out bots/weights/value-v1.bin
+
+Le réseau (perceptron : ReLU entre les couches) prédit la part de victoire du joueur dont la
+position est vue (sortie : logit ; le C++ applique la sigmoïde). Les derniers 10 % du fichier
+servent de validation : ce sont d'autres parties (les positions sont écrites partie par partie).
+Format de sortie : voir bots/include/iraklia/bots/value_net.hpp.
+"""
+
+from __future__ import annotations
+
+import argparse
+import struct
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import nn
+
+
+def load(path: Path) -> tuple[int, np.ndarray]:
+    with path.open("rb") as f:
+        magic, version, width = f.read(4), *struct.unpack("<II", f.read(8))
+    if magic != b"IRDS":
+        raise SystemExit(f"{path} : ce n'est pas un fichier IRDS")
+    data = np.fromfile(path, dtype=np.float32, offset=12)
+    return version, data.reshape(-1, width)
+
+
+def baseline(target: torch.Tensor, players: torch.Tensor) -> float:
+    """Perte d'une prédiction constante : 1 / joueurs (ce qu'on sait sans regarder la position)."""
+    p = (1.0 / players).clamp(1e-6, 1 - 1e-6)
+    return float(nn.functional.binary_cross_entropy(p, target))
+
+
+def hand_reference(hand: torch.Tensor, players: torch.Tensor, target: torch.Tensor, split: int) -> float:
+    """Ce que vaut l'évaluation écrite à la main comme prédicteur : une régression logistique
+    sur son avantage (une pente et un biais par nombre de joueurs), ajustée sur l'entraînement."""
+    index = (players - 2).long()
+    slope = torch.zeros(4, device=hand.device, requires_grad=True)
+    bias = torch.zeros(4, device=hand.device, requires_grad=True)
+    optimizer = torch.optim.LBFGS([slope, bias], max_iter=200)
+    loss_fn = nn.BCEWithLogitsLoss()
+    scale = hand[:split].abs().mean().clamp(min=1e-6)
+
+    def closure() -> torch.Tensor:
+        optimizer.zero_grad()
+        loss = loss_fn(slope[index[:split]] * hand[:split] / scale + bias[index[:split]], target[:split])
+        loss.backward()
+        return loss
+
+    optimizer.step(closure)
+    with torch.no_grad():
+        return float(loss_fn(slope[index[split:]] * hand[split:] / scale + bias[index[split:]], target[split:]))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("data", type=Path, nargs="+")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--hidden", type=int, nargs="+", default=[256, 128])
+    parser.add_argument("--epochs", type=int, default=12)
+    parser.add_argument("--batch", type=int, default=4096)
+    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--weight-decay", type=float, default=1e-4)
+    parser.add_argument("--dropout", type=float, default=0.2)
+    parser.add_argument("--seed", type=int, default=1)
+    args = parser.parse_args()
+
+    torch.manual_seed(args.seed)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    versions, parts = set(), []
+    for path in args.data:
+        version, rows = load(path)
+        versions.add(version)
+        parts.append(rows)
+    if len(versions) != 1:
+        raise SystemExit(f"encodages différents : {versions}")
+    rows = np.concatenate(parts)
+    features = rows[:, :-3]
+    split = int(len(rows) * 0.9)
+    x = torch.from_numpy(features).to(device)
+    y = torch.from_numpy(rows[:, -3].copy()).to(device)
+    n = torch.from_numpy(rows[:, -2].copy()).to(device)
+    hand = torch.from_numpy(rows[:, -1].copy()).to(device)
+    print(f"{len(rows)} positions, {features.shape[1]} valeurs, appareil : {device}")
+
+    dims = [features.shape[1], *args.hidden, 1]
+    layers: list[nn.Module] = []
+    for i in range(len(dims) - 1):
+        layers.append(nn.Linear(dims[i], dims[i + 1]))
+        if i < len(dims) - 2:
+            layers.append(nn.ReLU())
+            if args.dropout > 0:
+                layers.append(nn.Dropout(args.dropout))
+    model = nn.Sequential(*layers).to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
+    loss_fn = nn.BCEWithLogitsLoss()
+
+    print(f"perte d'une prédiction constante (1/joueurs) : entraînement {baseline(y[:split], n[:split]):.4f}, "
+          f"validation {baseline(y[split:], n[split:]):.4f}")
+    reference = hand_reference(hand, n, y, split)
+    print(f"perte de l'évaluation écrite à la main (avantage, régression logistique par nombre de joueurs) : "
+          f"validation {reference:.4f}")
+    start = time.time()
+    best_loss, best_state = float("inf"), model.state_dict()
+    for epoch in range(1, args.epochs + 1):
+        model.train()
+        order = torch.randperm(split, device=device)
+        total = 0.0
+        for i in range(0, split, args.batch):
+            batch = order[i : i + args.batch]
+            loss = loss_fn(model(x[batch]).squeeze(1), y[batch])
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+            total += float(loss.detach()) * len(batch)
+        schedule.step()
+        model.eval()
+        with torch.no_grad():
+            logits = model(x[split:]).squeeze(1)
+            valid = float(loss_fn(logits, y[split:]))
+        mark = ""
+        if valid < best_loss:  # arrêt précoce : on garde la meilleure époque en validation
+            best_loss, best_state, mark = valid, {k: v.clone() for k, v in model.state_dict().items()}, " *"
+        print(f"époque {epoch:2d} : entraînement {total / split:.4f}, validation {valid:.4f}{mark}  ({time.time() - start:.0f} s)")
+    model.load_state_dict(best_state)
+    print(f"meilleure validation : {best_loss:.4f}")
+
+    linears = [m for m in model if isinstance(m, nn.Linear)]
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with args.out.open("wb") as f:
+        f.write(b"IRVN")
+        f.write(struct.pack("<II", versions.pop(), len(linears)))
+        for layer in linears:
+            w = layer.weight.detach().cpu().numpy().astype("<f4")
+            b = layer.bias.detach().cpu().numpy().astype("<f4")
+            f.write(struct.pack("<II", w.shape[1], w.shape[0]))
+            f.write(w.tobytes())
+            f.write(b.tobytes())
+    print(f"réseau écrit dans {args.out} ({args.out.stat().st_size // 1024} Kio)")
+
+
+if __name__ == "__main__":
+    main()

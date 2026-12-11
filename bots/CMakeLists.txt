@@ -9,7 +9,9 @@ add_library(iraklia_bots STATIC
     src/arena.cpp
     src/bots.cpp
     src/evaluation.cpp
-    src/offerings.cpp)
+    src/features.cpp
+    src/offerings.cpp
+    src/value_net.cpp)
 target_include_directories(iraklia_bots PUBLIC include)
 target_link_libraries(iraklia_bots PUBLIC iraklia_rules Threads::Threads PRIVATE nlohmann_json::nlohmann_json)
 iraklia_warnings(iraklia_bots)
@@ -25,6 +27,12 @@ target_link_libraries(iraklia-tune PRIVATE iraklia_bots nlohmann_json::nlohmann_
 target_compile_definitions(iraklia-tune PRIVATE
     MAPS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps")
 iraklia_warnings(iraklia-tune)
+
+add_executable(iraklia-selfplay src/selfplay_main.cpp)
+target_link_libraries(iraklia-selfplay PRIVATE iraklia_bots nlohmann_json::nlohmann_json)
+target_compile_definitions(iraklia-selfplay PRIVATE
+    MAPS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps")
+iraklia_warnings(iraklia-selfplay)
 
 if(IRAKLIA_BUILD_TESTS)
     add_executable(bots_tests tests/test_bots.cpp)

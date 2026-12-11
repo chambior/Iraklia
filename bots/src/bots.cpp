@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -11,7 +12,9 @@
 #include <vector>
 
 #include "iraklia/bots/evaluation.hpp"
+#include "iraklia/bots/features.hpp"
 #include "iraklia/bots/offerings.hpp"
+#include "iraklia/bots/value_net.hpp"
 #include "iraklia/engine.hpp"
 #include "iraklia/legal.hpp"
 #include "iraklia/queries.hpp"
@@ -50,7 +53,8 @@ private:
 /// hasard). Termine son tour quand plus aucun coup n'améliore la position.
 class HeuristicBot : public Bot {
 public:
-    explicit HeuristicBot(const Weights& weights) : weights_(weights) {}
+    explicit HeuristicBot(const Weights& weights, std::shared_ptr<const ValueNet> net = nullptr)
+        : weights_(weights), net_(std::move(net)) {}
     Action choose(const Board& board, const State& state, Pcg32Rng& rng) override {
         legal_actions(board, state, *list_);
         if (list_->size() == 1) return (*list_)[0];
@@ -63,6 +67,23 @@ public:
 
 protected:
     Weights weights_;
+    std::shared_ptr<const ValueNet> net_;  // s'il y en a un, il remplace l'évaluation écrite à la main
+
+    /// Ce que vaut la position pour `me` : le réseau (part de victoire estimée), sinon l'avantage
+    /// de l'évaluation écrite à la main. Partie finie : le résultat.
+    double judge(const Board& board, const State& state, PlayerId me) const {
+        if (!net_) return advantage(evaluate(board, state, weights_), me, state.player_count);
+        if (state.phase == Phase::finished) {
+            const auto winners = static_cast<unsigned>(std::popcount(state.winners));
+            return ((state.winners >> (me - 1U)) & 1U) != 0 ? kWinScore / winners : -kWinScore;
+        }
+        Features features;
+        encode(board, state, me, features);
+        const double p = std::clamp(net_->predict(features), 1e-6, 1.0 - 1e-6);
+        double value = weights_.net_scale * std::log(p / (1.0 - p));
+        if (weights_.hand_mix != 0.0) value += weights_.hand_mix * advantage(evaluate(board, state, weights_), me, state.player_count);
+        return value;
+    }
     std::unique_ptr<ActionList> list_ = std::make_unique<ActionList>();
 
     /// Le coup à jouer hors offrandes et combats ; `list_` contient les coups légaux.
@@ -129,12 +150,12 @@ protected:
         Pcg32Rng dice(dice_seed);
         NullSink sink;
         legal = apply(board, next, action, dice, sink) == ErrorCode::ok;
-        return legal ? advantage(evaluate(board, next, weights_), me, state.player_count) : 0.0;
+        return legal ? judge(board, next, me) : 0.0;
     }
 
     Action best_single_move(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
         const std::uint64_t dice_seed = rng.next();
-        const double now = advantage(evaluate(board, state, weights_), me, state.player_count);
+        const double now = judge(board, state, me);
 
         // Terminer son tour : on compare toutes les variantes à la plus simple, car la fin d'un
         // cycle change les PO de tout le monde et fausserait la comparaison avec `now`.
@@ -181,14 +202,14 @@ protected:
 /// combat, la séquence prévue n'a plus de raison d'être valable.
 class BeamBot final : public HeuristicBot {
 public:
-    BeamBot(unsigned width, unsigned depth, unsigned finalists, const Weights& weights)
-        : HeuristicBot(weights), width_(width), depth_(depth), finalists_(finalists), opponents_(weights) {}
+    BeamBot(unsigned width, unsigned depth, unsigned finalists, const Weights& weights,
+            std::shared_ptr<const ValueNet> net)
+        : HeuristicBot(weights, net), width_(width), depth_(depth), finalists_(finalists), opponents_(weights) {}
     std::string_view name() const noexcept override { return finalists_ > 0 ? "look" : "beam"; }
 
 protected:
     Action choose_move(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) override {
         const std::uint64_t seed = rng.next();
-        const unsigned players = state.player_count;
 
         struct Node {
             State state;
@@ -230,7 +251,7 @@ protected:
                     Pcg32Rng dice(seed);
                     NullSink sink;
                     if (apply(board, next, action, dice, sink) != ErrorCode::ok) continue;
-                    const double score = advantage(evaluate(board, next, weights_), me, players);
+                    const double score = judge(board, next, me);
                     const bool done = next.phase != Phase::actions || current_player(next) != me;
                     const std::uint64_t hash = hash_of(next);
                     candidates.push_back({index, action, score, hash, done, candidates.size()});
@@ -273,7 +294,7 @@ private:
     unsigned width_;
     unsigned depth_;
     unsigned finalists_;   // combien de fins de tour on regarde jusqu'à notre tour suivant (0 : aucune)
-    HeuristicBot opponents_;  // joue les tours des autres (et nos offrandes) dans la simulation
+    HeuristicBot opponents_;  // joue les tours des autres (et nos offrandes) dans la simulation, sans réseau (vitesse)
     ActionList scratch_;
 
     /// Reprend les `finalists_` meilleures fins de séquence, termine notre tour si besoin, fait jouer
@@ -322,7 +343,7 @@ private:
             const Action action = opponents_.choose(board, state, thinking);
             if (apply(board, state, action, dice, sink) != ErrorCode::ok) break;
         }
-        return advantage(evaluate(board, state, weights_), me, state.player_count);
+        return judge(board, state, me);
     }
 
     static std::uint64_t hash_of(const State& state) {
@@ -335,14 +356,17 @@ constexpr std::array<std::string_view, 4> kNames{"random", "heuristic", "beam", 
 
 }  // namespace
 
-std::unique_ptr<Bot> make_heuristic_bot(const Weights& weights) { return std::make_unique<HeuristicBot>(weights); }
+std::unique_ptr<Bot> make_heuristic_bot(const Weights& weights, std::shared_ptr<const ValueNet> net) {
+    return std::make_unique<HeuristicBot>(weights, std::move(net));
+}
 
-std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights& weights, unsigned finalists) {
-    return std::make_unique<BeamBot>(width, depth, finalists, weights);
+std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights& weights, unsigned finalists,
+                                   std::shared_ptr<const ValueNet> net) {
+    return std::make_unique<BeamBot>(width, depth, finalists, weights, std::move(net));
 }
 
 /// `LARGEUR:PROFONDEUR` ou `LARGEUR:PROFONDEUR:FINALISTES` (les trois, des entiers > 0 ; le dernier peut valoir 0).
-std::unique_ptr<Bot> parse_beam(std::string_view text, const Weights& weights) {
+std::unique_ptr<Bot> parse_beam(std::string_view text, const Weights& weights, const std::shared_ptr<const ValueNet>& net) {
     std::array<unsigned, 3> numbers{0, 0, 0};
     std::size_t count = 0;
     while (true) {
@@ -356,23 +380,32 @@ std::unique_ptr<Bot> parse_beam(std::string_view text, const Weights& weights) {
         text.remove_prefix(colon + 1);
     }
     if (count < 2 || numbers[0] == 0 || numbers[1] == 0) return nullptr;
-    return make_beam_bot(numbers[0], numbers[1], weights, numbers[2]);
+    return make_beam_bot(numbers[0], numbers[1], weights, numbers[2], net);
 }
 
 std::unique_ptr<Bot> make_bot(std::string_view full_name) {
+    // nom[@poids.json][#réseau.bin]
+    std::shared_ptr<const ValueNet> net;
+    std::string_view rest = full_name;
+    if (const std::size_t hash = rest.find('#'); hash != std::string_view::npos) {
+        auto loaded = ValueNet::load(std::filesystem::path(std::string(rest.substr(hash + 1))));
+        if (!loaded) return nullptr;
+        net = *loaded;
+        rest = rest.substr(0, hash);
+    }
     Weights weights;
-    std::string_view name = full_name;
-    if (const std::size_t at = full_name.find('@'); at != std::string_view::npos) {
-        const auto loaded = load_weights(std::filesystem::path(std::string(full_name.substr(at + 1))));
+    std::string_view name = rest;
+    if (const std::size_t at = rest.find('@'); at != std::string_view::npos) {
+        const auto loaded = load_weights(std::filesystem::path(std::string(rest.substr(at + 1))));
         if (!loaded) return nullptr;
         weights = *loaded;
-        name = full_name.substr(0, at);
+        name = rest.substr(0, at);
     }
-    if (name == "random") return std::make_unique<RandomBot>();
-    if (name == "heuristic") return make_heuristic_bot(weights);
-    if (name == "beam") return make_beam_bot(6, 6, weights, 0);
-    if (name == "look") return make_beam_bot(6, 6, weights, 6);
-    if (name.starts_with("beam:")) return parse_beam(name.substr(5), weights);
+    if (name == "random") return net ? nullptr : std::make_unique<RandomBot>();
+    if (name == "heuristic") return make_heuristic_bot(weights, net);
+    if (name == "beam") return make_beam_bot(6, 6, weights, 0, net);
+    if (name == "look") return make_beam_bot(6, 6, weights, 6, net);
+    if (name.starts_with("beam:")) return parse_beam(name.substr(5), weights, net);
     return nullptr;
 }
 

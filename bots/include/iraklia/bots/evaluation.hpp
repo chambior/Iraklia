@@ -43,7 +43,11 @@ struct Weights {
     double late = 0.5;           // Zeus et Athéna valent plus en fin de partie
     double rich = 0.05;          // Poséidon vaut moins à fort revenu
 
-    static constexpr std::size_t kCount = 20;
+    // Avec un réseau de valeur : jugement = net_scale x logit(réseau) + hand_mix x avantage écrit à la main.
+    double net_scale = 10.0;
+    double hand_mix = 0.0;
+
+    static constexpr std::size_t kCount = 22;
     /// Les champs, dans l'ordre de `kNames`.
     static constexpr std::array<double Weights::*, kCount> kFields{
         &Weights::metropolis, &Weights::building_type, &Weights::building, &Weights::philosopher,
@@ -51,12 +55,13 @@ struct Weights {
         &Weights::troop,      &Weights::fleet,         &Weights::priest,
         &Weights::smart_bids, &Weights::bid_cost,      &Weights::hold_base, &Weights::hold_slope,
         &Weights::denial,     &Weights::creature_pull, &Weights::early,     &Weights::late,
-        &Weights::rich};
+        &Weights::rich,       &Weights::net_scale,     &Weights::hand_mix};
     static constexpr std::array<std::string_view, kCount> kNames{
         "metropolis", "building_type", "building", "philosopher", "island", "income",
         "gold",       "gold_cap",      "troop",    "fleet",       "priest",
         "smart_bids", "bid_cost",      "hold_base", "hold_slope",  "denial",
-        "creature_pull", "early",      "late",     "rich"};
+        "creature_pull", "early",      "late",     "rich",        "net_scale",
+        "hand_mix"};
 
     [[nodiscard]] double& at(std::size_t index) { return this->*kFields[index]; }
     [[nodiscard]] double at(std::size_t index) const { return this->*kFields[index]; }
