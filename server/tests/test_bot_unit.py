@@ -67,6 +67,25 @@ def test_a_bot_in_a_battle_stands() -> None:
     assert make_bot(battle={"deciding": 1}).candidates() == [{"_": "Stand", "player": 1}]
 
 
+def test_a_bot_founds_its_pending_metropolis() -> None:
+    kw: dict[str, Any] = {
+        "pending_metropolis": 1,
+        "island_owner": [[1, 1], [2, 1], [3, 2]],
+        "buildings": [
+            [1, ["port", "fortress"]],
+            [2, ["temple", "port", "university"]],
+            [3, ["university"]],
+        ],
+    }
+    assert make_bot(**kw)._my_turn()
+    assert not make_bot(seat=2, **kw)._my_turn()
+    out = make_bot(**kw).candidates()
+    assert sorted(m["metropolis_island"] for m in out) == [1, 2]
+    assert all(m["_"] == "FoundMetropolis" and m["player"] == 1 for m in out)
+    assert sorted(out[0]["remove"]) == [[1, 0], [1, 1], [2, 0], [2, 2]]
+    assert make_bot(pending_metropolis=0)._my_turn()  # 0 : tour normal
+
+
 def test_bids_start_with_free_gods_and_end_with_apollo() -> None:
     out = make_bot(phase="offerings", bids={"zeus": 1}).candidates()
     assert out[0]["god"] == "ares" and out[-1] == {
