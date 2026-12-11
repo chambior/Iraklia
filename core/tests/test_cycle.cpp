@@ -32,8 +32,6 @@ std::vector<Creature> cards(const State& state) {
     return out;
 }
 
-SmallVec<God, 4> gods_vec(std::initializer_list<God> list) { return SmallVec<God, 4>(list); }
-
 std::vector<God> as_vector(const SmallVec<God, 4>& v) { return {v.begin(), v.end()}; }
 
 std::vector<God> all_gods(const GodArrangement& a) {

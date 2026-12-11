@@ -9,4 +9,10 @@ find_package(nanobind CONFIG REQUIRED)
 
 nanobind_add_module(iraklia_core NB_STATIC STABLE_ABI module.cpp)
 target_link_libraries(iraklia_core PRIVATE iraklia_rules nlohmann_json::nlohmann_json)
-iraklia_warnings(iraklia_core)
+# Les en-têtes de nanobind et de Python ne sont pas à nous : -Wshadow et -Werror y échouent
+# (ombrages, macros redéfinies). Sous GCC/Clang on garde donc -Wall -Wextra sans -Werror.
+if(MSVC)
+    iraklia_warnings(iraklia_core)
+else()
+    target_compile_options(iraklia_core PRIVATE -Wall -Wextra)
+endif()
