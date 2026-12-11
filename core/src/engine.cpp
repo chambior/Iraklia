@@ -743,7 +743,9 @@ ErrorCode buy_creature(const Board& board, State& state, const BuyCreature& a, R
 
     // Prix de la case après les réductions de Temple encore disponibles ce tour (au moins 1 PO).
     const unsigned base = kSlotCosts[a.slot];
-    const unsigned temples_left = std::max(0, static_cast<int>(temples(board, state, a.player)) - state.turn.temple_discount_used);
+    const unsigned owned_temples = temples(board, state, a.player);
+    const unsigned used = state.turn.temple_discount_used;
+    const unsigned temples_left = owned_temples > used ? owned_temples - used : 0U;
     const unsigned cost = std::max(1U, base > temples_left ? base - temples_left : 0U);
     if (cost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
 
