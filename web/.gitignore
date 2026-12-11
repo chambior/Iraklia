@@ -1,4 +1,4 @@
 node_modules/
 dist/
-# Illustrations non versionnées (provenance non établie) : voir src/art.ts
+# Copie des illustrations de client/assets/art (faite par npm run art et avant chaque build)
 public/art/

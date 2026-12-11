@@ -24,15 +24,11 @@ Même écran que le client C++ : fenêtres Connexion, Actions et Partie à gauch
 créatures au centre (on mise en cliquant une case), plateau à droite avec infobulle d'île, journal en
 bas. Polices Cinzel et Marcellus (OFL, `src/fonts/`, licences jointes).
 
-Les **illustrations** (dieux, créatures, îles, mer, bâtiments, pions) sont celles du client C++,
-**hors dépôt** comme lui (`client/assets/art/`, ignoré par git tant que leur provenance n'est pas
-documentée). Pour les avoir :
-
-    npm run art                    # depuis ../client/assets/art
-    npm run art -- /chemin/vers/art
-
-Elles sont copiées dans `public/art/` (ignoré par git) avec un index ; `npm run build` les met dans
-`dist/art/`. Sans elles, le client dessine des formes (même repli que le client C++).
+Les **illustrations** (dieux, créatures, îles, mer, bâtiments, pions) sont celles du client C++ :
+une seule copie dans le dépôt, `client/assets/art/` (provenance et licences : voir le README de ce
+dossier). `npm run build` les copie d'abord dans `public/art/` (ignoré par git) avec un index, puis
+dans `dist/art/`. Pour un autre dossier : `npm run art -- /chemin/vers/art`. Si le dossier manque,
+le client dessine des formes (même repli que le client C++).
 
 ## Mise en ligne
 

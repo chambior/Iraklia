@@ -1,6 +1,6 @@
-// Illustrations facultatives, comme le client C++ (`client/assets/art/<id>.png`) : leur provenance
-// n'est pas établie, elles ne sont donc pas dans le dépôt. `npm run art` les copie dans
-// `public/art/` (ignoré par git) avec un index ; sans index, tout se dessine avec des formes.
+// Illustrations, les mêmes que le client C++ (`client/assets/art/<id>.png`, source unique). Avant
+// chaque build (ou avec `npm run art`), elles sont copiées dans `public/art/` avec un index ; sans
+// index (dossier absent), tout se dessine avec des formes.
 
 /** Image d'île entière (format de `islands.json` du client C++). */
 export interface IslandSprite {
