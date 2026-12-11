@@ -180,7 +180,11 @@ va dans le sens du principe « l'économie d'abord, empêcher les autres ensuite
   ni dans l'ordre des offrandes (aléatoire au 1er cycle) : certaines positions de départ valent
   plus que d'autres. Les départs ont tous 2 PO de revenu, mais les uns les tirent des îles seules
   (corne de 2 sur une île d'une case), les autres d'une île et d'une corne en mer sous une flotte :
-  ce dernier revenu se perd dès que la flotte bouge ou qu'on l'attaque. C'est cohérent avec le jeu
+  ce dernier revenu est convoité. Mesuré sur 200 parties (v3, 4 joueurs) : les bots ne quittent
+  eux-mêmes leur corne en mer que 93 fois ; les adversaires en prennent 1 769 (déplacements de
+  flottes 451, Polyphème 302, flottes recrutées sur la case 289, Sirène 257, Kraken 251, Chimère
+  129, Zéphyr 85). C'est le « classique » de `docs/strategy.md` : Poséidon tôt pour prendre les
+  cornes en mer des autres. C'est cohérent avec le jeu
   physique, où le placement donne un avantage ; à 2, 3, 4 et 5 joueurs, les positions qui gagnent
   plus sont toujours celles dont tout le revenu vient des îles. Les taux par siège de l'arène sont
   donc des taux par position ; les comparaisons de bots, elles, sont faites sièges tournants.
@@ -195,8 +199,9 @@ Fait : arène, bots `random` / `heuristic` / `beam` / `look`, évaluation régl�
 Reste à faire, dans l'ordre que je recommande :
 
 1. **Menaces militaires** : grosse armée, Pégase et conquête d'une cité adverse (dans l'évaluation
-   et dans le choix des coups) ; ne jamais quitter une corne en mer sans énorme gain en échange (perte sèche de 1 PO par tour) et, à l'inverse,
-   aller prendre les cornes en mer des autres avec Poséidon en début de partie (classique), quitte à se battre.
+   et dans le choix des coups) ; défendre ses cornes en mer (les bots ne les quittent presque
+   jamais d'eux-mêmes, mais se les font prendre) et prendre celles des autres avec Poséidon en
+   début de partie (classique).
 2. **Voies de victoire multiples** : récompenser le fait d'en avoir plusieurs ouvertes, et la
    menace de victoire en un tour d'un adversaire (Athéna : 2 Philosophes + 3 bâtiments).
 3. **Jouer contre un bot** avec le client existant (aucun bot n'est encore branché au serveur ;
@@ -206,3 +211,23 @@ Reste à faire, dans l'ordre que je recommande :
    que les parties d'entraînement ressemblent à de vraies parties.
 5. Recommencer le réglage (`iraklia-tune`) après chaque changement de l'évaluation, sur les 4
    formats (2 à 5 joueurs), et vérifier contre les versions précédentes (`tuned-v1/2/3`).
+
+## Menaces militaires (branche `bots-menaces`, expérimental)
+
+Critères ajoutés à l'évaluation (`Threat`, `conquest_threat`) : plus grosse armée (`big_army`),
+cité adverse (Métropole) prenable par une armée plus forte que sa défense, atteinte par une chaîne
+de flottes (Arès) ou par Pégase visible et payable (`conquest`, doublé si la prise fait gagner),
+voies de victoire ouvertes au-delà de la première (`paths` : 3 types de bâtiments, 2 Philosophes, une
+conquête possible). Les offrandes en tiennent compte : Arès quand la conquête passe par lui, Zeus pour
+chercher Pégase avec une grosse armée face à une cité plus faible (`threat_bid`).
+
+Fréquence (200 parties, v3) : une cité adverse plus faible que la plus grosse armée dans 17 à 24 %
+des positions, atteignable par Arès dans 2 à 5 %, par Pégase dans 0,2 à 0,3 % ; 171 des 911
+Métropoles gagnées à 2 joueurs sont prises à un adversaire.
+
+Résultats : réglage `tuned-v4.json` (90 générations depuis v3, 876 s) : 0,996 contre v3, aucun
+gain. Contre v3 privé de ces critères : `heuristic` 26,1 % contre 23,9 % par siège à 4 joueurs
+(4000 parties) ; `look` 27,5 % contre 22,5 % à 4 joueurs mais 46,4 % à 2 joueurs (1200 parties).
+Gain incertain, évaluation deux fois plus lente : laissé hors de `main`. Le bot à un coup ne sait
+pas préparer une conquête (chaîne de flottes, puis Arès) ; une recherche sur plusieurs tours ou une
+évaluation apprise en tireraient peut-être plus.

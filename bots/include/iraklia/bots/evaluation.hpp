@@ -43,7 +43,13 @@ struct Weights {
     double late = 0.5;           // Zeus et Athéna valent plus en fin de partie
     double rich = 0.05;          // Poséidon vaut moins à fort revenu
 
-    static constexpr std::size_t kCount = 20;
+    // Menaces militaires (voir `Threat`).
+    double big_army = 2.0;       // par troupe au-delà de 2 sur la plus grosse armée (jusqu'à 5)
+    double conquest = 15.0;      // une cité adverse prenable (Arès ou Pégase), doublé si ça fait gagner
+    double paths = 8.0;          // par voie de victoire ouverte au-delà de la première
+    double threat_bid = 10.0;    // offrandes : Arès quand la conquête passe par lui, Zeus pour chercher Pégase
+
+    static constexpr std::size_t kCount = 24;
     /// Les champs, dans l'ordre de `kNames`.
     static constexpr std::array<double Weights::*, kCount> kFields{
         &Weights::metropolis, &Weights::building_type, &Weights::building, &Weights::philosopher,
@@ -51,12 +57,14 @@ struct Weights {
         &Weights::troop,      &Weights::fleet,         &Weights::priest,
         &Weights::smart_bids, &Weights::bid_cost,      &Weights::hold_base, &Weights::hold_slope,
         &Weights::denial,     &Weights::creature_pull, &Weights::early,     &Weights::late,
-        &Weights::rich};
+        &Weights::rich,       &Weights::big_army,      &Weights::conquest,  &Weights::paths,
+        &Weights::threat_bid};
     static constexpr std::array<std::string_view, kCount> kNames{
         "metropolis", "building_type", "building", "philosopher", "island", "income",
         "gold",       "gold_cap",      "troop",    "fleet",       "priest",
         "smart_bids", "bid_cost",      "hold_base", "hold_slope",  "denial",
-        "creature_pull", "early",      "late",     "rich"};
+        "creature_pull", "early",      "late",     "rich",        "big_army",
+        "conquest",   "paths",         "threat_bid"};
 
     [[nodiscard]] double& at(std::size_t index) { return this->*kFields[index]; }
     [[nodiscard]] double at(std::size_t index) const { return this->*kFields[index]; }
@@ -65,6 +73,23 @@ struct Weights {
 [[nodiscard]] std::expected<Weights, std::string> load_weights(const std::filesystem::path& file);
 [[nodiscard]] std::expected<void, std::string> save_weights(const std::filesystem::path& file,
                                                             const Weights& weights);
+
+/// Ce qu'un joueur peut faire contre les cités (Métropoles) adverses avec sa plus grosse armée :
+/// une armée plus forte que la défense de l'île (troupes, Minotaure, Forteresses et Métropoles),
+/// qui l'atteint par une chaîne de ses flottes (Arès) ou par Pégase (visible sur la piste, à
+/// portée de ses PO, pas de Chiron sur l'île).
+struct Threat {
+    unsigned biggest_army = 0;  // troupes (Minotaure compris) de sa plus grosse armée
+    bool via_ares = false;
+    bool via_pegasus = false;
+    bool weaker_target = false;  // une cité adverse plus faible que sa plus grosse armée, atteignable ou non
+    bool winning = false;        // la prise donnerait la victoire
+};
+
+[[nodiscard]] Threat conquest_threat(const Board& board, const State& state, PlayerId player);
+
+/// Nombre de Métropoles qui fait gagner (3 à 2 joueurs, 2 sinon).
+[[nodiscard]] unsigned metropolises_to_win(const State& state);
 
 struct Evaluation {
     std::array<double, kMaxPlayers> score{};  // indexé par joueur - 1

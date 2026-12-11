@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <fstream>
+#include <map>
 #include <filesystem>
 #include <memory>
 #include <vector>
@@ -13,6 +14,8 @@
 #include "iraklia/bots/offerings.hpp"
 #include "iraklia/engine.hpp"
 #include "iraklia/json_io.hpp"
+#include "iraklia/legal.hpp"
+#include "iraklia/queries.hpp"
 #include "iraklia/sink.hpp"
 
 using namespace iraklia;
@@ -283,4 +286,92 @@ TEST_CASE("les mises contextuelles battent les anciennes", "[bots][offerings]") 
         if ((result.winners & (first ? 1U : 2U)) != 0) ++wins;
     }
     REQUIRE(wins * 100 >= kGames * 55);
+}
+
+// Diagnostic (caché, lancer avec « [.diag] ») : qui fait perdre les cornes en mer, et comment.
+TEST_CASE("diagnostic : cornes en mer perdues", "[.diag]") {
+    const Board board = board_for(4);
+    const auto loaded = load_weights(std::filesystem::path(WEIGHTS_DIR) / "tuned-v3.json");
+    REQUIRE(loaded.has_value());
+    std::map<std::string, unsigned> lost;
+    unsigned games = 0;
+    for (std::uint64_t seed = 1; seed <= 200; ++seed, ++games) {
+        std::vector<std::unique_ptr<Bot>> bots;
+        for (int i = 0; i < 4; ++i) bots.push_back(make_heuristic_bot(*loaded));
+        Pcg32Rng rng(seed), thinking(seed + 77);
+        NullSink sink;
+        State state = *new_game(board, rng, sink);
+        for (int step = 0; step < 20000 && state.phase != Phase::finished; ++step) {
+            const PlayerId player = current_player(state);
+            const Action action = bots[player - 1U]->choose(board, state, thinking);
+            std::array<unsigned, 6> before{};
+            for (std::size_t c = 0; c < board.sea.size(); ++c)
+                if (board.horns_at_sea[c] && state.fleets[c].owner() != 0) ++before[state.fleets[c].owner()];
+            REQUIRE(apply(board, state, action, rng, sink) == ErrorCode::ok);
+            std::array<unsigned, 6> after{};
+            for (std::size_t c = 0; c < board.sea.size(); ++c)
+                if (board.horns_at_sea[c] && state.fleets[c].owner() != 0) ++after[state.fleets[c].owner()];
+            for (PlayerId p = 1; p <= 4; ++p) {
+                if (after[p] >= before[p]) continue;
+                std::string why = p == player ? "par soi : " : "par un autre : ";
+                why += std::to_string(static_cast<int>(action.kind()));
+                if (action.kind() == ActionKind::buy_creature) {
+                    const auto buy = action.get<BuyCreature>();
+                    why += " créature " + std::to_string(static_cast<int>(buy.effect.kind()));
+                }
+                if (action.kind() == ActionKind::move_fleets && p == player) {
+                    const auto move = action.get<MoveFleets>();
+                    why += move.count == state.fleets[move.origin].count() + move.count ? " (pile entière)" : " (partie)";
+                }
+                lost[why] += before[p] - after[p];
+            }
+        }
+    }
+    std::printf("cornes en mer perdues, %u parties à 4 joueurs (v3) :\n", games);
+    for (const auto& [why, n] : lost) std::printf("  %-40s %u\n", why.c_str(), n);
+    std::printf("types : move_fleets=%d buy_creature=%d recruit_fleets=%d retreat=%d stand=%d end_turn=%d\n",
+                static_cast<int>(ActionKind::move_fleets), static_cast<int>(ActionKind::buy_creature),
+                static_cast<int>(ActionKind::recruit_fleets), static_cast<int>(ActionKind::retreat),
+                static_cast<int>(ActionKind::stand), static_cast<int>(ActionKind::end_turn));
+}
+
+// Diagnostic (caché) : à quelle fréquence les menaces de conquête existent, et les conquêtes de cités.
+TEST_CASE("diagnostic : menaces de conquête", "[.diag2]") {
+    const auto loaded = load_weights(std::filesystem::path(WEIGHTS_DIR) / "tuned-v3.json");
+    REQUIRE(loaded.has_value());
+    for (unsigned players : {2U, 4U}) {
+        const Board board = board_for(players);
+        unsigned states = 0, ares = 0, pegasus = 0, weaker = 0, big = 0, winning = 0, conquests = 0, cities = 0;
+        for (std::uint64_t seed = 1; seed <= 200; ++seed) {
+            std::vector<std::unique_ptr<Bot>> bots;
+            for (unsigned i = 0; i < players; ++i) bots.push_back(make_heuristic_bot(*loaded));
+            Pcg32Rng rng(seed), thinking(seed + 77);
+            NullSink sink;
+            State state = *new_game(board, rng, sink);
+            for (int step = 0; step < 20000 && state.phase != Phase::finished; ++step) {
+                const PlayerId player = current_player(state);
+                if (state.phase == Phase::actions && state.battle.kind == BattleKind::none) {
+                    const Threat t = conquest_threat(board, state, player);
+                    ++states;
+                    ares += t.via_ares;
+                    pegasus += t.via_pegasus;
+                    weaker += t.weaker_target;
+                    big += t.biggest_army >= 4;
+                    winning += t.winning;
+                }
+                std::array<unsigned, 6> before{};
+                for (PlayerId p = 1; p <= players; ++p) before[p] = metropolis_count(board, state, p);
+                const Action action = bots[player - 1U]->choose(board, state, thinking);
+                REQUIRE(apply(board, state, action, rng, sink) == ErrorCode::ok);
+                for (PlayerId p = 1; p <= players; ++p) {
+                    const unsigned now = metropolis_count(board, state, p);
+                    if (now > before[p]) cities += now - before[p];
+                    if (p != player && now < before[p]) conquests += before[p] - now;
+                }
+            }
+        }
+        std::printf("%u joueurs, 200 parties : %u positions ; menace Arès %u, Pégase %u, cité plus faible %u, armée >= 4 : %u, "
+                    "victoire %u ; Métropoles gagnées %u, dont prises à un autre %u\n",
+                    players, states, ares, pegasus, weaker, big, winning, cities, conquests);
+    }
 }

@@ -39,8 +39,6 @@ Building building_of(God god) {
     return Building::none;
 }
 
-unsigned metropolises_to_win(const State& state) { return state.player_count == 2 ? 3U : 2U; }
-
 bool key_creature(Creature creature) {
     return creature == Creature::pegasus || creature == Creature::cyclops || creature == Creature::satyr ||
            creature == Creature::chimera;
@@ -107,11 +105,17 @@ double god_value(const Board& board, const State& state, PlayerId me, God god, c
             unsigned troops = 0;
             for (const UnitStack& stack : state.troops) troops += stack.owner() == me ? stack.count() : 0U;
             value += w.troop * std::min(3U, 8U > troops ? 8U - troops : 0U) * 0.9;
+            const Threat threat = conquest_threat(board, state, me);
+            if (threat.via_ares) value += w.threat_bid * (threat.winning ? 2.0 : 1.0);
             value *= 1.0 + w.early * earliness(state);
             break;
         }
         case God::zeus: {
             value += w.priest;
+            {  // une grosse armée face à une cité plus faible, sans Pégase en vue : Zeus fait tourner la piste
+                const Threat threat = conquest_threat(board, state, me);
+                if (threat.weaker_target && !threat.via_pegasus && threat.biggest_army >= 4) value += w.threat_bid * 0.5;
+            }
             for (std::size_t slot = 0; slot < state.creature_track.size(); ++slot) {
                 const Creature creature = state.creature_track[slot];
                 if (creature != Creature::none && key_creature(creature) &&
