@@ -139,6 +139,7 @@ struct Stand {
 
 enum class EffectKind : std::uint8_t {
     fates, siren, pegasus, giant, cyclops, sphinx, harpy, griffin, satyr, dryad, sylph, chimera,
+    figurine, polyphemus, kraken,
 };
 
 /// Les Parques : le joueur touche ses revenus. Aucun paramètre.
@@ -246,6 +247,35 @@ struct SylphEffect {
     static constexpr EffectKind kind = EffectKind::sylph;
     SmallVec<SylphLeg, kSylphCells> legs{};   // un déplacement par entrée
     SmallVec<SylphStep, kSylphCells> steps{};  // les cases de tous les déplacements, bout à bout
+};
+
+/// Minotaure, Méduse ou Chiron : on pose la figurine sur l'île de son choix.
+struct FigurineEffect {
+    static constexpr EffectKind kind = EffectKind::figurine;
+    Creature creature = Creature::none;
+    IslandId island = 0;
+};
+
+/// Polyphème : pose la figurine puis repousse les flottes du rivage, une case de destination pour
+/// chaque case occupée (`kNoSea` : flotte détruite, seulement si aucun déplacement n'est possible).
+/// Aucune île n'a plus de 9 cases de mer voisines sur les plateaux actuels ; 12 laisse de la marge.
+struct Push {
+    SeaIndex origin = 0;
+    SeaIndex destination = kNoSea;
+    friend constexpr bool operator==(const Push&, const Push&) = default;
+};
+
+struct PolyphemusEffect {
+    static constexpr EffectKind kind = EffectKind::polyphemus;
+    IslandId island = 0;
+    SmallVec<Push, 12> pushes{};
+};
+
+/// Kraken : pose le monstre en `start`, puis le fait avancer le long de `path` (1 PO par case).
+struct KrakenEffect {
+    static constexpr EffectKind kind = EffectKind::kraken;
+    SeaIndex start = 0;
+    SmallVec<SeaIndex, 16> path{};
 };
 
 using BasicEffect = Tagged<EffectKind, 48, 1>;

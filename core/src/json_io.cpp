@@ -158,6 +158,32 @@ std::expected<E, std::string> effect_from_json(const Board& board, PlayerId buye
         return E::make(SatyrEffect{data.at("target").get<PlayerId>(), optional_island("metropolis_island")});
     }
     if (name == "DryadEffect") return E::make(DryadEffect{data.at("target").get<PlayerId>()});
+    if (name == "FigurineEffect") {
+        const auto creature = creature_from_string(data.at("creature").get<std::string>());
+        if (!creature) return std::unexpected("créature inconnue");
+        return E::make(FigurineEffect{*creature, data.at("island").get<IslandId>()});
+    }
+    if (name == "PolyphemusEffect") {
+        PolyphemusEffect polyphemus;
+        polyphemus.island = data.at("island").get<IslandId>();
+        const json pushes = data.value("pushes", json::array());
+        if (!pushes.is_array() || pushes.size() > polyphemus.pushes.capacity()) {
+            return std::unexpected("trop de flottes à repousser");
+        }
+        for (const json& push : pushes) {
+            polyphemus.pushes.push_back(
+                Push{sea(push.at(0), kBadSea), push.at(1).is_null() ? kNoSea : sea(push.at(1), kBadSea)});
+        }
+        return E::make(polyphemus);
+    }
+    if (name == "KrakenEffect") {
+        KrakenEffect kraken;
+        kraken.start = sea(data.at("start"), kBadSea);
+        const json path = data.value("path", json::array());
+        if (!path.is_array() || path.size() > kraken.path.capacity()) return std::unexpected("chemin du Kraken trop long");
+        for (const json& cell : path) kraken.path.push_back(sea(cell, kBadSea));
+        return E::make(kraken);
+    }
     if (name == "SylphEffect") {
         SylphEffect sylph;
         for (const json& move : data.at("moves")) {
@@ -189,7 +215,7 @@ std::expected<E, std::string> effect_from_json(const Board& board, PlayerId buye
             return E::make(ChimeraEffect{*pick, *inner});
         }
     }
-    return std::unexpected("effet pas encore porté : " + name);
+    return std::unexpected("effet inconnu : " + name);
 }
 
 }  // namespace
@@ -308,6 +334,17 @@ std::string effect_detail(const Board& board, const CreatureEffect& e) {
             return n(e.values[0]) + " PO volés au joueur " + n(e.values[1]) + " (fortune : " + n(e.values[2]) + " PO)";
         case Creature::satyr: return "Philosophe volé au joueur " + n(e.values[0]);
         case Creature::dryad: return "Prêtre volé au joueur " + n(e.values[0]);
+        case Creature::minotaur:
+        case Creature::medusa:
+        case Creature::chiron: return "figurine posée sur l'île " + n(e.values[0]);
+        case Creature::polyphemus:
+            if (e.values[2] != 0) return "annulé par une autre figurine";
+            return "flottes repoussées de l'île " + n(e.values[0]) + ", " + n(e.values[1]) + " détruite(s)";
+        case Creature::kraken: {
+            const Hex cell = board.sea[e.values[0]];
+            return "Kraken en Hex(x=" + std::to_string(cell.x) + ", y=" + std::to_string(cell.y) + "), " + n(e.values[1]) +
+                   " flotte(s) détruite(s)";
+        }
         default: return "?";
     }
 }
@@ -676,8 +713,18 @@ std::expected<State, std::string> state_from_snapshot(const Board& board, const 
             s.battle.defender = player_id(b.at(4));
             s.battle.deciding = b.at(5).is_null() ? PlayerId{0} : player_id(b.at(5));
         }
-        check(d.at("figurines").empty(), "figurines pas encore prises en charge");
-        check(d.at("kraken").is_null(), "Kraken pas encore pris en charge");
+        check(d.at("figurines").size() <= s.figurines.capacity(), "trop de figurines");
+        for (const json& f : d.at("figurines")) {
+            const auto creature = creature_from_string(f.at(0).get<std::string>());
+            check(creature.has_value(), "créature inconnue");
+            s.figurines.push_back(Figurine{*creature, player_id(f.at(1)), island_id(f.at(2))});
+        }
+        if (!d.at("kraken").is_null()) {
+            const json& k = d.at("kraken");
+            const auto cell = board.sea_index(Hex{k.at(0).get<std::int16_t>(), k.at(1).get<std::int16_t>()});
+            check(cell.has_value(), "Kraken hors de la mer");
+            s.kraken = *cell;
+        }
         for (const json& w : d.at("winners")) {
             s.winners = static_cast<std::uint8_t>(s.winners | (1U << (player_id(w) - 1)));
         }

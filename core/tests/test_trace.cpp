@@ -98,7 +98,7 @@ TEST_CASE("les parties d'offrandes de Python se rejouent à l'identique") {
 }
 
 TEST_CASE("les parties sur plusieurs cycles et les victoires de Python se rejouent à l'identique") {
-    replay_file("game_traces.json", 70);
+    replay_file("game_traces.json", 100);
 }
 
 namespace {

@@ -44,6 +44,7 @@ from iraklia.creatures import (
 from iraklia.cycle import arrange_gods, refresh_creatures
 from iraklia.engine import Action, EndTurn, IllegalAction, PlaceBid, apply, new_game
 from iraklia.events import Event, OfferingsPaid
+from iraklia.figurines import FigurineEffect, KrakenEffect, PolyphemusEffect
 from iraklia.hexgrid import Hex
 from iraklia.movement import FleetStep, MoveFleets, MoveTroops
 from iraklia.moves import (
@@ -56,10 +57,10 @@ from iraklia.moves import (
     RecruitTroops,
 )
 from iraklia.pathfinding import army_destinations
-from iraklia.queries import owned_islands
+from iraklia.queries import owned_islands, polyphemus_shore
 from iraklia.serial import to_data
 from iraklia.slots import has_metropolis, with_building, with_metropolis
-from iraklia.state import GameState, Phase
+from iraklia.state import Figurine, GameState, Phase
 
 DATA = Path(__file__).parents[2] / "core" / "tests" / "data"
 TRACES = DATA / "offerings_traces.json"
@@ -128,7 +129,6 @@ def _battle(state: GameState) -> Any:
 
 def snapshot(state: GameState) -> dict[str, Any]:
     """État complet, au format canonique partagé avec `iraklia::snapshot` (core/src/json_io.cpp)."""
-    assert not state.figurines and state.kraken is None
     return {
         "cycle": state.cycle,
         "phase": state.phase.value,
@@ -154,8 +154,8 @@ def snapshot(state: GameState) -> dict[str, Any]:
         "action_cursor": state.action_cursor,
         "turn": [state.turn.recruited, state.turn.temple_discount_used],
         "battle": _battle(state),
-        "figurines": [],
-        "kraken": None,
+        "figurines": [[f.creature.value, f.player, f.island] for f in state.figurines],
+        "kraken": None if state.kraken is None else [state.kraken.x, state.kraken.y],
         "winners": sorted(state.winners),
     }
 
@@ -350,11 +350,54 @@ IMPLEMENTED_EFFECTS = {
     Creature.DRYAD,
     Creature.SYLPH,
     Creature.CHIMERA,
-}  # les effets portés en C++ : s'élargit avec le jalon 3d
+    Creature.MINOTAUR,
+    Creature.MEDUSA,
+    Creature.CHIRON,
+    Creature.POLYPHEMUS,
+    Creature.KRAKEN,
+}  # les effets portés en C++ : toutes les créatures
 
 
 def _cells(cells: Iterable[Hex]) -> list[Hex]:
     return sorted(cells, key=lambda h: (h.x, h.y))
+
+
+def _random_polyphemus(
+    state: GameState, player: int, rng: random.Random, wild: bool
+) -> PolyphemusEffect:
+    """Pose Polyphème et repousse chaque flotte du rivage vers une case libre voisine (ou, si rien
+    n'est possible, la détruit) ; `wild` : on oublie une case, ou on repousse n'importe où."""
+    island = rng.choice(sorted(state.board.islands))
+    if any(f.island == island for f in state.figurines):
+        return PolyphemusEffect(island, ())  # deux figurines s'annulent
+    placed = replace(
+        state, figurines=(*state.figurines, Figurine(Creature.POLYPHEMUS, player, island))
+    )
+    shore = polyphemus_shore(placed)
+    own = {c for t in state.board.islands[island].tiles for c in t.neighbors()} & set(
+        state.board.sea
+    )
+    fleets = dict(state.fleets)
+    pushes: list[tuple[Hex, Hex | None]] = []
+    for origin in _cells(c for c in own if c in fleets):
+        owner, count = fleets.pop(origin)
+        free = [
+            n
+            for n in _cells(origin.neighbors())
+            if n in state.board.sea
+            and n not in shore
+            and n != state.kraken
+            and fleets.get(n, (owner, 0))[0] == owner
+        ]
+        dest = rng.choice(free) if free else None
+        if wild and rng.random() < 0.15:
+            dest = rng.choice(_cells(state.board.sea))
+        if dest is not None:
+            fleets[dest] = (owner, fleets.get(dest, (owner, 0))[1] + count)
+        pushes.append((origin, dest))
+    if wild and pushes and rng.random() < 0.2:
+        pushes.pop()
+    return PolyphemusEffect(island, tuple(pushes[:12]))
 
 
 def _random_sylph(state: GameState, player: int, rng: random.Random, wild: bool) -> SylphEffect:
@@ -438,6 +481,19 @@ def _random_effect(
             return DryadEffect(rng.choice(others + ([player] if wild else [])))
         case Creature.SYLPH:
             return _random_sylph(state, player, rng, wild)
+        case Creature.MINOTAUR | Creature.MEDUSA | Creature.CHIRON:
+            return FigurineEffect(creature, rng.choice(islands + ([0, 99] if wild else [])))
+        case Creature.POLYPHEMUS:
+            return _random_polyphemus(state, player, rng, wild)
+        case Creature.KRAKEN:
+            seas = _cells(state.board.sea)
+            here = rng.choice(seas)
+            start, path = here, []
+            for _ in range(rng.choice([0, 1, 2, 3])):
+                around = [n for n in here.neighbors() if n in state.board.sea]
+                here = rng.choice(seas if wild and rng.random() < 0.2 else around)
+                path.append(here)
+            return KrakenEffect(start, tuple(path))
         case Creature.CHIMERA:
             copies = [
                 c for c in state.creature_discard if c in IMPLEMENTED_EFFECTS - {Creature.CHIMERA}
@@ -672,6 +728,29 @@ def _single_island(player: int) -> Callable[[GameState], GameState]:
         keep = next(i for i, o in state.island_owner.items() if o == player)
         owners = {i: (o if o != player or i == keep else 0) for i, o in state.island_owner.items()}
         return replace(state, island_owner=owners)
+
+    return setup
+
+
+def _preplaced() -> Callable[[GameState], GameState]:
+    """Une figurine par joueur (1 à 4) et le Kraken en mer : elles partent à tour de rôle."""
+
+    def setup(state: GameState) -> GameState:
+        placed = (
+            Figurine(Creature.MINOTAUR, 1, 6),
+            Figurine(Creature.MEDUSA, 2, 3),
+            Figurine(Creature.CHIRON, 3, 1),
+            Figurine(Creature.POLYPHEMUS, 4, 4),
+        )
+        in_play = {f.creature for f in placed}  # ces cartes ne sont plus dans le paquet
+        return replace(
+            state,
+            figurines=placed,
+            kraken=_cells(state.board.sea)[7],
+            creature_track=tuple(None if c in in_play else c for c in state.creature_track),
+            creature_draw=tuple(c for c in state.creature_draw if c not in in_play),
+            creature_discard=tuple(c for c in state.creature_discard if c not in in_play),
+        )
 
     return setup
 
@@ -1365,6 +1444,252 @@ def _script_chimera(copy: Creature) -> Script:
     return _acting([(1, God.POSEIDON), (2, God.ARES)], fix=fix), actions
 
 
+def _figurines(*figurines: Figurine) -> Callable[[GameState], GameState]:
+    return lambda state: replace(state, figurines=tuple(figurines))
+
+
+def _script_figurines() -> Script:
+    """Minotaure, Méduse, Chiron : pose, clash, refus ; la figurine de Zeus part à son tour."""
+
+    def fix(state: GameState) -> GameState:
+        track = (Creature.MINOTAUR, Creature.MEDUSA, Creature.CHIRON)
+        medusa = Figurine(Creature.MEDUSA, 2, 3)
+        return replace(state, creature_track=track, figurines=(medusa,), creature_discard=())
+
+    def actions(state: GameState) -> list[Action]:
+        return [
+            BuyCreature(1, 0, FigurineEffect(Creature.MEDUSA, 6)),  # ce n'est pas le Minotaure
+            BuyCreature(1, 0, FigurineEffect(Creature.MINOTAUR, 0)),  # île 0
+            BuyCreature(1, 0, FigurineEffect(Creature.MINOTAUR, 99)),  # île inconnue
+            BuyCreature(1, 0, FigurineEffect(Creature.MINOTAUR, 6)),  # posé
+            BuyCreature(
+                1, 1, FigurineEffect(Creature.MEDUSA, 6)
+            ),  # clash : les deux sont défaussées
+            BuyCreature(1, 2, FigurineEffect(Creature.CHIRON, 3)),  # clash avec la Méduse de 2
+            EndTurn(1),
+            EndTurn(2),
+        ]
+
+    return _acting([(1, God.ARES), (2, God.ZEUS)], fix=fix), actions
+
+
+def _script_figurine_release() -> Script:
+    """Au début de son tour, un joueur reprend ses figurines (cartes défaussées)."""
+
+    def fix(state: GameState) -> GameState:
+        placed = (
+            Figurine(Creature.MEDUSA, 2, 3),
+            Figurine(Creature.CHIRON, 1, 6),
+            Figurine(Creature.MINOTAUR, 2, 11),
+            Figurine(Creature.POLYPHEMUS, 3, 1),
+        )
+        return replace(state, figurines=placed, creature_discard=(Creature.GRIFFIN,))
+
+    def actions(state: GameState) -> list[Action]:
+        return [EndTurn(1), EndTurn(2), EndTurn(3)]
+
+    return _acting([(1, God.ARES), (2, God.ZEUS), (3, God.ATHENA)], fix=fix), actions
+
+
+def _script_chiron() -> Script:
+    """Chiron protège son île de Géant, Harpie et Pégase."""
+
+    def fix(state: GameState) -> GameState:
+        state = _with_buildings(state, {(3, 0): Building.PORT, (11, 0): Building.FORTRESS})
+        state = _stocked_track(Creature.GIANT)(state)
+        troops = {**state.troops, 3: (2, 2), 6: (1, 5)}
+        return replace(state, troops=troops, figurines=(Figurine(Creature.CHIRON, 2, 3),))
+
+    def actions(state: GameState) -> list[Action]:
+        return [
+            BuyCreature(1, 0, GiantEffect(3, 0)),  # protégée
+            BuyCreature(1, 0, GiantEffect(11, 0)),  # accepté
+        ]
+
+    return _acting([(1, God.ARES), (2, God.ZEUS)], fix=fix), actions
+
+
+def _script_chiron_others(creature: Creature) -> Script:
+    def fix(state: GameState) -> GameState:
+        troops = {**state.troops, 3: (2, 2), 11: (2, 2), 6: (1, 5)}
+        state = replace(state, troops=troops, figurines=(Figurine(Creature.CHIRON, 2, 3),))
+        return _stocked_track(creature)(state)
+
+    def actions(state: GameState) -> list[Action]:
+        if creature is Creature.HARPY:
+            return [BuyCreature(1, 0, HarpyEffect(3)), BuyCreature(1, 0, HarpyEffect(11))]
+        return [
+            BuyCreature(1, 0, PegasusEffect(6, 3, 2)),  # protégée
+            BuyCreature(1, 0, PegasusEffect(6, 5, 2)),  # île neutre : accepté
+        ]
+
+    return _acting([(1, God.ARES), (2, God.ZEUS)], fix=fix), actions
+
+
+def _script_medusa_troops() -> Script:
+    """Les troupes d'une île habitée par la Méduse ne bougent pas."""
+
+    def fix(state: GameState) -> GameState:
+        troops = {**state.troops, 6: (1, 3), 7: (1, 3)}
+        state = replace(state, troops=troops, figurines=(Figurine(Creature.MEDUSA, 2, 6),))
+        return _stocked_track(Creature.PEGASUS)(state)
+
+    def actions(state: GameState) -> list[Action]:
+        return [
+            BuyCreature(1, 0, PegasusEffect(6, 5, 1)),  # immobilisées
+            BuyCreature(1, 0, PegasusEffect(7, 5, 1)),  # accepté
+        ]
+
+    return _acting([(1, God.ARES), (2, God.ZEUS)], fix=fix), actions
+
+
+def _shore_site(state: GameState, island: int) -> tuple[list[Hex], Hex]:
+    """Le rivage de `island`, et une case du rivage qui a des voisines de mer hors rivage."""
+    shore = _cells(
+        {c for t in state.board.islands[island].tiles for c in t.neighbors()} & state.board.sea
+    )
+    pick = next(
+        c for c in shore if any(n in state.board.sea and n not in shore for n in c.neighbors())
+    )
+    return shore, pick
+
+
+def _script_polyphemus(boxed: bool, kraken: bool) -> Script:
+    """Polyphème repousse les flottes du rivage ; une flotte cernée est détruite."""
+    island = 4
+
+    def fix(state: GameState) -> GameState:
+        shore, pick = _shore_site(state, island)
+        fleets = {c: (2, 1) for c in shore[:2]}
+        fleets[pick] = (2, 2)
+        around = [n for n in _cells(pick.neighbors()) if n in state.board.sea and n not in shore]
+        if boxed:  # toutes les voisines libres sont à des adversaires : aucun déplacement possible
+            for n in around:
+                fleets[n] = (3, 1)
+        state = replace(state, fleets=fleets)
+        if kraken:
+            state = replace(state, kraken=around[0] if around else None)
+        return _stocked_track(Creature.POLYPHEMUS)(state)
+
+    def actions(state: GameState) -> list[Action]:
+        shore, pick = _shore_site(state, island)
+        shore_set = set(shore)
+        occupied = [c for c in shore if c in state.fleets]
+
+        def destination(cell: Hex) -> Hex | None:
+            owner = state.fleets[cell][0]
+            outside = [
+                n
+                for n in _cells(cell.neighbors())
+                if n in state.board.sea
+                and n not in shore_set
+                and n != state.kraken
+                and state.fleets.get(n, (owner, 0))[0] == owner
+            ]
+            return outside[-1] if outside else None
+
+        good = tuple((c, destination(c)) for c in occupied)
+        along = tuple(  # repousser le long du rivage : encore interdit
+            (c, next((n for n in _cells(c.neighbors()) if n in shore_set and n != c), None))
+            for c in occupied
+        )
+        return [
+            BuyCreature(1, 0, PolyphemusEffect(0)),  # île inconnue
+            BuyCreature(1, 0, PolyphemusEffect(island)),  # il faut repousser les flottes
+            BuyCreature(1, 0, PolyphemusEffect(island, good[:1])),  # pas toutes
+            BuyCreature(1, 0, PolyphemusEffect(island, (good[0], good[0], *good[1:]))),  # doublon
+            BuyCreature(
+                1, 0, PolyphemusEffect(island, tuple((c, None) for c, _ in good))
+            ),  # détruire
+            BuyCreature(
+                1, 0, PolyphemusEffect(island, tuple((c, c) for c, _ in good))
+            ),  # sur place
+            BuyCreature(1, 0, PolyphemusEffect(island, along)),
+            BuyCreature(1, 0, PolyphemusEffect(island, good)),
+            BuyCreature(1, 1, PolyphemusEffect(island, good[:1])),  # annulé : rien à repousser
+            BuyCreature(1, 1, PolyphemusEffect(island, ())),  # annulé : déjà une figurine ici
+            BuyCreature(1, 2, PolyphemusEffect(5, ())),
+        ]
+
+    return _acting([(1, God.ARES), (2, God.ZEUS)], fix=fix), actions
+
+
+def _script_kraken(gold: int) -> Script:
+    """Le Kraken détruit les flottes sur son chemin, coûte 1 PO par case d'avance."""
+
+    def chain_of(state: GameState) -> list[Hex]:
+        return _free_chain(replace(state, fleets={}), 1, 6)
+
+    def fix(state: GameState) -> GameState:
+        c = chain_of(state)
+        fleets = {c[1]: (1, 2), c[2]: (2, 1), c[4]: (3, 3)}
+        return replace(_stocked_track(Creature.KRAKEN)(state), fleets=fleets)
+
+    def actions(state: GameState) -> list[Action]:
+        c = chain_of(state)
+        land = _cells(state.board.land)[0]
+        return [
+            BuyCreature(1, 0, KrakenEffect(land)),  # pas de la mer
+            BuyCreature(1, 0, KrakenEffect(c[0], (c[2],))),  # case non voisine
+            BuyCreature(1, 0, KrakenEffect(c[0], (c[1], land))),  # sort de la mer
+            BuyCreature(1, 0, KrakenEffect(c[1], (c[2], c[3], c[4], c[5]))),  # cher
+            BuyCreature(1, 0, KrakenEffect(c[1], (c[2], c[3], c[2]))),  # revient sur ses pas
+            BuyCreature(1, 0, KrakenEffect(c[1], (c[2],))),  # détruit aussi la case de départ
+            BuyCreature(1, 1, KrakenEffect(c[3], (c[4],))),
+            BuyCreature(1, 2, KrakenEffect(c[0])),  # sans avancer : gratuit
+        ]
+
+    return _acting([(1, God.ARES), (2, God.ZEUS)], gold=gold, fix=fix), actions
+
+
+def _forbidden_site(state: GameState) -> tuple[int, Hex, Hex, Hex, Hex]:
+    """(île de Polyphème, case du Kraken, départ, case du rivage, arrivée) pour le joueur 1 : le
+    Kraken et le rivage sont voisins du départ, le Kraken est près d'une île du joueur."""
+    mine = set(owned_islands(state, 1))
+    land = state.board.land
+    for island in sorted(mine):
+        shore = {
+            c for t in state.board.islands[island].tiles for c in t.neighbors()
+        } & state.board.sea
+        for k in _cells(state.board.sea):
+            if k in shore or not any(land.get(n) in mine for n in k.neighbors()):
+                continue
+            for x0 in _cells(n for n in k.neighbors() if n in state.board.sea and n not in shore):
+                for edge in _cells(n for n in x0.neighbors() if n in shore):
+                    for x2 in _cells(n for n in edge.neighbors() if n in state.board.sea):
+                        if x2 not in shore and x2 not in (x0, k):
+                            return island, k, x0, edge, x2
+    raise AssertionError("pas de site")
+
+
+def _script_forbidden_seas() -> Script:
+    """Aucune flotte ne s'arrête sur le Kraken ni sur le rivage de Polyphème."""
+
+    def fix(state: GameState) -> GameState:
+        island, k, x0, _, _ = _forbidden_site(replace(state, fleets={}))
+        placed = Figurine(Creature.POLYPHEMUS, 2, island)
+        return replace(state, fleets={x0: (1, 3)}, kraken=k, figurines=(placed,))
+
+    def actions(state: GameState) -> list[Action]:
+        _, k, x0, edge, x2 = _forbidden_site(replace(state, fleets={}))
+        free = next(
+            n
+            for n in _sea_next_to(replace(state, fleets={}), 1, 99)
+            if n not in (k, edge) and n not in polyphemus_shore(state)
+        )
+        return [
+            RecruitFleets(1, (edge,)),  # le rivage de Polyphème
+            RecruitFleets(1, (k,)),  # le Kraken
+            RecruitFleets(1, (free,)),  # accepté
+            MoveFleets(1, x0, 1, (FleetStep(edge),)),  # s'arrêter sur le rivage
+            MoveFleets(1, x0, 2, (FleetStep(edge, drop=1), FleetStep(x2))),  # y laisser une flotte
+            MoveFleets(1, x0, 1, (FleetStep(k),)),  # entrer chez le Kraken
+            MoveFleets(1, x0, 2, (FleetStep(edge), FleetStep(x2))),  # traverser le rivage : accepté
+        ]
+
+    return _acting([(1, God.POSEIDON), (2, God.ARES)], fix=fix), actions
+
+
 def _script_removal() -> Script:
     port, fort, temple = Building.PORT, Building.FORTRESS, Building.TEMPLE
 
@@ -1605,6 +1930,18 @@ SCRIPTS: list[
     (5, 101, *_script_chimera(Creature.SIREN)),
     (5, 102, *_script_chimera(Creature.SYLPH)),
     (5, 103, *_script_chimera(Creature.PEGASUS)),
+    (5, 104, *_script_figurines()),
+    (5, 105, *_script_figurine_release()),
+    (5, 106, *_script_chiron()),
+    (5, 107, *_script_chiron_others(Creature.HARPY)),
+    (5, 108, *_script_chiron_others(Creature.PEGASUS)),
+    (5, 109, *_script_medusa_troops()),
+    (5, 110, *_script_polyphemus(boxed=False, kraken=False)),
+    (5, 111, *_script_polyphemus(boxed=True, kraken=False)),
+    (5, 112, *_script_polyphemus(boxed=False, kraken=True)),
+    (5, 113, *_script_kraken(20)),
+    (5, 114, *_script_kraken(6)),
+    (5, 115, *_script_forbidden_seas()),
     (2, 72, *_script_last_island_two_players(1)),
     (2, 73, *_script_last_island_two_players(2)),
 ]
@@ -1633,7 +1970,11 @@ def _bonus_site(state: GameState, attacker: int, defender: int) -> tuple[Hex, He
 
 
 def _script_sea_battle(
-    attackers: int, defenders: int, bonus: bool = False, recruit: bool = False
+    attackers: int,
+    defenders: int,
+    bonus: bool = False,
+    recruit: bool = False,
+    forbid: str | None = None,
 ) -> Script:
     def fix(state: GameState) -> GameState:
         fleets = {p: o for p, o in state.fleets.items() if o[0] not in (1, 2)}
@@ -1651,7 +1992,20 @@ def _script_sea_battle(
         else:
             c = _free_chain(state, 1, 3)
             fleets[c[0]], fleets[c[1]] = (1, attackers), (2, defenders)
-        return replace(state, fleets=fleets)
+        state = replace(state, fleets=fleets)
+        if forbid is not None:  # le défenseur ne peut pas se replier sur toutes les cases voisines
+            target = next(p for p, o in fleets.items() if o[0] == 2)
+            around = _cells(
+                n for n in target.neighbors() if n in state.board.sea and n not in fleets
+            )
+            if forbid == "kraken":
+                state = replace(state, kraken=around[0])
+            else:  # le rivage d'une île habitée par Polyphème
+                island = next(
+                    state.board.land[n] for n in target.neighbors() if n in state.board.land
+                )
+                state = replace(state, figurines=(Figurine(Creature.POLYPHEMUS, 3, island),))
+        return state
 
     def opening(state: GameState) -> list[Action]:
         mine = [p for p, o in state.fleets.items() if o[0] == 1]
@@ -1665,18 +2019,24 @@ def _script_sea_battle(
 
 
 def _script_land_battle(
-    attackers: int, defenders: int, fortress: bool, defender_chain: bool
+    attackers: int,
+    defenders: int,
+    fortress: bool,
+    defender_chain: bool,
+    figurines: tuple[Figurine, ...] = (),
 ) -> Script:
     def fix(state: GameState) -> GameState:
         troops = {i: o for i, o in state.troops.items() if o[0] not in (1, 2)}
-        troops[6], troops[11] = (1, attackers), (2, defenders)
+        troops[6] = (1, attackers)
+        if defenders:  # sans troupe, seul un Minotaure peut défendre l'île
+            troops[11] = (2, defenders)
         fleets = {p: o for p, o in state.fleets.items() if o[0] not in (1, 2)}
         for h in _chain_to(replace(state, fleets=fleets), 1, 6, 11):
             fleets[h] = (1, 1)
         if defender_chain:  # le défenseur peut se replier sur l'île 3 (ou sur une autre)
             for h in _chain_to(replace(state, fleets=fleets), 2, 11, 3):
                 fleets[h] = (2, 1)
-        state = replace(state, troops=troops, fleets=fleets)
+        state = replace(state, troops=troops, fleets=fleets, figurines=figurines)
         if fortress:
             state = _with_buildings(state, {(11, 2): Building.FORTRESS, (11, 3): Building.FORTRESS})
         return state
@@ -1793,6 +2153,8 @@ GAME_SCENARIOS: list[tuple[int, int, int, Callable[[GameState], GameState] | Non
     (2, 24, 3, _with_metropolises({1: 3}, owned_only=False)),  # 3 Métropoles à 2 joueurs
     (2, 25, 3, _with_metropolises({1: 2})),  # 2 Métropoles ne suffisent pas à 2 joueurs
     (5, 26, 3, _single_island(1)),  # une seule île : Apollon rapporte 4 PO
+    # des figurines et le Kraken déjà en jeu : elles partent au début du tour de leur propriétaire
+    *((5, seed, 3, _preplaced()) for seed in (27, 28, 29)),
     # positions préparées pour les Métropoles (graines choisies : plusieurs Métropoles, retraits
     # précisés, refus variés) : (joueurs, graine, doublons de Port, Philosophes)
     *(
@@ -1841,6 +2203,39 @@ BATTLES: list[tuple[int, int, Script, str]] = [
     *(
         (5, 200 + seed, _script_land_battle(2, 2, fortress=False, defender_chain=True), policy)
         for seed, policy in enumerate(["stand", "retreat", "mixed", "mixed"])
+    ),
+    # le Minotaure (2 troupes) défend seul ou avec des troupes ; il ne bat jamais en retraite
+    *(
+        (5, 220 + seed, _script_land_battle(4, defenders, False, True, (minotaur,)), policy)
+        for seed, (defenders, minotaur, policy) in enumerate(
+            [
+                (0, Figurine(Creature.MINOTAUR, 2, 11), "stand"),
+                (0, Figurine(Creature.MINOTAUR, 2, 11), "stand"),
+                (0, Figurine(Creature.MINOTAUR, 2, 11), "mixed"),
+                (2, Figurine(Creature.MINOTAUR, 2, 11), "stand"),
+                (2, Figurine(Creature.MINOTAUR, 2, 11), "retreat"),
+                (1, Figurine(Creature.MINOTAUR, 2, 11), "stand"),
+                (2, Figurine(Creature.MINOTAUR, 3, 11), "retreat"),  # celui d'un autre joueur
+                (0, Figurine(Creature.MINOTAUR, 3, 11), "stand"),  # sans effet : l'île est prise
+            ]
+        )
+    ),
+    # la Méduse immobilise les troupes du défenseur : pas de retraite possible
+    *(
+        (
+            5,
+            240 + seed,
+            _script_land_battle(3, 3, False, True, (Figurine(Creature.MEDUSA, 4, 11),)),
+            policy,
+        )
+        for seed, policy in enumerate(["retreat", "mixed", "stand"])
+    ),
+    # sur mer, pas de retraite vers le Kraken ni vers le rivage d'un Polyphème
+    *(
+        (5, 250 + seed, _script_sea_battle(3, 3, forbid=forbid), policy)
+        for seed, (forbid, policy) in enumerate(
+            [("kraken", "retreat"), ("kraken", "mixed"), ("shore", "retreat"), ("shore", "mixed")]
+        )
     ),
 ]
 

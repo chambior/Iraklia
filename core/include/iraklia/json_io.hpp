@@ -33,7 +33,7 @@ namespace iraklia {
 [[nodiscard]] nlohmann::json snapshot(const Board& board, const State& state);
 
 /// Inverse de `snapshot` : reconstruit un état (tests qui démarrent d'une position préparée).
-/// Refuse ce que le moteur C++ ne sait pas encore représenter (combat, figurines, Kraken).
+/// Refuse ce qui est invalide (créature inconnue, trop de figurines, Kraken hors de la mer...).
 [[nodiscard]] std::expected<State, std::string> state_from_snapshot(const Board& board,
                                                                     const nlohmann::json& data);
 

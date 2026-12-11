@@ -309,11 +309,32 @@ TEST_CASE("state_from_snapshot refuse ce qu'il ne sait pas représenter") {
     auto bad = good;
     bad["battle"] = "combat";
     CHECK_FALSE(state_from_snapshot(game.board, bad).has_value());
+    // figurines et Kraken sont rechargés, et ce qui est invalide refusé
+    auto with_figurines = good;
+    with_figurines["figurines"] = nlohmann::json::array({nlohmann::json::array({"medusa", 1, 1}),
+                                                         nlohmann::json::array({"polyphemus", 2, 3})});
+    const auto figurines = state_from_snapshot(game.board, with_figurines);
+    REQUIRE(figurines.has_value());
+    CHECK(figurines->figurines.size() == 2);
+    CHECK(figurines->figurines[1] == Figurine{Creature::polyphemus, 2, 3});
+    CHECK(snapshot(game.board, *figurines)["figurines"] == with_figurines["figurines"]);
     bad = good;
-    bad["figurines"] = nlohmann::json::array({nlohmann::json::array({"medusa", 1, 1})});
+    bad["figurines"] = nlohmann::json::array({nlohmann::json::array({"dragon", 1, 1})});
     CHECK_FALSE(state_from_snapshot(game.board, bad).has_value());
+    bad["figurines"] = nlohmann::json::array(
+        {nlohmann::json::array({"medusa", 1, 1}), nlohmann::json::array({"chiron", 1, 2}),
+         nlohmann::json::array({"minotaur", 1, 3}), nlohmann::json::array({"polyphemus", 1, 4}),
+         nlohmann::json::array({"polyphemus", 1, 5})});  // une de trop
+    CHECK_FALSE(state_from_snapshot(game.board, bad).has_value());
+    const Hex sea = game.board.sea[5];
+    auto with_kraken = good;
+    with_kraken["kraken"] = nlohmann::json::array({sea.x, sea.y});
+    const auto kraken = state_from_snapshot(game.board, with_kraken);
+    REQUIRE(kraken.has_value());
+    CHECK(kraken->kraken == 5);
+    CHECK(snapshot(game.board, *kraken)["kraken"] == with_kraken["kraken"]);
     bad = good;
-    bad["kraken"] = nlohmann::json::array({0, 0});
+    bad["kraken"] = nlohmann::json::array({-9, -9});  // pas une case de mer
     CHECK_FALSE(state_from_snapshot(game.board, bad).has_value());
     bad = good;
     bad["phase"] = "limbes";

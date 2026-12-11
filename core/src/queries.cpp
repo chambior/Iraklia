@@ -45,4 +45,30 @@ std::uint16_t reachable_islands(const Board& board, const State& state, PlayerId
     return static_cast<std::uint16_t>(islands & ~(1U << from));
 }
 
+const Figurine* figurine_on(const State& state, Creature creature, IslandId island) {
+    for (const Figurine& figurine : state.figurines) {
+        if (figurine.creature == creature && figurine.island == island) return &figurine;
+    }
+    return nullptr;
+}
+
+std::uint8_t minotaur_units(const State& state, IslandId island, PlayerId player) {
+    const Figurine* minotaur = figurine_on(state, Creature::minotaur, island);
+    return minotaur != nullptr && minotaur->player == player ? std::uint8_t{2} : std::uint8_t{0};
+}
+
+std::uint64_t polyphemus_shore(const Board& board, const State& state) {
+    std::uint64_t shore = 0;
+    for (const Figurine& figurine : state.figurines) {
+        if (figurine.creature == Creature::polyphemus) shore |= board.island_shore[figurine.island];
+    }
+    return shore;
+}
+
+std::uint64_t forbidden_seas(const Board& board, const State& state) {
+    std::uint64_t cells = polyphemus_shore(board, state);
+    if (state.kraken != kNoSea) cells |= std::uint64_t{1} << state.kraken;
+    return cells;
+}
+
 }  // namespace iraklia

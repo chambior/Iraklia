@@ -52,23 +52,25 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
 1. Phase d'actions : `EndTurn`, Apollon, fin de cycle, victoire, plusieurs cycles ✔
    (`game_traces.json` : parties de 4 cycles de 2 à 5 joueurs, plus des positions préparées pour
    les victoires, l'égalité, le seuil à 2 joueurs et Apollon à 4 PO ; `state_from_snapshot` recharge
-   ces positions et refuse combat, figurines et Kraken tant qu'ils ne sont pas portés).
-2. Recruter, construire, déplacer, combats. 2a ✔ : recruter (flottes, troupes, Prêtres,
+   ces positions).
+2. Recruter, construire, déplacer, combats ✔. 2a : recruter (flottes, troupes, Prêtres,
    Philosophes) et construire, Métropoles comprises (`game_traces.json` : parties au hasard avec
-   coups illégaux, positions préparées, scénarios scriptés pour les cas limites). Recruter une
-   flotte sur une mer occupée ouvre un combat : refusé (`not_implemented`) jusqu'à 2b. 2b : déplacer
-   et combats. 2b ✔ : déplacer des flottes (groupes, ramassage, dépôt) et des troupes (chaîne de
-   flottes, prise d'une île vide, règle de la dernière île) ; 2c ✔ : combats (`state.battle` reste dans l'état
-   entre deux coups tant qu'une retraite est à décider), assauts aux dés, `Retreat` (deux champs,
-   `sea` ou `island`), `Stand`, recruter sur une mer occupée. Les figurines (Minotaure, Méduse,
-   Polyphème) et le Kraken restent au jalon 3 : le cœur les refuse ou les assert.
-   Jalon 3 en quatre temps : 3a ✔ piste, `BuyCreature` (prix, Temples, défausse), `ReplaceCreature`,
-   effet des Parques seul ; 3b ✔ effets simples (Sirène, Pégase, Géant, Cyclope, Sphinx, Harpie, Griffon,
-   Satyre, Dryade ; un achat qui échoue ne laisse rien derrière lui)  ;
-   3c ✔ Sylphe et Chimère (la charge de Sylphe est compactée : 2 octets par case et par déplacement,
-   jusqu'à 10 cases, pour tenir dans un `BasicEffect` que la Chimère peut contenir ; les nombres de
-   flottes, ramassées ou laissées, vont jusqu'à 15) ; 3d figurines et Kraken. `Board`
-   précalcule des masques de voisinage (`uint64` par case de mer) : la chaîne de flottes est un
-   remplissage par opérations sur bits. 3. Créatures. 4. Génération directe des coups légaux
-   (remplace le filtrage par essai de `server/src/iraklia/legal.py`). 5. Le serveur et le client
-   passent au cœur C++ ; le moteur Python est retiré.
+   coups illégaux, positions préparées, scénarios scriptés pour les cas limites). 2b : déplacer des
+   flottes (groupes, ramassage, dépôt) et des troupes (chaîne de flottes, prise d'une île vide,
+   règle de la dernière île). 2c : combats (`state.battle` reste dans l'état entre deux coups tant
+   qu'une retraite est à décider), assauts aux dés, `Retreat` (deux champs, `sea` ou `island`),
+   `Stand`, recruter sur une mer occupée. `Board` précalcule des masques de voisinage (`uint64` par
+   case de mer) : la chaîne de flottes est un remplissage par opérations sur bits.
+3. Créatures ✔, en quatre temps. 3a : piste, `BuyCreature` (prix, Temples, défausse),
+   `ReplaceCreature`, effet des Parques. 3b : effets simples (Sirène, Pégase, Géant, Cyclope,
+   Sphinx, Harpie, Griffon, Satyre, Dryade ; un achat qui échoue ne laisse rien derrière lui).
+   3c : Sylphe et Chimère (la charge de Sylphe est compactée : 2 octets par case et par
+   déplacement, jusqu'à 10 cases, pour tenir dans un `BasicEffect` que la Chimère peut contenir ;
+   les nombres de flottes ramassées ou laissées vont jusqu'à 15). 3d : figurines (Minotaure,
+   Méduse, Chiron, Polyphème) et Kraken, avec les règles qui en dépendent (défense du Minotaure,
+   troupes immobilisées, île protégée, rivage et mer interdits, figurines reprises au début du tour
+   de leur propriétaire). Toutes les créatures sont portées et `state_from_snapshot` n'a plus de
+   restriction.
+4. Génération directe des coups légaux (remplace le filtrage par essai de
+   `server/src/iraklia/legal.py`).
+5. Le serveur et le client passent au cœur C++ ; le moteur Python est retiré.

@@ -84,6 +84,14 @@ enum class ErrorCode : std::uint8_t {
     unexpected_metropolis,     // pas de Métropole à créer
     not_in_discard,            // la Chimère ne copie qu'une carte de la défausse
     sylph_battle_not_last,     // un combat clôt les déplacements de Sylphe
+    protected_island,          // Chiron protège cette île
+    medusa_blocks,             // la Méduse immobilise les troupes de cette île
+    bad_figurine,              // créature à figurine inattendue
+    bad_pushes,                // il faut repousser chaque case occupée, une seule fois
+    bad_push_destination,      // ce n'est pas une destination valable
+    push_possible,             // un déplacement est possible : la flotte ne peut pas être détruite
+    pushes_without_figurine,   // les deux figurines s'annulent : rien à repousser
+    not_adjacent_path,         // le Kraken avance de case voisine en case voisine
 };
 
 [[nodiscard]] constexpr std::string_view message(ErrorCode code) noexcept {
@@ -163,6 +171,14 @@ enum class ErrorCode : std::uint8_t {
         case ErrorCode::unexpected_metropolis: return "pas de Métropole à créer";
         case ErrorCode::not_in_discard: return "cette créature n'est pas dans la défausse";
         case ErrorCode::sylph_battle_not_last: return "un combat clôt le déplacement";
+        case ErrorCode::protected_island: return "Chiron protège cette île";
+        case ErrorCode::medusa_blocks: return "Méduse immobilise les troupes de cette île";
+        case ErrorCode::bad_figurine: return "créature à figurine inattendue";
+        case ErrorCode::bad_pushes: return "il faut repousser chaque case occupée, une seule fois";
+        case ErrorCode::bad_push_destination: return "destination de repoussement invalide";
+        case ErrorCode::push_possible: return "un déplacement est possible : la flotte ne peut pas être détruite";
+        case ErrorCode::pushes_without_figurine: return "les deux figurines s'annulent : rien à repousser";
+        case ErrorCode::not_adjacent_path: return "le Kraken avance de case voisine en case voisine";
     }
     return "erreur inconnue";
 }

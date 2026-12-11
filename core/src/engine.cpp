@@ -57,13 +57,25 @@ void begin_cycle(const Board& board, State& state, const SmallVec<PlayerId, kMax
     }
 }
 
+// --- figurines ---------------------------------------------------------------------------------
+
+/// Début du tour de `player` : ses figurines d'île quittent le plateau, cartes défaussées.
+void release_figurines(State& state, PlayerId player) {
+    SmallVec<Figurine, 4> kept;
+    for (const Figurine& figurine : state.figurines) {
+        if (figurine.player == player) {
+            state.creature_discard.push_back(figurine.creature);
+        } else {
+            kept.push_back(figurine);
+        }
+    }
+    state.figurines = kept;
+}
+
 // --- offrandes -----------------------------------------------------------------------------
 
 template <EventSink S>
 void close_offerings(State& state, S& sink) {
-    // Les figurines du premier joueur à agir quittent le plateau : pas encore de figurine ici.
-    IRAKLIA_ASSERT(state.figurines.empty());
-
     // Un joueur paie le total de ses offrandes d'un seul coup.
     std::array<SmallVec<std::uint8_t, kMaxPlayers>, kMaxPlayers + 1> amounts;
     for (std::size_t g = 1; g < kGodCount; ++g) {
@@ -87,6 +99,8 @@ void close_offerings(State& state, S& sink) {
         state.action_order.push_back({player, God::apollo});
     }
     state.phase = Phase::actions;
+    IRAKLIA_ASSERT(!state.action_order.empty());
+    release_figurines(state, state.action_order[0].player);  // celles du premier joueur à agir
 
     emit(sink, paid);
     ActionsStarted started;
@@ -153,9 +167,12 @@ ErrorCode place_bid(State& state, const PlaceBid& a, S& sink) {
 
 using Options = SmallVec<std::uint8_t, 15>;
 
+/// Défenseurs restants ; à terre, le Minotaure compte pour 2 troupes à son propriétaire.
 std::uint8_t defenders_left(const State& state, const Battle& battle) {
     const UnitStack stack = battle.kind == BattleKind::sea ? state.fleets[battle.where] : state.troops[battle.where];
-    return stack.owner() == battle.defender ? stack.count() : std::uint8_t{0};
+    const std::uint8_t real = stack.owner() == battle.defender ? stack.count() : std::uint8_t{0};
+    if (battle.kind == BattleKind::sea) return real;
+    return static_cast<std::uint8_t>(real + minotaur_units(state, battle.where, battle.defender));
 }
 
 std::uint8_t count_of(const std::array<Building, kMaxSlots>& slots, Building kind) {
@@ -184,12 +201,18 @@ std::uint8_t defense_bonus(const State& state, const Board& board, const Battle&
 Options valid_retreats(const Board& board, const State& state, const Battle& battle, PlayerId player) {
     Options out;
     if (battle.kind == BattleKind::sea) {
+        const std::uint64_t forbidden = forbidden_seas(board, state);
         for (const Hex& n : board.sea[battle.where].neighbors()) {
             const auto cell = board.sea_index(n);
-            if (!cell || *cell == state.kraken) continue;
+            if (!cell || ((forbidden >> *cell) & 1U) != 0) continue;  // ni le Kraken ni le rivage d'un Polyphème
             const UnitStack stack = state.fleets[*cell];
             if (stack.empty() || stack.owner() == player) out.push_back(*cell);
         }
+        return out;
+    }
+    if (player == battle.defender &&
+        (minotaur_units(state, battle.where, player) != 0 ||  // le Minotaure ne bat jamais en retraite
+         figurine_on(state, Creature::medusa, battle.where) != nullptr)) {  // troupes immobilisées
         return out;
     }
     const std::uint16_t reachable = reachable_islands(board, state, player, battle.where);
@@ -241,6 +264,19 @@ void offer_retreat(const Board& board, State& state, PlayerId decider, S& sink) 
     emit(sink, RetreatOffered{state.battle.kind, decider, valid_retreats(board, state, state.battle, decider)});
 }
 
+/// La figurine quitte le plateau et sa carte est défaussée.
+void remove_figurine(State& state, Creature creature, IslandId island) {
+    SmallVec<Figurine, 4> kept;
+    for (const Figurine& figurine : state.figurines) {
+        if (figurine.creature == creature && figurine.island == island) {
+            state.creature_discard.push_back(figurine.creature);
+        } else {
+            kept.push_back(figurine);
+        }
+    }
+    state.figurines = kept;
+}
+
 /// Joue des assauts jusqu'à la fin du combat ou jusqu'à une décision de retraite.
 template <EventSink S>
 void run_assaults(const Board& board, State& state, Rng& rng, S& sink) {
@@ -258,8 +294,11 @@ void run_assaults(const Board& board, State& state, Rng& rng, S& sink) {
 
         if (defender_loses) {
             UnitStack& stack = battle.kind == BattleKind::sea ? state.fleets[battle.where] : state.troops[battle.where];
-            IRAKLIA_ASSERT(stack.owner() == battle.defender && state.figurines.empty());  // Minotaure : jalon 3
-            stack = stack.count() == 1 ? UnitStack{} : UnitStack(stack.owner(), static_cast<std::uint8_t>(stack.count() - 1));
+            if (stack.owner() == battle.defender && !stack.empty()) {
+                stack = stack.count() == 1 ? UnitStack{} : UnitStack(stack.owner(), static_cast<std::uint8_t>(stack.count() - 1));
+            } else {
+                remove_figurine(state, Creature::minotaur, battle.where);  // seul le Minotaure reste : il est éliminé
+            }
         }
         if (attacker_loses) --battle.attackers;
         const std::uint8_t left = defenders_left(state, battle);
@@ -347,10 +386,10 @@ ErrorCode recruit_fleets(const Board& board, State& state, const RecruitFleets& 
     if (units_in_play(state.fleets, a.player) + a.seas.size() > kMaxFleets) return ErrorCode::fleet_limit;
 
     PlayerId attacked = 0;  // propriétaire de la mer attaquée, 0 : aucune
+    const std::uint64_t forbidden = forbidden_seas(board, state);
     for (const SeaIndex sea : a.seas) {
         if (sea >= board.sea.size()) return ErrorCode::not_a_sea;
-        if (sea == state.kraken) return ErrorCode::forbidden_sea;
-        IRAKLIA_ASSERT(state.figurines.empty());  // rivage d'un Polyphème : créatures, jalon 3
+        if (((forbidden >> sea) & 1U) != 0) return ErrorCode::forbidden_sea;
         bool near_own_island = false;
         for (const Hex& neighbour : board.sea[sea].neighbors()) {
             if (owns_island(state, a.player, board.island_at(neighbour))) near_own_island = true;
@@ -611,6 +650,7 @@ ErrorCode group_move(const Board& board, const State& state, PlayerId player, Se
     }
     if (count < 1 || count > state.fleets[origin].count()) return ErrorCode::not_enough_units;
 
+    const std::uint64_t forbidden = forbidden_seas(board, state);
     out.fleets = state.fleets;  // copie de travail : l'état n'est modifié qu'une fois tout validé
     remove_fleets(out.fleets, origin, count);
     std::uint8_t group = count;
@@ -638,12 +678,15 @@ ErrorCode group_move(const Board& board, const State& state, PlayerId player, Se
         }
         if (step.drop > group) return ErrorCode::bad_drop;
         if (step.drop != 0) {
-            IRAKLIA_ASSERT(state.figurines.empty());  // rivage d'un Polyphème : créatures, jalon 3d
+            if (((forbidden >> position) & 1U) != 0) return ErrorCode::forbidden_sea;  // on ne s'arrête pas ici
             add_fleets(out.fleets, position, player, step.drop);
             group = static_cast<std::uint8_t>(group - step.drop);
         }
     }
-    if (group != 0) add_fleets(out.fleets, position, player, group);
+    if (group != 0) {
+        if (((forbidden >> position) & 1U) != 0) return ErrorCode::forbidden_sea;
+        add_fleets(out.fleets, position, player, group);
+    }
     return ErrorCode::ok;
 }
 
@@ -677,6 +720,7 @@ ErrorCode check_landing(const Board& board, const State& state, PlayerId player,
     if (destination == 0 || destination >= kMaxIslands || board.islands[destination].id != destination) {
         return ErrorCode::unknown_island;
     }
+    if (figurine_on(state, Creature::medusa, origin) != nullptr) return ErrorCode::medusa_blocks;
     return ErrorCode::ok;
 }
 
@@ -698,12 +742,15 @@ void land_troops(State& state, PlayerId player, IslandId origin, IslandId destin
     const UnitStack here = state.troops[origin];
     const PlayerId owner = state.island_owner[destination];
     const UnitStack defenders = state.troops[destination];
+    // le Minotaure seul défend l'île de son propriétaire
+    const bool minotaur_alone = defenders.empty() && owner != 0 && owner != player && minotaur_units(state, destination, owner) != 0;
     state.troops[origin] =
         here.count() == count ? UnitStack{} : UnitStack(player, static_cast<std::uint8_t>(here.count() - count));
     emit(sink, TroopsMoved{player, origin, destination, count});
-    if (!defenders.empty() && defenders.owner() != player) {  // l'île reste à son défenseur jusqu'à la fin du combat
-        state.battle = Battle{BattleKind::land, destination, player, count, defenders.owner(), 0};
-        emit(sink, BattleStarted{BattleKind::land, destination, player, count, defenders.owner()});
+    if (minotaur_alone || (!defenders.empty() && defenders.owner() != player)) {  // l'île reste à son défenseur jusqu'à la fin du combat
+        const PlayerId defender = minotaur_alone ? owner : defenders.owner();
+        state.battle = Battle{BattleKind::land, destination, player, count, defender, 0};
+        emit(sink, BattleStarted{BattleKind::land, destination, player, count, defender});
         return;
     }
     state.troops[destination] = UnitStack(player, static_cast<std::uint8_t>(defenders.count() + count));
@@ -741,9 +788,10 @@ ErrorCode move_troops(const Board& board, State& state, const MoveTroops& a, Rng
 constexpr std::array<std::uint8_t, 3> kSlotCosts{4, 3, 2};
 constexpr std::uint8_t kReplaceCost = 1;  // Zeus : remplacer une créature visible
 
-/// Créature dont les paramètres sont ceux de cet effet.
-constexpr Creature effect_creature(EffectKind kind) noexcept {
-    switch (kind) {
+/// Créature dont les paramètres sont ceux de cet effet (`none` : paramètres incohérents).
+template <class E>
+constexpr Creature effect_creature(const E& effect) noexcept {
+    switch (effect.kind()) {
         case EffectKind::fates: return Creature::fates;
         case EffectKind::siren: return Creature::siren;
         case EffectKind::pegasus: return Creature::pegasus;
@@ -756,6 +804,14 @@ constexpr Creature effect_creature(EffectKind kind) noexcept {
         case EffectKind::dryad: return Creature::dryad;
         case EffectKind::sylph: return Creature::sylph;
         case EffectKind::chimera: return Creature::chimera;
+        case EffectKind::polyphemus: return Creature::polyphemus;
+        case EffectKind::kraken: return Creature::kraken;
+        case EffectKind::figurine: {  // Minotaure, Méduse ou Chiron : la carte nommée par l'effet
+            const Creature named = effect.template get<FigurineEffect>().creature;
+            return named == Creature::minotaur || named == Creature::medusa || named == Creature::chiron
+                       ? named
+                       : Creature::none;
+        }
     }
     return Creature::none;
 }
@@ -780,8 +836,10 @@ void take_one(UnitStack& stack) {
     stack = stack.count() == 1 ? UnitStack{} : UnitStack(stack.owner(), static_cast<std::uint8_t>(stack.count() - 1));
 }
 
-/// Les créatures ne peuvent pas toucher une île protégée par Chiron (jalon 3d : les figurines).
-void check_protected(const State& state) { IRAKLIA_ASSERT(state.figurines.empty()); }
+/// Les créatures ne touchent pas une île protégée par Chiron.
+ErrorCode check_protected(const State& state, IslandId island) {
+    return figurine_on(state, Creature::chiron, island) != nullptr ? ErrorCode::protected_island : ErrorCode::ok;
+}
 
 template <EventSink S>
 ErrorCode siren(const Board& board, State& state, PlayerId player, const SirenEffect& e, S& sink) {
@@ -807,7 +865,9 @@ ErrorCode siren(const Board& board, State& state, PlayerId player, const SirenEf
 
 template <EventSink S>
 ErrorCode giant(const Board& board, State& state, PlayerId player, const GiantEffect& e, S& sink) {
-    check_protected(state);
+    if (e.island < kMaxIslands) {
+        if (const ErrorCode error = check_protected(state, e.island); error != ErrorCode::ok) return error;
+    }
     if (e.island == 0 || e.island >= kMaxIslands || board.islands[e.island].id != e.island) {
         return ErrorCode::unknown_island;
     }
@@ -869,7 +929,9 @@ ErrorCode sphinx(const Board& board, State& state, PlayerId player, const Sphinx
 
 template <EventSink S>
 ErrorCode harpy(State& state, PlayerId player, const HarpyEffect& e, S& sink) {
-    check_protected(state);
+    if (e.island < kMaxIslands) {
+        if (const ErrorCode error = check_protected(state, e.island); error != ErrorCode::ok) return error;
+    }
     if (e.island >= kMaxIslands || state.troops[e.island].empty() || state.troops[e.island].owner() == player) {
         return ErrorCode::no_enemy_troop;
     }
@@ -931,7 +993,9 @@ ErrorCode dryad(State& state, PlayerId player, const DryadEffect& e, S& sink) {
 /// combat (lancé par l'appelant une fois la carte défaussée, comme Python).
 template <EventSink S>
 ErrorCode pegasus(const Board& board, State& state, PlayerId player, const PegasusEffect& e, S& sink) {
-    check_protected(state);
+    if (e.destination < kMaxIslands) {
+        if (const ErrorCode error = check_protected(state, e.destination); error != ErrorCode::ok) return error;
+    }
     if (const ErrorCode error = check_landing(board, state, player, e.origin, e.destination, e.count);
         error != ErrorCode::ok) {
         return error;
@@ -940,6 +1004,125 @@ ErrorCode pegasus(const Board& board, State& state, PlayerId player, const Pegas
         return error;
     }
     land_troops(state, player, e.origin, e.destination, e.count, sink);
+    return ErrorCode::ok;
+}
+
+/// Pose la figurine ; deux figurines sur la même île s'annulent (les deux cartes sont défaussées).
+/// Retourne vrai si la figurine reste en jeu.
+bool place_figurine(State& state, PlayerId player, Creature creature, IslandId island) {
+    for (const Figurine& clash : state.figurines) {
+        if (clash.island != island) continue;
+        const Creature other = clash.creature;
+        SmallVec<Figurine, 4> kept;
+        for (const Figurine& f : state.figurines) {
+            if (!(f == clash)) kept.push_back(f);
+        }
+        state.figurines = kept;
+        state.creature_discard.push_back(other);
+        state.creature_discard.push_back(creature);
+        return false;
+    }
+    state.figurines.push_back(Figurine{creature, player, island});
+    return true;
+}
+
+bool known_island(const Board& board, IslandId island) {
+    return island != 0 && island < kMaxIslands && board.islands[island].id == island;
+}
+
+template <EventSink S>
+ErrorCode figurine(const Board& board, State& state, PlayerId player, const FigurineEffect& e, S& sink) {
+    if (e.creature != Creature::minotaur && e.creature != Creature::medusa && e.creature != Creature::chiron) {
+        return ErrorCode::bad_figurine;
+    }
+    if (!known_island(board, e.island)) return ErrorCode::unknown_island;
+    place_figurine(state, player, e.creature, e.island);
+    emit(sink, CreatureEffect{player, e.creature, {e.island, 0, 0}});
+    return ErrorCode::ok;
+}
+
+/// `cell` peut-elle recevoir la flotte de `owner` repoussée depuis `origin` ?
+bool push_target_free(const Board& board, const State& state, const std::array<UnitStack, kMaxSea>& fleets,
+                      PlayerId owner, SeaIndex origin, SeaIndex cell, std::uint64_t shore) {
+    if (cell >= board.sea.size() || ((board.sea_near[origin] >> cell) & 1U) == 0) return false;
+    if (((shore >> cell) & 1U) != 0 || cell == state.kraken) return false;
+    return fleets[cell].empty() || fleets[cell].owner() == owner;
+}
+
+template <EventSink S>
+ErrorCode polyphemus(const Board& board, State& state, PlayerId player, const PolyphemusEffect& e, S& sink) {
+    if (!known_island(board, e.island)) return ErrorCode::unknown_island;
+    const bool stays = place_figurine(state, player, Creature::polyphemus, e.island);
+    if (!stays) {
+        if (!e.pushes.empty()) return ErrorCode::pushes_without_figurine;
+        emit(sink, CreatureEffect{player, Creature::polyphemus, {e.island, 0, 1}});
+        return ErrorCode::ok;
+    }
+    // chaque case occupée du rivage doit être repoussée, une seule fois
+    std::uint64_t occupied = 0;
+    for (SeaIndex cell = 0; cell < board.sea.size(); ++cell) {
+        if (((board.island_shore[e.island] >> cell) & 1U) != 0 && !state.fleets[cell].empty()) {
+            occupied |= std::uint64_t{1} << cell;
+        }
+    }
+    std::uint64_t seen = 0;
+    for (const Push push : e.pushes) {
+        if (push.origin >= board.sea.size() || ((occupied >> push.origin) & 1U) == 0 ||
+            ((seen >> push.origin) & 1U) != 0) {
+            return ErrorCode::bad_pushes;
+        }
+        seen |= std::uint64_t{1} << push.origin;
+    }
+    if (seen != occupied) return ErrorCode::bad_pushes;
+
+    const std::uint64_t shore = polyphemus_shore(board, state);  // avec la figurine qu'on vient de poser
+    auto fleets = state.fleets;
+    unsigned destroyed = 0;
+    for (const Push push : e.pushes) {
+        const UnitStack moving = fleets[push.origin];
+        fleets[push.origin] = UnitStack{};
+        const PlayerId owner = moving.owner();
+        if (push.destination == kNoSea) {  // détruite, seulement si aucun déplacement n'est possible
+            for (const Hex& n : board.sea[push.origin].neighbors()) {
+                const auto neighbour = board.sea_index(n);
+                if (neighbour && push_target_free(board, state, fleets, owner, push.origin, *neighbour, shore)) {
+                    return ErrorCode::push_possible;
+                }
+            }
+            destroyed += moving.count();
+            continue;
+        }
+        if (!push_target_free(board, state, fleets, owner, push.origin, push.destination, shore)) {
+            return ErrorCode::bad_push_destination;
+        }
+        fleets[push.destination] =
+            UnitStack(owner, static_cast<std::uint8_t>(fleets[push.destination].count() + moving.count()));
+    }
+    state.fleets = fleets;
+    emit(sink, CreatureEffect{player, Creature::polyphemus, {e.island, static_cast<std::uint16_t>(destroyed), 0}});
+    return ErrorCode::ok;
+}
+
+template <EventSink S>
+ErrorCode kraken(const Board& board, State& state, PlayerId player, const KrakenEffect& e, S& sink) {
+    SeaIndex here = e.start;
+    if (here >= board.sea.size()) return ErrorCode::not_a_sea;
+    for (const SeaIndex cell : e.path) {
+        if (cell >= board.sea.size()) return ErrorCode::not_a_sea;
+        if (((board.sea_near[here] >> cell) & 1U) == 0) return ErrorCode::not_adjacent_path;
+        here = cell;
+    }
+    if (e.path.size() > state.player(player).gold) return ErrorCode::not_enough_gold;  // 1 PO par case d'avance
+    spend(state, player, static_cast<std::uint8_t>(e.path.size()));
+    unsigned killed = 0;
+    const auto sink_fleets = [&](SeaIndex cell) {
+        killed += state.fleets[cell].count();
+        state.fleets[cell] = UnitStack{};
+    };
+    sink_fleets(e.start);
+    for (const SeaIndex cell : e.path) sink_fleets(cell);
+    state.kraken = here;
+    emit(sink, CreatureEffect{player, Creature::kraken, {here, static_cast<std::uint16_t>(killed), 0}});
     return ErrorCode::ok;
 }
 
@@ -983,17 +1166,17 @@ ErrorCode chimera(const Board& board, State& state, PlayerId player, const Chime
     std::size_t at = 0;
     while (at < state.creature_discard.size() && state.creature_discard[at] != e.pick) ++at;
     if (at == state.creature_discard.size()) return ErrorCode::not_in_discard;
-    if (effect_creature(e.effect.kind()) != e.pick) return ErrorCode::effect_mismatch;
+    if (effect_creature(e.effect) != e.pick) return ErrorCode::effect_mismatch;
     state.creature_discard.erase(at);
 
     if (const ErrorCode error = apply_effect(board, state, player, e.effect, rng, sink); error != ErrorCode::ok) {
         return error;
     }
-    // la carte copiée revient dans la défausse (sauf figurine en jeu : jalon 3d), puis tout est remélangé
-    IRAKLIA_ASSERT(state.figurines.empty());
+    // la carte copiée revient dans la défausse (sauf si sa figurine reste en jeu), puis tout est remélangé
+    const bool on_board = std::ranges::any_of(state.figurines, [&](const Figurine& f) { return f.creature == e.pick; });
     SmallVec<Creature, kCreatureCount> pool = state.creature_draw;
     for (const Creature card : state.creature_discard) pool.push_back(card);
-    if (!state.creature_discard.contains(e.pick)) pool.push_back(e.pick);
+    if (!state.creature_discard.contains(e.pick) && !on_board) pool.push_back(e.pick);
     pool.push_back(Creature::chimera);
     shuffle(rng, pool.span());
     state.creature_draw = pool;
@@ -1020,6 +1203,9 @@ ErrorCode apply_effect(const Board& board, State& state, PlayerId player, const 
         case EffectKind::satyr: return satyr(board, state, player, effect.template get<SatyrEffect>(), sink);
         case EffectKind::dryad: return dryad(state, player, effect.template get<DryadEffect>(), sink);
         case EffectKind::sylph: return sylph(board, state, player, effect.template get<SylphEffect>(), sink);
+        case EffectKind::figurine: return figurine(board, state, player, effect.template get<FigurineEffect>(), sink);
+        case EffectKind::polyphemus: return polyphemus(board, state, player, effect.template get<PolyphemusEffect>(), sink);
+        case EffectKind::kraken: return kraken(board, state, player, effect.template get<KrakenEffect>(), sink);
         case EffectKind::chimera:
             if constexpr (std::same_as<E, Effect>) {
                 return chimera(board, state, player, effect.template get<ChimeraEffect>(), rng, sink);
@@ -1038,7 +1224,7 @@ ErrorCode buy_creature(const Board& board, State& state, const BuyCreature& a, R
     if (a.slot >= kSlotCosts.size()) return ErrorCode::bad_track_slot;
     const Creature creature = state.creature_track[a.slot];
     if (creature == Creature::none) return ErrorCode::empty_track_slot;
-    if (effect_creature(a.effect.kind()) != creature) return ErrorCode::effect_mismatch;
+    if (effect_creature(a.effect) != creature) return ErrorCode::effect_mismatch;
 
     // Prix de la case après les réductions de Temple encore disponibles ce tour (au moins 1 PO).
     const unsigned base = kSlotCosts[a.slot];
@@ -1058,8 +1244,10 @@ ErrorCode buy_creature(const Board& board, State& state, const BuyCreature& a, R
     if (const ErrorCode error = apply_effect(board, work, a.player, a.effect, rng, events); error != ErrorCode::ok) {
         return error;
     }
-    // La Chimère se remélange elle-même ; les figurines d'île gardent leur carte en jeu (jalon 3d).
-    if (a.effect.kind() != EffectKind::chimera) work.creature_discard.push_back(creature);
+    // La Chimère se remélange elle-même ; les figurines d'île gardent leur carte en jeu.
+    const bool island_figurine = creature == Creature::minotaur || creature == Creature::medusa ||
+                                 creature == Creature::chiron || creature == Creature::polyphemus;
+    if (a.effect.kind() != EffectKind::chimera && !island_figurine) work.creature_discard.push_back(creature);
     state = work;
     events.flush(sink);
     // un Pégase qui entre chez un adversaire ouvre un combat : le premier assaut se joue maintenant
@@ -1222,8 +1410,7 @@ ErrorCode end_turn(const Board& board, State& state, const EndTurn& a, Rng& rng,
     if (state.action_cursor == state.action_order.size()) {
         end_cycle(board, state, rng, sink);
     } else {
-        // Les figurines du joueur suivant quittent le plateau : pas encore de figurine ici.
-        IRAKLIA_ASSERT(state.figurines.empty());
+        release_figurines(state, state.action_order[state.action_cursor].player);
     }
     return ErrorCode::ok;
 }
