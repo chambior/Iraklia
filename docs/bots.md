@@ -180,7 +180,11 @@ va dans le sens du principe « l'économie d'abord, empêcher les autres ensuite
   ni dans l'ordre des offrandes (aléatoire au 1er cycle) : certaines positions de départ valent
   plus que d'autres. Les départs ont tous 2 PO de revenu, mais les uns les tirent des îles seules
   (corne de 2 sur une île d'une case), les autres d'une île et d'une corne en mer sous une flotte :
-  ce dernier revenu se perd dès que la flotte bouge ou qu'on l'attaque. C'est cohérent avec le jeu
+  ce dernier revenu est convoité. Mesuré sur 200 parties (v3, 4 joueurs) : les bots ne quittent
+  eux-mêmes leur corne en mer que 93 fois ; les adversaires en prennent 1 769 (déplacements de
+  flottes 451, Polyphème 302, flottes recrutées sur la case 289, Sirène 257, Kraken 251, Chimère
+  129, Zéphyr 85). C'est le « classique » de `docs/strategy.md` : Poséidon tôt pour prendre les
+  cornes en mer des autres. C'est cohérent avec le jeu
   physique, où le placement donne un avantage ; à 2, 3, 4 et 5 joueurs, les positions qui gagnent
   plus sont toujours celles dont tout le revenu vient des îles. Les taux par siège de l'arène sont
   donc des taux par position ; les comparaisons de bots, elles, sont faites sièges tournants.
@@ -194,9 +198,10 @@ Fait : arène, bots `random` / `heuristic` / `beam` / `look`, évaluation régl�
 
 Reste à faire, dans l'ordre que je recommande :
 
-1. **Menaces militaires** : grosse armée, Pégase et conquête d'une cité adverse (dans l'évaluation
-   et dans le choix des coups) ; ne jamais quitter une corne en mer sans énorme gain en échange (perte sèche de 1 PO par tour) et, à l'inverse,
-   aller prendre les cornes en mer des autres avec Poséidon en début de partie (classique), quitte à se battre.
+1. **Menaces militaires** : premier essai sur la branche `bots-menaces` (gain incertain, voir la
+   fin de `docs/bots.md` sur cette branche). Défendre ses cornes en mer (les bots ne les quittent
+   presque jamais d'eux-mêmes, mais se les font prendre) et prendre celles des autres avec
+   Poséidon en début de partie (classique).
 2. **Voies de victoire multiples** : récompenser le fait d'en avoir plusieurs ouvertes, et la
    menace de victoire en un tour d'un adversaire (Athéna : 2 Philosophes + 3 bâtiments).
 3. **Jouer contre un bot** avec le client existant (aucun bot n'est encore branché au serveur ;

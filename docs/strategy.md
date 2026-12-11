@@ -11,7 +11,7 @@ bots contre bots ne mesure pas la force réelle de jeu. Texte rédigé d'après 
 - Les **cornes d'abondance** sont très importantes : il faut des pièces pour tout faire. Quitter
   une corne en mer avec la flotte qui la tient est une **perte sèche** d'une ressource convoitée
   (1 PO par tour) : mauvais dans 99 % des cas, et à ne faire que si cela permet ensuite un énorme
-  gain. Les bots actuels bougent cette flotte sans raison.
+  gain.
 - **Classique** : jouer Poséidon dès le début pour aller prendre les cornes d'abondance maritimes
   des autres, quitte à se battre pour elles.
 - Les parties serrées se terminent quand un joueur **met 20 sur un dieu qui le fait gagner**,
