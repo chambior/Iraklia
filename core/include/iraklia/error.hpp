@@ -92,6 +92,8 @@ enum class ErrorCode : std::uint8_t {
     push_possible,             // un déplacement est possible : la flotte ne peut pas être détruite
     pushes_without_figurine,   // les deux figurines s'annulent : rien à repousser
     not_adjacent_path,         // le Kraken avance de case voisine en case voisine
+    metropolis_pending,        // une conquête a réuni les 4 types : fonder la Métropole d'abord
+    no_metropolis_pending,     // aucune Métropole à fonder après une conquête
 };
 
 [[nodiscard]] constexpr std::string_view message(ErrorCode code) noexcept {
@@ -179,6 +181,9 @@ enum class ErrorCode : std::uint8_t {
         case ErrorCode::push_possible: return "un déplacement est possible : la flotte ne peut pas être détruite";
         case ErrorCode::pushes_without_figurine: return "les deux figurines s'annulent : rien à repousser";
         case ErrorCode::not_adjacent_path: return "le Kraken avance de case voisine en case voisine";
+        case ErrorCode::metropolis_pending:
+            return "les 4 types de bâtiments sont réunis : il faut d'abord fonder la Métropole";
+        case ErrorCode::no_metropolis_pending: return "aucune Métropole à fonder";
     }
     return "erreur inconnue";
 }

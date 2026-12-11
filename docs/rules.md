@@ -147,9 +147,26 @@ Deux voies :
   d'un même type, **il choisit** lequel retirer.
 - **Intellectuelle** : 4 Philosophes défaussés contre une Métropole, mêmes règles d'emplacement ; s'il
   n'a qu'une île et qu'elle contient déjà une Métropole, les Philosophes sont simplement perdus.
+- **Conquête des 4 types** : un joueur qui prend une île (débarquement sans combat, combat gagné,
+  y compris par la retraite du défenseur, Pégase…) et possède ainsi les 4 types de bâtiments sur
+  l'ensemble de ses îles fonde aussitôt une Métropole, exactement comme par la voie économique :
+  il choisit l'île de la Métropole et, s'il a plusieurs bâtiments d'un même type, lesquels retirer
+  (règle confirmée par l'auteur du jeu).
 - **Conquête** : prendre une île qui en contient une.
 
 Une Métropole cumule les effets de tous les bâtiments.
+
+Dans le moteur (`engine.cpp`) : `Build` et le Cyclope fondent la Métropole dans la même action
+(`finish_buildings`, champs `metropolis_island` et `remove`). Pour la conquête, la vérification est
+générique : après **toute** action réussie, s'il n'y a pas de combat ouvert et qu'un joueur qui
+vient de prendre une île pendant cette action (son propriétaire a changé) possède les 4 types,
+`State::pending_metropolis` reçoit son numéro (`arm_pending_metropolis`). Un combat qui se termine
+par `Retreat` ou `Stand` arme donc la Métropole à ce moment-là. Une position préparée où un joueur
+aurait déjà les 4 types sans conquête (traces figées de `core/tests/data`) n'arme rien. Tant qu'il
+est armé, seule `FoundMetropolis(player, metropolis_island, remove)` de ce joueur est acceptée
+(erreur `metropolis_pending` pour toute autre action, comme le verrou de combat) ; elle réutilise
+`finish_buildings`, émet `MetropolisCreated` et désarme. Si toutes ses îles ont déjà une Métropole,
+les 4 bâtiments sont retirés sans nouvelle Métropole (comme pour `Build`).
 
 ## 6. Créatures mythologiques
 

@@ -57,7 +57,8 @@ private:
     bool truncated_ = false;
 };
 
-/// Joueur qui doit décider (miser, jouer son dieu, choisir une retraite) ; 0 si la partie est finie.
+/// Joueur qui doit décider (miser, jouer son dieu, choisir une retraite, fonder la Métropole due
+/// après une conquête) ; 0 si la partie est finie.
 [[nodiscard]] PlayerId current_player(const State& state);
 
 /// Remplit `out` (vidée d'abord) avec les actions que `current_player` peut jouer, sans doublon.

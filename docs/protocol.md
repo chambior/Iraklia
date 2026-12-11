@@ -49,9 +49,18 @@ Actions acceptées : `PlaceBid`, `EndTurn`, `RecruitFleets`, `RecruitTroops`, `R
 `Stand`, `BuyCreature` (avec un des paramètres d'effet : `SirenEffect`, `PegasusEffect`,
 `GiantEffect`, `CyclopsEffect`, `SphinxEffect`, `HarpyEffect`, `GriffinEffect`, `FatesEffect`,
 `SatyrEffect`, `DryadEffect`, `SylphEffect`, `ChimeraEffect`, `FigurineEffect`, `PolyphemusEffect`,
-`KrakenEffect`), `ReplaceCreature`. Le champ `player` d'une action **doit être votre propre
+`KrakenEffect`), `ReplaceCreature`, `FoundMetropolis`. Le champ `player` d'une action **doit être votre propre
 numéro** de joueur, sinon `error`. Les définitions sont dans `core/include/iraklia/action.hpp` (lecture et écriture JSON : `core/src/json_io.cpp`)
 et la règle dans `docs/rules.md`.
+
+**Métropole après une conquête** : quand une action (débarquement, combat gagné, Pégase…) donne à
+un joueur les 4 types de bâtiments, l'état porte `pending_metropolis` = son numéro (0 sinon ; champ
+toujours présent dans `update.state`). Ce joueur doit alors envoyer
+`{"_": "FoundMetropolis", "player": n, "metropolis_island": île, "remove": [[île, emplacement], …]}`
+(mêmes champs que la Métropole de `Build` : `remove` vide si chaque type n'existe qu'une fois, sinon
+exactement 4 emplacements, un par type). Tant que ce n'est pas fait, toute autre action est
+refusée (« les 4 types de bâtiments sont réunis : il faut d'abord fonder la Métropole »). En retour :
+l'événement `MetropolisCreated` (`player`, `island`) et `pending_metropolis` revient à 0.
 
 Événements : les types de `core/include/iraklia/events.hpp` (`BidPlaced`, `Recruited`, `FleetsMoved`,
 `AssaultResolved`, `CreatureBought`, `GameWon`…), chacune avec son nom dans `_`.
