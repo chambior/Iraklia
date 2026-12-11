@@ -25,34 +25,33 @@ function setup(scene: string) {
 }
 
 describe("ActionController : offrandes", () => {
-  it("liste un dieu par ligne et envoie la mise choisie", () => {
-    const { c, panel, sent } = setup("bids");
+  it("pas de mode ni de liste déroulante : le panneau renvoie vers la piste", () => {
+    const { c, panel } = setup("bids");
     expect(c.modes()).toEqual([]);
-    const row = panel.querySelector('.bid-row[data-god="ares"]')!;
-    const select = row.querySelector("select")!;
-    select.value = "2";
-    row.querySelector<HTMLButtonElement>("button")!.click();
-    expect(sent).toEqual([expect.objectContaining({ _: "PlaceBid", god: "ares", amount: 2 })]);
-  });
-
-  it("Apollon est gratuit : un seul bouton, montant 0", () => {
-    const { panel, sent } = setup("bids");
-    panel.querySelector<HTMLButtonElement>('.bid-row[data-god="apollo"] button')!.click();
-    expect(sent[0]).toMatchObject({ _: "PlaceBid", god: "apollo", amount: 0 });
+    expect(panel.textContent).toContain("cliquez une case de la piste d'un dieu");
+    expect(panel.querySelector("select")).toBeNull();
   });
 
   it("n'envoie qu'une action à la fois, jusqu'à la prochaine liste ou un refus", () => {
-    const { c, panel, sent, render } = setup("bids");
-    const go = () => panel.querySelector<HTMLButtonElement>('.bid-row[data-god="apollo"] button')!.click();
-    go();
-    render();
-    expect(panel.querySelector(".actions")!.classList.contains("busy")).toBe(true);
-    go();
+    const { c, s, sent } = setup("bids");
+    const apollo = new LegalActions(s.actions).bid("apollo", 0)!;
+    c.playBid(apollo);
+    c.playBid(apollo);
     expect(sent).toHaveLength(1);
     c.unlock(); // le serveur a refusé
-    render();
-    panel.querySelector<HTMLButtonElement>('.bid-row[data-god="apollo"] button')!.click();
+    c.playBid(apollo);
     expect(sent).toHaveLength(2);
+  });
+
+  it("« +10 » s'arme et se désarme ; une nouvelle liste le désarme", () => {
+    const { c, s } = setup("bids");
+    c.arm("zeus");
+    expect(c.armed).toBe("zeus");
+    c.arm(null);
+    expect(c.armed).toBeNull();
+    c.arm("ares");
+    c.setLegal(new LegalActions(s.actions));
+    expect(c.armed).toBeNull();
   });
 });
 
@@ -176,6 +175,17 @@ describe("ActionController : fin de tour, combat, créatures", () => {
     const b = setup("battle");
     b.button("Battre en retraite vers l'île 7")!.click();
     expect(b.sent[0]).toMatchObject({ _: "Retreat", to: 7 });
+  });
+
+  it("clic sur une carte de la piste : mode créatures et carte choisie", () => {
+    const { c, s, panel, render } = setup("priests");
+    const slot = [...new LegalActions(s.actions).creatureOffers().keys()][0]!;
+    c.selectCreature(slot);
+    render();
+    expect(c.modes()).toContain("creature");
+    expect(panel.querySelector(`.creature-row[data-slot="${slot}"]`)!.classList.contains("selected")).toBe(true);
+    c.selectCreature(99); // pas d'achat possible : rien ne change
+    expect(c.creatureSlot).toBe(slot);
   });
 
   it("créatures : appeler, choisir un effet, remplacer une carte", () => {

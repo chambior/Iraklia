@@ -18,6 +18,22 @@ TypeScript + Vite, sans framework d'interface. Node ≥ 22 (`.nvmrc`).
 Le serveur doit être démarré à part (voir le README racine : module `iraklia_core` compilé, puis
 `python -m iraklia.server`). Le test d'intégration a besoin de `server/.venv` et de `build-core/`.
 
+## Rendu (identique au client C++)
+
+Même écran que le client C++ : fenêtres Connexion, Actions et Partie à gauche, piste des dieux et des
+créatures au centre (on mise en cliquant une case), plateau à droite avec infobulle d'île, journal en
+bas. Polices Cinzel et Marcellus (OFL, `src/fonts/`, licences jointes).
+
+Les **illustrations** (dieux, créatures, îles, mer, bâtiments, pions) sont celles du client C++,
+**hors dépôt** comme lui (`client/assets/art/`, ignoré par git tant que leur provenance n'est pas
+documentée). Pour les avoir :
+
+    npm run art                    # depuis ../client/assets/art
+    npm run art -- /chemin/vers/art
+
+Elles sont copiées dans `public/art/` (ignoré par git) avec un index ; `npm run build` les met dans
+`dist/art/`. Sans elles, le client dessine des formes (même repli que le client C++).
+
 ## Mise en ligne
 
 Build statique derrière un reverse proxy HTTPS, WebSocket en `wss://…/ws` : voir

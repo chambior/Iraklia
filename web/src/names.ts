@@ -79,5 +79,3 @@ export const creatureEffect = (id: string): string => CREATURE_EFFECTS[id] ?? ""
 export const buildingName = (id: string): string => BUILDING_NAMES[id] ?? id;
 export const buildingLetter = (id: string): string => (BUILDING_NAMES[id] ? id[0]!.toUpperCase() : "?");
 export const phaseName = (id: string): string => PHASE_NAMES[id] ?? id;
-/** Prix des cases de la piste des créatures, avant réductions (affichage seulement). */
-export const TRACK_PRICES = [4, 3, 2] as const;

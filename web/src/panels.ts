@@ -1,7 +1,7 @@
 // Panneaux d'information d'une partie : tour, joueurs, offrandes, créatures. Tout vient de l'état
 // envoyé par le serveur ; aucun texte venant du serveur n'est inséré comme HTML (textContent).
 import { playerColor } from "./board";
-import { TRACK_PRICES, creatureEffect, creatureName, godColor, godName, phaseName } from "./names";
+import { creatureEffect, creatureName, godName, phaseName } from "./names";
 import { type GameView, actingGod, currentPlayer } from "./state";
 
 export interface PanelContext {
@@ -73,53 +73,32 @@ function playersTable(v: GameView, ctx: PanelContext): HTMLElement {
   );
 }
 
-function godsSection(v: GameView, ctx: PanelContext): HTMLElement {
-  const sec = h("section", { class: "gods" }, h("h2", {}, v.phase === "offerings" ? "Offrandes" : "Dieux"));
-  const order = new Map(v.actionOrder.map((s, i) => [s.god, i] as const));
-  const gods = [...v.godsVisible, "apollo"];
-  for (const god of gods) {
-    const bid = v.bids.get(god);
-    const row = h("div", { class: "god", "data-god": god });
-    const dot = h("span", { class: "godmark", "aria-hidden": "true" });
-    dot.style.background = godColor(god);
-    row.append(dot, h("strong", {}, godName(god)));
-    if (god === "apollo") {
-      if (v.apolloOrder.length > 0) row.append(" : ", v.apolloOrder.map((p) => playerLabel(p, ctx)).join(" → "));
-    } else if (bid) {
-      row.append(" : ", swatch(bid.player), `${playerLabel(bid.player, ctx)} — ${bid.amount} PO`);
-    } else if (v.displaced?.god === god) {
-      row.append(" : perdu par ", playerLabel(v.displaced.player, ctx));
-    }
-    const pos = order.get(god);
-    if (v.phase === "actions" && pos !== undefined) {
-      const slot = v.actionOrder[pos]!;
-      row.append(` (${pos + 1}ᵉ : ${playerLabel(slot.player, ctx)})`);
-      if (pos === v.actionCursor) row.classList.add("acting");
-    }
-    sec.append(row);
+/** Ordre des offrandes (avec la mise de chacun) ou ordre des actions, le joueur courant marqué « > ». */
+function orderSection(v: GameView, ctx: PanelContext): HTMLElement | null {
+  const list = h("ol", { class: "order-list" });
+  if (v.phase === "offerings") {
+    const byPlayer = new Map<number, string>();
+    for (const [god, b] of v.bids) byPlayer.set(b.player, `${godName(god)} (${b.amount})`);
+    for (const p of v.apolloOrder) if (!byPlayer.has(p)) byPlayer.set(p, "Apollon");
+    v.turnOrder.forEach((p, i) => {
+      const now = i === v.bidCursor && !v.displaced;
+      const li = h("li", { class: now ? "now" : "", "data-player": String(p) }, swatch(p), playerLabel(p, ctx));
+      const bid = byPlayer.get(p);
+      if (bid) li.append(` : ${bid}`);
+      list.append(li);
+    });
+    const sec = h("section", {}, h("h3", {}, "Ordre des offrandes"), list);
+    if (v.displaced) sec.append(h("p", { class: "note" }, `${playerLabel(v.displaced.player, ctx)} a perdu ${godName(v.displaced.god)} (${v.displaced.amount} PO) et doit miser de nouveau.`));
+    else sec.append(h("p", { class: "note" }, "Un joueur déplacé par une surenchère doit miser à nouveau."));
+    return sec;
   }
-  if (v.godsHidden > 0) sec.append(h("p", { class: "note" }, `${v.godsHidden} dieu(x) face cachée`));
-  if (v.displaced) {
-    sec.append(
-      h("p", { class: "note" }, `${playerLabel(v.displaced.player, ctx)} a perdu ${godName(v.displaced.god)} (${v.displaced.amount} PO) et doit miser de nouveau.`),
-    );
+  if (v.phase === "actions") {
+    v.actionOrder.forEach((slot, i) => {
+      list.append(h("li", { class: i === v.actionCursor ? "now" : "", "data-player": String(slot.player) }, swatch(slot.player), `${playerLabel(slot.player, ctx)} : ${godName(slot.god)}`));
+    });
+    return h("section", {}, h("h3", {}, "Ordre des actions"), list);
   }
-  return sec;
-}
-
-function creaturesSection(v: GameView): HTMLElement {
-  const sec = h("section", { class: "creatures" }, h("h2", {}, "Créatures"));
-  v.creatureTrack.forEach((c, i) => {
-    const slot = h("div", { class: "track-slot", "data-slot": String(i) });
-    slot.append(h("span", { class: "price" }, `${TRACK_PRICES[i] ?? "?"} PO`));
-    if (c) {
-      const name = h("span", { class: "creature", title: creatureEffect(c) }, creatureName(c));
-      slot.append(name);
-    } else slot.append(h("span", { class: "empty" }, "(vide)"));
-    sec.append(slot);
-  });
-  sec.append(h("p", { class: "note" }, `Pioche : ${v.creatureDraw} · défausse : ${v.creatureDiscard.length}`));
-  return sec;
+  return null;
 }
 
 function figurinesSection(v: GameView, ctx: PanelContext): HTMLElement | null {
@@ -128,12 +107,14 @@ function figurinesSection(v: GameView, ctx: PanelContext): HTMLElement | null {
   for (const f of v.figurines) {
     list.append(h("li", { title: creatureEffect(f.creature) }, swatch(f.player), `${creatureName(f.creature)} — île ${f.island} (${playerLabel(f.player, ctx)})`));
   }
-  return h("section", {}, h("h2", {}, "Figurines"), list);
+  return h("section", {}, h("h3", {}, "Figurines"), list);
 }
 
 export function renderPanels(v: GameView, ctx: PanelContext): HTMLElement {
   const root = h("div", { class: "panels" });
-  root.append(h("h2", { class: "cycle" }, `Cycle ${v.cycle} — ${phaseName(v.phase)}`), turnLine(v, ctx), playersTable(v, ctx), godsSection(v, ctx), creaturesSection(v));
+  root.append(h("p", { class: "cycle" }, `Cycle ${v.cycle} - ${phaseName(v.phase).toLowerCase()}`), playersTable(v, ctx), turnLine(v, ctx));
+  const order = orderSection(v, ctx);
+  if (order) root.append(order);
   const fig = figurinesSection(v, ctx);
   if (fig) root.append(fig);
   if (v.battle) {
