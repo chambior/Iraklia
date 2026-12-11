@@ -1,5 +1,8 @@
-// Copie les illustrations du client C++ (client/assets/art, source unique dans le dépôt) dans
-// public/art/ et écrit public/art/index.json. Usage : npm run art [-- <dossier source>]
+// Copie les illustrations dans public/art/ et écrit public/art/index.json.
+// Elles ne sont pas dans ce dépôt public : on les cherche, dans l'ordre, dans le dossier donné en
+// argument, dans $IRAKLIA_ART, dans client/assets/art (comme le client C++), puis dans un clone du
+// dépôt privé des illustrations à côté de celui-ci (../Iraklia-assets/art).
+// Usage : npm run art [-- <dossier source>]
 // Avec --optional (lancé avant chaque build) : sans illustrations, on continue avec les formes.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -7,10 +10,16 @@ import { join, resolve } from "node:path";
 const here = resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
 const optional = args.includes("--optional");
-const src = resolve(args.find((a) => !a.startsWith("--")) ?? join(here, "../client/assets/art"));
+const candidates = [
+  args.find((a) => !a.startsWith("--")),
+  process.env.IRAKLIA_ART,
+  join(here, "../client/assets/art"),
+  join(here, "../../Iraklia-assets/art"),
+].filter(Boolean);
+const src = resolve(candidates.find((c) => existsSync(c)) ?? candidates[0]);
 const out = join(here, "public/art");
 if (!existsSync(src)) {
-  console.error(`Pas d'illustrations dans ${src} : le client web utilisera ses formes de repli.`);
+  console.error(`Pas d'illustrations (cherchées dans : ${candidates.join(", ")}) : le client web utilisera ses formes de repli.`);
   process.exit(optional ? 0 : 1);
 }
 rmSync(out, { recursive: true, force: true });
