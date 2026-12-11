@@ -1,2 +1,4 @@
 node_modules/
 dist/
+# Illustrations non versionnées (provenance non établie) : voir src/art.ts
+public/art/

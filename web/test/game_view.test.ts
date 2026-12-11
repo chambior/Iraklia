@@ -69,7 +69,7 @@ describe("renderBoard avec une partie", () => {
   });
 });
 
-describe("renderPanels", () => {
+describe("renderPanels (fenêtre « Partie »)", () => {
   const names = ["Ana", "Bob", "Chloé", "Dan", "Eve"];
 
   it("affiche cycle, phase, PO (les siens seulement) et à qui c'est de jouer", () => {
@@ -80,7 +80,7 @@ describe("renderPanels", () => {
       players: (raw.players as Record<string, unknown>[]).map((p) => ({ ...p, gold: p.id === 1 ? 12 : null })),
     });
     const panels = renderPanels(v, { seat: 1, names });
-    expect(panels.querySelector("h2.cycle")!.textContent).toBe("Cycle 7 — Offrandes");
+    expect(panels.querySelector(".cycle")!.textContent).toBe("Cycle 7 - offrandes");
     expect(panels.querySelector(".turn")!.textContent).toContain("Au tour de Chloé");
     const golds = [...panels.querySelectorAll("table.players tbody tr")].map((r) => r.querySelectorAll("td")[1]!.textContent);
     expect(golds).toEqual(["12", "?", "?", "?", "?"]);
@@ -95,22 +95,20 @@ describe("renderPanels", () => {
     expect(p.querySelector(".turn")!.textContent).toContain("À vous de jouer");
   });
 
-  it("liste les dieux avec leurs offrandes, Apollon, les créatures et la pioche", () => {
-    const v = parseState({ ...raw, bids: { zeus: { _: "Bid", player: 2, amount: 3 } }, apollo_order: [4, 1] });
-    const p = renderPanels(v, { seat: 0, names });
-    expect(p.querySelectorAll(".god")).toHaveLength(5);
-    expect(p.querySelector('.god[data-god="zeus"]')!.textContent).toContain("Bob — 3 PO");
-    expect(p.querySelector('.god[data-god="apollo"]')!.textContent).toContain("Dan → Ana");
-    expect([...p.querySelectorAll(".track-slot")].map((e) => e.textContent)).toEqual(["4 POLes Grées", "3 POSirène", "2 POGéant"]);
-    expect(p.textContent).toContain("Pioche : 12 · défausse : 0");
-    expect(p.querySelector(".figurines")!.textContent).toContain("Méduse — île 1");
+  it("ordre des offrandes : mise de chacun, Apollon, joueur courant marqué", () => {
+    const v = parseState({ ...raw, turn_order: [3, 1, 2, 4, 5], bid_cursor: 2, bids: { zeus: { _: "Bid", player: 3, amount: 2 } }, apollo_order: [1] });
+    const items = [...renderPanels(v, { seat: 0, names }).querySelectorAll(".order-list li")];
+    expect(items.map((li) => li.textContent)).toEqual(["Chloé : Zeus (2)", "Ana : Apollon", "Bob", "Dan", "Eve"]);
+    expect(items[2]!.classList.contains("now")).toBe(true);
   });
 
-  it("en phase d'actions, surligne le dieu qui joue ; en fin de partie, annonce les vainqueurs", () => {
+  it("ordre des actions en phase d'actions ; vainqueurs en fin de partie ; figurines", () => {
     const acting = parseState({ ...raw, phase: "actions", action_order: [[3, "zeus"], [1, "ares"]], action_cursor: 1 });
     const p = renderPanels(acting, { seat: 0, names });
-    expect(p.querySelector(".god.acting")!.getAttribute("data-god")).toBe("ares");
+    expect([...p.querySelectorAll(".order-list li")].map((li) => li.textContent)).toEqual(["Chloé : Zeus", "Ana : Arès"]);
+    expect(p.querySelector(".order-list li.now")!.textContent).toBe("Ana : Arès");
     expect(p.querySelector(".turn")!.textContent).toContain("Au tour de Ana — Arès");
+    expect(p.querySelector(".figurines")!.textContent).toContain("Méduse — île 1");
     const done = parseState({ ...raw, phase: "finished", winners: [2, 4] });
     expect(renderPanels(done, { seat: 0, names }).querySelector(".turn")!.textContent).toBe("Victoire : Bob, Dan");
   });

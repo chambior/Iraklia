@@ -189,7 +189,7 @@ describe("finitions", () => {
     expect(m.app.inviteLink()).toBe("https://jeu.example/iraklia/?salon=salle&joueurs=5");
     m.sockets[0]!.receive({ type: "update", events: [{ _: "TurnEnded", player: 1 }], state: { ...demoState(), turn_order: [2, 1], bid_cursor: 0 } });
     expect(m.titles.at(-1)).toBe("Iraklia");
-    expect([...m.root.querySelectorAll(".journal li")].map((l) => l.textContent)).toEqual(["Ana (vous) termine son tour.", "Bob termine son tour."]);
+    expect([...m.root.querySelectorAll(".journal li")].map((l) => l.textContent)).toEqual(["Bob termine son tour.", "Ana (vous) termine son tour."]);
   });
 
   it("salle d'attente : dit combien de joueurs manquent", async () => {

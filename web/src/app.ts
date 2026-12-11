@@ -2,7 +2,8 @@
 // ce qu'il reçoit, propose les actions légales envoyées par le serveur, et reprend sa place avec son
 // jeton après une coupure (voir docs/protocol.md).
 import { LegalActions } from "./actions";
-import { type Board, BoardError, type Tile, parseBoard } from "./board";
+import { type Art, NO_ART } from "./art";
+import { type Board, BoardError, type Tile, parseBoard, playerColor } from "./board";
 import { renderBoard } from "./board_view";
 import { Connection, type SocketFactory } from "./connection";
 import { ActionController } from "./interaction";
@@ -11,6 +12,8 @@ import { h, playerLabel, renderPanels } from "./panels";
 import type { ClientMessage, ServerMessage } from "./protocol";
 import { type GameView, StateError, currentPlayer, parseState } from "./state";
 import { forgetSeat, loadSeat, saveSeat } from "./storage";
+import { renderTrack } from "./track";
+import { buildingName } from "./names";
 
 export interface Timers {
   set(fn: () => void, ms: number): unknown;
@@ -28,6 +31,8 @@ export interface AppOptions {
   pageUrl?: string;
   /** Titre de l'onglet (« à vous » quand c'est notre tour). */
   setTitle?: (title: string) => void;
+  /** Illustrations facultatives (voir art.ts) ; sans elles, des formes. */
+  art?: Art;
 }
 
 const ROOM_RE = /^[A-Za-z0-9_-]{1,32}$/;
@@ -64,6 +69,10 @@ export class App {
   private readonly actionsEl: HTMLElement;
   private readonly journalEl: HTMLElement;
   private readonly roomBar: HTMLElement;
+  private readonly trackEl: HTMLElement;
+  private readonly tooltip: HTMLElement;
+  private readonly connectWin: HTMLDetailsElement;
+  private readonly art: Art;
   private readonly controller: ActionController;
   private readonly form: HTMLFormElement;
 
@@ -73,33 +82,45 @@ export class App {
   ) {
     this.timers = options.timers ?? defaultTimers;
     root.innerHTML = `
-      <header><h1>Iraklia</h1><div class="room-bar" hidden></div></header>
-      <form class="connect">
-        <label>Serveur <input name="url" required></label>
-        <label>Salon <input name="room" value="salle" maxlength="32" required></label>
-        <label>Nom <input name="name" maxlength="24"></label>
-        <label>Joueurs
-          <select name="players"><option>2</option><option>3</option><option>4</option><option>5</option></select>
-        </label>
-        <button type="submit" name="join">Rejoindre</button>
-        <button type="button" name="preview">Voir la carte</button>
-      </form>
-      <p class="status" role="status"></p>
-      <ul class="seats"></ul>
-      <div class="game">
-        <main class="board-area"></main>
-        <aside class="side"><div class="act"></div><div class="info"></div>
-          <section class="journal-box"><h2>Journal</h2><ul class="journal" aria-live="polite"></ul></section>
+      <div class="screen">
+        <aside class="left">
+          <details class="win connect-win" open><summary>Connexion</summary>
+            <form class="connect">
+              <label>Serveur <input name="url" required></label>
+              <label>Salon <input name="room" value="salle" maxlength="32" required></label>
+              <label>Nom <input name="name" maxlength="24"></label>
+              <label>Joueurs
+                <select name="players"><option>2</option><option>3</option><option>4</option><option>5</option></select>
+              </label>
+              <div class="buttons"><button type="submit" name="join">Rejoindre</button>
+              <button type="button" name="preview">Voir la carte</button></div>
+            </form>
+            <div class="room-bar" hidden></div>
+            <ul class="seats"></ul>
+          </details>
+          <p class="status" role="status"></p>
+          <details class="win" open><summary>Actions</summary><div class="act"></div></details>
+          <details class="win" open><summary>Partie</summary><div class="info"></div></details>
         </aside>
+        <section class="track-area"></section>
+        <main class="board-area"><div class="tooltip" hidden></div></main>
+        <section class="journal-box"><h2>Journal</h2><ul class="journal" aria-live="polite"></ul></section>
       </div>`;
     this.form = root.querySelector("form")!;
     this.status = root.querySelector(".status")!;
     this.seatsEl = root.querySelector(".seats")!;
     this.boardEl = root.querySelector(".board-area")!;
-    this.panelsEl = root.querySelector(".side .info")!;
-    this.actionsEl = root.querySelector(".side .act")!;
+    this.panelsEl = root.querySelector(".info")!;
+    this.actionsEl = root.querySelector(".act")!;
     this.journalEl = root.querySelector(".journal")!;
     this.roomBar = root.querySelector(".room-bar")!;
+    this.trackEl = root.querySelector(".track-area")!;
+    this.tooltip = root.querySelector(".tooltip")!;
+    this.connectWin = root.querySelector(".connect-win")!;
+    this.art = options.art ?? NO_ART;
+    root.querySelector(".screen")!.classList.toggle("with-art", !this.art.empty);
+    const sea = this.art.url("terrain_sea");
+    if (sea) this.boardEl.style.backgroundImage = `url("${sea}")`;
     this.controller = new ActionController(
       (action) => this.send({ type: "action", action }),
       () => this.redraw(),
@@ -149,6 +170,8 @@ export class App {
     this.boardEl.replaceChildren();
     this.panelsEl.replaceChildren();
     this.actionsEl.replaceChildren();
+    this.trackEl.replaceChildren();
+    this.tooltip.hidden = true;
     this.journal.clear();
     this.journalEl.replaceChildren();
     this.controller.setLegal(null);
@@ -274,6 +297,7 @@ export class App {
     this.resetGame();
     this.form.hidden = false;
     this.roomBar.hidden = true;
+    this.connectWin.open = true;
     this.offerResume();
     this.setStatus("Vous avez quitté le salon ; votre place vous attend.");
   }
@@ -349,6 +373,7 @@ export class App {
       this.setStatus(`Votre ancienne place n'existe plus (${reason}). Rejoignez de nouveau le salon.`, true);
       this.form.hidden = false;
       this.roomBar.hidden = true;
+      this.connectWin.open = true;
       this.disconnect();
       return;
     }
@@ -358,6 +383,7 @@ export class App {
 
   private showRoomBar(): void {
     this.form.hidden = true;
+    this.connectWin.open = false;
     this.roomBar.hidden = false;
     const link = this.inviteLink();
     const quit = h("button", { type: "button", class: "secondary" }, "Quitter");
@@ -389,7 +415,9 @@ export class App {
   }
 
   private renderJournal(): void {
-    this.journalEl.replaceChildren(...this.journal.recent().slice(0, 80).map((line) => h("li", {}, line)));
+    // Comme le client C++ : du plus ancien au plus récent, la vue reste en bas.
+    this.journalEl.replaceChildren(...this.journal.recent().slice(0, 80).reverse().map((line) => h("li", {}, line)));
+    this.journalEl.scrollTop = this.journalEl.scrollHeight;
   }
 
   private updateTitle(): void {
@@ -405,13 +433,52 @@ export class App {
           view: this.view,
           highlights: this.controller.highlights(),
           onTileClick: (tile: Tile) => this.controller.clickTile(tile),
+          onTileHover: (tile: Tile | null, e: MouseEvent) => this.hover(tile, e),
         }
       : { showStartOwners: true };
-    this.boardEl.replaceChildren(renderBoard(this.board, options));
+    this.boardEl.replaceChildren(renderBoard(this.board, { ...options, art: this.art }), this.tooltip);
     if (this.view) {
       this.panelsEl.replaceChildren(renderPanels(this.view, { seat: this.seat, names: this.seats }));
       this.controller.render(this.actionsEl, this.view);
+      this.trackEl.replaceChildren(
+        renderTrack(
+          { view: this.view, seat: this.seat, legal: this.controller.legalActions, armed: this.controller.armed, art: this.art },
+          {
+            bid: (a) => this.controller.playBid(a),
+            arm: (g) => this.controller.arm(g),
+            creature: (slot) => this.controller.selectCreature(slot),
+          },
+        ),
+      );
     }
+  }
+
+  /** Infobulle d'une île au survol : case, île, propriétaire, troupes, emplacements. */
+  private hover(tile: Tile | null, e: MouseEvent): void {
+    if (!tile || !tile.land || !this.view || !this.board) {
+      this.tooltip.hidden = true;
+      return;
+    }
+    const v = this.view;
+    const owner = v.islandOwner.get(tile.island) ?? 0;
+    const army = v.troops.get(tile.island);
+    const name = (id: number) => playerLabel(id, { seat: this.seat, names: this.seats });
+    const lines: Node[] = [h("div", {}, `(${tile.x}, ${tile.y})`), h("div", {}, `Île ${tile.island}`)];
+    const own = h("div", { class: "owner" }, owner > 0 ? `Propriétaire : ${name(owner)}` : "Neutre");
+    if (owner > 0) own.style.color = playerColor(owner);
+    lines.push(own);
+    if (army) lines.push(h("div", {}, `${army.count} troupe(s) de ${name(army.player)}`));
+    const isl = this.board.islands.find((i) => i.id === tile.island);
+    const slots = v.buildings.get(tile.island) ?? [];
+    const here = isl?.tiles.findIndex((t) => t[0] === tile.x && t[1] === tile.y) ?? -1;
+    const list = h("ul", { class: "slots" });
+    slots.forEach((b, i) => list.append(h("li", { class: i === here ? "here" : "" }, b ? buildingName(b) : "emplacement libre")));
+    lines.push(list);
+    this.tooltip.replaceChildren(...lines);
+    this.tooltip.hidden = false;
+    const area = this.boardEl.getBoundingClientRect();
+    this.tooltip.style.left = `${e.clientX - area.left + 16}px`;
+    this.tooltip.style.top = `${e.clientY - area.top + 16}px`;
   }
 
   private showSeats(seats: (string | null)[], started: boolean): void {

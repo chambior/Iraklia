@@ -58,11 +58,12 @@ describe("App", () => {
       const update = () => sock.receive({ type: "update", events: [], state: demoState() });
       if (boardFirst) { board(); update(); } else { update(); board(); }
       expect(root.querySelectorAll("g.fleet")).toHaveLength(11);
-      expect(root.querySelector(".side h2.cycle")!.textContent).toBe("Cycle 7 — Offrandes");
-      expect(root.querySelector(".side")!.textContent).toContain("Ana (vous)");
+      expect(root.querySelector(".info .cycle")!.textContent).toBe("Cycle 7 - offrandes");
+      expect(root.querySelector(".info")!.textContent).toContain("Ana (vous)");
+      expect(root.querySelectorAll(".track .god-row")).toHaveLength(5);
       // un second update remplace le premier
       sock.receive({ type: "update", events: [], state: { ...demoState(), cycle: 8 } });
-      expect(root.querySelector(".side h2.cycle")!.textContent).toBe("Cycle 8 — Offrandes");
+      expect(root.querySelector(".info .cycle")!.textContent).toBe("Cycle 8 - offrandes");
       expect(root.querySelectorAll(".board")).toHaveLength(1);
     }
   });

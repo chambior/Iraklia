@@ -1,4 +1,5 @@
 import { App } from "./app";
+import { loadArt } from "./art";
 import "./style.css";
 
 /** Adresse du serveur : en développement le port local du serveur ; sinon `ws(s)://<hôte>/ws` (reverse proxy). */
@@ -22,7 +23,9 @@ export function invitation(search: string): { room?: string; players?: number } 
 
 const root = document.getElementById("app");
 if (root) {
+  const art = await loadArt();
   new App(root, {
+    art,
     defaultUrl: defaultServerUrl(location, import.meta.env.DEV),
     storage: localStorage,
     initial: invitation(location.search),

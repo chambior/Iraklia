@@ -10,7 +10,7 @@ import {
   describeEffect,
   hexKey,
 } from "./actions";
-import { creatureEffect, creatureName, godName } from "./names";
+import { creatureEffect, creatureName } from "./names";
 import { h } from "./panels";
 import type { GameView } from "./state";
 
@@ -40,6 +40,10 @@ export class ActionController {
   private buildIsland: number | null = null;
   private countChoice: { label: string; options: MoveOption[] } | null = null;
   private busy = false;
+  /** Dieu dont la case « +10 » de la piste est armée (mise = 10 + case). */
+  armed: string | null = null;
+  /** Carte de créature choisie sur la piste. */
+  creatureSlot: number | null = null;
 
   constructor(
     private readonly send: (action: Action) => void,
@@ -88,6 +92,35 @@ export class ActionController {
     this.origin = null;
     this.buildIsland = null;
     this.countChoice = null;
+    this.armed = null;
+    this.creatureSlot = null;
+  }
+
+  /** Clic sur une case de la piste : la mise est une action légale venue du serveur. */
+  playBid(action: Action): void {
+    this.act(action);
+  }
+
+  /** Clic sur « +10 » : arme (ou désarme) ce dieu. */
+  arm(god: string | null): void {
+    if (this.busy) return;
+    this.armed = god;
+    this.changed();
+  }
+
+  /** Clic sur une carte de créature : ses variantes s'affichent dans le panneau. */
+  selectCreature(slot: number): void {
+    if (this.busy || !this.legal?.creatureOffers().has(slot)) return;
+    this.mode = "creature";
+    this.origin = null;
+    this.buildIsland = null;
+    this.countChoice = null;
+    this.creatureSlot = slot;
+    this.changed();
+  }
+
+  get legalActions(): LegalActions | null {
+    return this.legal;
   }
 
   private act(action: Action): void {
@@ -192,11 +225,10 @@ export class ActionController {
       into.replaceChildren();
       return;
     }
-    const box = h("div", { class: "actions" }, h("h2", {}, "Vos actions"));
+    const box = h("div", { class: "actions" });
     if (this.busy) box.classList.add("busy");
 
-    const bids = l.bids();
-    if (bids.length) box.append(this.bidsUi(l));
+    if (l.bids().length) box.append(h("p", { class: "hint mine" }, "À vous de miser : cliquez une case de la piste d'un dieu."));
 
     const retreats = l.retreats();
     const stand = l.stand();
@@ -239,28 +271,6 @@ export class ActionController {
     b.disabled = this.busy;
     b.addEventListener("click", () => this.act(action));
     return b;
-  }
-
-  private bidsUi(l: LegalActions): HTMLElement {
-    const sec = h("section", { class: "bids" }, h("p", { class: "hint" }, "Choisissez un dieu et votre offrande."));
-    for (const { god, amounts } of l.bids()) {
-      const row = h("div", { class: "bid-row", "data-god": god }, h("strong", {}, godName(god)));
-      if (amounts.length === 1 && amounts[0] === 0) {
-        row.append(" ", this.button("Prendre (gratuit)", l.bid(god, 0)!));
-      } else {
-        const select = h("select", { "aria-label": `Offrande pour ${godName(god)}` });
-        for (const a of amounts) select.append(h("option", { value: String(a) }, `${a} PO`));
-        const go = h("button", { type: "button" }, "Miser");
-        go.disabled = this.busy;
-        go.addEventListener("click", () => {
-          const action = l.bid(god, Number(select.value));
-          if (action) this.act(action);
-        });
-        row.append(" ", select, " ", go);
-      }
-      sec.append(row);
-    }
-    return sec;
   }
 
   private battleUi(retreats: Action[], stand: Action | undefined): HTMLElement {
@@ -332,7 +342,7 @@ export class ActionController {
     const replaces = l.replaceCreatures();
     for (const slot of new Set([...offers.keys(), ...replaces.keys()])) {
       const id = view?.creatureTrack[slot] ?? null;
-      const row = h("div", { class: "creature-row", "data-slot": String(slot) });
+      const row = h("div", { class: `creature-row${this.creatureSlot === slot ? " selected" : ""}`, "data-slot": String(slot) });
       row.append(h("strong", { title: id ? creatureEffect(id) : "" }, id ? creatureName(id) : `Carte ${slot + 1}`));
       const variants = offers.get(slot) ?? [];
       if (variants.length === 1) {
