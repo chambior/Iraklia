@@ -144,6 +144,14 @@ float fade_alpha(float f) {
     return 1.f - u * u * (3.f - 2.f * u);
 }
 
+// Fondu des portraits des dieux : plus léger et plus étalé (dès 30 %), l'image reste bien visible
+// jusqu'au bout et n'atteint 0 qu'au bord droit.
+float portrait_alpha(float f) {
+    if (f <= 0.3f) return 1.f;
+    const float u = (f - 0.3f) / 0.7f;
+    return 1.f - u * u * u;
+}
+
 // Bandeau sombre horizontal qui suit le fondu du portrait (opaque à gauche, transparent à droite).
 void draw_fade_band(sf::RenderTarget& t, sf::FloatRect r, std::uint8_t max_alpha) {
     constexpr int kN = 16;
@@ -171,7 +179,7 @@ void draw_fade_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r,
     sf::VertexArray va(sf::PrimitiveType::TriangleStrip, 2 * (kN + 1));
     for (int i = 0; i <= kN; ++i) {
         const float f = static_cast<float>(i) / static_cast<float>(kN);
-        const sf::Color c(shade, shade, shade, static_cast<std::uint8_t>(255.f * fade_alpha(f)));
+        const sf::Color c(shade, shade, shade, static_cast<std::uint8_t>(255.f * portrait_alpha(f)));
         const float x = r.position.x + f * r.size.x;
         va[static_cast<std::size_t>(2 * i)] = {{x, r.position.y}, c, {tx + f * tw, ty}};
         va[static_cast<std::size_t>(2 * i + 1)] = {{x, r.position.y + r.size.y}, c, {tx + f * tw, ty + th}};
@@ -547,9 +555,10 @@ void bust_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, con
     const float bw = bh * kAspect;
     const float total = kPlus + bw + kGap + coins_w;
     const float x = box.position.x + std::max(0.f, (box.size.x - total) / 2.f);
-    const float cy = box.position.y + box.size.y / 2.f;
+    const float top = box.position.y + box.size.y - bh;
+    const float cy = top + bh * 0.62f;  // « + » et prix un peu sous les épaules
     text(t, font, "+", {x + kPlus / 2.f, cy - 1.f}, static_cast<unsigned>(std::clamp(bh * 0.25f, 10.f, 20.f)), {225, 210, 180});
-    draw_art(t, *tex, {{x + kPlus, box.position.y + box.size.y - bh}, {bw, bh}}, false);
+    draw_art(t, *tex, {{x + kPlus, top}, {bw, bh}}, false);
     const float cx = x + kPlus + bw + kGap;
     if (price == 0) text(t, font, "gratuit", {cx, cy}, static_cast<unsigned>(std::clamp(coin_s * 0.5f, 9.f, 15.f)), {150, 220, 130}, true);
     else coin_row(t, {cx, cy}, coin_s, price);
@@ -837,7 +846,9 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         // les cases commencent après, sans rien recouvrir.
         const sf::FloatRect art_r({row.position.x + 2.f, row.position.y + 2.f}, {g.art_w, row.size.y - 4.f});
         if (const auto* tex = art(god)) {
-            draw_fade_art(t, *tex, art_r, in_play ? 1.f : 0.35f);
+            const auto ts = tex->getSize();
+            const float w = art_r.size.y * static_cast<float>(ts.x) / static_cast<float>(ts.y);
+            draw_fade_art(t, *tex, {art_r.position, {w, art_r.size.y}}, in_play ? 1.f : 0.35f);
         } else {
             disc(t, {art_r.position.x + art_r.size.x / 2.f, cy}, 22.f, in_play ? god_color(god) : sf::Color(70, 70, 70), gold, 2.5f);
         }

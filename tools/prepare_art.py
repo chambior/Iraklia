@@ -149,8 +149,8 @@ def rim_mask(img: "Image.Image", width: int = 9, feather: float = 3.0) -> "Image
 def make_busts(src: Path, dst: Path) -> None:
     """Plans torse + tête des prêtres et philosophes (aides de jeu sous Zeus et Athéna) : `bust_<id>.png`.
 
-    Haut du personnage détouré, centré sur la tête, en 5:6 ; le bas s'efface (alpha dégressif sur le
-    dernier tiers) pour se fondre dans la piste.
+    Haut du personnage détouré, centré sur la tête, en 5:6 ; le bas s'efface (alpha dégressif sur les
+    42 % du bas) pour se fondre dans la piste.
     """
     import numpy as np
 
@@ -167,12 +167,12 @@ def make_busts(src: Path, dst: Path) -> None:
             cx = int((cols.min() + cols.max()) / 2) if cols.size else w // 2
             rows = np.nonzero(alpha.max(axis=1) > 40)[0]
             top = max(0, (int(rows.min()) if rows.size else 0) - int(h * 0.01))
-            bw, bh = int(h * 0.40), int(h * 0.48)
+            bw, bh = int(h * 0.30), int(h * 0.36)  # tête et épaules : la moitié haute du buste
             x0 = min(max(cx - bw // 2, 0), max(0, w - bw))
             bust = im.crop((x0, top, x0 + bw, top + bh)).resize((400, 480), Image.LANCZOS)
             a = np.asarray(bust.getchannel("A"), dtype=np.float32)
             fade = np.ones(a.shape[0], dtype=np.float32)
-            start = int(a.shape[0] * 0.62)
+            start = int(a.shape[0] * 0.58)
             ramp = np.linspace(1.0, 0.0, a.shape[0] - start)
             fade[start:] = ramp * ramp * (3 - 2 * ramp)  # smoothstep : fondu doux vers le bas
             bust.putalpha(Image.fromarray((a * fade[:, None]).astype(np.uint8)))
