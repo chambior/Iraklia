@@ -186,7 +186,8 @@ private:
 
     void reach(SeaIndex start, unsigned max_steps, Reach& r) const {
         std::uint64_t seen = bit(start);
-        const std::uint64_t wall = state_.kraken == kNoSea ? 0 : bit(state_.kraken);
+        std::uint64_t wall = state_.kraken == kNoSea ? 0 : bit(state_.kraken);
+        if (board_.rules.polyphemus_blocks_passage) wall |= forbidden_seas(board_, state_);  // pas de passage
         r.depth[start] = 0;
         r.queue[0] = start;
         std::size_t head = 0, tail = 1;

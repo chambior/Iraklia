@@ -222,8 +222,10 @@ de son propriétaire** (carte défaussée). Interprétations retenues, à vérif
   d'abord les vraies troupes, puis le Minotaure d'un seul coup ; le défenseur ne bat pas en retraite.
 - **Méduse** : les troupes de l'île ne peuvent ni partir ni battre en retraite ; on peut débarquer.
 - **Chiron** : Pégase (île d'arrivée), Géant et Harpie ne peuvent pas viser cette île.
-- **Polyphème** : « accoster » = s'arrêter sur une case voisine de l'île (déplacement, dépôt, recrutement) ;
-  traverser reste possible. Les flottes repoussées vont sur une case voisine hors du rivage ; une
+- **Polyphème** : aucune flotte ne s'arrête sur une case voisine de l'île (déplacement, dépôt,
+  recrutement) ni ne la **traverse** (Legendary Edition : « No Fleet may occupy or move through these
+  Sea Areas » ; le livret de base dit seulement « no fleet can land » et ne parle pas de traversée).
+  Variante : traverser sans s'arrêter (lecture littérale de la base, règles 1.0.2 et avant). Les flottes repoussées vont sur une case voisine hors du rivage ; une
   case occupée par une autre couleur est exclue ; destruction seulement si aucune case ne convient.
 - **Kraken** : 1 PO par case d'avance en plus du prix ; il détruit aussi vos propres flottes ;
   la case qu'il occupe est interdite d'entrée à toute flotte.
@@ -251,8 +253,8 @@ Confirmés sur le jeu physique :
   peut repartir. Il n'y a donc ni « ramassage » ni « dépôt » comme avec Poséidon : on enchaîne des
   pas. Le livret dit que « les pouvoirs des créatures doivent être utilisés immédiatement » : les
   10 pas se jouent d'une traite (pas d'Arès au milieu). Entrer chez une flotte adverse ouvre un combat
-  naval, ce qui ne peut être que le **dernier** pas. Le Kraken barre sa case ; le rivage d'un
-  Polyphème se traverse, mais aucun navire ne peut y rester.
+  naval, ce qui ne peut être que le **dernier** pas. Le Kraken barre sa case, le rivage d'un
+  Polyphème aussi (voir plus haut).
 
 Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`, résumés des cartes) :
 - **Dernière île** : le livret dit « sauf si l'attaquant prouve qu'il peut gagner la partie en

@@ -673,6 +673,9 @@ ErrorCode group_move(const Board& board, const State& state, PlayerId player, Se
         if (step.to >= board.sea.size()) return ErrorCode::not_a_sea;
         if (((board.sea_near[position] >> step.to) & 1U) == 0) return ErrorCode::not_adjacent;
         if (step.to == state.kraken) return ErrorCode::forbidden_sea;
+        if (board.rules.polyphemus_blocks_passage && ((forbidden >> step.to) & 1U) != 0) {
+            return ErrorCode::forbidden_sea;  // pas même en passant
+        }
         out.path.push_back(step.to);
         position = step.to;
         const UnitStack occupant = out.fleets[position];
@@ -1129,12 +1132,12 @@ ErrorCode kraken(const Board& board, State& state, PlayerId player, const Kraken
 }
 
 /// Sylphe : jusqu'à 10 déplacements d'une case, sans PO, appliqués dans l'ordre sur une copie. Les
-/// navires peuvent traverser le rivage d'un Polyphème mais pas y rester ; un combat ne peut venir que
-/// du dernier déplacement.
+/// navires n'entrent pas sur le rivage d'un Polyphème (anciennes règles : ils le traversent sans y
+/// rester) ; un combat ne peut venir que du dernier déplacement.
 /// Variante (Rules::zephyr_jump) : un seul déplacement, `count` navires d'une case vers une case à au
 /// plus 10 cases, sans ramassage ni dépôt. Le chemin, un plus court par recherche en largeur, évite le
-/// Kraken et ne traverse pas de flotte adverse (l'arrivée sur une flotte adverse ouvre un combat) ; il
-/// peut longer le rivage d'un Polyphème sans s'y arrêter.
+/// Kraken et ne traverse pas de flotte adverse (l'arrivée sur une flotte adverse ouvre un combat) ni,
+/// sauf anciennes règles, le rivage d'un Polyphème.
 template <EventSink S>
 ErrorCode sylph_jump(const Board& board, State& state, PlayerId player, const SylphEffect& e, S& sink) {
     if (e.moves.size() != 1) return ErrorCode::bad_step_count;
@@ -1147,7 +1150,11 @@ ErrorCode sylph_jump(const Board& board, State& state, PlayerId player, const Sy
     if (move.to == state.kraken) return ErrorCode::forbidden_sea;
     const UnitStack occupant = state.fleets[move.to];
     const bool battle = !occupant.empty() && occupant.owner() != player;
-    if (!battle && ((forbidden_seas(board, state) >> move.to) & 1U) != 0) return ErrorCode::forbidden_sea;
+    const std::uint64_t forbidden = forbidden_seas(board, state);
+    if (((forbidden >> move.to) & 1U) != 0 && (!battle || board.rules.polyphemus_blocks_passage)) {
+        return ErrorCode::forbidden_sea;
+    }
+    const std::uint64_t wall = board.rules.polyphemus_blocks_passage ? forbidden : 0;
 
     std::array<SeaIndex, kMaxSea> parent{};
     std::array<std::uint8_t, kMaxSea> depth{};
@@ -1161,7 +1168,7 @@ ErrorCode sylph_jump(const Board& board, State& state, PlayerId player, const Sy
         const UnitStack there = state.fleets[cur];
         if (cur != move.from && !there.empty() && there.owner() != player) continue;  // on n'y passe pas
         for (const SeaIndex next : board.sea_adj[cur]) {
-            if (next == kNoSea || next == state.kraken || ((seen >> next) & 1U) != 0) continue;
+            if (next == kNoSea || next == state.kraken || (((seen | wall) >> next) & 1U) != 0) continue;
             seen |= std::uint64_t{1} << next;
             parent[next] = cur;
             depth[next] = static_cast<std::uint8_t>(depth[cur] + 1);
@@ -1203,6 +1210,9 @@ ErrorCode sylph(const Board& board, State& state, PlayerId player, const SylphEf
         if (move.count < 1 || move.count > here.count()) return ErrorCode::not_enough_units;
         if (((board.sea_near[move.from] >> move.to) & 1U) == 0) return ErrorCode::not_adjacent;
         if (move.to == state.kraken) return ErrorCode::forbidden_sea;
+        if (board.rules.polyphemus_blocks_passage && ((forbidden >> move.to) & 1U) != 0) {
+            return ErrorCode::forbidden_sea;  // pas même en passant
+        }
         remove_fleets(fleets, move.from, move.count);
         const UnitStack occupant = fleets[move.to];
         if (!occupant.empty() && occupant.owner() != player) {

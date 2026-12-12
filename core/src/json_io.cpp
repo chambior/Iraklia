@@ -1061,7 +1061,8 @@ json rules_to_json(const Rules& rules) {
             {"chimera_reshuffle", rules.chimera_reshuffle},
             {"fleet_pickup", rules.fleet_pickup},
             {"zephyr_jump", rules.zephyr_jump},
-            {"figurines_until_first_turn", rules.figurines_until_first_turn}};
+            {"figurines_until_first_turn", rules.figurines_until_first_turn},
+            {"polyphemus_blocks_passage", rules.polyphemus_blocks_passage}};
 }
 
 std::expected<Rules, std::string> rules_from_json(const json& data) {
@@ -1084,6 +1085,7 @@ std::expected<Rules, std::string> rules_from_json(const json& data) {
                      : key == "fleet_pickup"               ? &rules.fleet_pickup
                      : key == "zephyr_jump"                ? &rules.zephyr_jump
                      : key == "figurines_until_first_turn" ? &rules.figurines_until_first_turn
+                     : key == "polyphemus_blocks_passage"  ? &rules.polyphemus_blocks_passage
                                                            : nullptr;
         if (number != nullptr) {
             if (!value.is_number_integer() || value.get<long long>() < 0 || value.get<long long>() > 255) {

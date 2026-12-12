@@ -316,7 +316,7 @@ TEST_CASE("Zéphyr : un combat ne peut venir que du dernier pas, et le Kraken ba
     CHECK(started->attackers == 2);
 }
 
-TEST_CASE("Zéphyr : on traverse le rivage d'un Polyphème sans s'y arrêter") {
+TEST_CASE("Zéphyr : on ne traverse pas le rivage d'un Polyphème (anciennes règles : sans s'y arrêter)") {
     auto game = sylph_game();
     const Board& board = game.board;
     // une île, une case de son rivage s, et deux cases hors du rivage de part et d'autre de s
@@ -334,6 +334,9 @@ TEST_CASE("Zéphyr : on traverse le rivage d'un Polyphème sans s'y arrêter") {
             const SeaIndex c = outside[1];
             game.state.figurines.push_back(Figurine{Creature::polyphemus, 2, island});
             game.state.fleets[a] = UnitStack(1, 1);
+            CHECK(call_sylph(game, {{a, s, 1}}) == ErrorCode::forbidden_sea);
+            CHECK(call_sylph(game, {{a, s, 1}, {s, c, 1}}) == ErrorCode::forbidden_sea);
+            game.board.rules.polyphemus_blocks_passage = false;  // règles 1.0.2 et avant
             CHECK(call_sylph(game, {{a, s, 1}}) == ErrorCode::forbidden_sea);
             REQUIRE(call_sylph(game, {{a, s, 1}, {s, c, 1}}) == ErrorCode::ok);
             CHECK(game.state.fleets[c] == UnitStack(1, 1));

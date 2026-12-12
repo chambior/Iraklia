@@ -139,6 +139,41 @@ TEST_CASE("variante du Zéphyr en un seul déplacement : jusqu'à 10 cases, chem
     CHECK(jumps == 10 * 3);  // cases 1 à 10, avec 1, 2 ou 3 navires
 }
 
+TEST_CASE("le rivage d'un Polyphème ne se traverse pas (anciennes règles : sans s'y arrêter)") {
+    // mer en ligne de 12 cases ; l'île 2, en (6,1), borde la ligne vers son milieu
+    const auto setup = [](God god, bool blocks) {
+        Line line(god);
+        std::vector<Cell> sea;
+        for (int x = 0; x < 12; ++x) sea.push_back({x, 0});
+        line.board = make_board(sea, {{1, {{0, 1}}}, {2, {{6, 1}}}});
+        line.board.rules.zephyr_jump = true;
+        line.board.rules.polyphemus_blocks_passage = blocks;
+        line.state.creature_track = {Creature::sylph, Creature::none, Creature::none};
+        line.state.kraken = kNoSea;
+        line.state.figurines = {Figurine{Creature::polyphemus, 2, 2}};
+        return line;
+    };
+    const auto zephyr = [](Line& line, SeaIndex from, SeaIndex to) {
+        SylphEffect effect;
+        effect.moves.push_back(SylphMove{from, to, 1});
+        return line.apply(Action::make(BuyCreature{1, 0, Effect::make(effect)}));
+    };
+    const auto poseidon = [](Line& line) {  // 3 cases vers l'est depuis la case 4
+        return line.apply(Action::make(MoveFleets{1, 4, 1, {{5, 0, 0}, {6, 0, 0}, {7, 0, 0}}}));
+    };
+
+    for (const bool blocks : {true, false}) {
+        auto line = setup(God::ares, blocks);
+        REQUIRE(line.board.island_shore[2] != 0);
+        line.state.fleets[0] = UnitStack(1, 1);
+        CHECK((zephyr(line, 0, 10) == ErrorCode::ok) == !blocks);
+
+        line = setup(God::poseidon, blocks);
+        line.state.fleets[4] = UnitStack(1, 1);
+        CHECK((poseidon(line) == ErrorCode::ok) == !blocks);
+    }
+}
+
 TEST_CASE("à 2 joueurs, une figurine d'île reste jusqu'au premier tour de son propriétaire au cycle suivant") {
     // Ordre d'un cycle à 2 joueurs : le joueur 1 joue deux fois (Poséidon, puis Apollon).
     const auto play = [](bool corrected) {
