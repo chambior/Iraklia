@@ -292,11 +292,22 @@ Les décisions finales sont celles de l'utilisateur, codées sur `dev`.
   `TurnState` au joueur et se remet à zéro au début du cycle. Les règles d'avant (préréglages
   1.0.0 à 1.0.3) se rejouent avec l'ancien comportement, comme pour les figurines. La preuve passe par
   `creature_cost` (§6.1) et suit d'elle-même.
-  Conséquence acceptée par l'utilisateur : à 2 joueurs, si A utilise son Temple, que B le prend puis
-  que A le reprend, B a la réduction (recharge) mais A ne l'a pas une seconde fois (il possède 1
-  Temple et en a utilisé 1). Effet de bord du modèle sans identité : un joueur qui a utilisé une
-  réduction puis perd un Temple perd aussi une réduction restante, même si le Temple perdu était
-  celui déjà utilisé.
+  **Compteur décidé par l'utilisateur**, par joueur : x réductions utilisées ce cycle, y Temples
+  possédés (Métropoles comprises), réductions disponibles = max(y − x, 0).
+  - utiliser une réduction : x + 1 ;
+  - prendre un Temple : y + 1 (recharge) ;
+  - perdre un Temple : y − 1 **et** x = max(x − 1, 0). On suppose que le Temple perdu était un de
+    ceux déjà utilisés : les réductions restantes ne bougent pas.
+  - conversion en Métropole (4 bâtiments) : le Temple retiré est remplacé par la Métropole, y et x
+    ne changent pas, donc pas de recharge. La règle « perdre un Temple » ne s'applique **pas** ici,
+    sinon la conversion rechargerait.
+  - début de cycle : x = 0.
+
+  Conséquences : un joueur qui a 2 Temples, en utilise un et perd l'autre garde 1 réduction. À 2
+  joueurs, un Temple pris puis repris redonne sa réduction à chaque nouveau propriétaire, l'ancien
+  compris. Perdre un Temple ne fait jamais gagner de réduction (y − x reste égal tant que x > 0), donc
+  appliquer la même règle au Temple détruit par le Géant ou écrasé par la pose d'une Métropole ne
+  permet aucun abus : c'est ce que je propose, sauf avis contraire de l'utilisateur.
 - **Figurines d'île** (`Rules::figurines_until_first_turn`) : une figurine reste jusqu'au premier
   tour de son propriétaire au cycle **suivant**. Celle que l'attaquant pose pendant son tour reste
   donc jusqu'à la fin du cycle, ce qui rend utile le raffinement « Chiron ou Polyphème sur nos
