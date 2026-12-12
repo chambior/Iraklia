@@ -138,5 +138,9 @@ target_link_options(iraklia-client PRIVATE ${PRELOAD}
     "SHELL:-lwebsocket.js" "SHELL:-lidbfs.js" "SHELL:-sEXPORTED_RUNTIME_METHODS=FS"
     "SHELL:--pre-js ${CMAKE_CURRENT_SOURCE_DIR}/persist.pre.js"
     "SHELL:-sSTACK_SIZE=1048576")
-set_property(TARGET iraklia-client APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell.html ${CMAKE_CURRENT_SOURCE_DIR}/persist.pre.js)
+# fichiers préchargés du dépôt : une modification refait le paquet .data
+file(GLOB PRELOADED CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../tests/data/* ${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts/*
+    ${CMAKE_CURRENT_SOURCE_DIR}/fonts/*.ttf ${CMAKE_CURRENT_SOURCE_DIR}/../../server/src/iraklia/maps/*.json)
+set_property(TARGET iraklia-client APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell.html
+    ${CMAKE_CURRENT_SOURCE_DIR}/persist.pre.js ${PRELOADED})
 set_property(TARGET render_probe APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell_probe.html)

@@ -48,6 +48,9 @@ python3 client/tests/compare_render.py "$OUT/probe-native.png" "$OUT/probe-web.p
 
 for n in 2 3 4 5; do check "plateau-${n}p" --board "server/src/iraklia/maps/${n}p.json"; done
 check "partie-5p" --board server/src/iraklia/maps/5p.json --state client/tests/data/state_p1.json
+# « un peu de tout » (tools/demo_state.py) : bâtiments, figurines, Kraken (illustration recomposée
+# dans une RenderTexture par board_view.cpp)
+check "demo-5p" --board server/src/iraklia/maps/5p.json --state client/tests/data/state_demo5.json
 check "perspective-5p" --board server/src/iraklia/maps/5p.json --perspective 0.6
 
 if [[ -n ${KEEP:-} ]]; then cp "$OUT"/*.png "$KEEP"/; echo "images dans $KEEP"; fi
