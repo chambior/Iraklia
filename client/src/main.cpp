@@ -657,10 +657,10 @@ int main(int argc, char** argv) {
             bool adjacent = false;
             if (pending.syl_has_origin)
                 for (int i = 0; i < 6; ++i) adjacent = adjacent || iraklia::Hex{pending.syl_pos.x + kNx[i], pending.syl_pos.y + kNy[i]} == h;
-            if (!t || t->land) say("Kraken : cliquez une case de mer.");
+            if (!t || t->land) refuse(h, "Le Kraken va en mer : cliquez une case de mer.");
             else if (!pending.syl_has_origin) { pending.syl_has_origin = true; pending.syl_origin = pending.syl_pos = h; }
             else if (adjacent) { pending.syl_steps.push_back({h, 0, 0}); pending.syl_pos = h; }
-            else say("Kraken : cliquez une case voisine pour avancer (1 PO par case).");
+            else refuse(h, "Cliquez une case voisine (en vert) pour avancer d'une case (1 PO).");
         } else if (id == "cyclops") {
             if (isl && view->island_owner.count(isl) && view->island_owner.at(isl) == seat) { pending.island_a = isl; pending.step = 1; }
             else say("Cyclope : cliquez une de vos îles.");
@@ -1956,6 +1956,28 @@ int main(int argc, char** argv) {
                 for (const auto& [from, to] : pending.poly_pushes) {
                     if (to) arrow(from, *to, sf::Color(255, 245, 200, 235));
                     else glow(from, sf::Color(230, 40, 30, 150), 0.5f);
+                }
+            }
+            if (pending.active && pending.id == "kraken" && view) {
+                // Kraken : case de départ (blanc), chemin en flèches, cases où avancer d'un pas (vert, 1 PO chacune).
+                if (!pending.syl_has_origin) {
+                    if (hovered)
+                        if (const auto* t = board->tile_at(*hovered); t && !t->land) glow(*hovered, sf::Color(255, 255, 255, 110), 0.55f);
+                } else {
+                    glow(pending.syl_origin, sf::Color(255, 255, 255, 150), 0.55f);
+                    iraklia::Hex prev = pending.syl_origin;
+                    for (const auto& st : pending.syl_steps) {
+                        arrow(prev, st.to, sf::Color(255, 120, 110, 235));
+                        prev = st.to;
+                    }
+                    for (int i = 0; i < 6; ++i) {
+                        const iraklia::Hex n{pending.syl_pos.x + kNx[i], pending.syl_pos.y + kNy[i]};
+                        const auto* t = board->tile_at(n);
+                        if (!t || t->land) continue;
+                        const bool hv = hovered && *hovered == n;
+                        glow(n, sf::Color(90, 230, 110, hv ? 200 : 110), 0.5f);
+                        if (hv) arrow(pending.syl_pos, n, sf::Color(170, 255, 180, 200));
+                    }
                 }
             }
             if (bad_click.t < kBadClickSeconds) {  // mauvais clic : la case rougeoie puis s'éteint

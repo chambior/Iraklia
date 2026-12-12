@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <vector>
 #include <fstream>
 #include <map>
@@ -595,12 +596,28 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
 
     if (view.kraken) {  // case interdite : l'illustration du Kraken couvre tout l'hexagone (sinon croix rouge)
         const auto c = layout.to_screen(*view.kraken);
-        if (const sf::Texture* tex = art_texture("kraken")) {
-            // l'illustration (17:20) a presque les proportions de l'hexagone (√3:2) : on la pose entière
+        if (const sf::Texture* src = art_texture("kraken")) {
+            // Les yeux sont tout en haut de l'illustration, là où l'hexagone n'est qu'une pointe : on
+            // recompose une fois l'image aux proportions de l'hexagone (√3:2), décalée vers le bas juste
+            // assez pour que les yeux tombent dans la partie large, sur un fond de la couleur de la tête.
+            static std::optional<sf::RenderTexture> composed;
+            static const sf::Texture* composed_from = nullptr;
+            if (composed_from != src) {
+                const auto ts = sf::Vector2f(src->getSize());
+                const sf::Vector2u size{src->getSize().x, static_cast<unsigned>(ts.x * 2.f / std::sqrt(3.f))};
+                composed.emplace(size);
+                composed->clear(sf::Color(59, 28, 78));
+                sf::Sprite sprite(*src);
+                sprite.setPosition({0.f, static_cast<float>(size.y) * 0.075f});
+                composed->draw(sprite);
+                composed->display();
+                composed->setSmooth(true);
+                composed_from = src;
+            }
             sf::CircleShape shape(r, 6);
             shape.setOrigin({r, r});
             shape.setPosition(c);
-            shape.setTexture(tex);
+            shape.setTexture(&composed->getTexture());
             shape.setOutlineColor({220, 40, 60});
             shape.setOutlineThickness(-2.f);
             target.draw(shape);
