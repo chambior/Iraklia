@@ -292,6 +292,11 @@ Les décisions finales sont celles de l'utilisateur, codées sur `dev`.
   `TurnState` au joueur et se remet à zéro au début du cycle. Les règles d'avant (préréglages
   1.0.0 à 1.0.3) se rejouent avec l'ancien comportement, comme pour les figurines. La preuve passe par
   `creature_cost` (§6.1) et suit d'elle-même.
+  Conséquence acceptée par l'utilisateur : à 2 joueurs, si A utilise son Temple, que B le prend puis
+  que A le reprend, B a la réduction (recharge) mais A ne l'a pas une seconde fois (il possède 1
+  Temple et en a utilisé 1). Effet de bord du modèle sans identité : un joueur qui a utilisé une
+  réduction puis perd un Temple perd aussi une réduction restante, même si le Temple perdu était
+  celui déjà utilisé.
 - **Figurines d'île** (`Rules::figurines_until_first_turn`) : une figurine reste jusqu'au premier
   tour de son propriétaire au cycle **suivant**. Celle que l'attaquant pose pendant son tour reste
   donc jusqu'à la fin du cycle, ce qui rend utile le raffinement « Chiron ou Polyphème sur nos
