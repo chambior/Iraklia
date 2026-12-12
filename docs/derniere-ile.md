@@ -1,6 +1,7 @@
 # Attaquer la dernière île d'un joueur (spécification 1.0.4)
 
-Statut : décidé, à implémenter dans `core/` (session cœur), puis côté client et bots.
+Statut : décidé, à implémenter sur `dev` (cœur, protocole et client : session « iraklia client »),
+puis côté bots.
 Remplace la condition actuelle (`check_last_island`, `core/src/engine.cpp`) et le paragraphe
 « Dernière île » de `docs/rules.md` (§5 et §7).
 
@@ -147,7 +148,7 @@ C'est exact, puisque chaque créature coûte au moins 1 PO. Si G < coût : refus
 pouvoir acheter les N créatures restantes (X PO) ».
 
 Règles des Temples retenues pour la 1.0.4 (FAQ BoardGameGeek relue par l'auteur, déjà conformes
-dans le moteur, voir §13) :
+dans le moteur, voir §12) :
 - **Un Temple capturé redonne sa réduction** au nouveau propriétaire, même s'il a déjà servi ce
   cycle : les Temples de l'île prise s'ajoutent à D. C'est ce qui peut rendre l'obligation payable
   « grâce à la conquête ».
