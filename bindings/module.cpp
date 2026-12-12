@@ -39,6 +39,21 @@ PlayerId checked_player(const PyState& s, int player) {
     return static_cast<PlayerId>(player);
 }
 
+Rules parse_rules(const std::string& rules_json) {
+    const auto data = nlohmann::json::parse(rules_json, nullptr, /*allow_exceptions=*/false);
+    if (data.is_discarded()) throw std::invalid_argument("règles : JSON illisible");
+    auto rules = rules_from_json(data);
+    if (!rules) throw std::invalid_argument(rules.error());
+    return *rules;
+}
+
+/// Le plateau de la carte, avec les règles de la partie (une copie : la carte chargée est partagée).
+std::shared_ptr<const Board> with_rules(const std::shared_ptr<const Board>& board, const std::string& rules_json) {
+    auto played = std::make_shared<Board>(*board);
+    played->rules = parse_rules(rules_json);
+    return played;
+}
+
 }  // namespace
 
 NB_MODULE(iraklia_core, m) {
@@ -99,27 +114,35 @@ NB_MODULE(iraklia_core, m) {
              },
              nb::arg("action"), "Joue une action (JSON) ; renvoie les événements (JSON) ou lève IllegalAction.");
 
+    m.def("rules",
+          [](const std::string& rules_json) { return rules_to_json(parse_rules(rules_json)).dump(); },
+          nb::arg("rules") = "{}",
+          "Règles complètes (JSON) à partir de règles partielles ; lève ValueError si elles sont invalides.");
+
     m.def("new_game",
-          [](const std::shared_ptr<const Board>& board, std::uint64_t seed) {
+          [](const std::shared_ptr<const Board>& board, std::uint64_t seed, const std::string& rules_json) {
+              const auto played = with_rules(board, rules_json);
               Pcg32Rng rng(seed);
               NullSink sink;
-              auto state = new_game(*board, rng, sink);
+              auto state = new_game(*played, rng, sink);
               if (!state) throw std::runtime_error(std::string(message(state.error())));
-              return PyState{board, *state, rng};
+              return PyState{played, *state, rng};
           },
-          nb::arg("board"), nb::arg("seed"), "Crée une partie et lance le premier cycle.");
+          nb::arg("board"), nb::arg("seed"), nb::arg("rules") = "{}",
+          "Crée une partie (règles : JSON, voir `rules`) et lance le premier cycle.");
 
     m.def("start_game",
-          [](const std::shared_ptr<const Board>& board, std::uint64_t seed) {
+          [](const std::shared_ptr<const Board>& board, std::uint64_t seed, const std::string& rules_json) {
+              const auto played = with_rules(board, rules_json);
               Pcg32Rng rng(seed);
               EventLog log;
-              auto state = new_game(*board, rng, log);
+              auto state = new_game(*played, rng, log);
               if (!state) throw std::runtime_error(std::string(message(state.error())));
               nlohmann::json events = nlohmann::json::array();
-              for (const Event& event : log.events) events.push_back(event_to_json(*board, event));
-              return std::make_pair(PyState{board, *state, rng}, events.dump());
+              for (const Event& event : log.events) events.push_back(event_to_json(*played, event));
+              return std::make_pair(PyState{played, *state, rng}, events.dump());
           },
-          nb::arg("board"), nb::arg("seed"),
+          nb::arg("board"), nb::arg("seed"), nb::arg("rules") = "{}",
           "Comme new_game, mais renvoie aussi les événements du début de partie (JSON).");
 
     m.def("state_from_snapshot",

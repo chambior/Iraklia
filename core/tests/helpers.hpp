@@ -101,6 +101,20 @@ struct Game {
     }
 };
 
+/// Action des traces figées qui appelle le Zéphyr dans l'ancien format (groupes de Poséidon). Elle se
+/// relit en pas d'une case, donc ne se réécrit pas à l'identique, et ses événements `FleetsMoved` sont
+/// découpés pas à pas : on ne compare que l'état obtenu (voir docs/rules.md, Zéphyr).
+inline bool legacy_sylph(const nlohmann::json& action) {
+    if (!action.contains("effect")) return false;
+    const nlohmann::json* effect = &action.at("effect");
+    if (effect->value("_", "") == "ChimeraEffect") effect = &effect->at("effect");
+    if (effect->value("_", "") != "SylphEffect") return false;
+    for (const nlohmann::json& move : effect->at("moves")) {
+        if (move.contains("steps")) return true;
+    }
+    return false;
+}
+
 inline Game start(int players = 5, std::uint64_t seed = 3) { return Game(load_map(players), seed); }
 
 inline std::vector<God> gods_of(const State& state) {

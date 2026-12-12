@@ -1,0 +1,121 @@
+// Toasts : annonces et notifications qui glissent depuis le bord droit du plateau, s'empilent, puis
+// s'effacent d'elles-mêmes (au lieu de fenêtres à fermer). Logique pure (temps, empilement,
+// animation) : main.cpp les dessine avec ImGui, tests/toasts_tests.cpp les vérifie sans fenêtre.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace iraklia {
+
+struct Toast {
+    enum class Kind { info, turn, announce, error };
+    Kind kind = Kind::info;
+    std::string text;
+    std::uint64_t id = 0;   // identifiant ImGui stable (fenêtre « ##toast<id> »)
+    float age = 0.f;        // secondes écoulées depuis l'arrivée (figé pendant le survol)
+    float life = 4.f;       // durée totale, entrée et sortie comprises
+    float y = -1.f;         // décalage vertical affiché (suit `target` en douceur ; -1 : pas encore placé)
+    float height = 0.f;     // hauteur mesurée au dessin précédent (0 : inconnue)
+    int count = 1;          // même message répété : « (x2) » au lieu d'un second toast
+    bool hovered = false;   // survolé : ne vieillit pas
+    bool closing = false;   // fermé d'un clic : joue sa sortie même sous la souris
+};
+
+class Toasts {
+public:
+    static constexpr float kEnter = 0.28f;    // glissement d'entrée
+    static constexpr float kExit = 0.45f;     // fondu et glissement de sortie
+    static constexpr float kGap = 8.f;        // espace entre deux toasts
+    static constexpr std::size_t kMax = 5;    // au-delà, les plus anciens partent
+
+    static float default_life(Toast::Kind kind) {
+        switch (kind) {
+            case Toast::Kind::error: return 9.f;
+            case Toast::Kind::announce: return 8.f;
+            case Toast::Kind::turn: return 6.f;
+            case Toast::Kind::info: break;
+        }
+        return 4.f;
+    }
+
+    /// Ajoute un toast en bas de la pile ; un message identique encore affiché est relancé (« x2 »).
+    void push(Toast::Kind kind, const std::string& text, float life = 0.f) {
+        if (life <= 0.f) life = default_life(kind);
+        for (Toast& t : items_) {
+            if (t.kind == kind && t.text == text && !t.closing && t.age < t.life - kExit) {
+                ++t.count;
+                t.age = std::min(t.age, kEnter);  // reste affiché, sans rejouer l'entrée
+                t.life = life;
+                return;
+            }
+        }
+        Toast t;
+        t.kind = kind;
+        t.text = text;
+        t.life = life;
+        t.id = next_id_++;
+        items_.push_back(std::move(t));
+        while (items_.size() > kMax) items_.erase(items_.begin());
+    }
+
+    /// Fait partir un toast (clic) : il joue sa sortie au lieu de disparaître d'un coup.
+    void dismiss(std::uint64_t id) {
+        for (Toast& t : items_)
+            if (t.id == id) {
+                t.age = std::max(t.age, t.life - kExit);
+                t.closing = true;
+            }
+    }
+
+    /// Avance le temps : vieillit les toasts non survolés, retire les finis, rapproche chacun de sa
+    /// place dans la pile (les suivants remontent en douceur quand l'un part).
+    void update(float dt) {
+        for (Toast& t : items_)
+            if (!t.hovered || t.closing) t.age += dt;
+        std::erase_if(items_, [](const Toast& t) { return t.age >= t.life; });
+        float target = 0.f;
+        const float k = 1.f - std::exp(-dt * 14.f);  // poursuite exponentielle, indépendante du rythme d'images
+        for (Toast& t : items_) {
+            if (t.y < 0.f) t.y = target;  // arrivée : directement à sa place (l'entrée glisse en x)
+            else t.y += (target - t.y) * k;
+            target += (t.height > 0.f ? t.height : 40.f) + kGap;
+        }
+    }
+
+    const std::vector<Toast>& items() const { return items_; }
+    std::vector<Toast>& items() { return items_; }
+    bool empty() const { return items_.empty(); }
+
+    /// Décalage horizontal de 0 (en place) à 1 (hors champ, à droite) : glisse à l'entrée et à la sortie.
+    static float slide(const Toast& t) {
+        if (t.age < kEnter) return 1.f - ease_out(t.age / kEnter);
+        const float out = t.life - t.age;
+        if (out < kExit) return 1.f - ease_out(std::max(out, 0.f) / kExit);
+        return 0.f;
+    }
+    /// Opacité : pleine sauf pendant l'entrée et la sortie.
+    static float alpha(const Toast& t) {
+        const float in = std::clamp(t.age / kEnter, 0.f, 1.f);
+        const float out = std::clamp((t.life - t.age) / kExit, 0.f, 1.f);
+        return std::min(in, out);
+    }
+    /// Temps restant, de 1 à 0 : la barre en bas du toast.
+    static float remaining(const Toast& t) { return std::clamp(1.f - t.age / t.life, 0.f, 1.f); }
+
+    static float ease_out(float x) {  // cubique : rapide puis freinée
+        x = std::clamp(x, 0.f, 1.f);
+        const float u = 1.f - x;
+        return 1.f - u * u * u;
+    }
+
+private:
+    std::vector<Toast> items_;
+    std::uint64_t next_id_ = 1;
+};
+
+}  // namespace iraklia

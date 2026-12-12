@@ -270,14 +270,16 @@ std::optional<CreatureHit> creature_hit(sf::FloatRect area, sf::Vector2f p) {
     return std::nullopt;
 }
 
-bool plus10_available(const GameView& v, int seat, const std::string& god) {
+bool plus10_available(const GameView& v, int seat, const std::string& god, int tens) {
     if (v.phase != "offerings" || v.bidder() != seat) return false;
     if (v.displaced && v.displaced->second == god) return false;  // un dieu qu'on vient de perdre est interdit
     const auto me = v.player(seat);
     if (!me || !me->gold) return false;
     const auto bid = v.bids.find(god);
-    if (bid != v.bids.end() && bid->second.amount >= 20) return false;
-    return std::max(1, 11 - me->priests) <= *me->gold;
+    const int lowest = 10 * tens + 1;  // plus petite mise de cette dizaine
+    if (v.rules.bid_cap != 0 && lowest > v.rules.bid_cap) return false;
+    if (bid != v.bids.end() && bid->second.amount >= lowest + 9) return false;
+    return std::max(1, lowest - me->priests) <= *me->gold;
 }
 
 std::optional<std::string> bid_refusal(const GameView& v, int seat, const std::string& god, int amount) {
@@ -285,7 +287,9 @@ std::optional<std::string> bid_refusal(const GameView& v, int seat, const std::s
     if (v.displaced && v.displaced->second == god)
         return "Votre mise vient d'être dépassée sur ce dieu : misez sur un autre dieu.";
     if (god == "apollo") return std::nullopt;
-    if (amount < 1 || amount > 20) return "Mise impossible.";
+    if (amount < 1 || amount > 255) return "Mise impossible.";
+    if (v.rules.bid_cap != 0 && amount > v.rules.bid_cap)
+        return "Offrande plafonnée à " + std::to_string(v.rules.bid_cap) + " dans cette partie.";
     if (const auto bid = v.bids.find(god); bid != v.bids.end() && amount <= bid->second.amount)
         return "Il faut miser plus de " + std::to_string(bid->second.amount) + " sur ce dieu.";
     const auto me = v.player(seat);
@@ -348,7 +352,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 const sf::Font* font, bool can_bid, std::optional<TrackHit> hover,
                 const std::optional<std::string>& plus10_god,
                 const std::optional<CreatureHit>& creature_hover,
-                std::optional<int> income)
+                std::optional<int> income, int plus_tens)
 {
     const Geo g = geometry(area);
     const sf::Color wood(44, 32, 26), wood2(62, 46, 36), gold(222, 180, 64);
@@ -485,27 +489,27 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         for (int col = 1; col <= kTrackLevels + 1; ++col) {
             const auto c = cell_center(g, i, col);
             const bool is_plus = col == kTrackLevels + 1;
-            const int amount = is_plus ? 0 : bid_amount(col, armed);
+            const int amount = is_plus ? 0 : bid_amount(col, armed ? plus_tens : 0);
             const bool usable = can_bid && !is_plus && !bid_refusal(v, seat, god, amount);
-            const bool plus_ok = is_plus && can_bid && plus10_available(v, seat, god);
+            const bool plus_ok = is_plus && can_bid && plus10_available(v, seat, god, armed ? plus_tens + 1 : 1);
             const bool hot = hover && hover->god == god && hover->plus10 == is_plus && (is_plus || hover->amount == col) && (is_plus ? plus_ok : usable);
             const sf::Color ring = (hot || (is_plus && armed)) ? sf::Color::White : sf::Color(105, 82, 58);
             if (is_plus) {
                 rect(t, {{c.x - cell_r - 1.f, c.y - cell_r - 1.f}, {2 * cell_r + 2.f, 2 * cell_r + 2.f}},
                      armed ? sf::Color(120, 90, 30) : plus_ok ? sf::Color(40, 30, 22) : sf::Color(30, 25, 22),
                      plus_ok || armed ? ring : sf::Color(70, 56, 42));
-                text(t, font, "+10", c, 14, plus_ok || armed ? gold : sf::Color(90, 76, 60));
+                text(t, font, "+" + std::to_string(armed ? 10 * plus_tens : 10), c, 14, plus_ok || armed ? gold : sf::Color(90, 76, 60));
                 continue;
             }
             disc(t, c, cell_r, usable ? sf::Color(26, 20, 18, 190) : sf::Color(36, 30, 27, 190), ring, hot ? 3.f : 2.f);
-            if (!(bid != v.bids.end() && col == std::clamp(bid->second.amount > 10 ? bid->second.amount - 10 : bid->second.amount, 1, 10)))
+            if (!(bid != v.bids.end() && col == std::clamp(bid->second.amount - 10 * bid_tens(bid->second.amount), 1, 10)))
                 text(t, font, std::to_string(col), c, 14, usable ? sf::Color(210, 180, 110) : sf::Color(90, 76, 60));
         }
         // Le joueur délogé doit rejouer : son pion reste à sa place (fantôme) pour montrer le dieu
         // qu'il ne peut pas reprendre et la mise à battre pour y revenir.
         if (v.displaced && v.displaced->second == god) {
             const int amount = v.displaced_amount;
-            const auto c = cell_center(g, i, std::clamp(amount > 10 ? amount - 10 : amount, 1, kTrackLevels));
+            const auto c = cell_center(g, i, std::clamp(amount - 10 * bid_tens(amount), 1, kTrackLevels));
             const float r = cell_r * 1.15f;
             auto ghost = player_color(v.displaced->first);
             ghost.a = 110;
@@ -519,7 +523,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         // Jetons posés : le pion d'offrande sur sa case, le marqueur territoire sur « +10 » au-delà de 10.
         if (bid != v.bids.end()) {
             const int amount = bid->second.amount;
-            const int col = amount > 10 ? amount - 10 : amount;
+            const int col = amount - 10 * bid_tens(amount);
             const auto c = cell_center(g, i, std::clamp(col, 1, kTrackLevels));
             const float r = cell_r * 1.15f;
             disc(t, c, r, player_color(bid->second.player), sf::Color::White, 2.f);
@@ -527,15 +531,16 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             if (amount > 10) {
                 const auto pc = cell_center(g, i, kTrackLevels + 1);
                 rect(t, {{pc.x - r * 0.8f, pc.y - r * 0.8f}, {r * 1.6f, r * 1.6f}}, player_color(bid->second.player), sf::Color::White);
-                text(t, font, "+10", pc, 14);
+                text(t, font, "+" + std::to_string(10 * bid_tens(amount)), pc, 14);
             }
         }
     }
     if (can_bid && plus10_god)
-        text(t, font, "Case +10 armée : cliquez la case numérotée (mise = 10 + n).",
+        text(t, font, "Case +10 armée : cliquez la case numérotée (mise = " + std::to_string(10 * plus_tens) + " + n), ou +10 encore.",
              {area.position.x + 14.f, g.apollo.position.y + g.apollo.size.y + 16.f}, 12, {255, 230, 120}, true);
     else if (can_bid)
-        text(t, font, "Cliquez une case pour miser ; '+10' puis une case pour miser jusqu'à 20.",
+        text(t, font, v.rules.bid_cap == 20 ? "Cliquez une case pour miser ; '+10' puis une case pour miser jusqu'à 20."
+                                         : "Cliquez une case pour miser ; '+10' (une fois par dizaine) puis une case pour miser plus.",
              {area.position.x + 14.f, g.apollo.position.y + g.apollo.size.y + 16.f}, 11, {190, 170, 130}, true);
 
     // --- Prêtres et philosophes des autres joueurs : une ligne au-dessus de la réserve --------------

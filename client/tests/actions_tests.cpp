@@ -47,7 +47,7 @@ int main() {
         {"buy_cyclops", a::buy_creature(2, 1, a::cyclops_effect(3, 0, "port"))},
         {"buy_cyclops_metropolis", a::buy_creature(2, 1, a::cyclops_effect(3, 0, "port", 5, {{3, 0}, {4, 1}, {4, 0}, {5, 1}}))},
         {"buy_sphinx", a::buy_creature(2, 2, a::sphinx_effect({{3, 4}}, {5, 6}, 1, 0))},
-        {"buy_sylph", a::buy_creature(2, 0, a::sylph_effect({a::move_fleets(2, {3, 4}, 1, {{{4, 4}, 0, 0}})}))},
+        {"buy_sylph", a::buy_creature(2, 0, a::sylph_effect({{{3, 4}, {4, 4}, 2}, {{4, 4}, {5, 4}, 1}}))},
         {"buy_chimera", a::buy_creature(2, 1, a::chimera_effect("harpy", a::harpy_effect(5)))},
         {"buy_polyphemus", a::buy_creature(2, 2, a::polyphemus_effect(4, {{Hex{1, 2}, Hex{2, 2}}, {Hex{3, 3}, std::nullopt}}))},
     };

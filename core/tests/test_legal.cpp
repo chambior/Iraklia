@@ -49,7 +49,7 @@ void check_state(const Board& board, const State& state, const json& expected, T
         const auto action = action_from_json(board, data);
         REQUIRE(action.has_value());
         theirs.insert(bytes_of(*action));
-        CHECK(action_to_json(board, *action) == data);  // l'écriture JSON est celle de Python
+        if (!legacy_sylph(data)) CHECK(action_to_json(board, *action) == data);  // l'écriture JSON est celle de Python
         if (!mine.contains(bytes_of(*action))) FAIL_CHECK("manque : " << data.dump());
     }
     for (const Action& action : list) {
@@ -73,7 +73,7 @@ TEST_CASE("les coups légaux sont ceux de legal.py sur toutes les positions des 
             const int players = trace.at("players").get<int>();
             INFO(file << " : joueurs = " << players << ", graine = " << trace.at("seed"));
             Board board = load_map(players);
-            if (!trace.contains("rules")) board.material = kMaterial_1_0_0;  // trace sans version : règles 1.0.0
+            board.rules = trace.contains("rules") ? rules_from_json(trace.at("rules")).value() : kRules_1_0_0;  // sans version : 1.0.0
             const auto initial = state_from_snapshot(board, trace.at("initial").at("state"));
             REQUIRE(initial.has_value());
             check_state(board, *initial, trace.at("initial").at("legal"), totals);

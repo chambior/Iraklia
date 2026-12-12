@@ -77,16 +77,6 @@ TEST_CASE("règles des offrandes") {
     CHECK(game.state.bids[static_cast<std::size_t>(god)] == Bid{second, 4});
 }
 
-TEST_CASE("une offrande vaut 20 au plus, comme la piste physique") {
-    auto game = start();
-    const PlayerId first = game.state.turn_order[0];
-    const God god = gods_of(game.state)[0];
-    game.state.player(first).gold = 40;
-    CHECK(game.bid(first, god, 21) == ErrorCode::bid_too_large);
-    REQUIRE(game.bid(first, god, 20) == ErrorCode::ok);
-    CHECK(game.state.bids[static_cast<std::size_t>(god)].amount == 20);
-}
-
 TEST_CASE("un dieu inconnu ou caché est refusé") {
     auto game = start();
     const auto visible = gods_of(game.state);

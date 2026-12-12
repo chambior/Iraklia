@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
     for (int i = 3; i + 1 < argc; ++i)
         if (std::string(argv[i]) == "--state") dump_at = std::stol(argv[i + 1]);
 
-    const auto board = load_board(argv[1]);
+    auto board = load_board(argv[1]);
     if (!board) { std::fprintf(stderr, "carte : %s\n", board.error().c_str()); return 2; }
     std::ifstream in(argv[2]);
     if (!in) { std::fprintf(stderr, "journal introuvable : %s\n", argv[2]); return 2; }
@@ -71,16 +71,25 @@ int main(int argc, char** argv) {
     std::string line;
     std::optional<State> state;
     std::optional<Pcg32Rng> rng;
+    std::optional<json> join_rules;  // règles notées à la création du salon (premier join)
     while (std::getline(in, line)) {
         if (line.empty()) continue;
         const json entry = json::parse(line);
+        if (entry.value("kind", "") == "join" && !join_rules && entry.contains("rules")) join_rules = entry.at("rules");
         if (entry.value("kind", "") == "start") {
+            // Règles de la partie : celles de la ligne start, sinon du premier join, sinon (journal
+            // d'avant la 1.0.3) les règles 1.0.2, comme le serveur à la reprise d'une partie.
+            const json noted = entry.contains("rules") ? entry.at("rules") : join_rules.value_or(json{{"version", "1.0.2"}});
+            const auto rules = rules_from_json(noted);
+            if (!rules) { std::fprintf(stderr, "règles : %s\n", rules.error().c_str()); return 2; }
+            board->rules = *rules;
             rng.emplace(entry.at("seed").get<std::uint64_t>());
             EventLog log;
             auto created = new_game(*board, *rng, log);
             if (!created) { std::fprintf(stderr, "new_game : %s\n", std::string(message(created.error())).c_str()); return 2; }
             state = *created;
-            std::cout << "start graine=" << entry.at("seed") << " joueurs=" << entry.at("players") << "\n";
+            std::cout << "start graine=" << entry.at("seed") << " joueurs=" << entry.at("players")
+                      << " règles=" << rules_to_json(*rules).dump() << "\n";
             for (const Event& e : log.events) std::cout << "    " << event_to_json(*board, e).dump() << "\n";
             std::cout << "    " << creatures_line(snapshot(*board, *state)) << "\n";
             continue;

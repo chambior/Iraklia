@@ -20,6 +20,34 @@ int main() {
     const sf::FloatRect area({340.f, 0.f}, {480.f, 750.f});
 
     CHECK(bid_amount(3, false) == 3 && bid_amount(3, true) == 13 && bid_amount(10, true) == 20);
+    CHECK(bid_amount(5, 3) == 35);
+    CHECK(bid_tens(10) == 0 && bid_tens(11) == 1 && bid_tens(20) == 1 && bid_tens(35) == 3);
+
+    // Offrandes au-delà de 20 : sans plafond (règle officielle), « +10 » s'arme par dizaines tant
+    // qu'on peut payer ; le plafond d'une variante borne la mise.
+    {
+        GameView offer;
+        offer.phase = "offerings";
+        offer.turn_order = {1};
+        offer.players = {PlayerInfo{1, 34, 0, 0}};
+        CHECK(plus10_available(offer, 1, "zeus", 3));         // 31 : payable
+        CHECK(!plus10_available(offer, 1, "zeus", 4));        // 41 : trop cher
+        CHECK(!bid_refusal(offer, 1, "zeus", 33));
+        CHECK(bid_refusal(offer, 1, "zeus", 35));             // 35 PO à payer, 34 en main
+        offer.bids["zeus"] = BidInfo{2, 30};
+        CHECK(!plus10_available(offer, 1, "zeus", 2));        // 21..30 ne dépassent pas 30
+        CHECK(plus10_available(offer, 1, "zeus", 3));
+        offer.rules.bid_cap = 20;                             // variante (et serveur 1.0.2)
+        CHECK(!plus10_available(offer, 1, "zeus", 2));
+        CHECK(plus10_available(offer, 1, "athena", 1));
+        CHECK(bid_refusal(offer, 1, "athena", 21));
+        CHECK(!bid_refusal(offer, 1, "athena", 20));
+        CHECK(RoomRules::from_json(nlohmann::json::object()).bid_cap == 20);  // serveur d'avant la 1.0.3
+        CHECK(!RoomRules::from_json(nlohmann::json::object()).polyphemus_blocks_passage);
+        CHECK(RoomRules::from_json({{"version", "1.0.3"}, {"bid_cap", 0}}).bid_cap == 0);
+        CHECK(RoomRules::from_json({{"version", "1.0.3"}}).variants().empty());
+        CHECK(RoomRules::from_json({{"zephyr_jump", true}, {"bid_cap", 25}}).variants().size() == 2);
+    }
 
     // Chaque case de chaque dieu en jeu est trouvable, et seulement elle : on balaie la zone.
     int numbered = 0, plus10 = 0, apollo = 0;

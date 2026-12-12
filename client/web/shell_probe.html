@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Sonde de rendu</title>
+<style>body{margin:0;background:#000}canvas{width:64px;height:64px;display:block}</style></head>
+<body><canvas id="canvas"></canvas>
+<script>
+// Lancé par tests/compare_render.py : appelle main(), puis expose le PNG produit.
+var Module = {
+  canvas: document.getElementById('canvas'),
+  onRuntimeInitialized: async function () {
+    try { await Module.callMain(['/probe.png', '/fonts/DejaVuSans.ttf']); } catch (e) { window.probeError = String(e); }
+    try { window.probePng = Array.from(Module.FS.readFile('/probe.png')); } catch (e) { window.probeError = (window.probeError || '') + String(e); }
+    window.probeDone = true;
+  },
+  print: (t) => console.log(t), printErr: (t) => console.error(t),
+};
+</script>
+{{{ SCRIPT }}}
+</body></html>

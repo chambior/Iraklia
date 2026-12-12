@@ -18,6 +18,7 @@ struct PlayerInfo {
     std::optional<int> gold;  // nil pour les autres joueurs
     int priests = 0;
     int philosophers = 0;
+    int temples_used = 0;  // réductions de Temple utilisées ce cycle (1.0.4 ; absent avant : 0)
 };
 
 struct BidInfo { int player = 0; int amount = 0; };
@@ -31,7 +32,49 @@ struct BattleInfo {
     std::optional<int> deciding;  // joueur qui doit choisir : retraite ou tenir bon
 };
 
+// Règles de la partie, reçues avec joined et lobby (voir Rules dans core/include/iraklia/board.hpp et
+// docs/rules.md §8). Un serveur d'avant la 1.0.3 n'en envoie pas : ce sont alors les règles 1.0.2.
+struct RoomRules {
+    int priests = 18, philosophers = 17;  // 0 : pas de limite
+    int bid_cap = 0;                      // 0 : pas de plafond
+    bool chimera_reshuffle = true;
+    bool fleet_pickup = true;
+    bool zephyr_jump = false;               // Zéphyr : un seul déplacement jusqu'à 10 cases
+    bool polyphemus_blocks_passage = true;  // le rivage d'un Polyphème ne se traverse pas
+
+    static RoomRules from_json(const nlohmann::json& j) {
+        RoomRules r;
+        if (!j.is_object() || j.empty()) {  // serveur 1.0.2 : offrande plafonnée à 20, rivage traversable
+            r.bid_cap = 20;
+            r.polyphemus_blocks_passage = false;
+            return r;
+        }
+        r.priests = j.value("priests", r.priests);
+        r.philosophers = j.value("philosophers", r.philosophers);
+        r.bid_cap = j.value("bid_cap", r.bid_cap);
+        r.chimera_reshuffle = j.value("chimera_reshuffle", r.chimera_reshuffle);
+        r.fleet_pickup = j.value("fleet_pickup", r.fleet_pickup);
+        r.zephyr_jump = j.value("zephyr_jump", r.zephyr_jump);
+        r.polyphemus_blocks_passage = j.value("polyphemus_blocks_passage", r.polyphemus_blocks_passage);
+        return r;
+    }
+    // Variantes en vigueur, une ligne chacune (rien : règles officielles).
+    std::vector<std::string> variants() const {
+        std::vector<std::string> out;
+        if (bid_cap != 0) out.push_back("offrande plafonnée à " + std::to_string(bid_cap));
+        if (priests != 18 || philosophers != 17)
+            out.push_back("matériel : " + (priests ? std::to_string(priests) : std::string("sans limite de")) + " Prêtres, " +
+                          (philosophers ? std::to_string(philosophers) : std::string("sans limite de")) + " Philosophes");
+        if (zephyr_jump) out.push_back("Zéphyr : un seul déplacement jusqu'à 10 cases");
+        if (!chimera_reshuffle) out.push_back("Chimère sans remélange");
+        if (!fleet_pickup) out.push_back("pas de ramassage de navires");
+        if (!polyphemus_blocks_passage) out.push_back("rivage d'un Polyphème traversable");
+        return out;
+    }
+};
+
 struct GameView {
+    RoomRules rules;  // pas dans l'état envoyé : réglé par le client depuis joined / lobby
     int cycle = 0;
     std::string phase;  // "offerings", "actions" ou "finished"
     std::vector<PlayerInfo> players;
@@ -86,6 +129,20 @@ struct GameView {
             return std::nullopt;
         return action_order[static_cast<std::size_t>(action_cursor)].second;
     }
+    // Nombre d'îles du joueur.
+    int islands_of(int seat) const {
+        int n = 0;
+        for (const auto& [island, owner] : island_owner) n += owner == seat ? 1 : 0;
+        return n;
+    }
+    // Le joueur qui agit pose-t-il la corne d'abondance ? Seul le premier pion d'Apollon du cycle la
+    // pose, et seulement s'il a une île (sans île, il termine son tour sans en désigner : moteur, EndTurn).
+    bool places_cornucopia(int seat) const {
+        if (acting_god() != std::optional<std::string>("apollo") || actor() != seat) return false;
+        std::size_t first = 0;
+        while (first < action_order.size() && action_order[first].second != "apollo") ++first;
+        return static_cast<int>(first) == action_cursor && islands_of(seat) > 0;
+    }
 };
 
 namespace detail {
@@ -116,6 +173,7 @@ inline GameView game_view_from_json(const nlohmann::json& j) {
         if (!p.at("gold").is_null()) info.gold = p.at("gold").get<int>();
         info.priests = p.at("priests").get<int>();
         info.philosophers = p.at("philosophers").get<int>();
+        info.temples_used = p.value("temples_used", 0);
         v.players.push_back(info);
     }
     each_pair(j.at("island_owner"), [&](const auto& k, const auto& x) { v.island_owner[k.template get<int>()] = x.template get<int>(); });

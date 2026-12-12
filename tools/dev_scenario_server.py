@@ -94,8 +94,8 @@ def install_replay(path: str, upto: int, seat: int) -> int:
     seed, players, actions = replay_log(path, upto)
     real_start = core.start_game
 
-    def patched(board: Any, _seed: int) -> Any:
-        state, events = real_start(board, seed)
+    def patched(board: Any, _seed: int, rules: str = "{}") -> Any:
+        state, events = real_start(board, seed, rules)
         for action in actions:
             try:
                 state.apply(json.dumps(action))
@@ -153,8 +153,8 @@ def main() -> None:
         build = SCENARIOS[args.scenario]
         real_start = core.start_game
 
-        def patched(board: Any, seed: int) -> Any:
-            state, events = real_start(board, seed)
+        def patched(board: Any, seed: int, rules: str = "{}") -> Any:
+            state, events = real_start(board, seed, rules)
             snap = json.loads(state.snapshot())
             build(snap)
             return core.state_from_snapshot(board, json.dumps(snap), seed), events

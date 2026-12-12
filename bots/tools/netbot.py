@@ -79,6 +79,7 @@ async def play(args: argparse.Namespace) -> None:
     brain = Brain(args.exe)
     bot = args.bot or DEFAULT_BOT.get(args.players, OTHER_BOT)
     seat = 0
+    rules: dict[str, Any] | None = None  # variantes du salon (Joined) ; absentes : règles par défaut
     board: dict[str, Any] | None = None
     pending: list[Update] = []  # mises à jour reçues avant la carte
     loop = asyncio.get_running_loop()
@@ -103,12 +104,13 @@ async def play(args: argparse.Namespace) -> None:
             msg = decode(raw)
             action: dict[str, Any] | None = None
             match msg:
-                case Joined(seat=s):
+                case Joined(seat=s, rules=r):
                     seat = s
+                    rules = r
                     log.info("assis au siège %d du salon %s", seat, args.room)
                 case BoardMessage(board=data):
                     board = data
-                    brain.ask({"board": board, "seat": seat, "bot": bot})
+                    brain.ask({"board": board, "seat": seat, "bot": bot, "rules": rules})
                     for update in pending:
                         action = await think({"events": update.events, "state": update.state})
                     pending.clear()

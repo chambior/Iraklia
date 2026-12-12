@@ -11,7 +11,7 @@
 
 namespace iraklia {
 
-constexpr int kTrackLevels = 10;  // cases 1..10 d'un dieu ; la case « +10 » vient après (mise max 20)
+constexpr int kTrackLevels = 10;  // cases 1..10 d'un dieu ; la case « +10 » vient après (cliquée k fois : +10k)
 
 // Case de la piste : une case numérotée (`plus10` faux, `amount` = 1..10), la case « +10 » d'un dieu
 // (`plus10` vrai, `amount` = 0) ou Apollon (`god` = "apollo", `amount` = 0).
@@ -41,24 +41,30 @@ sf::FloatRect gods_area(sf::FloatRect area);
 
 // `seat` : notre joueur (sa réserve s'affiche en bas). `hover` : case survolée. `can_bid` : c'est
 // à nous de miser (les cases impossibles sont alors grisées). `plus10_god` : dieu dont on a armé
-// la case « +10 » (la prochaine case numérotée donnera 10 + n).
+// la case « +10 », `plus_tens` fois (la prochaine case numérotée donnera 10 x plus_tens + n).
 void draw_track(sf::RenderTarget& target, const GameView& view, int seat, sf::FloatRect area,
                 const sf::Font* font, bool can_bid, std::optional<TrackHit> hover,
                 const std::optional<std::string>& plus10_god = std::nullopt,
                 const std::optional<CreatureHit>& creature_hover = std::nullopt,
-                std::optional<int> income = std::nullopt);  // revenu attendu au prochain cycle, affiché à droite des PO
+                std::optional<int> income = std::nullopt,  // revenu attendu au prochain cycle, affiché à droite des PO
+                int plus_tens = 1);
 
-// La case « +10 » d'un dieu n'a de sens que si c'est à nous de miser, que ce dieu peut encore être
-// surenchéri jusqu'à 11 au moins et que nous pouvons payer 11 (prêtres déduits).
-bool plus10_available(const GameView& view, int seat, const std::string& god);
+// Armer la case « +10 » d'un dieu pour la `tens`-ième fois (mises de 10 x tens + 1 à 10 x tens + 10)
+// n'a de sens que si c'est à nous de miser, que le plafond de la partie (view.rules.bid_cap)
+// permet 10 x tens + 1, qu'une mise de cette dizaine dépasse celle en place et que nous pouvons
+// la payer (prêtres déduits).
+bool plus10_available(const GameView& view, int seat, const std::string& god, int tens = 1);
 
 // Pourquoi le moteur refuserait la mise `amount` de `seat` sur `god` (mêmes règles que `place_bid`
 // dans core/src/engine.cpp : dieu qu'on vient de perdre, mise à dépasser, offrandes payables, prêtres
 // déduits) ; rien si elle est permise. Apollon (`amount` 0) est toujours permis à celui qui mise.
 std::optional<std::string> bid_refusal(const GameView& view, int seat, const std::string& god, int amount);
 
-// Mise (1..20) que donne un clic sur la case numérotée `n`, la case « +10 » étant armée ou non.
-inline int bid_amount(int n, bool plus10_armed) { return plus10_armed ? 10 + n : n; }
+// Mise que donne un clic sur la case numérotée `n`, la case « +10 » étant armée `tens` fois.
+inline int bid_amount(int n, int tens) { return 10 * tens + n; }
+// Dizaines d'une mise posée sur la piste : le pion va sur la case amount - 10 x dizaines (1..10),
+// le marqueur « +10 x dizaines » sur la case « +10 ».
+inline int bid_tens(int amount) { return amount > 0 ? (amount - 1) / 10 : 0; }
 
 // Pièces et pions restants en réserve (hors plateau) : utilisé par l'affichage et testé.
 struct Reserve { int fleets = 0; int troops = 0; };

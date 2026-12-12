@@ -25,9 +25,9 @@ Un message mal formé ou de version inconnue reçoit un `error` ; la connexion r
 
 | type | Sens | Champs | Rôle |
 |------|------|--------|------|
-| `join` | client → serveur | `room: str`, `name: str`, `players: int` (défaut 5), `token?: str` | Rejoint (ou crée) le salon `room`, ou reprend sa place avec `token`. Une seule connexion par siège : la plus récente remplace l'ancienne. |
-| `joined` | serveur → client | `room`, `seat: int`, `token: str`, `seats: [str\|nil]`, `started: bool` | Place attribuée. **Conservez `token`** pour vous reconnecter. `seat` est votre numéro de joueur (1..N). |
-| `lobby` | serveur → salon | `room`, `seats`, `started` | Qui est assis ; envoyé aux autres joueurs à chaque arrivée. |
+| `join` | client → serveur | `room: str`, `name: str`, `players: int` (défaut 5), `token?: str`, `rules?: map` | Rejoint (ou crée) le salon `room`, ou reprend sa place avec `token`. Une seule connexion par siège : la plus récente remplace l'ancienne. `rules` (variantes, `docs/rules.md` §8) ne sert qu'à la création du salon : un salon existant garde les siennes ; des règles invalides sont refusées (`error`). |
+| `joined` | serveur → client | `room`, `seat: int`, `token: str`, `seats: [str\|nil]`, `started: bool`, `rules: map` | Place attribuée. **Conservez `token`** pour vous reconnecter. `seat` est votre numéro de joueur (1..N). `rules` : les règles complètes du salon (`rules_to_json`). |
+| `lobby` | serveur → salon | `room`, `seats`, `started`, `rules` | Qui est assis ; envoyé aux autres joueurs à chaque arrivée. |
 | `action` | client → serveur | `action: map` | Une action de jeu (voir plus bas). |
 | `get_state` | client → serveur | — | Redemande l'état (après une reconnexion). |
 | `update` | serveur → client | `events: [map]`, `state: map` | Ce qui vient de se passer et l'état **tel que ce joueur le voit**. |
@@ -62,12 +62,22 @@ exactement 4 emplacements, un par type). Tant que ce n'est pas fait, toute autre
 refusée (« les 4 types de bâtiments sont réunis : il faut d'abord fonder la Métropole »). En retour :
 l'événement `MetropolisCreated` (`player`, `island`) et `pending_metropolis` revient à 0.
 
+`SylphEffect` (Zéphyr) : `{"_": "SylphEffect", "moves": [{"from": [x, y], "to": [x, y], "count": n}, …]}`,
+au plus 10 pas d'une case, joués dans l'ordre ; chaque pas donne un événement `FleetsMoved` dont le
+chemin est la seule case d'arrivée. L'ancien format (des `MoveFleets` avec `FleetStep`, ramassage et
+dépôt) est encore lu, pour les traces figées, et récrit en pas d'une case.
+
 Événements : les types de `core/include/iraklia/events.hpp` (`BidPlaced`, `Recruited`, `FleetsMoved`,
 `AssaultResolved`, `CreatureBought`, `GameWon`…), chacune avec son nom dans `_`.
 
 État (`update.state`) : les champs de `GameState` sans la carte (demandez-la avec `get_board`).
 Masqué pour chaque joueur : `creature_draw` et `gods_hidden` deviennent des **nombres** de cartes, et
 le champ `gold` des autres joueurs vaut `nil`. Les offrandes, la défausse et les figurines sont publiques.
+
+Chaque joueur de `players` porte aussi `temples_used` (1.0.4) : réductions de Temple qu'il a déjà
+utilisées ce cycle (public : il se déduit des achats et des Temples perdus ; `docs/rules.md` §5,
+Temple). Toujours 0 pour des règles d'avant la 1.0.4, où `turn.temple_discount_used` compte celles du
+tour en cours ; en 1.0.4, `turn.temple_discount_used` reprend la valeur du joueur qui agit.
 
 ## À venir
 

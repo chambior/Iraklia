@@ -84,7 +84,16 @@ int main() {
                 return 1;
             }
             board = std::move(*loaded);
-            seat = static_cast<PlayerId>(message.at("seat").get<int>());
+            // Les règles du salon (variantes, version) ne sont pas dans la carte : `joined.rules`.
+            if (const auto r = message.find("rules"); r != message.end() && r->is_object()) {
+                auto rules = rules_from_json(*r);
+                if (!rules) {
+                    std::cerr << "netbot: règles refusées : " << rules.error() << '\n';
+                    return 1;
+                }
+                board.rules = *rules;
+            }
+            seat =static_cast<PlayerId>(message.at("seat").get<int>());
             const std::string name = message.value("bot", "look");
             bot = make_bot(name);
             if (bot == nullptr) {

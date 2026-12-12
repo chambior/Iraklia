@@ -186,22 +186,40 @@ std::expected<E, std::string> effect_from_json(const Board& board, PlayerId buye
     }
     if (name == "SylphEffect") {
         SylphEffect sylph;
-        for (const json& move : data.at("moves")) {
+        const json& moves = data.at("moves");
+        if (!moves.is_array()) return std::unexpected("déplacements de Sylphe attendus");
+        const auto push = [&](SeaIndex from, SeaIndex to, unsigned count) {
+            if (sylph.moves.size() == sylph.moves.capacity()) return false;
+            sylph.moves.push_back(SylphMove{from, to, static_cast<std::uint8_t>(std::min(count, 255U))});
+            return true;
+        };
+        for (const json& move : moves) {
+            if (!move.contains("steps")) {  // format actuel : un pas d'une case
+                if (!push(sea(move.at("from"), kNoSea), sea(move.at("to"), kNoSea), move.at("count").get<unsigned>())) {
+                    return std::unexpected("trop de déplacements pour Sylphe");
+                }
+                continue;
+            }
+            // Ancien format (traces figées) : un groupe qui suit un chemin en ramassant et en laissant des
+            // navires. Il se récrit en pas d'une case ; un cas que l'ancien moteur refusait devient un pas
+            // de 0 navire, que le moteur refuse aussi.
             if (move.at("player").get<PlayerId>() != buyer) return std::unexpected("ces flottes ne sont pas au joueur");
             const json& steps = move.at("steps");
-            const unsigned count = move.at("count").get<unsigned>();
-            if (!steps.is_array() || sylph.legs.size() == sylph.legs.capacity() ||
-                steps.size() + sylph.steps.size() > sylph.steps.capacity() || steps.size() > 15 || count > 15) {
-                return std::unexpected("trop de cases pour Sylphe");
-            }
-            sylph.legs.push_back(SylphLeg::pack(sea(move.at("origin"), kNoSea), static_cast<std::uint8_t>(count),
-                                                static_cast<std::uint8_t>(steps.size())));
+            if (!steps.is_array()) return std::unexpected("trop de cases pour Sylphe");
+            int group = move.at("count").get<int>();
+            SeaIndex position = sea(move.at("origin"), kNoSea);
             for (const json& step : steps) {
-                const unsigned pickup = step.value("pickup", 0U);
-                const unsigned drop = step.value("drop", 0U);
-                if (pickup > 15 || drop > 15) return std::unexpected("trop de flottes ramassées ou laissées");
-                sylph.steps.push_back(SylphStep::pack(sea(step.at("to"), kNoSea), static_cast<std::uint8_t>(pickup),
-                                                      static_cast<std::uint8_t>(drop)));
+                const SeaIndex to = sea(step.at("to"), kNoSea);
+                if (!push(position, to, group < 0 ? 0U : static_cast<unsigned>(group))) {
+                    return std::unexpected("trop de cases pour Sylphe");
+                }
+                if (group <= 0) break;
+                group += step.value("pickup", 0) - step.value("drop", 0);
+                if (group < 0) {  // plus de navires laissés que le groupe n'en a : refusé
+                    sylph.moves[sylph.moves.size() - 1].count = 0;
+                    break;
+                }
+                position = to;
             }
         }
         return E::make(sylph);
@@ -226,8 +244,9 @@ std::expected<Action, std::string> action_from_json(const Board& board, const js
         if (name == "PlaceBid") {
             const auto god = god_from_string(data.at("god").get<std::string>());
             if (!god) return std::unexpected("dieu inconnu");
-            return Action::make(PlaceBid{data.at("player").get<PlayerId>(), *god,
-                                         data.value("amount", std::uint8_t{0})});
+            const long long amount = data.value("amount", 0LL);  // pas d'octet tronqué : 300 n'est pas 44
+            if (amount < 0 || amount > static_cast<long long>(kMaxBid)) return std::unexpected("offrande hors limites");
+            return Action::make(PlaceBid{data.at("player").get<PlayerId>(), *god, static_cast<std::uint8_t>(amount)});
         }
         if (name == "EndTurn") {
             const json& island = data.contains("apollo_island") ? data.at("apollo_island") : json();
@@ -579,17 +598,10 @@ json effect_to_json(const Board& board, PlayerId buyer, const E& effect) {
         }
         case EffectKind::dryad: return {{"_", "DryadEffect"}, {"target", effect.template get<DryadEffect>().target}};
         case EffectKind::sylph: {
-            const auto e = effect.template get<SylphEffect>();
             json moves = json::array();
-            std::size_t next = 0;
-            for (const SylphLeg& leg : e.legs) {
-                json steps = json::array();
-                for (std::size_t i = 0; i < leg.length(); ++i, ++next) {
-                    const SylphStep& step = e.steps[next];
-                    steps.push_back({{"_", "FleetStep"}, {"to", cell_json(board, step.to)},
-                                     {"pickup", step.pickup()}, {"drop", step.drop()}});
-                }
-                moves.push_back(fleet_move_json(board, buyer, leg.origin, leg.count(), std::move(steps)));
+            for (const SylphMove& move : effect.template get<SylphEffect>().moves) {
+                moves.push_back({{"from", cell_json(board, move.from)}, {"to", cell_json(board, move.to)},
+                                 {"count", move.count}});
             }
             return {{"_", "SylphEffect"}, {"moves", moves}};
         }
@@ -710,6 +722,14 @@ json snapshot(const Board& board, const State& state) {
         players.push_back(json::array({p.gold, p.priests, p.philosophers}));
     }
     out["players"] = players;
+    // absent tant qu'aucune réduction de Temple n'a servi ce cycle : les traces figées n'ont pas ce champ
+    json used = json::array();
+    bool any_used = false;
+    for (std::size_t i = 0; i < state.player_count; ++i) {
+        used.push_back(state.players[i].temples_used);
+        any_used = any_used || state.players[i].temples_used != 0;
+    }
+    if (any_used) out["temples_used"] = used;
 
     json owners = json::array(), buildings = json::array(), prosperity = json::array(),
          troops = json::array();
@@ -810,7 +830,7 @@ json state_view(const Board& board, const State& state, PlayerId player) {
     for (PlayerId id = 1; id <= state.player_count; ++id) {
         const PlayerState& p = state.player(id);
         players.push_back({{"_", "PlayerState"}, {"id", id}, {"gold", id == player ? json(p.gold) : json(nullptr)},
-                           {"priests", p.priests}, {"philosophers", p.philosophers}});
+                           {"priests", p.priests}, {"philosophers", p.philosophers}, {"temples_used", p.temples_used}});
     }
     out["players"] = players;
 
@@ -874,8 +894,13 @@ json state_view(const Board& board, const State& state, PlayerId player) {
     }
     out["action_order"] = order;
     out["action_cursor"] = state.action_cursor;
+    // Réductions de Temple déjà utilisées par le joueur qui agit (ce tour, ou ce cycle en 1.0.4).
+    std::uint8_t temples_used = state.turn.temple_discount_used;
+    if (board.rules.temple_once_per_cycle && state.phase == Phase::actions && state.action_cursor < state.action_order.size()) {
+        temples_used = state.player(state.action_order[state.action_cursor].player).temples_used;
+    }
     out["turn"] = {{"_", "TurnState"}, {"recruited", state.turn.recruited},
-                   {"temple_discount_used", state.turn.temple_discount_used}};
+                   {"temple_discount_used", temples_used}};
 
     const Battle& battle = state.battle;
     out["battle"] = battle.kind == BattleKind::none
@@ -955,6 +980,10 @@ std::expected<State, std::string> state_from_snapshot(const Board& board, const 
             s.players[i] = PlayerState{players[i].at(0).get<std::uint16_t>(),
                                        players[i].at(1).get<std::uint8_t>(),
                                        players[i].at(2).get<std::uint8_t>()};
+        }
+        if (const auto used = d.find("temples_used"); used != d.end()) {  // absent : aucune réduction utilisée
+            check(used->size() == board.players, "temples_used : un nombre par joueur");
+            for (std::size_t i = 0; i < used->size(); ++i) s.players[i].temples_used = (*used)[i].get<std::uint8_t>();
         }
         for (const json& e : d.at("island_owner")) s.island_owner[island_id(e.at(0))] = player_id(e.at(1));
         for (const json& e : d.at("buildings")) {
@@ -1039,6 +1068,58 @@ std::expected<State, std::string> state_from_snapshot(const Board& board, const 
     } catch (const json::exception& error) {
         return std::unexpected(std::string("instantané mal formé : ") + error.what());
     }
+}
+
+json rules_to_json(const Rules& rules) {
+    return {{"version", kRulesVersion},
+            {"priests", rules.priests},
+            {"philosophers", rules.philosophers},
+            {"bid_cap", rules.bid_cap},
+            {"chimera_reshuffle", rules.chimera_reshuffle},
+            {"fleet_pickup", rules.fleet_pickup},
+            {"zephyr_jump", rules.zephyr_jump},
+            {"figurines_until_first_turn", rules.figurines_until_first_turn},
+            {"polyphemus_blocks_passage", rules.polyphemus_blocks_passage},
+            {"temple_once_per_cycle", rules.temple_once_per_cycle}};
+}
+
+std::expected<Rules, std::string> rules_from_json(const json& data) {
+    if (!data.is_object()) return std::unexpected(std::string("règles : objet JSON attendu"));
+    Rules rules{};
+    if (const auto v = data.find("version"); v != data.end()) {
+        if (!v->is_string()) return std::unexpected(std::string("règles : version invalide"));
+        const std::string version = v->get<std::string>();
+        if (version == "1.0.0") rules = kRules_1_0_0;
+        else if (version == "1.0.2") rules = kRules_1_0_2;
+        else if (version == "1.0.3") rules = kRules_1_0_3;
+        else if (version != kRulesVersion) return std::unexpected("règles : version inconnue (" + version + ")");
+    }
+    for (const auto& [key, value] : data.items()) {
+        if (key == "version") continue;
+        std::uint8_t* number = key == "priests"        ? &rules.priests
+                               : key == "philosophers" ? &rules.philosophers
+                               : key == "bid_cap"      ? &rules.bid_cap
+                                                       : nullptr;
+        bool* flag = key == "chimera_reshuffle"            ? &rules.chimera_reshuffle
+                     : key == "fleet_pickup"               ? &rules.fleet_pickup
+                     : key == "zephyr_jump"                ? &rules.zephyr_jump
+                     : key == "figurines_until_first_turn" ? &rules.figurines_until_first_turn
+                     : key == "polyphemus_blocks_passage"  ? &rules.polyphemus_blocks_passage
+                     : key == "temple_once_per_cycle"      ? &rules.temple_once_per_cycle
+                                                           : nullptr;
+        if (number != nullptr) {
+            if (!value.is_number_integer() || value.get<long long>() < 0 || value.get<long long>() > 255) {
+                return std::unexpected("règles : " + key + " doit être un entier de 0 à 255");
+            }
+            *number = static_cast<std::uint8_t>(value.get<int>());
+        } else if (flag != nullptr) {
+            if (!value.is_boolean()) return std::unexpected("règles : " + key + " doit valoir true ou false");
+            *flag = value.get<bool>();
+        } else {
+            return std::unexpected("règles : champ inconnu (" + key + ")");
+        }
+    }
+    return rules;
 }
 
 }  // namespace iraklia

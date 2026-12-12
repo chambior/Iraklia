@@ -29,3 +29,7 @@ client/assets/art/
 # Réseau de valeur : environnement et données d entraînement (régénérables)
 nn/.venv/
 nn/data/
+
+# Client : constructions natives et navigateur, lien local vers les illustrations (dépôt à part)
+build-*/
+client/assets/art

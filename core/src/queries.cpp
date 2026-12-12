@@ -27,7 +27,7 @@ std::uint8_t creature_cost(const Board& board, const State& state, PlayerId play
         owned += static_cast<unsigned>(std::ranges::count(state.buildings[island], Building::temple) +
                                        std::ranges::count(state.buildings[island], Building::metropolis));
     }
-    const unsigned used = state.turn.temple_discount_used;
+    const unsigned used = board.rules.temple_once_per_cycle ? state.player(player).temples_used : state.turn.temple_discount_used;
     const unsigned left = owned > used ? owned - used : 0U;
     const unsigned base = kSlotCosts[slot];
     return static_cast<std::uint8_t>(std::max(1U, base > left ? base - left : 0U));

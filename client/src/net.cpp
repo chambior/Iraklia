@@ -12,6 +12,11 @@ Net::~Net() {
 }
 
 void Net::connect(const std::string& url) {
+    // Une seule connexion à la fois : la précédente (même en pleine poignée de main) est arrêtée
+    // avant d'en ouvrir une autre, sinon elle pourrait aboutir et recevoir ce qu'on enverra.
+    ws_.stop();
+    connected_ = false;
+    url_ = url;
     ws_.setUrl(url);
     ws_.setOnMessageCallback([this](const ix::WebSocketMessagePtr& m) {
         using T = ix::WebSocketMessageType;

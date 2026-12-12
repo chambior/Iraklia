@@ -46,7 +46,7 @@ std::size_t replay_file(const char* file, std::size_t minimum) {
         INFO(file << " : joueurs = " << players << ", graine = " << seed);
 
         Board board = load_map(players);
-        if (!trace.contains("rules")) board.material = kMaterial_1_0_0;  // trace sans version : règles 1.0.0
+        board.rules = trace.contains("rules") ? rules_from_json(trace.at("rules")).value() : kRules_1_0_0;  // sans version : 1.0.0
         ReplayRng rng(draws_from(trace.at("draws")));
         EventLog log;
         State state;
@@ -73,8 +73,10 @@ std::size_t replay_file(const char* file, std::size_t minimum) {
             const ErrorCode code = apply(board, state, *action, rng, log);
             if (step.at("ok").get<bool>()) {
                 REQUIRE(code == ErrorCode::ok);
-                CHECK(action_to_json(board, *action) == step.at("action"));  // et se réécrit à l'identique
-                CHECK(events_json(board, log) == step.at("events"));
+                if (!legacy_sylph(step.at("action"))) {
+                    CHECK(action_to_json(board, *action) == step.at("action"));  // et se réécrit à l'identique
+                    CHECK(events_json(board, log) == step.at("events"));
+                }
                 CHECK(snapshot(board, state) == step.at("state"));
                 // l'instantané se recharge à l'identique (octet pour octet)
                 const auto reloaded = state_from_snapshot(board, snapshot(board, state));

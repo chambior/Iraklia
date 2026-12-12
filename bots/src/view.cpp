@@ -154,8 +154,22 @@ std::expected<State, std::string> state_from_view(const Board& board, const json
         s["displaced"] = view.at("displaced");
         s["action_order"] = view.at("action_order");
         s["action_cursor"] = view.at("action_cursor");
+        // Réductions de Temple : par joueur et par cycle depuis la 1.0.4 (players[i].temples_used ; le
+        // compteur du tour reste alors à 0), par tour pour les règles d'avant (turn.temple_discount_used).
         const json& turn = view.at("turn");
-        s["turn"] = json::array({turn.at("recruited"), turn.at("temple_discount_used")});
+        if (board.rules.temple_once_per_cycle) {
+            s["turn"] = json::array({turn.at("recruited"), 0});
+            json used = json::array();
+            bool any = false;
+            for (const json& p : view.at("players")) {
+                const int x = p.value("temples_used", 0);
+                used.push_back(x);
+                any = any || x != 0;
+            }
+            if (any) s["temples_used"] = used;
+        } else {
+            s["turn"] = json::array({turn.at("recruited"), turn.at("temple_discount_used")});
+        }
 
         const json& battle = view.at("battle");
         s["battle"] = battle.is_null()
