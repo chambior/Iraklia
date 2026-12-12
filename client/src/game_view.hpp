@@ -31,7 +31,49 @@ struct BattleInfo {
     std::optional<int> deciding;  // joueur qui doit choisir : retraite ou tenir bon
 };
 
+// Règles de la partie, reçues avec joined et lobby (voir Rules dans core/include/iraklia/board.hpp et
+// docs/rules.md §8). Un serveur d'avant la 1.0.3 n'en envoie pas : ce sont alors les règles 1.0.2.
+struct RoomRules {
+    int priests = 18, philosophers = 17;  // 0 : pas de limite
+    int bid_cap = 0;                      // 0 : pas de plafond
+    bool chimera_reshuffle = true;
+    bool fleet_pickup = true;
+    bool zephyr_jump = false;               // Zéphyr : un seul déplacement jusqu'à 10 cases
+    bool polyphemus_blocks_passage = true;  // le rivage d'un Polyphème ne se traverse pas
+
+    static RoomRules from_json(const nlohmann::json& j) {
+        RoomRules r;
+        if (!j.is_object() || j.empty()) {  // serveur 1.0.2 : offrande plafonnée à 20, rivage traversable
+            r.bid_cap = 20;
+            r.polyphemus_blocks_passage = false;
+            return r;
+        }
+        r.priests = j.value("priests", r.priests);
+        r.philosophers = j.value("philosophers", r.philosophers);
+        r.bid_cap = j.value("bid_cap", r.bid_cap);
+        r.chimera_reshuffle = j.value("chimera_reshuffle", r.chimera_reshuffle);
+        r.fleet_pickup = j.value("fleet_pickup", r.fleet_pickup);
+        r.zephyr_jump = j.value("zephyr_jump", r.zephyr_jump);
+        r.polyphemus_blocks_passage = j.value("polyphemus_blocks_passage", r.polyphemus_blocks_passage);
+        return r;
+    }
+    // Variantes en vigueur, une ligne chacune (rien : règles officielles).
+    std::vector<std::string> variants() const {
+        std::vector<std::string> out;
+        if (bid_cap != 0) out.push_back("offrande plafonnée à " + std::to_string(bid_cap));
+        if (priests != 18 || philosophers != 17)
+            out.push_back("matériel : " + (priests ? std::to_string(priests) : std::string("sans limite de")) + " Prêtres, " +
+                          (philosophers ? std::to_string(philosophers) : std::string("sans limite de")) + " Philosophes");
+        if (zephyr_jump) out.push_back("Zéphyr : un seul déplacement jusqu'à 10 cases");
+        if (!chimera_reshuffle) out.push_back("Chimère sans remélange");
+        if (!fleet_pickup) out.push_back("pas de ramassage de navires");
+        if (!polyphemus_blocks_passage) out.push_back("rivage d'un Polyphème traversable");
+        return out;
+    }
+};
+
 struct GameView {
+    RoomRules rules;  // pas dans l'état envoyé : réglé par le client depuis joined / lobby
     int cycle = 0;
     std::string phase;  // "offerings", "actions" ou "finished"
     std::vector<PlayerInfo> players;

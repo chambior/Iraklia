@@ -11,6 +11,30 @@ les outils).
   autant de navires qu'on veut vers une case de mer voisine, un navire déjà déplacé peut repartir,
   un combat ne peut venir que du dernier pas (règle des joueurs, retenue par l'auteur). Interface
   dédiée : case choisie, cases voisines, nombre de navires, « Annuler le dernier pas ».
+- **Pas de plafond d'offrande** (règle officielle, confirmée par l'auteur) : au-delà de 20, on
+  clique « +10 » une fois par dizaine (« +20 », « +30 »…) puis la case numérotée ; seul ce qu'on peut
+  payer limite la mise.
+- **Polyphème** : son rivage ne se traverse plus (Legendary Edition ; le livret de base n'en parle
+  pas), que ce soit avec Poséidon ou le Zéphyr.
+- **À 2 joueurs**, une figurine d'île (Minotaure, Méduse, Chiron, Polyphème) reste jusqu'au premier
+  tour de son propriétaire au cycle suivant, et non plus jusqu'à son second tour du même cycle
+  (aide de jeu officielle).
+
+### Variantes
+- Au moment de créer un salon (« Connexion » → « Variantes »), on peut choisir : plafond d'offrande
+  (20, 25 ou 10), ancien matériel (16 Prêtres, Philosophes sans limite), Zéphyr en un seul
+  déplacement (tout ou partie d'une flotte, jusqu'à 10 cases), Chimère sans remélange, pas de
+  ramassage de navires, rivage d'un Polyphème traversable. Le salon affiche ses variantes à chacun.
+  Détail : `docs/rules.md` §8.
+
+### Serveur
+- `join` peut porter les règles du salon à sa création ; `joined` et `lobby` les renvoient. Des
+  règles invalides sont refusées. Le journal les note (`join`, `start`) ; une partie d'avant la 1.0.3
+  reprend avec les règles 1.0.2.
+- Une offrande au-delà de 255 est refusée au décodage au lieu d'être tronquée.
+
+### Outils
+- `iraklia-replay` rejoue chaque partie avec les règles notées dans son journal.
 
 ## 1.0.2 — 12/12/2026
 

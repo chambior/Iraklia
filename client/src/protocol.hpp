@@ -23,10 +23,15 @@ struct Join {
     std::string name;
     std::int64_t players = 5;
     std::optional<std::string> token;  // reprise de place après déconnexion
+    std::optional<nlohmann::json> rules;  // règles de la partie, lues seulement à la création du salon
 };
 using Seats = std::vector<std::optional<std::string>>;  // nil = place libre
-struct Joined { std::string room; std::int64_t seat; std::string token; Seats seats; bool started; };
-struct Lobby { std::string room; Seats seats; bool started; };
+// rules : règles complètes du salon (objet vide pour un serveur d'avant la 1.0.3).
+struct Joined {
+    std::string room; std::int64_t seat; std::string token; Seats seats; bool started;
+    nlohmann::json rules = nlohmann::json::object();
+};
+struct Lobby { std::string room; Seats seats; bool started; nlohmann::json rules = nlohmann::json::object(); };
 struct ActionMsg { nlohmann::json action; };  // {"_": "NomDeClasse", ...}
 struct GetState {};
 struct Update { std::vector<nlohmann::json> events; nlohmann::json state; };
@@ -52,14 +57,15 @@ inline std::vector<std::uint8_t> encode(const Message& msg) {
             else if constexpr (std::is_same_v<T, Join>) {
                 j["type"] = "join"; j["room"] = m.room; j["name"] = m.name; j["players"] = m.players;
                 if (m.token) j["token"] = *m.token;
+                if (m.rules) j["rules"] = *m.rules;
             }
             else if constexpr (std::is_same_v<T, Joined>) {
                 j["type"] = "joined"; j["room"] = m.room; j["seat"] = m.seat; j["token"] = m.token;
-                j["seats"] = seats_json(m.seats); j["started"] = m.started;
+                j["seats"] = seats_json(m.seats); j["started"] = m.started; j["rules"] = m.rules;
             }
             else if constexpr (std::is_same_v<T, Lobby>) {
                 j["type"] = "lobby"; j["room"] = m.room; j["seats"] = seats_json(m.seats);
-                j["started"] = m.started;
+                j["started"] = m.started; j["rules"] = m.rules;
             }
             else if constexpr (std::is_same_v<T, ActionMsg>) { j["type"] = "action"; j["action"] = m.action; }
             else if constexpr (std::is_same_v<T, GetState>) { j["type"] = "get_state"; }
@@ -80,6 +86,12 @@ inline Seats parse_seats(const nlohmann::json& a) {
     return seats;
 }
 
+/// Règles d'un message joined ou lobby : objet vide si absentes (serveur d'avant la 1.0.3).
+inline nlohmann::json rules_of(const nlohmann::json& j) {
+    const auto r = j.find("rules");
+    return r != j.end() && r->is_object() ? *r : nlohmann::json::object();
+}
+
 // Retourne nullopt si le message est mal formé (jamais d'exception vers l'appelant).
 inline std::optional<Message> decode(const std::uint8_t* data, std::size_t size) {
     try {
@@ -93,17 +105,18 @@ inline std::optional<Message> decode(const std::uint8_t* data, std::size_t size)
         if (type == "board" && j.at("board").is_object()) return BoardMsg{j.at("board")};
         if (type == "join") {
             Join m{j.at("room").get<std::string>(), j.value("name", std::string{}),
-                   j.value("players", std::int64_t{5}), std::nullopt};
+                   j.value("players", std::int64_t{5}), std::nullopt, std::nullopt};
             if (j.contains("token")) m.token = j.at("token").get<std::string>();
+            if (j.contains("rules") && j.at("rules").is_object()) m.rules = j.at("rules");
             return m;
         }
         if (type == "joined" && j.at("seats").is_array())
             return Joined{j.at("room").get<std::string>(), j.at("seat").get<std::int64_t>(),
                           j.at("token").get<std::string>(), parse_seats(j.at("seats")),
-                          j.at("started").get<bool>()};
+                          j.at("started").get<bool>(), rules_of(j)};
         if (type == "lobby" && j.at("seats").is_array())
             return Lobby{j.at("room").get<std::string>(), parse_seats(j.at("seats")),
-                         j.at("started").get<bool>()};
+                         j.at("started").get<bool>(), rules_of(j)};
         if (type == "action" && j.at("action").is_object()) return ActionMsg{j.at("action")};
         if (type == "get_state") return GetState{};
         if (type == "update" && j.at("events").is_array() && j.at("state").is_object())

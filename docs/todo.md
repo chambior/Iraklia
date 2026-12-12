@@ -43,12 +43,10 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
       (île d'abord, puis bâtiments en double).
 - [x] **1.0.3 — Intégrer la branche Zéphyr** (`sylph-new-rules`, 8a0e566) : fusionnée dans `dev`.
       Reste : essai à la main dans une vraie partie.
-- [ ] **1.0.3 — Retirer le plafond de mise** (décision de l'auteur). Règle officielle : aucun
-      plafond (au-delà de 10, marqueur sur la case 10+ ; seule la capacité à payer limite), y compris
-      à 2 joueurs (confirmé par Bruno Cathala sur Tric Trac, 2010). Par défaut : sans plafond ;
-      variantes : plafond 20 (moteur actuel, `docs/rules.md` §4), 25 (Legendary Edition), 10 à 2
-      joueurs (règle maison). À revoir : moteur, protocole, client (`bid_refusal` dans
-      `client/src/track_view.cpp` refuse au-delà de 20), bots.
+- [x] **1.0.3 — Variantes et plafond de mise** : pas de plafond par défaut (règle officielle) ;
+      variantes de salon (`docs/rules.md` §8) : plafond 20 / 25 / 10, matériel 1.0.0, Zéphyr en un
+      seul déplacement, Chimère sans remélange, sans ramassage, rivage d'un Polyphème traversable.
+      Reste : essai à la main dans une vraie partie (piste au-delà de 20, Zéphyr en un déplacement).
 - [ ] **1.0.3 — Toasts animés** : les annonces (vol du Griffon, etc.) et les notifications passent
       dans un système de toasts avec du mouvement, au lieu de fenêtres à fermer.
 - [ ] **Gel du client** : un clic droit fait pendant un Alt+Tab fige le client jusqu'au prochain

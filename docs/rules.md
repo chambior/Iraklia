@@ -61,7 +61,8 @@ n'accorde ses faveurs qu'à la plus haute mise.
   pion et doit **immédiatement** miser sur un **autre** dieu, ce qui peut en déloger un troisième,
   etc. Toute la chaîne se résout avant que le joueur suivant ne joue.
 - Mise > 10 : marqueur territoire sur « +10 », le pion Offrande donne l'excédent (13 = +10 et 3).
-  La mise maximale est donc 20.
+  **Pas de mise maximale** (règle officielle, confirmée par l'auteur) : au-delà de 20, le marqueur
+  compte autant de dizaines qu'il faut (35 = +30 et 5). Un plafond est une variante (§8).
 - **Apollon est gratuit** et plusieurs joueurs peuvent le prendre (case 1, puis 2, etc.).
 - Il est **interdit de miser plus que ce qu'on peut payer** (ce serait vérifiable à la fin).
 - Quand tout le monde est placé, chacun paie sa mise, **diminuée de 1 PO par Prêtre**, sans jamais
@@ -216,8 +217,11 @@ défaussées, figurines retirées. Le Kraken fait exception (voir plus bas).
 | **Polyphème** | Les flottes adjacentes à l'île sont repoussées d'une case, aucune flotte ne peut y accoster. Le joueur qui l'a joué les déplace dans l'ordre et la direction de son choix ; deux flottes de couleurs différentes ne partagent pas une case ; un déplacement impossible détruit la flotte. |
 | **Kraken** | Se pose sur une case de mer : les flottes présentes sont détruites (pions rendus). Pour chaque PO de plus, il avance d'une case en détruisant les flottes rencontrées. Il reste ensuite sur sa case, interdite à toute flotte jusqu'à ce qu'on le rejoue ; le joueur suivant qui l'appelle peut le faire replonger et réapparaître où il veut. |
 
-Dans le moteur (`figurines.py`) : une figurine d'île quitte le plateau au **début du prochain tour
-de son propriétaire** (carte défaussée). Interprétations retenues, à vérifier au jeu physique :
+Dans le moteur (`core/src/engine.cpp`, `end_turn`) : une figurine d'île quitte le plateau au **début
+du prochain tour de son propriétaire** (carte défaussée). **À 2 joueurs**, où l'on joue deux fois par
+cycle, c'est son **premier tour du cycle suivant** (aide de jeu officielle) : son second tour du même
+cycle ne la retire pas. Les règles 1.0.2 et avant la retiraient à chaque tour de son propriétaire
+(gardé pour rejouer les anciennes parties : `Rules::figurines_until_first_turn`). Interprétations retenues, à vérifier au jeu physique :
 - **Minotaure** : 2 troupes de défense pour son propriétaire sur l'île, même sans troupe ; on perd
   d'abord les vraies troupes, puis le Minotaure d'un seul coup ; le défenseur ne bat pas en retraite.
 - **Méduse** : les troupes de l'île ne peuvent ni partir ni battre en retraite ; on peut débarquer.
@@ -225,8 +229,9 @@ de son propriétaire** (carte défaussée). Interprétations retenues, à vérif
 - **Polyphème** : aucune flotte ne s'arrête sur une case voisine de l'île (déplacement, dépôt,
   recrutement) ni ne la **traverse** (Legendary Edition : « No Fleet may occupy or move through these
   Sea Areas » ; le livret de base dit seulement « no fleet can land » et ne parle pas de traversée).
-  Variante : traverser sans s'arrêter (lecture littérale de la base, règles 1.0.2 et avant). Les flottes repoussées vont sur une case voisine hors du rivage ; une
-  case occupée par une autre couleur est exclue ; destruction seulement si aucune case ne convient.
+  Variante : traverser sans s'arrêter (lecture littérale de la base, règles 1.0.2 et avant). Les
+  flottes repoussées vont sur une case voisine hors du rivage ; une case occupée par une autre
+  couleur est exclue ; destruction seulement si aucune case ne convient.
 - **Kraken** : 1 PO par case d'avance en plus du prix ; il détruit aussi vos propres flottes ;
   la case qu'il occupe est interdite d'entrée à toute flotte.
 
@@ -275,16 +280,29 @@ Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`,
   payée (interprétation, à confirmer au jeu physique).
 - **Plateaux 2/3/4 joueurs** : reconstitués d'après les plans du livret (voir `docs/board.md`).
 
-## 8. Variantes à prévoir
+## 8. Variantes
 
-Options de salon, hors règles officielles, à ajouter plus tard :
-- **Sans remélange par la Chimère** : la carte prise dans la défausse et la Chimère y retournent ;
-  la pioche n'est remélangée avec la défausse que lorsqu'elle est vide.
-- **Sans ramassage de navires** : en route, une flotte peut laisser des navires mais pas en
-  ramasser (`FleetStep.drop` seul).
-- **Zéphyr** : la règle retenue (10 pas d'une case, §7) est celle des joueurs, pas une règle écrite
-  du livret. Variantes possibles ensuite (par exemple l'ancienne lecture : des déplacements de
-  flottes comme avec Poséidon).
+Choisies à la création d'un salon (panneau « Connexion », « Variantes ») ; le salon les annonce à
+chaque joueur et le journal de partie les note. Ce sont, pour l'essentiel, les règles que nous avons
+lues autrement au fil des versions. Dans le code : `Rules` (`core/include/iraklia/board.hpp`), en JSON
+par `rules_to_json` / `rules_from_json` (`"version"` : `"1.0.3"`, ou `"1.0.0"` / `"1.0.2"` pour les
+règles de ces versions ; champ inconnu ou valeur hors bornes : refusé).
+
+| Variante | Champ JSON | Par défaut (officiel) | Variante |
+|---|---|---|---|
+| Plafond d'offrande | `bid_cap` | `0` : aucun | `20` (nos versions 1.0.0 à 1.0.2), `25` (Legendary Edition), `10` (règle maison à 2 joueurs) |
+| Matériel | `priests`, `philosophers` | `18`, `17` (édition de l'auteur) | `16`, `0` = sans limite (1.0.0) |
+| Zéphyr en un seul déplacement | `zephyr_jump` | `false` : 10 pas d'une case (§7) | tout ou partie d'une flotte, un seul déplacement jusqu'à 10 cases ; chemin le plus court vérifié par le moteur (ni Kraken, ni flotte adverse traversée, ni rivage d'un Polyphème ; finir sur une flotte adverse ouvre un combat) |
+| Remélange par la Chimère | `chimera_reshuffle` | `true` | `false` : la carte copiée et la Chimère vont à la défausse ; la pioche n'est remélangée que vide |
+| Ramassage de navires | `fleet_pickup` | `true` | `false` : en route, une flotte peut laisser des navires, pas en ramasser |
+| Rivage d'un Polyphème | `polyphemus_blocks_passage` | `true` : infranchissable (Legendary Edition) | `false` : on le traverse sans s'y arrêter (lecture littérale de la base ; 1.0.2 et avant) |
+
+Correction de règle, pas une variante : `figurines_until_first_turn` (figurines à 2 joueurs, §6),
+réglée seulement par la version des règles pour rejouer les anciennes parties.
+
+Restent tranchés sans variante, faute de texte qui les remette en cause (§7) : le minimum de 1 PO par
+offrande à 2 joueurs avec les Prêtres, deux pions sur Apollon à 2 joueurs, la retraite interdite sous
+la Méduse, le Kraken qui détruit aussi nos propres flottes.
 
 ## 9. Pour les extensions
 

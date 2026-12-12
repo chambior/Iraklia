@@ -304,6 +304,22 @@ int main(int argc, char** argv) {
     }
     int frames_since_my_turn = 0;
     std::optional<std::string> join_token;
+    // Variantes choisies pour un nouveau salon (ignorées si le salon existe déjà ; docs/rules.md §8).
+    int pick_bid_cap = 0;  // 0 : aucun plafond, 1 : 20, 2 : 25, 3 : 10
+    bool pick_old_material = false, pick_zephyr_jump = false, pick_no_reshuffle = false;
+    bool pick_no_pickup = false, pick_polyphemus_passage = false;
+    const auto chosen_rules = [&] {
+        nlohmann::json r = nlohmann::json::object();
+        static constexpr int kCaps[] = {0, 20, 25, 10};
+        if (pick_bid_cap != 0) r["bid_cap"] = kCaps[pick_bid_cap];
+        if (pick_old_material) { r["priests"] = 16; r["philosophers"] = 0; }
+        if (pick_zephyr_jump) r["zephyr_jump"] = true;
+        if (pick_no_reshuffle) r["chimera_reshuffle"] = false;
+        if (pick_no_pickup) r["fleet_pickup"] = false;
+        if (pick_polyphemus_passage) r["polyphemus_blocks_passage"] = false;
+        return r;
+    };
+    iraklia::RoomRules room_rules;  // règles du salon rejoint (joined / lobby)
 
     int seat = 0;
     iraklia::protocol::Seats seats;
@@ -483,6 +499,7 @@ int main(int argc, char** argv) {
     auto my_bid = [&] { return view && view->phase == "offerings" && view->bidder() == seat; };
     std::optional<iraklia::TrackHit> track_hover;
     std::optional<std::string> plus10_god;  // dieu dont la case « +10 » est armée
+    int plus_tens = 1;                      // nombre de dizaines armées (un clic de plus sur « +10 » : +10)
     auto send_action = [&](const json& a) {
         say("-> " + a.dump());
         awaiting_reply = true;
@@ -585,9 +602,29 @@ int main(int argc, char** argv) {
         }
         return out;
     };
-    // Plus de pas possible : les 10 sont prévus, ou le dernier ouvre un combat.
+    // Cases qu'aucune flotte ne traverse : le Kraken et, sauf variante, le rivage d'un Polyphème.
+    const auto fleet_walls = [&](const iraklia::GameView& gv) {
+        std::set<iraklia::Hex> walls;
+        if (gv.kraken) walls.insert(*gv.kraken);
+        if (board && gv.rules.polyphemus_blocks_passage) {
+            std::set<int> poly;
+            for (const auto& f : gv.figurines) if (f.creature == "polyphemus") poly.insert(f.island);
+            walls.merge(iraklia::sea_shore(*board, poly));
+        }
+        return walls;
+    };
+    // Variante du Zéphyr en un seul déplacement : cases atteignables depuis la case choisie, à 10 cases
+    // au plus (plus court chemin ; une flotte adverse arrête le mouvement, on l'attaque).
+    auto zephyr_jump_reach = [&]() {
+        std::map<iraklia::Hex, iraklia::Path> out;
+        if (!view || !board || !pending.zep_sel) return out;
+        std::set<iraklia::Hex> enemies;
+        for (const auto& [pos, f] : view->fleets) if (f.first != seat && f.second > 0) enemies.insert(pos);
+        return iraklia::reachable_in(*board, *pending.zep_sel, 10, enemies, fleet_walls(*view));
+    };
+    // Plus de pas possible : les 10 sont prévus (variante : le déplacement est prévu), ou le dernier ouvre un combat.
     auto zephyr_closed = [&]() {
-        if (pending.zep_hops.size() >= 10) return true;
+        if (pending.zep_hops.size() >= (view && view->rules.zephyr_jump ? 1U : 10U)) return true;
         if (pending.zep_hops.empty() || !view) return false;
         const auto f = view->fleets.find(pending.zep_hops.back().to);
         return f != view->fleets.end() && f->second.first != seat && f->second.second > 0;
@@ -730,9 +767,19 @@ int main(int argc, char** argv) {
             const auto fleets = zephyr_fleets();
             const auto here = fleets.find(h);
             const bool mine = here != fleets.end() && here->second.first == seat && here->second.second > 0;
-            if (zephyr_closed()) say("Zéphyr : les 10 pas sont prévus, ou un combat clôt le déplacement. Appelez ou annulez le dernier pas.");
+            if (view->rules.zephyr_jump) {  // variante : un seul déplacement, jusqu'à 10 cases
+                if (zephyr_closed()) say("Zéphyr : le déplacement est prévu. Appelez le Zéphyr ou annulez le déplacement.");
+                else if (pending.zep_sel && h == *pending.zep_sel) pending.zep_sel.reset();
+                else if (pending.zep_sel && zephyr_jump_reach().count(h)) {
+                    const auto from = fleets.find(*pending.zep_sel);
+                    const int have = from == fleets.end() ? 0 : from->second.second;
+                    pending.zep_hops.push_back({*pending.zep_sel, h, std::clamp(pending.zep_count, 1, std::max(1, have))});
+                } else if (mine) { pending.zep_sel = h; pending.zep_count = here->second.second; }
+                else say(pending.zep_sel ? "Zéphyr : cette case est hors de portée (10 cases, sans traverser d'adversaire, de Kraken ni de rivage interdit)."
+                                         : "Zéphyr : cliquez une case où vous avez des navires.");
+            } else if (zephyr_closed()) say("Zéphyr : les 10 pas sont prévus, ou un combat clôt le déplacement. Appelez ou annulez le dernier pas.");
             else if (pending.zep_sel && h != *pending.zep_sel && sea_adjacent(*pending.zep_sel, h)) {
-                if (view->kraken && *view->kraken == h) say("Zéphyr : le Kraken barre cette case.");
+                if (fleet_walls(*view).count(h)) say("Zéphyr : case interdite (Kraken, ou rivage d'un Polyphème).");
                 else {
                     const auto from = fleets.find(*pending.zep_sel);
                     const int have = from == fleets.end() ? 0 : from->second.second;
@@ -794,13 +841,21 @@ int main(int argc, char** argv) {
                 if (const auto hit = iraklia::track_hit(*view, track_area(), sf::Vector2f(click->position))) {
                     if (!my_bid()) say("Ce n'est pas à vous de miser.");
                     else if (hit->plus10) {
-                        if (plus10_god == hit->god) plus10_god.reset();
-                        else if (iraklia::plus10_available(*view, seat, hit->god)) plus10_god = hit->god;
-                        else say("La case +10 n'est pas utilisable ici (il faut pouvoir payer 11 ou plus).");
+                        // chaque clic ajoute une dizaine tant qu'elle est jouable ; sinon on désarme
+                        const bool again = plus10_god == hit->god;
+                        const int tens = again ? plus_tens + 1 : 1;
+                        if (iraklia::plus10_available(*view, seat, hit->god, tens)) {
+                            plus10_god = hit->god;
+                            plus_tens = tens;
+                        } else if (again) {
+                            plus10_god.reset();
+                        } else {
+                            say("La case +10 n'est pas utilisable ici (il faut pouvoir payer 11 ou plus).");
+                        }
                     }
                     else {
                         const bool armed = plus10_god && *plus10_god == hit->god;
-                        const int amount = hit->god == "apollo" ? 0 : iraklia::bid_amount(hit->amount, armed);
+                        const int amount = hit->god == "apollo" ? 0 : iraklia::bid_amount(hit->amount, armed ? plus_tens : 0);
                         if (const auto why = iraklia::bid_refusal(*view, seat, hit->god, amount)) say(*why);
                         else send_action(act::place_bid(seat, hit->god, amount));
                         plus10_god.reset();
@@ -857,9 +912,9 @@ int main(int argc, char** argv) {
         fleet_reach.clear();
         troop_reach.clear();
         if (board && view && fleet_origin) {
-            std::set<iraklia::Hex> enemies, blocked;
+            std::set<iraklia::Hex> enemies;
             for (const auto& [pos, f] : view->fleets) if (f.first != seat) enemies.insert(pos);
-            if (view->kraken) blocked.insert(*view->kraken);
+            const std::set<iraklia::Hex> blocked = fleet_walls(*view);
             fleet_reach = iraklia::reachable_in(*board, *fleet_origin, 3, enemies, blocked);
         }
         if (board && view && troop_origin) {
@@ -884,11 +939,12 @@ int main(int argc, char** argv) {
                         say("jeton de place non envoyé : ce n'est pas le serveur de votre place (" + saved.url + ")");
                         continue;
                     }
-                    net.send(proto::Join{room, name, players, join_token});
+                    net.send(proto::Join{room, name, players, join_token, chosen_rules()});
                 }
                 continue;
             }
             if (const auto* j = std::get_if<proto::Joined>(&*e.msg)) {
+                room_rules = iraklia::RoomRules::from_json(j->rules);
                 in_room = true; seat = static_cast<int>(j->seat); std::snprintf(raw, sizeof raw, "{\"_\": \"EndTurn\", \"player\": %d}", seat); seats = j->seats; started = j->started;
                 session_token = j->token;
                 players = static_cast<int>(j->seats.size());
@@ -902,11 +958,14 @@ int main(int argc, char** argv) {
                 net.send(proto::GetBoard{players});
             } else if (const auto* l = std::get_if<proto::Lobby>(&*e.msg)) {
                 seats = l->seats; started = l->started;
+                room_rules = iraklia::RoomRules::from_json(l->rules);
+                if (view) view->rules = room_rules;
             } else if (const auto* b = std::get_if<proto::BoardMsg>(&*e.msg)) {
                 try { board = iraklia::board_from_json(b->board); refit(); } catch (const std::exception& ex) { say(ex.what()); }
             } else if (const auto* u = std::get_if<proto::Update>(&*e.msg)) {
                 try {
                     view = iraklia::game_view_from_json(u->state);
+                    view->rules = room_rules;
                     started = true;
                     for (const auto& ev : u->events) {
                         if (logfile) logfile << ev.dump() << '\n';
@@ -979,9 +1038,24 @@ int main(int argc, char** argv) {
             ImGui::SetNextItemWidth(80);
             ImGui::InputInt("Places", &players);
             players = std::clamp(players, 2, 5);
+            if (ImGui::TreeNode("Variantes")) {
+                ImGui::TextDisabled("Pour un nouveau salon : un salon existant garde les siennes.");
+                ImGui::SetNextItemWidth(170);
+                ImGui::Combo("Plafond d'offrande", &pick_bid_cap, "aucun (officiel)\0" "20\0" "25 (Legendary)\0" "10 (2 joueurs)\0");
+                ImGui::Checkbox("16 Prêtres, Philosophes sans limite", &pick_old_material);
+                ImGui::Checkbox("Zéphyr : un seul déplacement (10 cases)", &pick_zephyr_jump);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Tout ou partie d'une flotte, en un seul déplacement jusqu'à 10 cases,\n"
+                                      "au lieu de 10 pas d'une case partagés entre les flottes.");
+                ImGui::Checkbox("Chimère sans remélange", &pick_no_reshuffle);
+                ImGui::Checkbox("Pas de ramassage de navires", &pick_no_pickup);
+                ImGui::Checkbox("Rivage d'un Polyphème traversable", &pick_polyphemus_passage);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("On le traverse sans s'y arrêter (lecture littérale du livret de base).");
+                ImGui::TreePop();
+            }
             if (ImGui::Button("Rejoindre")) {
                 join_token.reset();
-                if (net.connected() && net.url() == url) net.send(proto::Join{room, name, players, std::nullopt});
+                if (net.connected() && net.url() == url) net.send(proto::Join{room, name, players, std::nullopt, chosen_rules()});
                 else { join_when_connected = true; net.connect(url); }
             }
             // Reprendre vise toujours le serveur de la session (quel que soit le champ « Serveur », qu'un
@@ -992,7 +1066,7 @@ int main(int argc, char** argv) {
                     join_token = saved.token;
                     std::snprintf(url, sizeof url, "%s", saved.url.c_str());
                     std::snprintf(room, sizeof room, "%s", saved.room.c_str());
-                    if (net.connected() && net.url() == saved.url) net.send(proto::Join{room, name, players, join_token});
+                    if (net.connected() && net.url() == saved.url) net.send(proto::Join{room, name, players, join_token, chosen_rules()});
                     else { join_when_connected = true; net.connect(saved.url); }
                 }
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("Salon « %s » sur %s", saved.room.c_str(), saved.url.c_str());
@@ -1004,6 +1078,12 @@ int main(int argc, char** argv) {
                     ImGui::TextColored(imcolor(static_cast<int>(i) + 1), "%zu. %s", i + 1,
                                        seats[i] ? seats[i]->c_str() : "(libre)");
                 if (!started) ImGui::TextUnformatted("En attente des autres joueurs…");
+                const auto variants = room_rules.variants();
+                if (variants.empty()) ImGui::TextDisabled("Règles officielles");
+                else {
+                    ImGui::TextUnformatted("Variantes :");
+                    for (const auto& v : variants) ImGui::BulletText("%s", v.c_str());
+                }
             }
         }
         if (view) {
@@ -1596,6 +1676,26 @@ int main(int argc, char** argv) {
                 const int sold = static_cast<int>(fl.size() + tr.size()) + pending.sph_priests + pending.sph_philos;
                 ImGui::Text("Total : %d unité(s) = %d PO", sold, 2 * sold);
                 if (sold > 0 && ImGui::Button("Revendre")) buy(act::sphinx_effect(fl, tr, pending.sph_priests, pending.sph_philos));
+            } else if (id == "sylph" && view && view->rules.zephyr_jump) {  // variante : un seul déplacement
+                ImGui::TextWrapped("Un seul déplacement : tout ou partie d'une flotte, jusqu'à 10 cases. Cliquez une case où vous avez "
+                                   "des navires, puis la case d'arrivée (en jaune ; en rouge, un adversaire à attaquer).");
+                if (pending.zep_sel && pending.zep_hops.empty()) {
+                    const auto fleets = zephyr_fleets();
+                    const auto f = fleets.find(*pending.zep_sel);
+                    const int have = f == fleets.end() ? 0 : f->second.second;
+                    ImGui::Text("Case (%d,%d) : %d navire(s)", pending.zep_sel->x, pending.zep_sel->y, have);
+                    ImGui::SetNextItemWidth(110);
+                    ImGui::InputInt("Navires emmenés", &pending.zep_count);
+                    pending.zep_count = std::clamp(pending.zep_count, 1, std::max(1, have));
+                }
+                if (!pending.zep_hops.empty()) {
+                    const auto& hp = pending.zep_hops.front();
+                    ImGui::BulletText("%d navire(s) (%d,%d) -> (%d,%d)", hp.count, hp.from.x, hp.from.y, hp.to.x, hp.to.y);
+                    if (ImGui::Button("Annuler le déplacement")) {
+                        pending.zep_count = hp.count;
+                        pending.zep_hops.clear();
+                    } else if (ImGui::Button("Appeler le Zéphyr")) buy(act::sylph_effect(pending.zep_hops));
+                }
             } else if (id == "sylph") {
                 const int left = 10 - static_cast<int>(pending.zep_hops.size());
                 ImGui::Text("Pas restants : %d / 10", left);
@@ -1738,9 +1838,9 @@ int main(int argc, char** argv) {
                 else if (god == "poseidon" && session.active) {  // déplacement avancé en cours : seulement « Avancer ici »
                     bool offered = false;
                     if (!isl && session.steps.size() < 3) {
-                        std::set<iraklia::Hex> enemies, blocked;
+                        std::set<iraklia::Hex> enemies;
                         for (const auto& [pos, f] : v.fleets) if (f.first != seat) enemies.insert(pos);
-                        if (v.kraken) blocked.insert(*v.kraken);
+                        const std::set<iraklia::Hex> blocked = fleet_walls(v);
                         offered = iraklia::reachable_in(*board, session.pos, 1, enemies, blocked).count(*ctx_hex) > 0;
                         if (offered && item("Avancer ici")) {
                             session.steps.push_back({*ctx_hex, 0, 0});
@@ -2000,11 +2100,18 @@ int main(int argc, char** argv) {
                     if (now != view->fleets.end() && now->second == fl) continue;
                     if (fl.second > 0) glow(cell, sf::Color(120, 255, 140, 200), 0.25f);
                 }
-                if (pending.zep_sel && !zephyr_closed()) {
+                if (pending.zep_sel && !zephyr_closed() && view->rules.zephyr_jump) {  // variante : toute la portée
+                    glow(*pending.zep_sel, sf::Color(255, 255, 255, 150), 0.55f);
+                    for (const auto& [n, path] : zephyr_jump_reach()) {
+                        const auto f = fleets.find(n);
+                        const bool enemy = f != fleets.end() && f->second.first != seat && f->second.second > 0;
+                        glow(n, enemy ? sf::Color(255, 80, 60, 150) : sf::Color(255, 230, 80, 110), 0.45f);
+                    }
+                } else if (pending.zep_sel && !zephyr_closed()) {
                     glow(*pending.zep_sel, sf::Color(255, 255, 255, 150), 0.55f);
                     for (int i = 0; i < 6; ++i) {
                         const iraklia::Hex n{pending.zep_sel->x + kNx[i], pending.zep_sel->y + kNy[i]};
-                        if (!sea_adjacent(*pending.zep_sel, n) || (view->kraken && *view->kraken == n)) continue;
+                        if (!sea_adjacent(*pending.zep_sel, n) || fleet_walls(*view).count(n)) continue;
                         const auto f = fleets.find(n);
                         const bool enemy = f != fleets.end() && f->second.first != seat && f->second.second > 0;
                         glow(n, enemy ? sf::Color(255, 80, 60, 150) : sf::Color(255, 230, 80, 110), 0.45f);
@@ -2165,9 +2272,9 @@ int main(int argc, char** argv) {
                 glow(session.origin, sf::Color(255, 255, 255, 120), 0.5f);
                 for (const auto& st : session.steps) glow(st.to, sf::Color(120, 255, 140, 170), st.to == session.pos ? 0.5f : 0.3f);
                 if (view && session.steps.size() < 3) {  // cases où l'on peut avancer
-                    std::set<iraklia::Hex> enemies, blocked;
+                    std::set<iraklia::Hex> enemies;
                     for (const auto& [pos, f] : view->fleets) if (f.first != seat) enemies.insert(pos);
-                    if (view->kraken) blocked.insert(*view->kraken);
+                    const std::set<iraklia::Hex> blocked = fleet_walls(*view);
                     for (const auto& [cell, path] : iraklia::reachable_in(*board, session.pos, 1, enemies, blocked))
                         glow(cell, sf::Color(255, 230, 80, 140), 0.4f);
                 }
@@ -2224,7 +2331,7 @@ int main(int argc, char** argv) {
         }
         if (view) {
             iraklia::draw_track(window, *view, seat, track_area(), have_font ? &font : nullptr, my_bid(), track_hover, plus10_god, creature_hover,
-                                board ? std::optional<int>(iraklia::income(*board, *view, seat)) : std::nullopt);
+                                board ? std::optional<int>(iraklia::income(*board, *view, seat)) : std::nullopt, plus_tens);
         }
         // --- Bouton « Fin de tour » : bandeau sous le plateau, avec confirmation ------------------------
         const bool can_end_turn = view && view->phase == "actions" && view->actor() == seat && !view->pending_metropolis && !(view->battle && view->battle->deciding);

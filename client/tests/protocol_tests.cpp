@@ -93,6 +93,17 @@ int main() {
               joined.seats[1] == "bob");
         const auto lobby = std::get<Lobby>(roundtrip(Lobby{"r", {"a", std::nullopt, "c"}, false}));
         CHECK(lobby.room == "r" && !lobby.started && lobby.seats.size() == 3 && !lobby.seats[1]);
+        CHECK(lobby.rules.is_object() && lobby.rules.empty());  // serveur d'avant la 1.0.3 : pas de règles
+        // Règles de la partie : envoyées avec join, renvoyées par joined et lobby.
+        const auto rjoin = std::get<Join>(roundtrip(Join{"r", "ana", 2, std::nullopt, nlohmann::json{{"bid_cap", 10}}}));
+        CHECK(rjoin.rules && rjoin.rules->at("bid_cap") == 10);
+        CHECK(!std::get<Join>(roundtrip(Join{"r", "ana", 2, std::nullopt, std::nullopt})).rules);
+        Joined with_rules{"r", 1, "t", {"ana"}, false};
+        with_rules.rules = {{"version", "1.0.3"}, {"zephyr_jump", true}};
+        CHECK(std::get<Joined>(roundtrip(with_rules)).rules.at("zephyr_jump") == true);
+        Lobby lobby_rules{"r", {"ana"}, false};
+        lobby_rules.rules = {{"bid_cap", 25}};
+        CHECK(std::get<Lobby>(roundtrip(lobby_rules)).rules.at("bid_cap") == 25);
         const auto up = std::get<Update>(roundtrip(Update{{{{"_", "X"}}, {{"_", "Y"}}}, {{"cycle", 2}}}));
         CHECK(up.events.size() == 2 && up.events[1].at("_") == "Y" && up.state.at("cycle") == 2);
         CHECK(std::holds_alternative<GetState>(roundtrip(GetState{})));
