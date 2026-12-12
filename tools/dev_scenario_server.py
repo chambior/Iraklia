@@ -76,8 +76,12 @@ def replay_log(path: str, upto: int) -> tuple[int, int, list[dict[str, Any]]]:
             entry = json.loads(line)
             if entry.get("kind") == "start":
                 seed, players = int(entry["seed"]), int(entry["players"])
-            elif "a" in entry and int(entry["s"]) <= upto:
-                actions.append(entry["a"])
+            elif "a" in entry:  # format compact des journaux déployés
+                if int(entry["s"]) <= upto:
+                    actions.append(entry["a"])
+            # format de docs/game-logs.md (lignes "rejected" ignorées)
+            elif entry.get("kind") == "action" and int(entry.get("seq", 0)) <= upto:
+                actions.append(entry["action"])
     if not players:
         sys.exit(f"{path} : pas de ligne start")
     return seed, players, actions

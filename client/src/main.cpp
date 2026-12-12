@@ -956,7 +956,7 @@ int main(int argc, char** argv) {
             const auto& v = *view;
             if (ImGui::CollapsingHeader("Actions", ImGuiTreeNodeFlags_DefaultOpen)) {
                 const bool bid_turn = v.phase == "offerings" && v.bidder() == seat;
-                const bool my_turn = v.phase == "actions" && v.actor() == seat;
+                const bool my_turn = v.phase == "actions" && v.actor() == seat && !v.pending_metropolis;
                 if (sel_hex) {
                     ImGui::Text("Sélection : (%d, %d)%s", sel_hex->x, sel_hex->y, sel_island ? (", île " + std::to_string(sel_island)).c_str() : " - mer");
                     if (const auto f = v.fleets.find(*sel_hex); f != v.fleets.end())
@@ -1585,7 +1585,7 @@ int main(int argc, char** argv) {
             else {
                 const std::string id = *view->creature_track[static_cast<std::size_t>(creature_ctx_slot)];
                 const auto god = view->acting_god().value_or("");
-                const bool my_turn_now = view->phase == "actions" && view->actor() == seat && !(view->battle && view->battle->deciding);
+                const bool my_turn_now = view->phase == "actions" && view->actor() == seat && !view->pending_metropolis && !(view->battle && view->battle->deciding);
                 const int price = creature_price(creature_ctx_slot);
                 const bool can_call = my_turn_now && god != "apollo" && me && me->gold && *me->gold >= price && creature_supported(id);
                 const std::string label = "Appeler " + iraklia::creature_name(id) + " (" + std::to_string(price) + " PO)" + (creature_supported(id) ? "" : " - pas encore dans l'interface");
@@ -1639,7 +1639,7 @@ int main(int argc, char** argv) {
                 const auto& v = *view;
                 const auto* tile = board->tile_at(*ctx_hex);
                 const int isl = tile && tile->land ? tile->island : 0;
-                const bool my_turn = v.phase == "actions" && v.actor() == seat && !(v.battle && v.battle->deciding);
+                const bool my_turn = v.phase == "actions" && v.actor() == seat && !v.pending_metropolis && !(v.battle && v.battle->deciding);
                 const std::string god = v.acting_god().value_or("");
                 if (isl) ImGui::Text("Île %d (%d, %d)", isl, ctx_hex->x, ctx_hex->y);
                 else ImGui::Text("Mer (%d, %d)", ctx_hex->x, ctx_hex->y);
@@ -2148,7 +2148,7 @@ int main(int argc, char** argv) {
                                 board ? std::optional<int>(iraklia::income(*board, *view, seat)) : std::nullopt);
         }
         // --- Bouton « Fin de tour » : bandeau sous le plateau, avec confirmation ------------------------
-        const bool can_end_turn = view && view->phase == "actions" && view->actor() == seat && !(view->battle && view->battle->deciding);
+        const bool can_end_turn = view && view->phase == "actions" && view->actor() == seat && !view->pending_metropolis && !(view->battle && view->battle->deciding);
         auto first_apollo = [&] {
             return view && view->acting_god() == std::optional<std::string>("apollo") && !view->apollo_order.empty() && view->apollo_order.front() == seat;
         };
@@ -2269,7 +2269,7 @@ int main(int argc, char** argv) {
                     if (!open) bid_closed_key = key;
                 }
             }
-            if (view && view->phase == "actions" && view->actor() == seat && !view->battle) {
+            if (view && view->phase == "actions" && view->actor() == seat && !view->battle && !view->pending_metropolis) {
                 const int key = view->cycle * 1000 + view->action_cursor;
                 bool open = play_closed_key != key;
                 if (open) {

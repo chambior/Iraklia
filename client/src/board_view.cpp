@@ -603,21 +603,25 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
             static std::optional<sf::RenderTexture> composed;
             static const sf::Texture* composed_from = nullptr;
             if (composed_from != src) {
+                composed_from = src;  // une seule tentative par illustration
                 const auto ts = sf::Vector2f(src->getSize());
                 const sf::Vector2u size{src->getSize().x, static_cast<unsigned>(ts.x * 2.f / std::sqrt(3.f))};
-                composed.emplace(size);
-                composed->clear(sf::Color(59, 28, 78));
-                sf::Sprite sprite(*src);
-                sprite.setPosition({0.f, static_cast<float>(size.y) * 0.075f});
-                composed->draw(sprite);
-                composed->display();
-                composed->setSmooth(true);
-                composed_from = src;
+                try {
+                    composed.emplace(size);
+                    composed->clear(sf::Color(59, 28, 78));
+                    sf::Sprite sprite(*src);
+                    sprite.setPosition({0.f, static_cast<float>(size.y) * 0.075f});
+                    composed->draw(sprite);
+                    composed->display();
+                    composed->setSmooth(true);
+                } catch (const std::exception&) {  // pas de rendu hors écran : l'illustration telle quelle
+                    composed.reset();
+                }
             }
             sf::CircleShape shape(r, 6);
             shape.setOrigin({r, r});
             shape.setPosition(c);
-            shape.setTexture(&composed->getTexture());
+            shape.setTexture(composed ? &composed->getTexture() : src);
             shape.setOutlineColor({220, 40, 60});
             shape.setOutlineThickness(-2.f);
             target.draw(shape);

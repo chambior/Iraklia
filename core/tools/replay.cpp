@@ -85,13 +85,25 @@ int main(int argc, char** argv) {
             std::cout << "    " << creatures_line(snapshot(*board, *state)) << "\n";
             continue;
         }
+        // Deux formats : compact {"s","a"} (journaux déployés) ou celui de docs/game-logs.md
+        // ({"seq","kind":"action","action"} ; les lignes "rejected" n'ont rien changé à la partie).
+        json payload;
+        long s = 0;
+        if (entry.contains("a")) {
+            payload = entry.at("a");
+            s = entry.at("s").get<long>();
+        } else if (entry.value("kind", "") == "action") {
+            payload = entry.at("action");
+            s = entry.value("seq", 0L);
+        } else {
+            continue;
+        }
         if (!state) { std::fprintf(stderr, "action avant la ligne start\n"); return 2; }
-        const long s = entry.at("s").get<long>();
-        const auto action = action_from_json(*board, entry.at("a"));
+        const auto action = action_from_json(*board, payload);
         if (!action) { std::fprintf(stderr, "s=%ld : action illisible : %s\n", s, action.error().c_str()); return 1; }
         EventLog log;
         const ErrorCode code = apply(*board, *state, *action, *rng, log);
-        std::cout << "s=" << s << " " << entry.at("a").dump() << "\n";
+        std::cout << "s=" << s << " " << payload.dump() << "\n";
         if (code != ErrorCode::ok) {
             std::cout << "    REFUSÉE : " << message(code) << "\n";
             return 1;
