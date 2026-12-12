@@ -16,6 +16,7 @@
 #include "iraklia/bots/offerings.hpp"
 #include "iraklia/bots/replay.hpp"
 #include "iraklia/bots/value_net.hpp"
+#include "iraklia/bots/view.hpp"
 #include "iraklia/engine.hpp"
 #include "iraklia/json_io.hpp"
 #include "iraklia/legal.hpp"
@@ -438,4 +439,50 @@ TEST_CASE("relecture d'un journal de partie : mêmes positions, mêmes événeme
     SECTION("la mauvaise carte est refusée") {
         CHECK_FALSE(replay_game(board_for(4), *game).has_value());
     }
+}
+
+TEST_CASE("bot réseau : l'état reconstruit depuis la vue d'un joueur colle à l'état réel", "[bots][view]") {
+    // Des bots au hasard achètent des créatures (Griffon, Sphinx, Moires changent l'or) ; le suivi de
+    // l'or par les événements doit rester exact, et seul l'ordre des cartes cachées peut différer.
+    const auto hide = [](nlohmann::json snap) {
+        snap.erase("creature_draw");
+        snap.erase("gods_hidden");
+        return snap;
+    };
+    unsigned checked = 0;
+    for (const unsigned players : {2U, 3U, 5U}) {
+        const Board board = board_for(players);
+        auto bots = seats(players, "heuristic", "random");
+        Pcg32Rng rng(7 + players), thinking(99 + players), guess(5);
+        EventLog log;
+        auto created = new_game(board, rng, log);
+        REQUIRE(created.has_value());
+        State state = *created;
+        GoldTracker gold;
+        std::string history;
+        for (unsigned count = 0; state.phase != Phase::finished && count < 1500; ++count) {
+            nlohmann::json events = nlohmann::json::array();
+            for (const Event& event : log.events) events.push_back(event_to_json(board, event));
+            gold.on_events(events);
+            if (events.dump().find("\"kraken\"") != std::string::npos) {  // prix d'avance inconnu : on recale
+                for (PlayerId id = 1; id <= players; ++id) gold.set(id, state.player(id).gold);
+            }
+            history += events.dump() + "\n";
+            INFO(history);
+            for (PlayerId seat = 1; seat <= players; ++seat) {
+                const nlohmann::json view = nlohmann::json::parse(state_view(board, state, seat).dump());
+                auto seen = state_from_view(board, view, seat, gold, guess);
+                REQUIRE(seen.has_value());
+                CHECK(seen->creature_draw.size() == state.creature_draw.size());
+                CHECK(seen->gods_hidden.size() == state.gods_hidden.size());
+                REQUIRE(hide(snapshot(board, *seen)) == hide(snapshot(board, state)));
+                ++checked;
+            }
+            const PlayerId player = current_player(state);
+            const Action action = bots[player - 1U]->choose(board, state, thinking);
+            log.events.clear();
+            REQUIRE(apply(board, state, action, rng, log) == ErrorCode::ok);
+        }
+    }
+    CHECK(checked > 1000);
 }

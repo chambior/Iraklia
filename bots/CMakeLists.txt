@@ -12,7 +12,8 @@ add_library(iraklia_bots STATIC
     src/features.cpp
     src/offerings.cpp
     src/replay.cpp
-    src/value_net.cpp)
+    src/value_net.cpp
+    src/view.cpp)
 target_include_directories(iraklia_bots PUBLIC include)
 target_link_libraries(iraklia_bots PUBLIC iraklia_rules Threads::Threads PRIVATE nlohmann_json::nlohmann_json)
 iraklia_warnings(iraklia_bots)
@@ -40,6 +41,11 @@ target_link_libraries(iraklia-replay PRIVATE iraklia_bots nlohmann_json::nlohman
 target_compile_definitions(iraklia-replay PRIVATE
     MAPS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps")
 iraklia_warnings(iraklia-replay)
+
+# Cerveau du bot réseau (bots/tools/netbot.py fait la connexion au serveur).
+add_executable(iraklia-netbot src/netbot_main.cpp)
+target_link_libraries(iraklia-netbot PRIVATE iraklia_bots nlohmann_json::nlohmann_json)
+iraklia_warnings(iraklia-netbot)
 
 if(IRAKLIA_BUILD_TESTS)
     add_executable(bots_tests tests/test_bots.cpp)

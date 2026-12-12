@@ -363,6 +363,26 @@ par git), comme les rapports.
   que le joueur n'a pas faite. Cela reste à confirmer avec les joueurs : erreur du réseau, coup manqué,
   ou action difficile à trouver dans le client.
 
+## Jouer contre un bot sur le serveur (`iraklia-netbot`, branche `bots-replay`)
+
+Le bot rejoint un salon comme un joueur ordinaire. `bots/tools/netbot.py` fait la connexion (protocole
+du serveur) et confie chaque décision à `iraklia-netbot` (C++), par des lignes JSON sur l'entrée et la
+sortie standard :
+
+    server\.venv\Scripts\python.exe bots/tools/netbot.py --url ws://127.0.0.1:39039 --room duel1 --players 2
+
+Le bot ne voit que la vue du joueur (docs/protocol.md) ; `state_from_view` (bots/src/view.cpp) en
+refait un état jouable :
+- **Or des adversaires :** suivi à partir des événements, tous publics. Un déplacement payé (Poséidon,
+  Arès : 1 PO) se reconnaît à ce qu'aucune créature n'a été achetée dans la même action. Seul le prix
+  d'avance du Kraken manque aux événements. Notre propre or, connu, sert de vérification.
+- **Cartes cachées :** l'ordre de la pioche des créatures et des dieux cachés est tiré au hasard parmi
+  les cartes qui ne sont pas visibles.
+
+Le test « bot réseau » le vérifie sur des parties à 2, 3 et 5 joueurs : pour chaque siège et chaque
+position, l'état reconstruit est identique à l'état réel, sauf l'ordre des cartes cachées. Bot par
+défaut : poids v5 à 2 joueurs, v3 au-delà, avec le réseau v3.
+
 ## Mises : le tour perdu sur Apollon, et les cornes à prendre
 
 La relecture de la partie humaine montre que le bot mise 0 sur Apollon dès le début, quand les bons
