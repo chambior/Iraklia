@@ -22,6 +22,7 @@ navigateur ─▶ client C++ ─▶ SFML (en-têtes d'origine) ─┬─ natif :
 | taille de la fenêtre | celle du canvas en **pixels réels** (densité de l'écran, zoom du navigateur) : rendu net | `sfml/Window.cpp` |
 | F11 | laissée au navigateur (plein écran de la page) : le client ne la reçoit pas et suit la nouvelle taille | `sfml/Window.cpp` |
 | fichiers gardés d'une fois sur l'autre (`iraklia-session.json` : session et jeton de place ; `imgui.ini`) | dans IndexedDB, relus avant le démarrage : « Reprendre ma place » marche après un rechargement | `persist.pre.js` |
+| polices système de Windows (`segoeui.ttf`, `arial.ttf`), non redistribuables | Selawik et Liberation Sans (OFL), aux mêmes dimensions, préchargées à ces chemins | `fonts/` |
 | presse-papiers d'ImGui | celui du navigateur, donc du système (copier : `navigator.clipboard` ; coller : événement `paste` de Ctrl+V) | `imgui/` |
 
 `SFML/Config.hpp` et `SFML/Window/WindowHandle.hpp` ne connaissent pas Emscripten : la construction
@@ -52,7 +53,8 @@ logiciel), et les compare pixel à pixel (`client/tests/compare_render.py`) : la
 (`client/tests/render_probe.cpp`, un échantillon de tout ce qu'utilise le client), les plateaux de 2
 à 5 joueurs, une partie en cours, la vue en perspective. Mesuré le 2026-12-12 : écart moyen
 0,02 à 0,37/255, 0,01 % à 0,45 % de pixels différents (bords des formes et texte, que les deux
-moteurs logiciels ne tramant pas exactement pareil). Seuils : 1/255 et 1 %.
+moteurs logiciels ne tramant pas exactement pareil). Seuils : 1/255 et 1 %. (Les chiffres diffèrent un peu : le natif de référence, sous Linux, n'a pas
+Segoe UI et prend DejaVu ; le navigateur prend Selawik, aux dimensions de Segoe UI.)
 
 Si le client se met à utiliser une partie de SFML que `sfml/` n'implémente pas, l'édition de liens
 de la construction navigateur échoue (symbole manquant) : c'est voulu.

@@ -124,7 +124,11 @@ set(PRELOAD
     "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../../server/src/iraklia/maps@/server/src/iraklia/maps"
     "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../tests/data@/client/tests/data"
     "SHELL:--exclude-file *__pycache__*" "SHELL:--exclude-file *.py"
-    "SHELL:--preload-file ${WEB_FONT}@${WEB_FONT}")
+    "SHELL:--preload-file ${WEB_FONT}@${WEB_FONT}"
+    # polices libres aux dimensions de Segoe UI et d'Arial, aux chemins Windows que cherche le
+    # client (relatifs pour POSIX : /C:/Windows/Fonts/…) — voir fonts/README.md
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/fonts/Selawik-Regular.ttf@/C:/Windows/Fonts/segoeui.ttf"
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/fonts/LiberationSans-Regular.ttf@/C:/Windows/Fonts/arial.ttf")
 if(EXISTS ${IRAKLIA_ART})
     get_filename_component(_art "${IRAKLIA_ART}" REALPATH)
     list(APPEND PRELOAD "SHELL:--preload-file ${_art}@/client/assets/art")
