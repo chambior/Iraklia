@@ -97,46 +97,38 @@ const char* god_name(const std::string& god) {
 
 // Illustrations (<dossier>/<id>.png, facultatives) : chargées à la demande, repli sur les formes.
 std::string g_art_dir;
-const sf::Texture* art(const std::string& id) {
-    static std::map<std::string, std::unique_ptr<sf::Texture>> cache;
-    if (g_art_dir.empty()) return nullptr;
-    auto it = cache.find(id);
-    if (it == cache.end()) {
-        const std::string path = g_art_dir + "/" + id + ".png";
-        std::unique_ptr<sf::Texture> tex;
-        if (std::filesystem::exists(path)) {
-            tex = std::make_unique<sf::Texture>();
-            tex->setSmooth(true);
-            if (!tex->loadFromFile(path)) tex.reset();
-        }
-        it = cache.emplace(id, std::move(tex)).first;
-    }
-    return it->second.get();
-}
-
-// Cadre utile d'une illustration : le plus petit rectangle qui contient ses pixels visibles (alpha > 20),
-// calculé une fois au chargement. Les icônes des aides s'y recadrent : pas de marge vide à l'écran.
-sf::IntRect art_trim(const std::string& id) {
-    static std::map<std::string, sf::IntRect> cache;
+struct ArtEntry {
+    std::unique_ptr<sf::Texture> tex;
+    sf::IntRect trim;  // cadre des pixels visibles (alpha > 20)
+};
+// Chaque PNG n'est décodé qu'une fois : sf::Image (pour le cadre utile), puis la texture depuis l'image.
+const ArtEntry& art_entry(const std::string& id) {
+    static std::map<std::string, ArtEntry> cache;
     if (auto it = cache.find(id); it != cache.end()) return it->second;
-    sf::IntRect box;
-    if (const auto* tex = art(id)) {
-        const auto sz = tex->getSize();
-        box = {{0, 0}, {static_cast<int>(sz.x), static_cast<int>(sz.y)}};
-        sf::Image img;
-        if (img.loadFromFile(g_art_dir + "/" + id + ".png")) {
-            unsigned x0 = sz.x, y0 = sz.y, x1 = 0, y1 = 0;
-            for (unsigned y = 0; y < sz.y; ++y)
-                for (unsigned x = 0; x < sz.x; ++x)
-                    if (img.getPixel({x, y}).a > 20) { x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x); y1 = std::max(y1, y); }
-            if (x1 >= x0 && y1 >= y0)
-                box = {{static_cast<int>(x0), static_cast<int>(y0)}, {static_cast<int>(x1 - x0 + 1), static_cast<int>(y1 - y0 + 1)}};
-        }
+    ArtEntry e;
+    const std::string path = g_art_dir + "/" + id + ".png";
+    sf::Image img;
+    if (!g_art_dir.empty() && std::filesystem::exists(path) && img.loadFromFile(path)) {
+        const auto sz = img.getSize();
+        e.trim = {{0, 0}, {static_cast<int>(sz.x), static_cast<int>(sz.y)}};
+        unsigned x0 = sz.x, y0 = sz.y, x1 = 0, y1 = 0;
+        for (unsigned y = 0; y < sz.y; ++y)
+            for (unsigned x = 0; x < sz.x; ++x)
+                if (img.getPixel({x, y}).a > 20) { x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x); y1 = std::max(y1, y); }
+        if (x1 >= x0 && y1 >= y0)
+            e.trim = {{static_cast<int>(x0), static_cast<int>(y0)}, {static_cast<int>(x1 - x0 + 1), static_cast<int>(y1 - y0 + 1)}};
+        e.tex = std::make_unique<sf::Texture>();
+        e.tex->setSmooth(true);
+        if (!e.tex->loadFromImage(img)) e.tex.reset();
     }
-    cache.emplace(id, box);
-    return box;
+    return cache.emplace(id, std::move(e)).first->second;
 }
 
+// Illustrations (<dossier>/<id>.png, facultatives) : chargées à la demande, repli sur les formes.
+const sf::Texture* art(const std::string& id) { return art_entry(id).tex.get(); }
+
+// Cadre utile d'une illustration : les icônes des aides s'y recadrent, sans marge vide à l'écran.
+sf::IntRect art_trim(const std::string& id) { return art_entry(id).trim; }
 // Union des cadres utiles de plusieurs calques d'une même icône (coque et voile, casque et crête).
 sf::IntRect trim_union(std::initializer_list<const char*> ids) {
     std::optional<sf::IntRect> u;
