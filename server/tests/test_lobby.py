@@ -220,3 +220,112 @@ def test_a_log_that_cannot_be_replayed_does_not_stop_the_server(tmp_path: Path) 
         encoding="utf-8",
     )
     assert Lobby().restore(load_resumable(tmp_path)) == 0  # ancien moteur : pas de champ rng
+
+
+# --- reprise : revue de la 1.0.2 ------------------------------------------------------------
+
+
+def _started_log(tmp_path: Path, room_id: str) -> tuple[Lobby, Path]:
+    lobby = Lobby(file_recorders(tmp_path))
+    room = lobby.room(room_id, 2)
+    room.join("a")
+    room.join("b")
+    room.start()
+    _play_a_bit(room)
+    return lobby, next(tmp_path.glob(f"*-{room_id}.jsonl"))
+
+
+def _age(path: Path, hours: float) -> None:
+    """Vieillit toutes les lignes d'un journal de `hours` heures."""
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    for e in lines:
+        e["t"] = float(e["t"]) - hours * 3600
+    path.write_text("".join(json.dumps(e) + "\n" for e in lines), encoding="utf-8")
+
+
+def test_an_abandoned_game_is_no_longer_resumed_after_its_idle_limit(tmp_path: Path) -> None:
+    _, path = _started_log(tmp_path, "abandon")
+    assert len(load_resumable(tmp_path)) == 1  # récente : reprise
+    _age(path, 73)
+    assert load_resumable(tmp_path) == []  # plus de 72 h sans activité : oubliée
+
+
+def test_at_most_max_rooms_are_restored_the_most_recent_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Lobby, "MAX_ROOMS", 2)
+    for i, hours in enumerate((3, 1, 2)):
+        _, path = _started_log(tmp_path, f"s{i}")
+        _age(path, hours)
+    fresh = Lobby()
+    assert fresh.restore(load_resumable(tmp_path)) == 2
+    assert set(fresh.rooms) == {"s1", "s2"}  # la plus ancienne (s0) est laissée
+
+
+def test_a_full_lobby_forgets_idle_or_finished_rooms_to_open_new_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(Lobby, "MAX_ROOMS", 2)
+    lobby = Lobby()
+    old = lobby.room("vieux", 2)
+    lobby.room("actif", 2)
+    with pytest.raises(LobbyError, match="trop de salons"):
+        lobby.room("nouveau", 2)
+    old.last_active -= 25 * 3600  # jamais démarré, plus de 24 h
+    assert lobby.room("nouveau", 2).id == "nouveau"
+    assert set(lobby.rooms) == {"actif", "nouveau"}
+
+
+def test_a_damaged_log_never_stops_the_others_nor_the_server(tmp_path: Path) -> None:
+    _started_log(tmp_path, "bon")
+    # accent coupé au milieu (octet UTF-8 incomplet), ligne qui n'est pas un objet, salon sans nom,
+    # heure illisible
+    (tmp_path / "20260101-000001-abime.jsonl").write_bytes(
+        b'{"seq":1,"t":1,"room":"abime","kind":"join","name":"Ren\xc3'
+    )
+    (tmp_path / "20260101-000002-liste.jsonl").write_text("[1, 2]\n42\n", encoding="utf-8")
+    (tmp_path / "20260101-000003-sans.jsonl").write_text(
+        '{"seq":1,"kind":"join"}\n', encoding="utf-8"
+    )
+    (tmp_path / "20260101-000004-heure.jsonl").write_text(
+        '{"seq":1,"t":"hier","room":"heure","kind":"join","seat":1,"name":"a","token":"x","players":2}\n',
+        encoding="utf-8",
+    )
+    resumable = load_resumable(tmp_path)
+    fresh = Lobby()
+    fresh.restore(resumable)
+    assert "bon" in fresh.rooms
+
+
+def test_a_different_setup_is_not_resumed(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    log: list[dict[str, object]] = []
+    room = Room("salle", 2, recorder=log.append)
+    room.join("a")
+    room.join("b")
+    room.start()
+    start = next(e for e in log if e["kind"] == "start")
+    start["events"] = [{"_": "CycleStarted", "cycle": 99}]  # le moteur ne tire plus la même chose
+    with caplog.at_level("WARNING", logger="iraklia.lobby"):
+        assert Room.restore(log, recorder=None) is None
+    assert "mise en place" in caplog.text
+
+
+@pytest.mark.skipif(not hasattr(__import__("os"), "fchmod"), reason="droits Unix")
+def test_logs_are_private_to_the_server_account(tmp_path: Path) -> None:
+    import stat
+
+    logs = tmp_path / "journaux"
+    _started_log(logs, "prive")
+    assert stat.S_IMODE(logs.stat().st_mode) == 0o700
+    for f in logs.glob("*.jsonl"):
+        assert stat.S_IMODE(f.stat().st_mode) == 0o600  # il contient des jetons de siège
+
+
+def test_an_action_with_raw_bytes_is_refused_not_fatal(tmp_path: Path) -> None:
+    lobby, path = _started_log(tmp_path, "octets")
+    room = lobby.rooms["octets"]
+    with pytest.raises(LobbyError):
+        room.act(1, {"_": "PlaceBid", "player": b"\x01", "god": "zeus", "amount": 1})
+    with pytest.raises(LobbyError):
+        room.act(1, {"_": "PlaceBid", "player": 1, "god": b"zeus", "amount": 1})
+    assert '"kind":"rejected"' in path.read_text(encoding="utf-8")

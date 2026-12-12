@@ -48,11 +48,23 @@ dont la partie n'est pas terminée : les sièges et jetons viennent des lignes `
 rejouée depuis `seed` et les `action`. Les joueurs se reconnectent avec leur jeton (le client le
 garde) et retrouvent l'état exact. Le journal continue dans le même fichier. Ne sont pas repris :
 les parties terminées (`GameWon`), les journaux sans `rng` (ancien moteur) ou sans lignes `join`
-(d'avant les jetons), et les salons jamais démarrés qui n'ont pas servi depuis 24 h.
+(d'avant les jetons), les salons jamais démarrés qui n'ont pas servi depuis 24 h et les parties
+commencées sans activité depuis 72 h (abandonnées : sinon leur nom de salon resterait pris pour
+toujours). Au plus `MAX_ROOMS` (200) salons sont repris, les plus récemment actifs d'abord ; en
+marche, quand la limite est atteinte, le serveur oublie les salons terminés ou inactifs depuis ces
+mêmes délais pour en ouvrir de nouveaux. Un journal illisible (octets abîmés, ligne qui n'est pas un
+objet, salon sans nom) est ignoré avec un avertissement : il n'empêche jamais le serveur de démarrer.
 
 Limite : la reprise rejoue les actions avec le code **actuel** du cœur C++. Si une correction change
 une règle ou le hasard (`core/`), les anciennes parties peuvent ne plus se rejouer à l'identique ;
 une correction du réseau ou des salons (`server/`) est sans risque. Garde-fou : chaque coup rejoué
 doit redonner exactement les `events` notés dans le journal ; sinon le salon n'est **pas** repris
 (avertissement « ne redonne pas les mêmes événements » dans les logs du serveur) plutôt que de
-reprendre une partie faussée.
+reprendre une partie faussée. La mise en place (événements de la ligne `start`) est vérifiée de même.
+
+Limite connue : un coup est écrit au journal juste après avoir été joué. Après un arrêt brutal entre
+les deux, la partie reprend sans ce dernier coup (le joueur le rejoue).
+
+**Confidentialité** : les lignes `join` contiennent les **jetons de siège** (ils permettent de prendre
+la place d'un joueur dans une partie en cours). Le serveur crée le dossier en 700 et les fichiers en
+600 (Unix). Avant de partager un journal (analyse, bots), retirer les champs `token`.

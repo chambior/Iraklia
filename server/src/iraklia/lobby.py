@@ -24,6 +24,11 @@ log = logging.getLogger("iraklia.lobby")
 _ROOM_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 MAX_NAME = 24
 
+# Un salon sans activité depuis ce délai n'est ni repris au redémarrage ni gardé quand la place
+# manque : jamais démarré, 24 h ; partie commencée (abandonnée en route), 72 h.
+IDLE_HOURS_WAITING = 24.0
+IDLE_HOURS_STARTED = 72.0
+
 # Enregistreur de partie : reçoit un dict JSON par ligne (voir docs/game-logs.md).
 Recorder = Callable[[dict[str, Any]], None]
 
@@ -58,10 +63,20 @@ class Room:
         self.seed = secrets.randbits(64) if seed is None else seed
         self._recorder = recorder
         self._seq = 0
+        self.last_active = time.time()  # dernière ligne de journal (arrivée, coup, connexion…)
 
     @property
     def started(self) -> bool:
         return self.game is not None
+
+    @property
+    def finished(self) -> bool:
+        return self.game is not None and self.game.phase == "finished"
+
+    def idle(self, now: float | None = None) -> bool:
+        """Terminé, ou sans activité depuis plus longtemps que sa limite (voir IDLE_HOURS_*)."""
+        hours = IDLE_HOURS_STARTED if self.started else IDLE_HOURS_WAITING
+        return self.finished or (now or time.time()) - self.last_active > hours * 3600
 
     def names(self) -> list[str | None]:
         return [s.name if s else None for s in self.seats]
@@ -126,7 +141,10 @@ class Room:
             raise LobbyError("la partie n'a pas commencé")
         if action.get("player") != player:
             self._record(
-                "rejected", player=player, action=action, reason="pas son numéro de joueur"
+                "rejected",
+                player=player,
+                action=_loggable(action),
+                reason="pas son numéro de joueur",
             )
             raise LobbyError("cette action ne vous appartient pas")
         try:
@@ -170,7 +188,15 @@ class Room:
         for e in joins:
             room.seats[int(e["seat"]) - 1] = Seat(str(e["name"]), str(e["token"]))
         if start is not None:
-            game, _ = core.start_game(load_board(players), room.seed)
+            game, raw = core.start_game(load_board(players), room.seed)
+            # La mise en place aussi doit se rejouer à l'identique (îles, dieux, créatures tirés).
+            if "events" in start and json.loads(raw) != start["events"]:
+                log.warning(
+                    "journal non repris : %s (la mise en place ne redonne pas les mêmes "
+                    "événements, moteur changé ?)",
+                    entries[0].get("room"),
+                )
+                return None
             for e in entries:
                 if e.get("kind") == "action":
                     events = json.loads(game.apply(json.dumps(e["action"])))
@@ -187,9 +213,11 @@ class Room:
             room.game = game
         room._seq = max((int(e.get("seq", 0)) for e in entries), default=0)
         room._recorder = recorder
+        room.last_active = _timestamp(entries[-1])
         return room
 
     def _record(self, kind: str, **fields: Any) -> None:
+        self.last_active = time.time()
         if self._recorder is None:
             return
         self._seq += 1
@@ -208,8 +236,17 @@ class Lobby:
         self._recorder_for = recorder_for
 
     def restore(self, resumable: list[tuple[list[dict[str, Any]], Recorder]]) -> int:
-        """Remet en place les salons d'avant un redémarrage ; renvoie combien ont été repris."""
+        """Remet en place les salons d'avant un redémarrage ; renvoie combien ont été repris.
+
+        Au plus MAX_ROOMS salons, les plus récemment actifs d'abord : des journaux en trop ne
+        doivent pas empêcher d'ouvrir de nouveaux salons."""
         count = 0
+        resumable = sorted(
+            resumable, key=lambda r: _timestamp(r[0][-1]) if r[0] else 0.0, reverse=True
+        )
+        if len(resumable) > self.MAX_ROOMS:
+            log.warning("%d journaux en trop ignorés (MAX_ROOMS)", len(resumable) - self.MAX_ROOMS)
+            resumable = resumable[: self.MAX_ROOMS]
         for entries, recorder in resumable:
             try:
                 room = Room.restore(entries, recorder)
@@ -221,11 +258,22 @@ class Lobby:
                 count += 1
         return count
 
+    def purge(self, now: float | None = None) -> int:
+        """Oublie les salons terminés ou inactifs (voir Room.idle) ; renvoie combien."""
+        stale = [rid for rid, r in self.rooms.items() if r.idle(now)]
+        for rid in stale:
+            del self.rooms[rid]
+        if stale:
+            log.info("salons oubliés (terminés ou inactifs) : %d", len(stale))
+        return len(stale)
+
     def room(self, room_id: str, players: int) -> Room:
         """Le salon existant, ou un nouveau salon de `players` places."""
         existing = self.rooms.get(room_id)
         if existing is not None:
             return existing
+        if len(self.rooms) >= self.MAX_ROOMS:
+            self.purge()
         if len(self.rooms) >= self.MAX_ROOMS:
             raise LobbyError("trop de salons ouverts")
         created = Room(
@@ -233,3 +281,20 @@ class Lobby:
         )
         self.rooms[room_id] = created
         return created
+
+
+def _timestamp(entry: dict[str, Any]) -> float:
+    """Heure d'une ligne de journal (0 si absente ou illisible)."""
+    try:
+        return float(entry.get("t", 0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _loggable(value: Any) -> Any:
+    """La valeur telle quelle si elle s'écrit en JSON, sinon sa représentation (octets…)."""
+    try:
+        json.dumps(value)
+    except (TypeError, ValueError):
+        return repr(value)
+    return value

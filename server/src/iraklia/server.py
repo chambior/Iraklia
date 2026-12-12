@@ -64,7 +64,11 @@ async def start(
 ) -> Server:
     lobby = Lobby(file_recorders(game_logs)) if game_logs else Lobby()
     if game_logs and game_logs.is_dir():
-        log.info("salons repris depuis les journaux : %d", lobby.restore(load_resumable(game_logs)))
+        try:
+            resumed = lobby.restore(load_resumable(game_logs))
+            log.info("salons repris depuis les journaux : %d", resumed)
+        except Exception:  # la reprise des parties ne doit jamais empêcher le serveur de démarrer
+            log.exception("reprise des parties impossible : le serveur démarre sans elles")
     return await serve(make_session(Hub(lobby)), host, port)
 
 
