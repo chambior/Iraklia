@@ -3,10 +3,16 @@
 #pragma once
 #include "protocol.hpp"
 
+#ifdef __EMSCRIPTEN__
+#include <cstdint>
+#else
 #include <ixwebsocket/IXWebSocket.h>
+#endif
 
+#include <atomic>
 #include <deque>
 #include <mutex>
+#include <optional>
 #include <string>
 
 namespace iraklia {
@@ -26,9 +32,19 @@ public:
     struct Event { std::string text; std::optional<protocol::Message> msg; };
     std::deque<Event> poll();
 
+#ifdef __EMSCRIPTEN__
+    // Navigateur (client/web/net_web.cpp) : événements du WebSocket du navigateur.
+    enum class WebEvent { Open, Close, Error, Message };
+    void on_web_event(WebEvent kind, const std::uint8_t* data, std::size_t size);
+#endif
+
 private:
     void push(Event e);
+#ifdef __EMSCRIPTEN__
+    int ws_ = 0;  // EMSCRIPTEN_WEBSOCKET_T
+#else
     ix::WebSocket ws_;
+#endif
     std::mutex mutex_;
     std::deque<Event> inbox_;
     std::atomic<bool> connected_{false};
