@@ -45,6 +45,19 @@ int main() {
     j["battle"]["deciding"] = nullptr;
     CHECK(game_view_from_json(j).battle->island == 6 && *game_view_from_json(j).actor() == 2);
 
+    // Corne d'abondance : seul le premier pion d'Apollon la pose, et seulement s'il a une île
+    // (salle42 : un joueur sans île, premier sur Apollon, était bloqué).
+    j["battle"] = nullptr;
+    j["action_order"] = {{2, "ares"}, {4, "apollo"}, {1, "apollo"}};
+    j["action_cursor"] = 1;
+    CHECK(game_view_from_json(j).islands_of(4) == 2 && game_view_from_json(j).places_cornucopia(4));
+    CHECK(!game_view_from_json(j).places_cornucopia(1));           // pas son tour
+    j["action_cursor"] = 2;
+    CHECK(!game_view_from_json(j).places_cornucopia(1));           // second pion d'Apollon
+    j["action_cursor"] = 1;
+    for (auto& pair : j["island_owner"]) if (pair[1] == 4) pair[1] = 3;   // le joueur 4 perd ses îles
+    CHECK(game_view_from_json(j).islands_of(4) == 0 && !game_view_from_json(j).places_cornucopia(4));
+
     // Un état mal formé lève une exception, il ne plante pas.
     auto bad = json;
     bad["phase"] = "dance";

@@ -2354,12 +2354,11 @@ int main(int argc, char** argv) {
         }
         // --- Bouton « Fin de tour » : bandeau sous le plateau, avec confirmation ------------------------
         const bool can_end_turn = view && view->phase == "actions" && view->actor() == seat && !view->pending_metropolis && !(view->battle && view->battle->deciding);
-        auto first_apollo = [&] {
-            return view && view->acting_god() == std::optional<std::string>("apollo") && !view->apollo_order.empty() && view->apollo_order.front() == seat;
-        };
-        auto apollo_choice = [&] { return apollo_island > 0 ? apollo_island : sel_island; };  // île choisie, sinon sélection
+        auto first_apollo = [&] { return view && view->places_cornucopia(seat); };  // sans île : pas de corne à poser
+        auto mine = [&](int isl) { return view && isl > 0 && view->island_owner.contains(isl) && view->island_owner.at(isl) == seat; };
+        auto apollo_choice = [&] { return mine(apollo_island) ? apollo_island : mine(sel_island) ? sel_island : 0; };  // île choisie, sinon sélection (à soi)
         auto ask_end_turn = [&] {
-            if (first_apollo() && apollo_choice() <= 0) say("Sélectionnez d'abord votre île (corne d'abondance d'Apollon), puis terminez le tour.");
+            if (first_apollo() && apollo_choice() <= 0) say("Sélectionnez d'abord une de vos îles (corne d'abondance d'Apollon), puis terminez le tour.");
             else open_confirm_end = true;
         };
         if (can_end_turn && view && !metro.active) {  // bouton d'achat d'un prêtre / philosophe de plus, juste au-dessus de « Fin de tour »

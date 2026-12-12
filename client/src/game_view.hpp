@@ -128,6 +128,20 @@ struct GameView {
             return std::nullopt;
         return action_order[static_cast<std::size_t>(action_cursor)].second;
     }
+    // Nombre d'îles du joueur.
+    int islands_of(int seat) const {
+        int n = 0;
+        for (const auto& [island, owner] : island_owner) n += owner == seat ? 1 : 0;
+        return n;
+    }
+    // Le joueur qui agit pose-t-il la corne d'abondance ? Seul le premier pion d'Apollon du cycle la
+    // pose, et seulement s'il a une île (sans île, il termine son tour sans en désigner : moteur, EndTurn).
+    bool places_cornucopia(int seat) const {
+        if (acting_god() != std::optional<std::string>("apollo") || actor() != seat) return false;
+        std::size_t first = 0;
+        while (first < action_order.size() && action_order[first].second != "apollo") ++first;
+        return static_cast<int>(first) == action_cursor && islands_of(seat) > 0;
+    }
 };
 
 namespace detail {
