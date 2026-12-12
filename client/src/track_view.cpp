@@ -115,9 +115,9 @@ const sf::Texture* art(const std::string& id) {
 // Dessine le haut de l'illustration (le visage) dans `r`, sans déformation.
 void draw_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r, bool circle, float dim = 1.f) {  // cadrage centré : l'image est déjà recadrée par prepare_art
     const auto ts = tex.getSize();
-    const int w = static_cast<int>(ts.x);
+    const int w = std::min(static_cast<int>(ts.x), static_cast<int>(static_cast<float>(ts.y) * r.size.x / r.size.y));
     const int h = std::min(static_cast<int>(ts.y), static_cast<int>(static_cast<float>(w) * r.size.y / r.size.x));
-    const sf::IntRect crop({0, (static_cast<int>(ts.y) - h) / 2}, {w, h});
+    const sf::IntRect crop({(static_cast<int>(ts.x) - w) / 2, (static_cast<int>(ts.y) - h) / 2}, {w, h});
     const auto shade = static_cast<std::uint8_t>(255.f * dim);
     if (circle) {
         sf::CircleShape c(r.size.x / 2.f, 48);
@@ -225,6 +225,34 @@ void disc(sf::RenderTarget& t, sf::Vector2f c, float r, sf::Color fill, sf::Colo
     s.setOutlineColor(line);
     s.setOutlineThickness(w);
     t.draw(s);
+}
+
+// Pion d'un joueur sur la piste : une colonne cannelée vue de haut (cercle bordé de cannelures arrondies,
+// chapiteau intérieur), pour ne pas le confondre avec les cases violettes des réductions des Prêtres.
+void column_pawn(sf::RenderTarget& t, sf::Vector2f c, float r, sf::Color fill, sf::Color edge, float thick) {
+    constexpr int kFlutes = 12, kPer = 12, kN = kFlutes * kPer;
+    const float depth = r * 0.16f;
+    auto profile = [&](float a, float inset) {
+        const float ph = std::fmod(a * kFlutes / 6.2831853f, 1.f);       // position dans la cannelure, 0..1
+        const float u = (ph - 0.5f) / 0.36f;                             // creux sur 72 % de chaque cannelure
+        const float notch = std::abs(u) < 1.f ? depth * std::sqrt(1.f - u * u) : 0.f;
+        return r - inset - notch;
+    };
+    auto fan = [&](float inset, sf::Color col) {
+        sf::VertexArray va(sf::PrimitiveType::TriangleFan, kN + 2);
+        va[0] = {c, col};
+        for (int i = 0; i <= kN; ++i) {
+            const float a = 6.2831853f * static_cast<float>(i) / kN;
+            const float rr = profile(a, inset);
+            va[static_cast<std::size_t>(i + 1)] = {{c.x + rr * std::cos(a), c.y + rr * std::sin(a)}, col};
+        }
+        t.draw(va);
+    };
+    fan(0.f, edge);
+    fan(thick, fill);
+    const sf::Color dark(static_cast<std::uint8_t>(fill.r * 0.7f), static_cast<std::uint8_t>(fill.g * 0.7f),
+                         static_cast<std::uint8_t>(fill.b * 0.7f), fill.a);
+    disc(t, c, r * 0.58f, dark, sf::Color(edge.r, edge.g, edge.b, static_cast<std::uint8_t>(edge.a * 0.6f)), 1.f);
 }
 
 void rect(sf::RenderTarget& t, sf::FloatRect r, sf::Color fill, sf::Color line = sf::Color::Transparent) {
@@ -849,7 +877,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             const float r = cell_r * 1.15f;
             auto ghost = player_color(v.displaced->first);
             ghost.a = 110;
-            disc(t, c, r, ghost, player_color(v.displaced->first), 3.f);
+            column_pawn(t, c, r, ghost, player_color(v.displaced->first), 2.5f);
             hover_spots().player_disc(t, c, r, v.displaced->first);
             text(t, font, std::to_string(amount), c, 17, {255, 255, 255, 190});
             if (amount > 10) {
@@ -863,7 +891,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             const int col = amount - 10 * bid_tens(amount);
             const auto c = cell_center(g, i, std::clamp(col, 1, kTrackLevels));
             const float r = cell_r * 1.15f;
-            disc(t, c, r, player_color(bid->second.player), sf::Color::White, 2.f);
+            column_pawn(t, c, r, player_color(bid->second.player), sf::Color::White, 2.f);
             hover_spots().player_disc(t, c, r, bid->second.player);
             text(t, font, std::to_string(amount), c, 17);
             if (amount > 10) {
