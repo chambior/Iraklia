@@ -41,6 +41,13 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
       ses **quatre bâtiments** (un par type) **en cliquant dessus sur le plateau**, puis on
       sélectionne **l'île** de la Métropole à la fin. Aujourd'hui : boutons radio dans une fenêtre
       (île d'abord, puis bâtiments en double).
+- [ ] **1.0.3 — Intégrer la branche Zéphyr** (`sylph-new-rules`, 8a0e566, partie de main 611efd9 ;
+      pas de PR pour l'instant, décision de l'auteur). Nouvelle règle : 10 déplacements d'une case au
+      total, répartis librement entre ses flottes, une bataille en dernier. Protocole :
+      `SylphEffect.moves` = `[{"from","to","count"}]` (l'ancien format à `steps` est encore lu).
+      Touche core (action, engine, json_io, legal, tests) et le client (interface dédiée, `SylphHop`,
+      `--ui-shot-phase sylph`) : conflits attendus avec `dev` (main.cpp, legal.cpp, engine.cpp).
+      Adapter le client web s'il construit des `SylphEffect`.
 - [ ] **1.0.3 — Toasts animés** : les annonces (vol du Griffon, etc.) et les notifications passent
       dans un système de toasts avec du mouvement, au lieu de fenêtres à fermer.
 - [ ] **Gel du client** : un clic droit fait pendant un Alt+Tab fige le client jusqu'au prochain
