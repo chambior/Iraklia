@@ -47,8 +47,11 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
       variantes de salon (`docs/rules.md` §8) : plafond 20 / 25 / 10, matériel 1.0.0, Zéphyr en un
       seul déplacement, Chimère sans remélange, sans ramassage, rivage d'un Polyphème traversable.
       Reste : essai à la main dans une vraie partie (piste au-delà de 20, Zéphyr en un déplacement).
-- [ ] **1.0.3 — Toasts animés** : les annonces (vol du Griffon, etc.) et les notifications passent
-      dans un système de toasts avec du mouvement, au lieu de fenêtres à fermer.
+- [x] **1.0.3 — Toasts animés** (`client/src/toasts.hpp`) : annonces (vol du Griffon, créature
+      appelée par un adversaire, attaque subie), « À vous » (offrande, tour, combat à trancher),
+      refus du serveur et état de la connexion glissent depuis la droite, s'empilent et s'effacent
+      seuls (survol : en pause ; clic : fermer). Remplacent la fenêtre « Annonce », la fenêtre
+      « Action refusée » et les bandeaux fermables « À vous de parier / de jouer ».
 - [ ] **Gel du client** : un clic droit fait pendant un Alt+Tab fige le client jusqu'au prochain
       Alt+Tab ; au lancement, le bouton « Connecter » ne répond parfois pas (focus de la fenêtre ?).
 - [ ] **Pathfinding autoritaire côté serveur** : aujourd'hui le client recalcule les chemins avec

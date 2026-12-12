@@ -20,6 +20,12 @@ les outils).
   tour de son propriétaire au cycle suivant, et non plus jusqu'à son second tour du même cycle
   (aide de jeu officielle).
 
+### Interface
+- **Toasts animés** : les annonces (vol du Griffon, créature appelée par un adversaire, attaque
+  subie), « à vous de parier / de jouer », les refus du serveur et la connexion arrivent en haut à
+  droite, glissent, s'empilent et s'effacent seuls ; le survol les met en pause, un clic les ferme.
+  Plus de fenêtre « Action refusée » ni de bandeau à fermer.
+
 ### Variantes
 - Au moment de créer un salon (« Connexion » → « Variantes »), on peut choisir : plafond d'offrande
   (20, 25 ou 10), ancien matériel (16 Prêtres, Philosophes sans limite), Zéphyr en un seul

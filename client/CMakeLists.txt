@@ -97,6 +97,10 @@ target_compile_definitions(track_tests PRIVATE
 add_test(NAME track COMMAND track_tests)
 
 
+add_executable(toasts_tests tests/toasts_tests.cpp)
+target_include_directories(toasts_tests PRIVATE src)
+add_test(NAME toasts COMMAND toasts_tests)
+
 add_executable(creature_info_tests tests/creature_info_tests.cpp)
 target_link_libraries(creature_info_tests PRIVATE iraklia_core)
 add_test(NAME creature_info COMMAND creature_info_tests)
