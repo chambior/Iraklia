@@ -16,6 +16,7 @@
 #include <emscripten.h>
 #include <emscripten/html5.h>
 
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <deque>
@@ -171,7 +172,11 @@ bool on_key(int type, const EmscriptenKeyboardEvent* e, void*) {
         // Caractère saisi (TextEntered) : une seule lettre UTF-8 dans `key`, hors raccourcis.
         // AltGr arrive comme Ctrl+Alt sous Windows : ses caractères (@ # { } [ ] | \ ~ €) passent,
         // seuls Ctrl sans Alt et Cmd sont des raccourcis.
-        if ((!e->ctrlKey || e->altKey) && !e->metaKey) {
+        // Ctrl+Alt + lettre ou chiffre ASCII sans caractère AltGr (Chrome envoie alors key = « s »)
+        // reste un raccourci.
+        const bool ascii_alnum = std::strlen(e->key) == 1 && std::isalnum(static_cast<unsigned char>(e->key[0]));
+        const bool shortcut = (e->ctrlKey && (!e->altKey || ascii_alnum)) || e->metaKey;
+        if (!shortcut) {
             const auto* s = reinterpret_cast<const unsigned char*>(e->key);
             const std::size_t n = std::strlen(e->key);
             char32_t c = 0;

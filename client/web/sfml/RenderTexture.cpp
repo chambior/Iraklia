@@ -17,7 +17,9 @@ class RenderTextureImpl {
 public:
     GLuint fbo = 0;
     ~RenderTextureImpl() {
-        if (fbo) glDeleteFramebuffers(1, &fbo);
+        if (!fbo) return;
+        web::forget_framebuffer(fbo);
+        glDeleteFramebuffers(1, &fbo);
     }
 };
 }  // namespace priv

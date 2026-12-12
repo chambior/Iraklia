@@ -27,6 +27,8 @@ void ensure_context(bool antialias = false);
 // Framebuffer actuellement visé par le rendu SFML (0 : le canvas).
 void bind_framebuffer(GLuint fbo);
 GLuint current_framebuffer();
+// Un framebuffer supprimé n'est plus « lié » (son numéro peut être réattribué).
+void forget_framebuffer(GLuint fbo);
 
 using Matrix = std::array<float, 16>;
 inline constexpr Matrix kIdentity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};

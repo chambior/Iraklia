@@ -27,6 +27,9 @@ public:
     void connect(const std::string& url);
     void send(const protocol::Message& msg);
     bool connected() const { return connected_; }
+    // Adresse de la connexion en cours ou en attente : le jeton de place n'est envoyé qu'au serveur
+    // qui l'a donné (main.cpp), quel que soit le texte du champ « Serveur ».
+    const std::string& url() const { return url_; }
 
     // Vide la file ; chaque entrée est un message décodé ou un évènement texte.
     struct Event { std::string text; std::optional<protocol::Message> msg; };
@@ -48,6 +51,7 @@ private:
     std::mutex mutex_;
     std::deque<Event> inbox_;
     std::atomic<bool> connected_{false};
+    std::string url_;
 };
 
 }  // namespace iraklia

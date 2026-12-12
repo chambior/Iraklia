@@ -113,6 +113,13 @@ void bind_framebuffer(GLuint fbo) {
 
 GLuint current_framebuffer() { return g_framebuffer; }
 
+void forget_framebuffer(GLuint fbo) {
+    if (fbo == g_framebuffer) {
+        g_framebuffer = 0;
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+}
+
 }  // namespace sf::web
 
 namespace sf {

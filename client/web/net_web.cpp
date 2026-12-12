@@ -54,6 +54,8 @@ Net::~Net() {
 }
 
 void Net::connect(const std::string& url) {
+    connected_ = false;
+    url_ = url;
     if (ws_ > 0) {
         emscripten_websocket_close(ws_, 1000, "reconnexion");
         emscripten_websocket_delete(ws_);

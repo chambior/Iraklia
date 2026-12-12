@@ -1,32 +1,35 @@
 // Fichiers que le client garde d'une fois sur l'autre, comme en natif : sa session (serveur, salon,
 // nom, jeton de place) et la disposition des fenêtres ImGui. Dans le navigateur, ils vivent dans
-// IndexedDB : relus avant le démarrage du client, puis enregistrés quand ils ont changé (un onglet
-// resté ouvert sans rien modifier n'écrase pas ce qu'un autre onglet vient d'enregistrer).
+// IndexedDB, chacun dans son propre point de montage : relus avant le démarrage du client, puis
+// enregistrés un par un quand ils ont changé. Un onglet qui ne modifie que ses fenêtres ImGui ne
+// repousse donc pas son ancienne session par-dessus celle qu'un autre onglet vient d'enregistrer.
 // (Inclus dans le module par --pre-js : FS et IDBFS y sont accessibles.)
 Module['preRun'] = Module['preRun'] || [];
 Module['preRun'].push(function persistFiles() {
-  var files = ['iraklia-session.json', 'imgui.ini'];
+  var files = { 'iraklia-session.json': '/persist-session', 'imgui.ini': '/persist-imgui' };
   var last = {};
   var read = function (f) {
-    try { return FS.readFile('/persist/' + f, { encoding: 'utf8' }); } catch (e) { return null; }
+    try { return FS.readFile(files[f] + '/' + f, { encoding: 'utf8' }); } catch (e) { return null; }
   };
-  FS.mkdir('/persist');
-  FS.mount(IDBFS, {}, '/persist');
+  Object.keys(files).forEach(function (f) {
+    FS.mkdir(files[f]);
+    FS.mount(IDBFS, {}, files[f]);
+  });
   addRunDependency('persist');
   FS.syncfs(true, function () {
-    files.forEach(function (f) {
+    Object.keys(files).forEach(function (f) {
       last[f] = read(f);
-      try { FS.symlink('/persist/' + f, '/' + f); } catch (e) {}
+      try { FS.symlink(files[f] + '/' + f, '/' + f); } catch (e) {}
     });
     removeRunDependency('persist');
   });
   var save = function () {
-    var changed = false;
-    files.forEach(function (f) {
+    Object.keys(files).forEach(function (f) {
       var now = read(f);
-      if (now !== last[f]) { last[f] = now; changed = true; }
+      if (now === last[f]) return;
+      last[f] = now;
+      IDBFS.syncfs(FS.lookupPath(files[f]).node.mount, false, function () {});
     });
-    if (changed) FS.syncfs(false, function () {});
   };
   setInterval(save, 2000);
   addEventListener('pagehide', save);

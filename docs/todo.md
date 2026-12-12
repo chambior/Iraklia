@@ -94,6 +94,9 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 - [ ] `--ui-shot` ne capture rien dans le navigateur (`Texture::update(Window)` non implémenté) :
       à faire pour comparer aussi les écrans ImGui au natif dans `check.sh`.
 - [ ] `check.sh` dans la CI GitHub (Xvfb, emsdk, Playwright).
+- [ ] Serveur : un salon où une connexion reste ouverte n'est jamais oublié par la purge ; 200
+      connexions inactives, chacune dans son salon, empêchent d'en ouvrir de nouveaux tant qu'elles
+      restent ouvertes (limite de connexions par adresse, délai d'inactivité des connexions).
 - [ ] Serveur : un coup est écrit au journal juste après avoir été joué ; après un arrêt brutal
       entre les deux, la partie reprend sans ce coup.
 

@@ -11,8 +11,10 @@ les outils).
   WebAssembly, avec le même rendu (comparé pixel à pixel au client natif).
 - « Reprendre ma place » marche après un rechargement de la page, y compris pour qui est arrivé par
   un lien `?salon=…&nom=…`.
-- Le bouton « Reprendre ma place » n'envoie le jeton de place qu'au serveur où la place a été prise
-  (grisé sinon) : un lien vers un autre serveur ne peut plus la voler.
+- « Reprendre ma place » se reconnecte toujours au serveur où la place a été prise, et le jeton de
+  place n'est envoyé qu'à ce serveur (celui qui a vraiment répondu, pas le texte du champ) : un lien
+  vers un autre serveur ne peut plus le voler. Un lien d'invitation n'efface pas non plus la place
+  d'une partie en cours sur un autre serveur.
 - Navigateur : AltGr marche (@, #, {, }, €…), Ctrl+A / Ctrl+Z suivent la disposition du clavier
   (AZERTY), le presse-papiers du système marche dans les deux sens (sur une page en HTTPS : en
   `http://` sur le réseau local, le navigateur le bloque), « rechargez la page » s'affiche si le
