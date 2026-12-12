@@ -381,7 +381,8 @@ refait un état jouable :
 
 Le test « bot réseau » le vérifie sur des parties à 2, 3 et 5 joueurs : pour chaque siège et chaque
 position, l'état reconstruit est identique à l'état réel, sauf l'ordre des cartes cachées. Bot par
-défaut : poids v5 à 2 joueurs, v3 au-delà, avec le réseau v3.
+défaut : poids `tuned-n2` et réseau v4 à 2 joueurs, `tuned-n3` à 3, v3 au-delà, avec le réseau v3
+(voir « Entraînement par nombre de joueurs »).
 
 ## Mises : le tour perdu sur Apollon, et les cornes à prendre
 
@@ -484,5 +485,35 @@ Ensuite, deux autres remarques de la même partie :
 La rotation des créatures reste au jugement de la recherche : avec assez d'or pour une chance
 raisonnable de trouver une carte précise, ou un ou deux essais opportunistes, la règle est trop fine
 pour être écrite à la main.
-- **Règles du cœur à corriger, puis tout réentraîner :** capture qui complète les 4 bâtiments,
-  durée des figurines à 2 joueurs.
+- **Règles du cœur à corriger, puis tout réentraîner :** capture qui complète les 4 bâtiments
+  (corrigée en 1.0.1), durée des figurines à 2 joueurs (attendue avec la 1.0.3).
+
+## Entraînement par nombre de joueurs (règles 1.0.1)
+
+Une nuit (`nn/data/night/run.ps1`, données non versionnées), avec `look` partout :
+1. **Réglage** (`iraklia-tune --players N`), départ tuned-v5 à 2 joueurs, tuned-v3 au-delà, puis
+   arène de 600 parties, un réglé contre les anciens. Retenu seulement s'il dépasse l'égalité de 1,5 point.
+2. **Auto-jeu** avec les poids retenus, ~55 min par nombre de joueurs (19 338 parties à 2 joueurs,
+   15 807 à 3, 12 738 à 4, 10 857 à 5 ; 3 % des positions gardées).
+3. **Réseaux** : un par nombre de joueurs, plus un commun sur les quatre fichiers (8 époques).
+4. **Arène** de 800 parties : chaque réseau, seul, contre le réseau v3, avec les poids retenus.
+
+| joueurs | poids réglés contre actuels | réseau du nombre | réseau commun | égalité |
+|---|---|---|---|---|
+| 2 | **62,0 %** | 47,6 % | **54,6 %** | 50 % |
+| 3 | **44,4 %** | 30,9 % | 31,0 % | 33,3 % |
+| 4 | 26,5 % | 20,6 % | 23,0 % | 25 % |
+| 5 | 14,3 % | 14,3 % | 15,3 % | 20 % |
+
+Réseau commun à 2 joueurs, revérifié avec une autre graine sur 1600 parties : **53,1 %**.
+Ensemble, `tuned-n2` + réseau v4 contre l'ancien bot à 2 joueurs (tuned-v5 + réseau v3), 800 parties : **71,4 %**.
+
+Retenus (`bots/weights/`) :
+- **2 joueurs :** `tuned-n2.json` et `value-v4.bin` (le réseau commun).
+- **3 joueurs :** `tuned-n3.json`, réseau v3.
+- **4 et 5 joueurs :** inchangé (tuned-v3, réseau v3).
+
+Les réseaux d'une seule nuit font moins bien que v3, sauf le commun à 2 joueurs. Leur validation
+se dégrade dès la 3e époque : ~300 000 positions par nombre de joueurs, c'est trop peu. Le prochain
+réentraînement (après la 1.0.3) devra garder plus de positions (`--sample` plus haut) ou repartir
+des données de v3.
