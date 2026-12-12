@@ -35,6 +35,7 @@ RenderTexture::RenderTexture(RenderTexture&&) noexcept = default;
 RenderTexture& RenderTexture::operator=(RenderTexture&&) noexcept = default;
 
 bool RenderTexture::resize(Vector2u size, const ContextSettings& settings) {
+    web::ensure_context();
     if (!m_texture.resize(size, settings.sRgbCapable)) {
         err() << "Impossible de créer la texture cible de la RenderTexture" << std::endl;
         return false;

@@ -186,6 +186,27 @@ void install_callbacks() {
 }
 }  // namespace
 
+// --- Contexte WebGL2 unique, créé au premier besoin -----------------------------------------
+namespace web {
+namespace {
+EMSCRIPTEN_WEBGL_CONTEXT_HANDLE g_context = 0;
+}
+void ensure_context(bool antialias) {
+    if (g_context) return;
+    EmscriptenWebGLContextAttributes attrs;
+    emscripten_webgl_init_context_attributes(&attrs);
+    attrs.majorVersion = 2;
+    attrs.minorVersion = 0;
+    attrs.alpha = false;
+    attrs.depth = false;
+    attrs.stencil = false;
+    attrs.antialias = antialias;
+    attrs.preserveDrawingBuffer = true;  // captures (canvas.toDataURL) et rendu hors boucle
+    g_context = emscripten_webgl_create_context(kCanvas, &attrs);
+    emscripten_webgl_make_context_current(g_context);
+}
+}  // namespace web
+
 // --- GlResource : un seul contexte WebGL, rien à partager ---------------------------------------
 GlResource::GlResource() = default;
 void GlResource::registerUnsharedGlObject(std::shared_ptr<void>) {}
@@ -320,17 +341,7 @@ void Window::create(VideoMode mode, const String& title, std::uint32_t style, St
 void Window::create(VideoMode mode, const String& title, std::uint32_t style, State state, const ContextSettings& settings) {
     if (!m_context) {
         m_context = std::make_unique<priv::GlContext>();
-        EmscriptenWebGLContextAttributes attrs;
-        emscripten_webgl_init_context_attributes(&attrs);
-        attrs.majorVersion = 2;
-        attrs.minorVersion = 0;
-        attrs.alpha = false;
-        attrs.depth = false;
-        attrs.stencil = false;
-        attrs.antialias = settings.antiAliasingLevel > 0;
-        attrs.preserveDrawingBuffer = true;  // captures (canvas.toDataURL) et rendu hors boucle
-        m_context->handle = emscripten_webgl_create_context(kCanvas, &attrs);
-        emscripten_webgl_make_context_current(m_context->handle);
+        web::ensure_context(settings.antiAliasingLevel > 0);
         m_context->settings = settings;
         m_context->settings.majorVersion = 3;
         m_context->settings.minorVersion = 0;

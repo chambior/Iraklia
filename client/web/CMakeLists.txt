@@ -120,6 +120,10 @@ set(IRAKLIA_ART "${CMAKE_CURRENT_SOURCE_DIR}/../assets/art" CACHE PATH "dossier 
 set(WEB_FONT /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf)
 set(PRELOAD
     "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts@/client/assets/fonts"
+    # cartes et états de test : captures hors-ligne comparées au natif (check.sh)
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../../server/src/iraklia/maps@/server/src/iraklia/maps"
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../tests/data@/client/tests/data"
+    "SHELL:--exclude-file *__pycache__*" "SHELL:--exclude-file *.py"
     "SHELL:--preload-file ${WEB_FONT}@${WEB_FONT}")
 if(EXISTS ${IRAKLIA_ART})
     get_filename_component(_art "${IRAKLIA_ART}" REALPATH)

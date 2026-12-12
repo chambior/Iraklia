@@ -6,7 +6,7 @@ tramant pas exactement les bords et le texte de la même façon, on mesure :
   - la part des pixels dont un canal s'écarte de plus de `--tol` (16 par défaut).
 Sort en erreur si l'un dépasse son seuil ; écrit en option une image des différences (`--diff`).
 
-    python3 compare_render.py natif.png web.png [--max-mean 2.0] [--max-share 0.02] [--diff d.png]
+    python3 compare_render.py natif.png web.png [--max-mean 1.0] [--max-share 0.01] [--diff d.png]
 """
 
 from __future__ import annotations
@@ -83,8 +83,8 @@ def main() -> int:
     ap.add_argument("native")
     ap.add_argument("web")
     ap.add_argument("--tol", type=int, default=16)
-    ap.add_argument("--max-mean", type=float, default=2.0)
-    ap.add_argument("--max-share", type=float, default=0.02)
+    ap.add_argument("--max-mean", type=float, default=1.0)
+    ap.add_argument("--max-share", type=float, default=0.01)
     ap.add_argument("--diff")
     args = ap.parse_args()
     w1, h1, a = read_png(args.native)
