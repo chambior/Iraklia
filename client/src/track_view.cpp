@@ -617,7 +617,7 @@ void draw_god_hints(sf::RenderTarget& t, const GameView& /*v*/, int seat, const 
         const auto& prices = zeus ? iraklia::prices::kPriest : iraklia::prices::kPhilosopher;
         for (std::size_t k = 0; k < prices.size(); ++k) {
             const sf::FloatRect cell{{left.position.x + static_cast<float>(k) * left.size.x / 2.f, left.position.y}, {left.size.x / 2.f, H}};
-            bust_hint(t, font, cell, zeus ? (k == 0 ? "bust_priest" : "bust_priestess") : "bust_philosopher",
+            bust_hint(t, font, cell, zeus ? "bust_priest" : "bust_philosopher",
                       zeus ? "priest" : "philosopher", prices[k], pc);
         }
         spots.explain(t, left, zeus
@@ -941,8 +941,12 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
 
     // --- Réserve du joueur --------------------------------------------------------------------
     const float ry = g.reserve_y;
-    rect(t, {{area.position.x + 8.f, ry}, {area.size.x - 16.f, 52.f}}, {52, 62, 38}, {110, 126, 78});
     const auto me = v.player(seat);
+    {   // fond à la couleur du joueur, assombrie
+        const sf::Color pc = player_color(seat);
+        rect(t, {{area.position.x + 8.f, ry}, {area.size.x - 16.f, 52.f}},
+             {static_cast<std::uint8_t>(pc.r * 0.28f), static_cast<std::uint8_t>(pc.g * 0.28f), static_cast<std::uint8_t>(pc.b * 0.28f)}, pc);
+    }
     const Reserve res = reserve_of(v, seat);
     struct Item { std::string name; std::string value; sf::Color color; };
     int temples_owned = 0;
@@ -956,11 +960,11 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         {"Temples", std::to_string(temples_left) + "/" + std::to_string(temples_owned), {200, 160, 240}},
     }};
     const float slot_w = (area.size.x - 16.f) / static_cast<float>(items.size());
-    const float s = std::clamp(slot_w / 104.f, 0.66f, 1.f);  // icônes plus petites quand la bande est étroite
+    const float s = std::clamp(slot_w / 118.f, 0.6f, 1.f);  // icônes plus petites quand la bande est étroite
     for (std::size_t i = 0; i < items.size(); ++i) {
         const float x0 = area.position.x + 8.f + static_cast<float>(i) * slot_w;
         const float cy = ry + 26.f;
-        const float cx = x0 + 4.f + 22.f * s;
+        const float cx = x0 + 2.f + 22.f * s;
         const auto& it = items[i];
         if (i == 0) {                                                                // pièce
             if (const auto* coin = art("icon_coin")) draw_art(t, *coin, {{cx - 23.f * s, cy - 23.f}, {46.f * s, 46.f * s}}, false);
@@ -998,7 +1002,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             const auto* bust = art(i == 3 ? "icon_priest" : "icon_philosopher");
             disc(t, {cx, cy}, 22.f * s, {30, 26, 24}, it.color, 2.f);
             if (bust) {
-                sf::CircleShape face(20.f);
+                sf::CircleShape face(20.f * s);
                 face.setOrigin({20.f * s, 20.f * s});
                 face.setPosition({cx, cy});
                 face.setTexture(bust);
@@ -1006,9 +1010,11 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             }
         }
         text(t, font, it.value, {x0 + 8.f + 44.f * s, cy - 8.f}, s < 0.9f ? 14 : 16, sf::Color::White, true);
-        if (i == 0 && income && me && me->gold)  // revenu du prochain cycle : « +x », deux tailles en dessous
-            text(t, font, "+" + std::to_string(*income), {x0 + 8.f + 44.f * s + 10.f * static_cast<float>(it.value.size()) + 6.f, cy - 6.f}, 14, {150, 220, 130}, true);
-        text(t, font, it.name, {x0 + 8.f + 44.f * s, cy + 12.f}, 10, {200, 210, 180}, true);
+        // revenu du prochain cycle : « +x » en vert sur la 2e ligne, à côté de « PO » (la valeur peut être longue)
+        const std::string label = i == 0 && income && me && me->gold ? it.name + "  " : it.name;
+        text(t, font, label, {x0 + 8.f + 44.f * s, cy + 12.f}, 10, {200, 210, 180}, true);
+        if (label != it.name)
+            text(t, font, "+" + std::to_string(*income), {x0 + 8.f + 44.f * s + 18.f, cy + 11.f}, 12, {150, 220, 130}, true);
         const sf::FloatRect zone{{x0, ry}, {slot_w, 52.f}};
         if (i == 0) hover_spots().explain(t, zone, "Pièces d'or (PO). Le vert : revenu attendu au prochain cycle\n(prospérité de vos îles et de vos flottes sur les cornes).");
         else if (i == 1) hover_spots().explain(t, zone, "Flottes en réserve / 8. Poséidon en recrute et les déplace.");
