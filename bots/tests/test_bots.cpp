@@ -537,7 +537,7 @@ std::string record_game(const Board& board, std::uint64_t seed, State& final_sta
     nlohmann::json start{{"seq", ++seq}, {"kind", "start"}, {"room", "test"}, {"players", board.players},
                          {"names", std::vector<std::string>(board.players, "bot")},
                          {"bots", std::vector<bool>(board.players, true)}, {"seed", seed}, {"rng", "pcg32"},
-                         {"events", events()}};
+                         {"rules", rules_to_json(board.rules)}, {"events", events()}};
     text += start.dump() + "\n";
     text += nlohmann::json{{"seq", ++seq}, {"kind", "connect"}, {"seat", 1}}.dump() + "\n";
     for (unsigned count = 0; state.phase != Phase::finished && count < 3000; ++count) {
