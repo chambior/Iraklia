@@ -14,8 +14,14 @@ les outils).
 - Le bouton « Reprendre ma place » n'envoie le jeton de place qu'au serveur où la place a été prise
   (grisé sinon) : un lien vers un autre serveur ne peut plus la voler.
 - Navigateur : AltGr marche (@, #, {, }, €…), Ctrl+A / Ctrl+Z suivent la disposition du clavier
-  (AZERTY), le presse-papiers du système marche dans les deux sens, « rechargez la page » s'affiche
-  si le navigateur perd le contexte graphique.
+  (AZERTY), le presse-papiers du système marche dans les deux sens (sur une page en HTTPS : en
+  `http://` sur le réseau local, le navigateur le bloque), « rechargez la page » s'affiche si le
+  navigateur perd le contexte graphique.
+- Navigateur : rendu net aux vrais pixels de l'écran (mise à l'échelle de Windows, zoom), F11 met la
+  page en plein écran, chiffres et fenêtres à la taille de Segoe UI et d'Arial (polices libres Selawik
+  et Liberation Sans).
+- Limites du navigateur : pas d'écran tactile, curseurs d'ImGui toujours en flèche, Shift+Insert ne
+  colle pas (Ctrl+V oui) ; voir `docs/todo.md`.
 
 ### Serveur
 - **Les parties survivent à un redémarrage** : au démarrage, le serveur reprend les salons non
@@ -23,6 +29,7 @@ les outils).
   comprise). Une partie commencée inactive depuis 72 h, ou un salon jamais commencé inactif depuis
   24 h, n'est pas repris ; au plus 200 salons.
 - Un journal abîmé (coupure, disque plein) n'empêche plus le serveur de démarrer.
+- Une action mal formée (octets bruts) est refusée et notée au journal, sans couper la connexion.
 - Un serveur plein oublie les salons terminés ou inactifs, sauf ceux où des joueurs sont connectés.
 - Les journaux contiennent désormais les jetons de place : ils sont créés en 700/600 sous Unix, et
   il faut retirer les `token` avant d'en partager un (`docs/game-logs.md`). Ils notent aussi
