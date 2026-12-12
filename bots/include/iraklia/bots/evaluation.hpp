@@ -48,12 +48,14 @@ struct Weights {
     double blocking = 1.0;       // 1 : bloquer la victoire adverse (deux dieux à 2 joueurs, mise que l'adversaire ne
                                  // peut plus dépasser) et ne jamais se surenchérir avec un pion libre
     double reserve = 1.0;        // 1 : juger un dieu avec l'or qui reste après la mise
+    double type_progress = 0.0;  // 1 : un type de bâtiment vaut selon la Métropole qu'il rapproche (l'Université,
+                                 // sans pouvoir, ne vaut rien d'autre) ; activé dans tuned-v5 (2 joueurs) seulement
 
     // Avec un réseau de valeur : jugement = net_scale x logit(réseau) + hand_mix x avantage écrit à la main.
     double net_scale = 10.0;
     double hand_mix = 0.0;
 
-    static constexpr std::size_t kCount = 26;
+    static constexpr std::size_t kCount = 27;
     /// Les champs, dans l'ordre de `kNames`.
     static constexpr std::array<double Weights::*, kCount> kFields{
         &Weights::metropolis, &Weights::building_type, &Weights::building, &Weights::philosopher,
@@ -62,13 +64,14 @@ struct Weights {
         &Weights::smart_bids, &Weights::bid_cost,      &Weights::hold_base, &Weights::hold_slope,
         &Weights::denial,     &Weights::creature_pull, &Weights::early,     &Weights::late,
         &Weights::rich,       &Weights::net_scale,     &Weights::hand_mix,  &Weights::grab,
-        &Weights::apollo_tempo, &Weights::blocking, &Weights::reserve};
+        &Weights::apollo_tempo, &Weights::blocking, &Weights::reserve,
+        &Weights::type_progress};
     static constexpr std::array<std::string_view, kCount> kNames{
         "metropolis", "building_type", "building", "philosopher", "island", "income",
         "gold",       "gold_cap",      "troop",    "fleet",       "priest",
         "smart_bids", "bid_cost",      "hold_base", "hold_slope",  "denial",
         "creature_pull", "early",      "late",     "rich",        "net_scale",
-        "hand_mix", "grab", "apollo_tempo", "blocking", "reserve"};
+        "hand_mix", "grab", "apollo_tempo", "blocking", "reserve", "type_progress"};
 
     [[nodiscard]] double& at(std::size_t index) { return this->*kFields[index]; }
     [[nodiscard]] double at(std::size_t index) const { return this->*kFields[index]; }

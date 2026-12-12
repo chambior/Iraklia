@@ -13,6 +13,7 @@
 
 #include "iraklia/bots/evaluation.hpp"
 #include "iraklia/bots/features.hpp"
+#include "iraklia/bots/moves.hpp"
 #include "iraklia/bots/offerings.hpp"
 #include "iraklia/bots/value_net.hpp"
 #include "iraklia/engine.hpp"
@@ -56,7 +57,7 @@ public:
     explicit HeuristicBot(const Weights& weights, std::shared_ptr<const ValueNet> net = nullptr)
         : weights_(weights), net_(std::move(net)) {}
     Action choose(const Board& board, const State& real, Pcg32Rng& rng) override {
-        legal_actions(board, real, *list_);
+        bot_actions(board, real, *list_);
         if (list_->size() == 1) return (*list_)[0];
         const PlayerId me = current_player(real);
         if (real.phase == Phase::offerings) return choose_bid(board, real, me, rng);
@@ -271,7 +272,7 @@ protected:
             candidates.clear();
             for (std::size_t index = 0; index < beam.size(); ++index) {
                 const Node& node = beam[index];
-                legal_actions(board, node.state, scratch_);
+                bot_actions(board, node.state, scratch_);
                 for (const Action& action : scratch_) {
                     State next = node.state;
                     Pcg32Rng dice(seed);

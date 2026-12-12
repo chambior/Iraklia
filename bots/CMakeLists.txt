@@ -10,6 +10,7 @@ add_library(iraklia_bots STATIC
     src/bots.cpp
     src/evaluation.cpp
     src/features.cpp
+    src/moves.cpp
     src/offerings.cpp
     src/replay.cpp
     src/value_net.cpp

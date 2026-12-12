@@ -13,6 +13,7 @@
 #include "iraklia/bots/arena.hpp"
 #include "iraklia/bots/evaluation.hpp"
 #include "iraklia/bots/features.hpp"
+#include "iraklia/bots/moves.hpp"
 #include "iraklia/bots/offerings.hpp"
 #include "iraklia/bots/replay.hpp"
 #include "iraklia/bots/value_net.hpp"
@@ -339,6 +340,66 @@ TEST_CASE("les mises à 2 joueurs : bloquer la victoire, garder l'or, ne pas se 
     };
     REQUIRE(athena(3, blind) > athena(3, weights) + 0.3 * weights.metropolis);
     REQUIRE(athena(1, weights) > athena(3, weights) + 0.3 * weights.metropolis);
+}
+
+TEST_CASE("Polyphème : les poussées qui coincent les flottes adverses", "[bots][moves]") {
+    // Le cœur repousse chaque flotte vers la première case libre ; les bots cherchent en plus l'ordre et
+    // les cases qui détruisent le plus de flottes adverses. Sur des positions de parties au hasard, avec
+    // Polyphème posé sur la piste : chaque variante ajoutée est légale et détruit au moins autant.
+    const auto enemy_fleets = [](const State& s, PlayerId me) {
+        unsigned n = 0;
+        for (const UnitStack& stack : s.fleets) n += !stack.empty() && stack.owner() != me ? stack.count() : 0U;
+        return n;
+    };
+    unsigned added = 0, better = 0;
+    for (const unsigned players : {2U, 4U, 5U}) {
+        const Board board = board_for(players);
+        auto bots = seats(players, "random", "random");
+        Pcg32Rng rng(11 + players), thinking(3);
+        NullSink sink;
+        auto created = new_game(board, rng, sink);
+        REQUIRE(created.has_value());
+        State state = *created;
+        ActionList moves;
+        for (unsigned count = 0; state.phase != Phase::finished && count < 2000; ++count) {
+            if (state.phase == Phase::actions && state.battle.kind == BattleKind::none) {
+                State probe = state;
+                const PlayerId me = current_player(probe);
+                probe.creature_track[0] = Creature::polyphemus;
+                probe.player(me).gold = 30;
+                legal_actions(board, probe, moves);
+                const std::size_t plain_count = moves.size();
+                std::vector<unsigned> plain_best(kMaxIslands, 0);
+                for (const Action& a : moves) {
+                    if (a.kind() != ActionKind::buy_creature) continue;
+                    const BuyCreature buy = a.get<BuyCreature>();
+                    if (buy.effect.kind() != EffectKind::polyphemus) continue;
+                    State after = probe;
+                    Pcg32Rng dice(1);
+                    REQUIRE(apply(board, after, a, dice, sink) == ErrorCode::ok);
+                    const IslandId island = buy.effect.get<PolyphemusEffect>().island;
+                    plain_best[island] = enemy_fleets(probe, me) - enemy_fleets(after, me);
+                }
+                bot_actions(board, probe, moves);
+                REQUIRE(moves.size() >= plain_count);
+                for (std::size_t i = plain_count; i < moves.size(); ++i) {
+                    const BuyCreature buy = moves[i].get<BuyCreature>();
+                    State after = probe;
+                    Pcg32Rng dice(1);
+                    REQUIRE(apply(board, after, moves[i], dice, sink) == ErrorCode::ok);
+                    const unsigned killed = enemy_fleets(probe, me) - enemy_fleets(after, me);
+                    const IslandId island = buy.effect.get<PolyphemusEffect>().island;
+                    CHECK(killed >= plain_best[island]);
+                    ++added;
+                    better += killed > plain_best[island] ? 1U : 0U;
+                }
+            }
+            const Action action = bots[current_player(state) - 1U]->choose(board, state, thinking);
+            REQUIRE(apply(board, state, action, rng, sink) == ErrorCode::ok);
+        }
+    }
+    CHECK(added > 0);
+    CHECK(better > 0);
 }
 
 TEST_CASE("garder l'or du coup décisif fait mieux miser", "[bots][offerings]") {

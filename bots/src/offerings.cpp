@@ -221,7 +221,14 @@ double god_value(const Board& board, const State& state, PlayerId me, God god, c
     const unsigned owned = owned_types(board, state, me);
     const Building type = building_of(god);
     if (type != Building::none && (owned & bit_of(type)) == 0 && self.gold >= 2) {
-        value += w.building_type + w.building;  // un type de plus vers les 4
+        if (w.type_progress > 0.5) {
+            // Un type de plus ne vaut que par la Métropole qu'il rapproche : peu au début, tout au 4e. Le
+            // bâtiment compte en plus pour son pouvoir, sauf l'Université qui n'en a pas.
+            const double progress = static_cast<double>(std::popcount(owned) + 1) / 4.0;
+            value += w.building_type * progress + (type == Building::university ? 0.0 : w.building);
+        } else {
+            value += w.building_type + w.building;  // un type de plus vers les 4
+        }
     }
 
     switch (god) {

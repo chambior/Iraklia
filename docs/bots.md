@@ -472,10 +472,17 @@ Avec les poids par défaut, garder l'or fait gagner l'heuristique à 74 % contre
 règle (4000 parties). L'heuristique mise si bien mieux que l'écart avec la recherche en faisceau tombe
 de 57 % à 51 %.
 
-Reste à faire, d'après la même partie :
-- **Bâtiments sans pouvoir trop tôt :** pas d'Université au cycle 1.
-- **Polyphème :** compter la défense de ses propres îles et le nombre de flottes touchées.
-- **Rotation des créatures :** ne la tenter qu'avec beaucoup d'or, pour aller chercher une carte
-  précise (les cartes qui restent sont connues).
+Ensuite, deux autres remarques de la même partie :
+- **Polyphème :** le générateur du cœur repousse chaque flotte vers la première case libre. Les bots
+  (`bot_actions`, bots/src/moves.cpp) ajoutent pour chaque île les poussées qui coincent le plus de
+  flottes adverses (nos flottes d'abord, pour boucher les sorties), vérifiées par `apply`.
+- **Bâtiments sans pouvoir trop tôt :** avec `type_progress`, un type de bâtiment ne vaut que par la
+  Métropole qu'il rapproche (¼ au premier, tout au 4e), plus son pouvoir, que l'Université n'a pas.
+  `look` + réseau, nouveau seul contre les anciens, 800 parties : 52,8 % à 2 joueurs, 24,9 % à 4
+  (égalité 25 %), mais **23,6 % à 3** (égalité 33 %). Activé dans tuned-v5 (2 joueurs) seulement.
+
+La rotation des créatures reste au jugement de la recherche : avec assez d'or pour une chance
+raisonnable de trouver une carte précise, ou un ou deux essais opportunistes, la règle est trop fine
+pour être écrite à la main.
 - **Règles du cœur à corriger, puis tout réentraîner :** capture qui complète les 4 bâtiments,
   durée des figurines à 2 joueurs.
