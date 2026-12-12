@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <limits>
+#include <optional>
 #include <vector>
 
 #include "iraklia/bots/evaluation.hpp"
@@ -237,7 +238,38 @@ public:
 protected:
     Action choose_move(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) override {
         const std::uint64_t seed = rng.next();
+        // Avec `rotation`, faire tourner la piste (Zeus) se décide à part, en regardant ce que chaque carte
+        // de la pioche permettrait ; la recherche ne compare alors que des tours sans rotation.
+        const bool rotation = weights_.rotation > 0.5 &&
+                              std::ranges::any_of(*list_, [](const Action& a) { return a.kind() == ActionKind::replace_creature; });
+        std::vector<Finalist> finals;  // les fins de séquence, pour la simulation des tours adverses
+        const Plan plan = search(board, state, me, seed, width_, depth_, !rotation, finalists_ > 0 ? &finals : nullptr);
+        if (rotation) {
+            if (const auto slot = rotation_slot(board, state, me, seed, plan.score)) {
+                return Action::make(ReplaceCreature{me, *slot});
+            }
+        }
+        if (finalists_ == 0 || finals.empty()) return plan.first;
+        return best_after_replies(board, me, seed, finals, rng);
+    }
 
+private:
+    struct Finalist {
+        State state;
+        Action first;
+        double score;
+        std::uint64_t hash;
+        bool done;
+    };
+    struct Plan {
+        Action first;
+        double score;
+    };
+
+    /// Recherche en faisceau sur le reste du tour ; renvoie la première action de la meilleure séquence et
+    /// son score. `replaces` : les remplacements de créature sont essayés (jugés en moyenne sur la pioche).
+    Plan search(const Board& board, const State& state, PlayerId me, std::uint64_t seed, unsigned width, unsigned depth_max,
+                bool replaces, std::vector<Finalist>* finals) {
         struct Node {
             State state;
             Action first;
@@ -259,34 +291,28 @@ protected:
         Action best = (*list_)[0];
         std::vector<Candidate> candidates;
         std::vector<Node> next_beam;
-        struct Finalist {
-            State state;
-            Action first;
-            double score;
-            std::uint64_t hash;
-            bool done;
-        };
-        std::vector<Finalist> finals;  // les fins de séquence, pour la simulation des tours adverses
+        ActionList& actions = *search_list_;
 
-        for (unsigned depth = 1; depth <= depth_ && !beam.empty(); ++depth) {
+        for (unsigned depth = 1; depth <= depth_max && !beam.empty(); ++depth) {
             candidates.clear();
             for (std::size_t index = 0; index < beam.size(); ++index) {
                 const Node& node = beam[index];
-                bot_actions(board, node.state, scratch_);
-                for (const Action& action : scratch_) {
+                bot_actions(board, node.state, actions);
+                for (const Action& action : actions) {
+                    const bool replace = action.kind() == ActionKind::replace_creature;
+                    if (replace && !replaces) continue;
                     State next = node.state;
                     Pcg32Rng dice(seed);
                     NullSink sink;
                     if (apply(board, next, action, dice, sink) != ErrorCode::ok) continue;
                     // Après un remplacement, la carte tirée n'est qu'une supposition : on ne prolonge pas la
                     // séquence (on rechoisira une fois la vraie carte connue).
-                    const bool replace = action.kind() == ActionKind::replace_creature;
                     const double score = replace ? judge_replace(board, node.state, action, me, seed) : judge(board, next, me);
                     const bool done = next.phase != Phase::actions || current_player(next) != me;
                     const std::uint64_t hash = hash_of(next);
                     candidates.push_back({index, action, score, hash, done || replace, candidates.size()});
-                    if (finalists_ > 0 && (done || depth == depth_)) {
-                        finals.push_back({next, node.has_first ? node.first : action, score, hash, done});
+                    if (finals != nullptr && (done || depth == depth_max)) {
+                        finals->push_back({next, node.has_first ? node.first : action, score, hash, done});
                     }
                     // un coup de plus qui ne rapporte rien ne vaut pas la peine : à score égal on garde le plus court
                     const double adjusted = score - 1e-6 * static_cast<double>(depth);
@@ -303,7 +329,7 @@ protected:
             next_beam.clear();
             std::vector<std::uint64_t> seen;
             for (const Candidate& candidate : candidates) {
-                if (next_beam.size() >= width_) break;
+                if (next_beam.size() >= width) break;
                 if (candidate.done) continue;
                 if (std::find(seen.begin(), seen.end(), candidate.hash) != seen.end()) continue;
                 seen.push_back(candidate.hash);
@@ -316,11 +342,74 @@ protected:
             }
             beam.swap(next_beam);
         }
-        if (finalists_ == 0 || finals.empty()) return best;
-        return best_after_replies(board, me, seed, finals, rng);
+        if (best_score == -std::numeric_limits<double>::infinity()) best_score = judge(board, state, me);
+        return {best, best_score};
     }
 
-private:
+    /// Faut-il faire tourner une case de la piste (Zeus), et laquelle ? Pour chaque case, on cherche le
+    /// meilleur tour possible si telle carte de la pioche y apparaissait (V(c), même recherche que pour le
+    /// tour sans rotation). Les tirages suivants sont supposés indépendants, chaque rotation coûte 1 PO
+    /// (δ : ce que vaut 1 PO pour l'évaluation), et on tourne tant que la case reste achetable. Arrêt
+    /// optimal : W(n) = E[max(V(c) − (n−1)δ, W(n+1))], W(N) = E[V(c)] − (N−1)δ. On tourne si W(1) bat le
+    /// meilleur tour sans rotation (`stop`). La décision est reprise après chaque carte réellement tirée.
+    std::optional<std::uint8_t> rotation_slot(const Board& board, const State& state, PlayerId me, std::uint64_t seed,
+                                              double stop) {
+        const unsigned gold = state.player(me).gold;
+        if (gold < 1) return std::nullopt;
+        const bool from_draw = !state.creature_draw.empty();
+        const auto& pool = from_draw ? state.creature_draw : state.creature_discard;
+        if (pool.empty()) return std::nullopt;
+        std::array<unsigned, kCreatureCount> counts{};
+        for (const Creature c : pool) ++counts[static_cast<std::size_t>(c)];
+
+        State poorer = state;
+        poorer.player(me).gold = static_cast<std::uint16_t>(gold - 1U);
+        const double delta = std::max(0.0, judge(board, state, me) - judge(board, poorer, me));
+
+        double best_value = stop + 1e-6;
+        std::optional<std::uint8_t> best_slot;
+        for (const Action& action : *list_) {
+            if (action.kind() != ActionKind::replace_creature) continue;
+            const std::uint8_t slot = action.get<ReplaceCreature>().slot;
+            if (state.creature_track[slot] == Creature::none) continue;
+            std::vector<std::pair<double, unsigned>> values;  // V(c), nombre d'exemplaires
+            unsigned rotations = 1;
+            for (std::size_t c = 0; c < kCreatureCount; ++c) {
+                if (counts[c] == 0) continue;
+                State seen = state;
+                const auto drawn = static_cast<Creature>(c);
+                auto& from = from_draw ? seen.creature_draw : seen.creature_discard;
+                for (std::size_t i = 0; i < from.size(); ++i) {
+                    if (from[i] == drawn) {
+                        from.erase(i);
+                        break;
+                    }
+                }
+                seen.creature_discard.push_back(seen.creature_track[slot]);
+                seen.creature_track[slot] = drawn;
+                seen.player(me).gold = static_cast<std::uint16_t>(gold - 1U);
+                const unsigned price = creature_cost(board, seen, me, slot);
+                if (gold > price) rotations = std::max(rotations, gold - price);
+                values.emplace_back(search(board, seen, me, seed, width_, depth_, false, nullptr).score, counts[c]);
+            }
+            const double total = static_cast<double>(pool.size());
+            double w = 0.0;
+            for (const auto& [v, n] : values) w += n * v;
+            w = w / total - (rotations - 1U) * delta;
+            for (unsigned k = rotations - 1U; k >= 1U; --k) {
+                double next = 0.0;
+                for (const auto& [v, n] : values) next += n * std::max(v - (k - 1U) * delta, w);
+                w = next / total;
+            }
+            if (w > best_value) {
+                best_value = w;
+                best_slot = slot;
+            }
+        }
+        return best_slot;
+    }
+
+    std::unique_ptr<ActionList> search_list_ = std::make_unique<ActionList>();
     unsigned width_;
     unsigned depth_;
     unsigned finalists_;   // combien de fins de tour on regarde jusqu'à notre tour suivant (0 : aucune)

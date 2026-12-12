@@ -342,6 +342,34 @@ TEST_CASE("les mises à 2 joueurs : bloquer la victoire, garder l'or, ne pas se 
     REQUIRE(athena(1, weights) > athena(3, weights) + 0.3 * weights.metropolis);
 }
 
+TEST_CASE("rotation de la piste (Zeus) : coups légaux, rotations jouées, jamais sans or", "[bots][rotation]") {
+    // Le bot `rotation` décide seul de faire tourner la piste (arrêt optimal sur la pioche) : ses coups
+    // restent légaux, il tourne parfois, et jamais quand il n'a plus de quoi payer.
+    Weights weights;
+    weights.rotation = 1.0;
+    unsigned rotations = 0;
+    for (const unsigned players : {2U, 4U}) {
+        const Board board = board_for(players);
+        std::vector<std::unique_ptr<Bot>> bots;
+        for (unsigned i = 0; i < players; ++i) bots.push_back(make_beam_bot(3, 3, weights, 0, nullptr));
+        Pcg32Rng rng(21 + players), thinking(5);
+        NullSink sink;
+        auto created = new_game(board, rng, sink);
+        REQUIRE(created.has_value());
+        State state = *created;
+        for (unsigned count = 0; state.phase != Phase::finished && count < 1500; ++count) {
+            const PlayerId player = current_player(state);
+            const Action action = bots[player - 1U]->choose(board, state, thinking);
+            if (action.kind() == ActionKind::replace_creature) {
+                ++rotations;
+                CHECK(state.player(player).gold >= 1);
+            }
+            REQUIRE(apply(board, state, action, rng, sink) == ErrorCode::ok);
+        }
+    }
+    CHECK(rotations > 0);
+}
+
 TEST_CASE("Polyphème : les poussées qui coincent les flottes adverses", "[bots][moves]") {
     // Le cœur repousse chaque flotte vers la première case libre ; les bots cherchent en plus l'ordre et
     // les cases qui détruisent le plus de flottes adverses. Sur des positions de parties au hasard, avec

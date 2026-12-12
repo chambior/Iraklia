@@ -25,5 +25,6 @@
   "rich": 0.02324264109040874,
   "smart_bids": 1.0,
   "troop": 5.270544735553226,
-  "type_progress": 0.0
+  "type_progress": 0.0,
+  "rotation": 1.0
 }

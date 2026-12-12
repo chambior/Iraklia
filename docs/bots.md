@@ -517,3 +517,34 @@ Les réseaux d'une seule nuit font moins bien que v3, sauf le commun à 2 joueur
 se dégrade dès la 3e époque : ~300 000 positions par nombre de joueurs, c'est trop peu. Le prochain
 réentraînement (après la 1.0.3) devra garder plus de positions (`--sample` plus haut) ou repartir
 des données de v3.
+
+## Rotation de la piste par Zeus (`rotation`)
+
+Relecture de salle42 (partie humaine à 5 joueurs, 1.0.3) : le vainqueur fait tourner la piste 12 fois
+au dernier cycle pour trouver Pan puis Pégase, vole un philosophe (2e Métropole) et prend la dernière
+île d'un joueur. Le bot n'aurait fait aucune des 15 rotations de la partie : la recherche s'arrêtait
+après un remplacement, jugé en moyenne sur la pioche, et ne voyait donc jamais « tourner jusqu'à la
+bonne carte, puis la jouer ».
+
+Avec `rotation` = 1, la rotation se décide à part (`rotation_slot`, bots/src/bots.cpp) :
+- pour chaque case de la piste et chaque carte c de la pioche, V(c) = le meilleur tour (même recherche
+  en faisceau) si c apparaissait dans la case ;
+- δ = ce que vaut 1 PO pour l'évaluation ; on peut tourner tant que la case reste achetable ;
+- arrêt optimal, tirages supposés indépendants : W(n) = E[max(V(c) − (n−1)δ, W(n+1))] ;
+- on tourne si W(1) bat le meilleur tour sans rotation, et on recommence après chaque carte tirée.
+
+Rien n'est écrit à la main sur les cartes : la recherche juge ce que chaque carte permet, combos
+compris (une carte qui en complète une autre déjà sur la piste).
+
+`look` + réseau, la rotation seule contre les mêmes poids sans rotation :
+
+| joueurs | parties | avec rotation | égalité |
+|---|---|---|---|
+| 2 | 600 | 54,8 % | 50 % |
+| 2 | 800 | **61,8 %** | 50 % |
+| 3 | 600 | **46,9 %** | 33,3 % |
+| 4 | 600 | **33,4 %** | 25 % |
+| 5 | 600 | **25,8 %** | 20 % |
+
+Coût : environ 1,5 fois le temps de jeu. Activé dans tuned-n2, tuned-n3 et tuned-v3 (tous les bots
+par défaut).
