@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <concepts>
 #include <optional>
 #include <span>
@@ -647,12 +648,12 @@ void add_fleets(std::array<UnitStack, kMaxSea>& fleets, SeaIndex cell, PlayerId 
 /// Résultat d'un déplacement de groupe, calculé sur une copie : l'état n'est touché que si tout est valide.
 struct GroupMove {
     std::array<UnitStack, kMaxSea> fleets{};
-    SmallVec<SeaIndex, kSylphCells> path{};
+    decltype(FleetsMoved::path) path{};
     Battle battle{};  // combat ouvert par l'arrivée du groupe, s'il y en a un
 };
 
-/// Déplace `count` flottes de `origin` le long de `steps` (au plus 3 cases pour Poséidon, davantage pour
-/// Sylphe : la limite est vérifiée par l'appelant), en ramassant et en laissant des flottes en route.
+/// Déplace `count` flottes de `origin` le long de `steps` (au plus 3 cases pour Poséidon : la limite est
+/// vérifiée par l'appelant), en ramassant et en laissant des flottes en route.
 ErrorCode group_move(const Board& board, const State& state, PlayerId player, SeaIndex origin, std::uint8_t count,
                      std::span<const FleetStep> steps, GroupMove& out) {
     if (steps.empty()) return ErrorCode::bad_step_count;
@@ -1126,32 +1127,43 @@ ErrorCode kraken(const Board& board, State& state, PlayerId player, const Kraken
     return ErrorCode::ok;
 }
 
-/// Sylphe : plusieurs déplacements de flottes, sans PO. Un combat ne peut venir qu'à la fin du dernier.
+/// Sylphe : jusqu'à 10 déplacements d'une case, sans PO, appliqués dans l'ordre sur une copie. Les
+/// navires peuvent traverser le rivage d'un Polyphème mais pas y rester ; un combat ne peut venir que
+/// du dernier déplacement.
 template <EventSink S>
 ErrorCode sylph(const Board& board, State& state, PlayerId player, const SylphEffect& e, S& sink) {
-    if (e.legs.empty()) return ErrorCode::bad_step_count;
-    std::size_t first = 0;
-    for (std::size_t index = 0; index < e.legs.size(); ++index) {
-        const SylphLeg leg = e.legs[index];
-        std::array<FleetStep, kSylphCells> steps{};
-        for (std::size_t i = 0; i < leg.length(); ++i) {
-            const SylphStep step = e.steps[first + i];
-            steps[i] = FleetStep{step.to, step.pickup(), step.drop()};
+    if (e.moves.empty()) return ErrorCode::bad_step_count;
+    const std::uint64_t forbidden = forbidden_seas(board, state);
+    std::array<UnitStack, kMaxSea> fleets = state.fleets;
+    std::uint64_t visited = 0;  // cases où nos navires sont arrivés
+    Battle battle{};
+    for (std::size_t index = 0; index < e.moves.size(); ++index) {
+        const SylphMove move = e.moves[index];
+        if (move.from >= board.sea.size() || move.to >= board.sea.size()) return ErrorCode::not_a_sea;
+        const UnitStack here = fleets[move.from];
+        if (here.empty() || here.owner() != player) return ErrorCode::no_fleet_here;
+        if (move.count < 1 || move.count > here.count()) return ErrorCode::not_enough_units;
+        if (((board.sea_near[move.from] >> move.to) & 1U) == 0) return ErrorCode::not_adjacent;
+        if (move.to == state.kraken) return ErrorCode::forbidden_sea;
+        remove_fleets(fleets, move.from, move.count);
+        const UnitStack occupant = fleets[move.to];
+        if (!occupant.empty() && occupant.owner() != player) {
+            if (index + 1 != e.moves.size()) return ErrorCode::sylph_battle_not_last;
+            battle = Battle{BattleKind::sea, move.to, player, move.count, occupant.owner(), 0};
+        } else {
+            add_fleets(fleets, move.to, player, move.count);
+            visited |= std::uint64_t{1} << move.to;
         }
-        first += leg.length();
-        GroupMove move;
-        if (const ErrorCode error = group_move(board, state, player, leg.origin, leg.count(),
-                                               std::span<const FleetStep>(steps.data(), leg.length()), move);
-            error != ErrorCode::ok) {
-            return error;
-        }
-        state.fleets = move.fleets;
-        emit(sink, FleetsMoved{player, leg.origin, move.path});
-        if (move.battle.kind != BattleKind::none) {
-            state.battle = move.battle;
-            emit(sink, BattleStarted{BattleKind::sea, move.battle.where, player, move.battle.attackers, move.battle.defender});
-            if (index + 1 != e.legs.size()) return ErrorCode::sylph_battle_not_last;
-        }
+    }
+    for (std::uint64_t cells = visited & forbidden; cells != 0; cells &= cells - 1) {
+        const auto cell = static_cast<SeaIndex>(std::countr_zero(cells));
+        if (!fleets[cell].empty() && fleets[cell].owner() == player) return ErrorCode::forbidden_sea;
+    }
+    state.fleets = fleets;
+    for (const SylphMove& move : e.moves) emit(sink, FleetsMoved{player, move.from, {move.to}});
+    if (battle.kind != BattleKind::none) {
+        state.battle = battle;
+        emit(sink, BattleStarted{BattleKind::sea, battle.where, player, battle.attackers, battle.defender});
     }
     return ErrorCode::ok;
 }

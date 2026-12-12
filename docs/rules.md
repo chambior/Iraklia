@@ -193,7 +193,7 @@ n'en plus trouver. Apollon ne permet pas d'en appeler.
 | **Les Grées** | Touche de nouveau ses revenus, comme au début du cycle. |
 | **Pan** (`satyr`) | Vole un Philosophe au joueur de son choix. |
 | **Dryade** | Vole un Prêtre au joueur de son choix. |
-| **Zéphyr** (`sylph`) | Déplace nos flottes de **10 cases au total** ; seul moyen de bouger ses flottes sans Poséidon. |
+| **Zéphyr** (`sylph`) | **10 pas d'une case au total**, partagés librement entre nos flottes (détails en §7) ; seul moyen de bouger ses flottes sans Poséidon. |
 
 Dans le moteur (`creatures.py`) : `BuyCreature(player, slot, effect)` où `effect` est la classe de
 paramètres propre à la créature (cible, île, emplacement...). La **réduction de Temple** (−1 PO par
@@ -243,6 +243,16 @@ Confirmés sur le jeu physique :
   11/12/2026, où les remélanges avant la fin de la pioche venaient tous d'elle).
 - **Flottes** : en route, un déplacement peut **laisser et ramasser** des flottes (`FleetStep.drop`,
   `FleetStep.pickup`).
+- **Zéphyr** : « The Sylph gives ten moves in total, and you can spend them on any of your fleets in
+  any order. […] Moving every fleet on one sea space to an adjacent one counts as a single move,
+  however many ships it holds. The Sylph moves fleets only, never troops. » (consensus des joueurs,
+  RulesPal / BoardGameGeek, retenu par l'auteur). Un pas emmène autant de navires qu'on veut d'une
+  case de mer à sa voisine ; on n'est pas obligé d'emmener toute la flotte, et un navire déjà déplacé
+  peut repartir. Il n'y a donc ni « ramassage » ni « dépôt » comme avec Poséidon : on enchaîne des
+  pas. Le livret dit que « les pouvoirs des créatures doivent être utilisés immédiatement » : les
+  10 pas se jouent d'une traite (pas d'Arès au milieu). Entrer chez une flotte adverse ouvre un combat
+  naval, ce qui ne peut être que le **dernier** pas. Le Kraken barre sa case ; le rivage d'un
+  Polyphème se traverse, mais aucun navire ne peut y rester.
 
 Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`, résumés des cartes) :
 - **Dernière île** : le livret dit « sauf si l'attaquant prouve qu'il peut gagner la partie en
@@ -270,8 +280,9 @@ Options de salon, hors règles officielles, à ajouter plus tard :
   la pioche n'est remélangée avec la défausse que lorsqu'elle est vide.
 - **Sans ramassage de navires** : en route, une flotte peut laisser des navires mais pas en
   ramasser (`FleetStep.drop` seul).
-- **Zéphyr** : sa règle n'est pas claire ; la mise à jour de Zéphyr se fait à part. Variantes à
-  prévoir ensuite, dont un déplacement case par case comme le déplacement avancé des flottes.
+- **Zéphyr** : la règle retenue (10 pas d'une case, §7) est celle des joueurs, pas une règle écrite
+  du livret. Variantes possibles ensuite (par exemple l'ancienne lecture : des déplacements de
+  flottes comme avec Poséidon).
 
 ## 9. Pour les extensions
 

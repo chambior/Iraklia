@@ -4,7 +4,15 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
-## 1.0.2
+## 1.0.3 (en cours)
+
+### Règles
+- **Zéphyr** : dix pas d'une case au total, répartis librement entre ses flottes ; un pas emmène
+  autant de navires qu'on veut vers une case de mer voisine, un navire déjà déplacé peut repartir,
+  un combat ne peut venir que du dernier pas (règle des joueurs, retenue par l'auteur). Interface
+  dédiée : case choisie, cases voisines, nombre de navires, « Annuler le dernier pas ».
+
+## 1.0.2 — 12/12/2026
 
 ### Joueurs
 - **Le jeu dans le navigateur**, sans installation : c'est le même client que sur PC, compilé en

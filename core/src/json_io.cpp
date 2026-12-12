@@ -186,22 +186,40 @@ std::expected<E, std::string> effect_from_json(const Board& board, PlayerId buye
     }
     if (name == "SylphEffect") {
         SylphEffect sylph;
-        for (const json& move : data.at("moves")) {
+        const json& moves = data.at("moves");
+        if (!moves.is_array()) return std::unexpected("déplacements de Sylphe attendus");
+        const auto push = [&](SeaIndex from, SeaIndex to, unsigned count) {
+            if (sylph.moves.size() == sylph.moves.capacity()) return false;
+            sylph.moves.push_back(SylphMove{from, to, static_cast<std::uint8_t>(std::min(count, 255U))});
+            return true;
+        };
+        for (const json& move : moves) {
+            if (!move.contains("steps")) {  // format actuel : un pas d'une case
+                if (!push(sea(move.at("from"), kNoSea), sea(move.at("to"), kNoSea), move.at("count").get<unsigned>())) {
+                    return std::unexpected("trop de déplacements pour Sylphe");
+                }
+                continue;
+            }
+            // Ancien format (traces figées) : un groupe qui suit un chemin en ramassant et en laissant des
+            // navires. Il se récrit en pas d'une case ; un cas que l'ancien moteur refusait devient un pas
+            // de 0 navire, que le moteur refuse aussi.
             if (move.at("player").get<PlayerId>() != buyer) return std::unexpected("ces flottes ne sont pas au joueur");
             const json& steps = move.at("steps");
-            const unsigned count = move.at("count").get<unsigned>();
-            if (!steps.is_array() || sylph.legs.size() == sylph.legs.capacity() ||
-                steps.size() + sylph.steps.size() > sylph.steps.capacity() || steps.size() > 15 || count > 15) {
-                return std::unexpected("trop de cases pour Sylphe");
-            }
-            sylph.legs.push_back(SylphLeg::pack(sea(move.at("origin"), kNoSea), static_cast<std::uint8_t>(count),
-                                                static_cast<std::uint8_t>(steps.size())));
+            if (!steps.is_array()) return std::unexpected("trop de cases pour Sylphe");
+            int group = move.at("count").get<int>();
+            SeaIndex position = sea(move.at("origin"), kNoSea);
             for (const json& step : steps) {
-                const unsigned pickup = step.value("pickup", 0U);
-                const unsigned drop = step.value("drop", 0U);
-                if (pickup > 15 || drop > 15) return std::unexpected("trop de flottes ramassées ou laissées");
-                sylph.steps.push_back(SylphStep::pack(sea(step.at("to"), kNoSea), static_cast<std::uint8_t>(pickup),
-                                                      static_cast<std::uint8_t>(drop)));
+                const SeaIndex to = sea(step.at("to"), kNoSea);
+                if (!push(position, to, group < 0 ? 0U : static_cast<unsigned>(group))) {
+                    return std::unexpected("trop de cases pour Sylphe");
+                }
+                if (group <= 0) break;
+                group += step.value("pickup", 0) - step.value("drop", 0);
+                if (group < 0) {  // plus de navires laissés que le groupe n'en a : refusé
+                    sylph.moves[sylph.moves.size() - 1].count = 0;
+                    break;
+                }
+                position = to;
             }
         }
         return E::make(sylph);
@@ -579,17 +597,10 @@ json effect_to_json(const Board& board, PlayerId buyer, const E& effect) {
         }
         case EffectKind::dryad: return {{"_", "DryadEffect"}, {"target", effect.template get<DryadEffect>().target}};
         case EffectKind::sylph: {
-            const auto e = effect.template get<SylphEffect>();
             json moves = json::array();
-            std::size_t next = 0;
-            for (const SylphLeg& leg : e.legs) {
-                json steps = json::array();
-                for (std::size_t i = 0; i < leg.length(); ++i, ++next) {
-                    const SylphStep& step = e.steps[next];
-                    steps.push_back({{"_", "FleetStep"}, {"to", cell_json(board, step.to)},
-                                     {"pickup", step.pickup()}, {"drop", step.drop()}});
-                }
-                moves.push_back(fleet_move_json(board, buyer, leg.origin, leg.count(), std::move(steps)));
+            for (const SylphMove& move : effect.template get<SylphEffect>().moves) {
+                moves.push_back({{"from", cell_json(board, move.from)}, {"to", cell_json(board, move.to)},
+                                 {"count", move.count}});
             }
             return {{"_", "SylphEffect"}, {"moves", moves}};
         }

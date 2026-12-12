@@ -62,6 +62,11 @@ exactement 4 emplacements, un par type). Tant que ce n'est pas fait, toute autre
 refusée (« les 4 types de bâtiments sont réunis : il faut d'abord fonder la Métropole »). En retour :
 l'événement `MetropolisCreated` (`player`, `island`) et `pending_metropolis` revient à 0.
 
+`SylphEffect` (Zéphyr) : `{"_": "SylphEffect", "moves": [{"from": [x, y], "to": [x, y], "count": n}, …]}`,
+au plus 10 pas d'une case, joués dans l'ordre ; chaque pas donne un événement `FleetsMoved` dont le
+chemin est la seule case d'arrivée. L'ancien format (des `MoveFleets` avec `FleetStep`, ramassage et
+dépôt) est encore lu, pour les traces figées, et récrit en pas d'une case.
+
 Événements : les types de `core/include/iraklia/events.hpp` (`BidPlaced`, `Recruited`, `FleetsMoved`,
 `AssaultResolved`, `CreatureBought`, `GameWon`…), chacune avec son nom dans `_`.
 
