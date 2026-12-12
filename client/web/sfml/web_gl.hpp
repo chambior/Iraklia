@@ -20,6 +20,10 @@ struct Gl {
 // Programme et tampons partagés (créés au premier appel, contexte WebGL courant requis).
 Gl& gl();
 
+// Comme SFML en natif (contexte caché), crée le contexte WebGL2 du canvas au premier besoin : une
+// RenderTexture ou une Texture peut servir avant toute fenêtre (captures hors-ligne).
+void ensure_context(bool antialias = false);
+
 // Framebuffer actuellement visé par le rendu SFML (0 : le canvas).
 void bind_framebuffer(GLuint fbo);
 GLuint current_framebuffer();

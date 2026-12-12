@@ -95,6 +95,7 @@ Texture::~Texture() {
 }
 
 bool Texture::resize(Vector2u size, bool sRgb) {
+    web::ensure_context();
     if (size.x == 0 || size.y == 0 || size.x > getMaximumSize() || size.y > getMaximumSize()) {
         err() << "Failed to resize texture, invalid size (" << size.x << "x" << size.y << ")" << std::endl;
         return false;
