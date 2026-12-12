@@ -334,13 +334,13 @@ Pistes : une recherche plus profonde ou mieux guidée par le réseau ; un résea
 joueurs, ou un encodage moins lié à la carte (les cases de mer et les îles sont rangées par
 identifiant).
 
-## Relire une partie humaine (`iraklia-replay`, branche `bots-replay`)
+## Relire une partie humaine (`iraklia-review`, branche `bots-replay`)
 
-Le serveur enregistre chaque partie avec sa graine (docs/game-logs.md). `iraklia-replay` la rejoue
+Le serveur enregistre chaque partie avec sa graine (docs/game-logs.md). `iraklia-review` la rejoue
 avec le cœur C++, en vérifiant que le moteur produit exactement les événements du journal, puis
 compare les joueurs au bot :
 
-    build-core\bin\Release\iraklia-replay.exe partie.jsonl --seats 1,3 --out rapport.md
+    build-core\bin\Release\iraklia-review.exe partie.jsonl --seats 1,3 --out rapport.md
 
 - **Accord coup par coup :** dans la position exacte, le bot aurait-il joué la même action ? (sévère :
   le même tour joué dans un autre ordre compte comme un désaccord).

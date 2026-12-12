@@ -1,6 +1,6 @@
 // Relit une partie jouée sur le serveur et compare les coups des joueurs à ceux d'un bot.
 //
-//   iraklia-replay partie.jsonl --seats 1,3 --out rapport.md
+//   iraklia-review partie.jsonl --seats 1,3 --out rapport.md
 //
 // Pour chaque tour d'un siège étudié (une suite de coups du même joueur), le bot rejoue le tour
 // depuis la même position et avec les mêmes dés ; le réseau de valeur estime la part de victoire du
@@ -129,7 +129,7 @@ int main(int argc, char** argv) {
     Options options;
     if (!parse(argc, argv, options)) {
         std::fprintf(stderr,
-                     "usage : iraklia-replay partie.jsonl [--seats 1,3] [--bot nom] [--net réseau.bin] "
+                     "usage : iraklia-review partie.jsonl [--seats 1,3] [--bot nom] [--net réseau.bin] "
                      "[--out rapport.md] [--top 15] [--maps dossier] [--seed n]\n");
         return 2;
     }

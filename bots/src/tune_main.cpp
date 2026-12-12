@@ -41,6 +41,7 @@ struct Options {
     std::uint64_t seed = 1;
     unsigned threads = 0;
     unsigned depth = 0;  // 0 : bot heuristic ; sinon recherche en faisceau 4 x depth
+    unsigned players = 0;  // 0 : 2 à 5 joueurs en alternance ; sinon ce nombre seulement
     std::filesystem::path start;
     std::filesystem::path out = "weights.json";
     std::filesystem::path maps = MAPS_DIR;
@@ -58,13 +59,14 @@ bool parse(int argc, char** argv, Options& o) {
         else if (flag == "--decay") o.decay = std::strtod(v, nullptr);
         else if (flag == "--seed") o.seed = std::strtoull(v, nullptr, 10);
         else if (flag == "--threads") o.threads = static_cast<unsigned>(std::strtoul(v, nullptr, 10));
+        else if (flag == "--players") o.players = static_cast<unsigned>(std::strtoul(v, nullptr, 10));
         else if (flag == "--beam-depth") o.depth = static_cast<unsigned>(std::strtoul(v, nullptr, 10));
         else if (flag == "--start") o.start = v;
         else if (flag == "--out") o.out = v;
         else if (flag == "--maps") o.maps = v;
         else return false;
     }
-    return o.population >= 4 && o.games >= 2;
+    return o.population >= 4 && o.games >= 2 && (o.players == 0 || (o.players >= 2 && o.players <= 5));
 }
 
 struct Boards {
@@ -82,7 +84,7 @@ double match(const Options& o, const Boards& boards, const Weights& tested, cons
              std::uint64_t seed) {
     double share = 0, expected = 0;
     for (unsigned g = 0; g < games; ++g) {
-        const unsigned players = 2U + g % 4U;
+        const unsigned players = o.players != 0 ? o.players : 2U + g % 4U;
         std::vector<std::unique_ptr<Bot>> seats;
         const unsigned mine = (g / 4) % players;
         for (unsigned seat = 0; seat < players; ++seat) seats.push_back(make(o, seat == mine ? tested : field));
@@ -100,7 +102,8 @@ int main(int argc, char** argv) {
     Options o;
     if (!parse(argc, argv, o)) {
         std::puts("usage : iraklia-tune [--generations N] [--population N] [--games N] [--sigma S] [--decay D]\n"
-                  "                     [--seed S] [--threads T] [--beam-depth P] [--start FICHIER] [--out FICHIER]");
+                  "                     [--seed S] [--threads T] [--beam-depth P] [--players N] [--start FICHIER]"
+                  "                     [--out FICHIER]");
         return 2;
     }
     Boards boards;

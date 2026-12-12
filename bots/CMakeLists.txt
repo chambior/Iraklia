@@ -37,11 +37,11 @@ target_compile_definitions(iraklia-selfplay PRIVATE
     MAPS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps")
 iraklia_warnings(iraklia-selfplay)
 
-add_executable(iraklia-replay src/replay_main.cpp)
-target_link_libraries(iraklia-replay PRIVATE iraklia_bots nlohmann_json::nlohmann_json)
-target_compile_definitions(iraklia-replay PRIVATE
+add_executable(iraklia-review src/review_main.cpp)
+target_link_libraries(iraklia-review PRIVATE iraklia_bots nlohmann_json::nlohmann_json)
+target_compile_definitions(iraklia-review PRIVATE
     MAPS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps")
-iraklia_warnings(iraklia-replay)
+iraklia_warnings(iraklia-review)
 
 # Cerveau du bot réseau (bots/tools/netbot.py fait la connexion au serveur).
 add_executable(iraklia-netbot src/netbot_main.cpp)

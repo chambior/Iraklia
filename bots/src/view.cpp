@@ -169,6 +169,10 @@ std::expected<State, std::string> state_from_view(const Board& board, const json
         s["figurines"] = figurines;
         s["kraken"] = view.at("kraken");
         s["winners"] = view.at("winners");
+        if (const auto due = view.find("pending_metropolis");
+            due != view.end() && due->is_number_integer() && due->get<int>() != 0) {
+            s["pending_metropolis"] = *due;  // Métropole à fonder après une conquête
+        }
         return state_from_snapshot(board, s);
     } catch (const json::exception& error) {
         return std::unexpected(std::string("vue mal formée : ") + error.what());
