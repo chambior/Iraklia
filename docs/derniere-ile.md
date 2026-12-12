@@ -285,11 +285,13 @@ empêche la fin de partie. Un succès est un trou dans la preuve, que je signale
 Points relevés par la session « Assets IA et captures Iraklia », à la demande de l'utilisateur.
 Les décisions finales sont celles de l'utilisateur, codées sur `dev`.
 - **Temples** : voir §6.1. **Décision de l'utilisateur : pas de variante sur le prix des
-  créatures**, une seule règle de réduction pour tous les nombres de joueurs. Reste à choisir
-  laquelle, « une fois par Temple et par cycle » (livret) ou « par tour d'action » (moteur actuel).
-  Les deux ne diffèrent qu'à 2 joueurs, où l'on joue deux tours par cycle. La preuve n'en dépend pas,
-  puisqu'elle passe par `creature_cost` (§6.1). Si c'est « par cycle », le compteur
-  `temple_discount_used` passe de `TurnState` au joueur et se remet à zéro au début du cycle.
+  créatures**, une seule règle de réduction pour tous les nombres de joueurs : **une fois par Temple
+  et par cycle** (livret), comme les Prêtres. À 2 joueurs, un même Temple ne réduit donc pas les
+  achats des deux dieux du cycle : sa réduction sert une seule fois. C'est un changement du moteur
+  (qui la remettait à zéro à chaque tour d'action) : le compteur `temple_discount_used` passe de
+  `TurnState` au joueur et se remet à zéro au début du cycle. Les règles d'avant (préréglages
+  1.0.0 à 1.0.3) se rejouent avec l'ancien comportement, comme pour les figurines. La preuve passe par
+  `creature_cost` (§6.1) et suit d'elle-même.
 - **Figurines d'île** (`Rules::figurines_until_first_turn`) : une figurine reste jusqu'au premier
   tour de son propriétaire au cycle **suivant**. Celle que l'attaquant pose pendant son tour reste
   donc jusqu'à la fin du cycle, ce qui rend utile le raffinement « Chiron ou Polyphème sur nos
