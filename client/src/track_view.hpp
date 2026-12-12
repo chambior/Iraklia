@@ -8,6 +8,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace iraklia {
 
@@ -36,6 +37,16 @@ struct CreatureHit {
 };
 std::optional<CreatureHit> creature_hit(sf::FloatRect area, sf::Vector2f p);
 
+// Galerie de cartes en surimpression (voile sombre sur toute la fenêtre) : la défausse, ou le choix
+// de la créature que copie la Chimère. `enabled` faux : carte grisée, pas cliquable.
+struct GalleryCard { std::string id; bool enabled = true; };
+// Rectangles des cartes, centrés dans une fenêtre de taille `window`, en lignes.
+std::vector<sf::FloatRect> gallery_layout(sf::Vector2f window, std::size_t count);
+std::optional<std::size_t> gallery_hit(sf::Vector2f window, std::size_t count, sf::Vector2f p);
+// Les infobulles (pouvoir de la carte survolée) passent par hover_spots().
+void draw_gallery(sf::RenderTarget& target, sf::Vector2f window, const std::vector<GalleryCard>& cards,
+                  std::optional<std::size_t> hover, const std::string& title, const std::string& hint, const sf::Font* font);
+
 // Zone des lignes de dieux (Zeus à Apollon) de la piste dessinée dans `area`.
 sf::FloatRect gods_area(sf::FloatRect area);
 
@@ -47,7 +58,8 @@ void draw_track(sf::RenderTarget& target, const GameView& view, int seat, sf::Fl
                 const std::optional<std::string>& plus10_god = std::nullopt,
                 const std::optional<CreatureHit>& creature_hover = std::nullopt,
                 std::optional<int> income = std::nullopt,  // revenu attendu au prochain cycle, affiché à droite des PO
-                int plus_tens = 1);
+                int plus_tens = 1,
+                float shuffle = -1.f);  // 0..1 : animation du remélange (défausse -> pioche) ; < 0 : aucune
 
 // Armer la case « +10 » d'un dieu pour la `tens`-ième fois (mises de 10 x tens + 1 à 10 x tens + 10)
 // n'a de sens que si c'est à nous de miser, que le plafond de la partie (view.rules.bid_cap)

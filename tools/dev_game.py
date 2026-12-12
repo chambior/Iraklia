@@ -63,7 +63,7 @@ def main() -> None:
     parser.add_argument("--replay", help="journal de partie (.jsonl) à rejouer jusqu'à --upto")
     parser.add_argument("--upto", type=int, default=10**9, help="dernier coup rejoué (champ s)")
     parser.add_argument("--seat", type=int, default=0, help="place gardée pour vous (rejeu)")
-    parser.add_argument("--scenario", choices=["poseidon"],
+    parser.add_argument("--scenario", choices=["poseidon", "riche"],
                         help="situation préparée : voir tools/dev_scenario_server.py")
     args = parser.parse_args()
     if args.players is None:

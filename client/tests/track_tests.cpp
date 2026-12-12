@@ -19,6 +19,19 @@ int main() {
     const GameView view = game_view_from_json(nlohmann::json::parse(in));
     const sf::FloatRect area({340.f, 0.f}, {480.f, 750.f});
 
+    // Galerie (défausse, Chimère) : toutes les cartes tiennent dans la fenêtre, sans se chevaucher.
+    for (const std::size_t n : {std::size_t{0}, std::size_t{1}, std::size_t{7}, std::size_t{18}}) {
+        const sf::Vector2f win{1600.f, 900.f};
+        const auto rects = gallery_layout(win, n);
+        CHECK(rects.size() == n);
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto& r = rects[i];
+            CHECK(r.position.x >= 0.f && r.position.y >= 0.f && r.position.x + r.size.x <= win.x && r.position.y + r.size.y <= win.y);
+            for (std::size_t j = i + 1; j < n; ++j) CHECK(!r.findIntersection(rects[j]).has_value());
+            CHECK(gallery_hit(win, n, r.position + r.size / 2.f) == i);
+        }
+        CHECK(!gallery_hit(win, n, {2.f, 2.f}).has_value());  // un clic dans le vide : rien (ferme, ou annule la Chimère)
+    }
     // Réductions de Temple qui restent : Temples et Métropoles du joueur, moins celles du cycle
     // (players[].temples_used), ou du tour pour le joueur qui agit face à un serveur d'avant la 1.0.4.
     {

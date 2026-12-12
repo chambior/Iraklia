@@ -1,6 +1,8 @@
 """Serveur de développement avec une situation de jeu préparée (à lancer par tools/dev_game.py --scenario).
 
 Scénarios :
+- riche : offrandes du 1er cycle avec 60 PO pour chacun, et 3 Prêtres pour vous (mises au-delà de 10,
+  cases payées par les Prêtres).
 - poseidon : le dernier joueur (vous, qui rejoignez après les robots) joue Poséidon dès le départ, avec
   une pile de 5 navires au large, un navire isolé à ramasser deux cases plus loin et de quoi payer.
 
@@ -63,7 +65,16 @@ def poseidon(snap: dict[str, Any]) -> None:
     )
 
 
-SCENARIOS = {"poseidon": poseidon}
+def riche(snap: dict[str, Any]) -> None:
+    """Offrandes du 1er cycle : 60 PO pour tous, 3 Prêtres pour le dernier joueur (vous)."""
+    count = len(snap["players"])
+    snap["players"] = [
+        [60, 3 if i == count - 1 else priests, philosophers]
+        for i, (_, priests, philosophers) in enumerate(snap["players"])
+    ]
+
+
+SCENARIOS = {"poseidon": poseidon, "riche": riche}
 
 
 def replay_log(path: str, upto: int) -> tuple[int, int, list[dict[str, Any]]]:

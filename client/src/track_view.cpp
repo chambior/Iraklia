@@ -39,7 +39,7 @@ Geo geometry(sf::FloatRect a) {
     const float pad = 8.f;  // marge commune : cartes, dieux et réserve partagent les mêmes bords gauche et droit
     g.reserve_y = a.position.y + a.size.y - 60.f;
     g.cards_y = a.position.y + 8.f;
-    g.card_h = 150.f;
+    g.card_h = 132.f;
     g.piles_x = a.position.x + a.size.x - pad - 84.f;
     g.order_x = a.position.x + pad + 12.f;
     g.cards_x = a.position.x + pad + 32.f;
@@ -47,15 +47,15 @@ Geo geometry(sf::FloatRect a) {
     g.order_y = g.cards_y;
     g.rows_y = g.cards_y + g.card_h + 10.f;  // les créatures, puis l'ordre du tour, puis les dieux
     // Apollon : une ligne plus basse que les dieux (pas d'aides dessous), sous les quatre autres.
-    constexpr float kApolloShare = 0.62f;
+    constexpr float kApolloShare = 0.5f;
     g.row_h = std::min(160.f, (g.reserve_y - 8.f - 24.f - g.rows_y) / (4.f + kApolloShare));
     g.apollo = {{a.position.x + 8.f, g.rows_y + 4.f * g.row_h + 2.f}, {a.size.x - 16.f, g.row_h * kApolloShare - 4.f}};
-    g.art_w = 0.22f * (a.size.x - 2 * pad);  // zone du portrait, à gauche ; les cases commencent après
+    g.art_w = 0.16f * (a.size.x - 2 * pad);  // zone du portrait, à gauche ; les cases commencent après
     g.portrait_x = a.position.x + pad + g.art_w;
     g.cell_x0 = a.position.x + pad + g.art_w + 4.f;
     g.cell_w = (a.size.x - 2 * pad - g.art_w - 4.f) / (kTrackLevels + 1);  // 10 cases + « +10 »
     // Les cases d'offrande en haut de la ligne, les aides du dieu (prix, bâtiment, pouvoir) dessous.
-    g.cell_r = std::min(g.cell_w * 0.373f, g.row_h * 0.15f);
+    g.cell_r = std::min(g.cell_w * 0.36f, g.row_h * 0.14f);
     g.cell_dy = 5.f + g.cell_r + 3.f;
     g.hint_dy = g.cell_dy + g.cell_r + 5.f;
     g.hint_h = std::max(0.f, g.row_h - g.hint_dy - 7.f);
@@ -350,6 +350,55 @@ sf::Vector2f apollo_center(const Geo& g, const GameView& v, int i) {
 }
 }  // namespace
 
+// --- Cartes créatures : dos, face, piles -----------------------------------------------------
+
+// Dos d'une carte : l'illustration card_back si elle existe, sinon un motif (bordure dorée, médaillon).
+void card_back(sf::RenderTarget& t, sf::FloatRect r) {
+    if (const auto* tex = art("card_back")) { draw_art(t, *tex, r, false); rect(t, r, sf::Color::Transparent, {20, 14, 26}); return; }
+    rect(t, r, {58, 34, 84}, {20, 14, 26});
+    const float m = std::max(3.f, std::min(r.size.x, r.size.y) * 0.08f);
+    rect(t, {{r.position.x + m, r.position.y + m}, {r.size.x - 2 * m, r.size.y - 2 * m}}, {74, 44, 104}, {200, 160, 80});
+    const sf::Vector2f c = r.position + r.size / 2.f;
+    const float rr = std::min(r.size.x, r.size.y) * 0.22f;
+    disc(t, c, rr, {46, 26, 66}, {200, 160, 80}, 1.5f);
+    sf::CircleShape gem(rr * 0.5f, 6);  // hexagone doré, comme les cornes du plateau
+    gem.setOrigin({rr * 0.5f, rr * 0.5f});
+    gem.setPosition(c);
+    gem.setFillColor({222, 180, 64});
+    t.draw(gem);
+}
+
+// Face d'une carte : illustration, nom et type sur un bandeau.
+void card_face(sf::RenderTarget& t, const std::string& id, sf::FloatRect r, const sf::Font* font, float dim = 1.f) {
+    rect(t, r, {70, 54, 86}, {20, 14, 26});
+    if (const auto* tex = art(id)) draw_art(t, *tex, {{r.position.x + 2.f, r.position.y + 2.f}, {r.size.x - 4.f, r.size.y - 4.f}}, false, dim);
+    const float band = std::clamp(r.size.y * 0.22f, 16.f, 40.f);
+    rect(t, {{r.position.x + 2.f, r.position.y + r.size.y - band - 2.f}, {r.size.x - 4.f, band}}, sf::Color(20, 14, 26, 205));
+    const auto* info = creature_info(id);
+    const unsigned size = static_cast<unsigned>(std::clamp(band * 0.42f, 9.f, 16.f));
+    const sf::Color white(255, 255, 255, static_cast<std::uint8_t>(255.f * std::max(dim, 0.5f)));
+    if (band >= 28.f) {
+        text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - band * 0.68f}, size, white, false, true);
+        text(t, font, info && info->figurine ? "figurine" : "effet immédiat", {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - band * 0.26f},
+             std::max(9u, size - 3), info && info->figurine ? sf::Color(220, 170, 255) : sf::Color(200, 200, 180));
+    } else {
+        text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - 2.f - band / 2.f}, size, white, false, true);
+    }
+}
+
+// Pile de `n` cartes dans `r` : quelques rectangles décalés, la carte du dessus en haut à gauche.
+// Rend le rectangle de la carte du dessus.
+sf::FloatRect pile(sf::RenderTarget& t, sf::FloatRect r, int n) {
+    const int layers = std::clamp((n + 3) / 4, n > 0 ? 1 : 0, 4);
+    constexpr float kStep = 2.5f;
+    const sf::Vector2f size{r.size.x - kStep * 3.f, r.size.y - kStep * 3.f};
+    for (int k = layers - 1; k >= 1; --k) {
+        const sf::FloatRect under{{r.position.x + kStep * static_cast<float>(k), r.position.y + kStep * static_cast<float>(k)}, size};
+        rect(t, under, {40, 26, 52}, {150, 120, 70});
+    }
+    return {r.position, size};
+}
+
 // --- Aides de jeu sous les cases d'un dieu : prix des recrues, bâtiment, pouvoir ----------------
 
 const sf::Color kPurple(160, 90, 230);  // ce que paient les Prêtres (offrandes) et les Temples (créatures)
@@ -429,18 +478,20 @@ void draw_god_hints(sf::RenderTarget& t, const GameView& v, int seat, const std:
     const sf::Color pc = player_color(seat), ink(225, 210, 180), dim(170, 150, 120);
     const float W = h.size.x, H = h.size.y;
     // 1. Recrues : une ligne par recrue du tour, « + » l'icône et son prix en pièces.
-    const sf::FloatRect c1{h.position, {W * 0.40f, H}};
+    const sf::FloatRect c1{h.position, {W * 0.50f, H}};
     if (god == "poseidon" || god == "ares") {
+        // 4 recrues : deux colonnes de deux lignes (1re et 2e à gauche, 3e et 4e à droite), plus grandes
+        // que quatre lignes empilées.
         const auto& prices = god == "poseidon" ? iraklia::prices::kFleet : iraklia::prices::kTroop;
-        const float lh = H / 4.f, isz = std::min(lh * 1.05f, 22.f);
+        const float lh = H / 2.f, isz = std::min(lh * 0.9f, 26.f);
         for (std::size_t k = 0; k < prices.size(); ++k) {
-            const float y = h.position.y + (static_cast<float>(k) + 0.5f) * lh;
-            const float x = h.position.x + 4.f;
-            text(t, font, "+", {x + 4.f, y - 1.f}, static_cast<unsigned>(std::max(10.f, lh * 0.9f)), ink);
+            const float y = h.position.y + (static_cast<float>(k % 2) + 0.5f) * lh;
+            const float x = h.position.x + 4.f + static_cast<float>(k / 2) * c1.size.x / 2.f;
+            text(t, font, "+", {x + 4.f, y - 1.f}, static_cast<unsigned>(std::clamp(lh * 0.5f, 10.f, 16.f)), ink);
             hint_icon(t, god == "poseidon" ? "fleet" : "troop", {x + 12.f + isz / 2.f, y}, isz, pc);
             const float cx = x + 16.f + isz;
-            if (prices[k] == 0) text(t, font, "gratuit", {cx, y}, static_cast<unsigned>(std::clamp(lh * 0.7f, 9.f, 12.f)), {150, 220, 130}, true);
-            else coin_row(t, {cx, y}, std::min(lh * 0.95f, 20.f), prices[k]);
+            if (prices[k] == 0) text(t, font, "gratuit", {cx, y}, static_cast<unsigned>(std::clamp(lh * 0.4f, 9.f, 13.f)), {150, 220, 130}, true);
+            else coin_row(t, {cx, y}, std::min({lh * 0.75f, 22.f, (c1.size.x / 2.f - 22.f - isz) / (1.f + 0.42f * 3.f)}), prices[k]);
         }
         spots.explain(t, c1, god == "poseidon"
             ? "Recruter des flottes : la 1re gratuite, puis 1, 2 et 3 PO (4 au plus par tour).\nElles arrivent sur une case de mer voisine d'une de vos îles."
@@ -464,16 +515,16 @@ void draw_god_hints(sf::RenderTarget& t, const GameView& v, int seat, const std:
             : "Recruter des Philosophes : le 1er gratuit, le 2e pour 4 PO.\nAu 4e Philosophe, les 4 deviennent une Métropole.");
     }
     // 2. Bâtiment du dieu et son prix.
-    const sf::FloatRect c2{{h.position.x + W * 0.40f, h.position.y}, {W * 0.25f, H}};
+    const sf::FloatRect c2{{h.position.x + W * 0.50f, h.position.y}, {W * 0.20f, H}};
     {
-        const float bs = std::min(H * 0.8f, c2.size.x * 0.48f), cy = h.position.y + H / 2.f;
+        const float bs = std::min(H * 0.8f, c2.size.x * 0.5f), cy = h.position.y + H / 2.f;
         hint_icon(t, building_of(god), {c2.position.x + 4.f + bs / 2.f, cy}, bs, pc);
-        coin_row(t, {c2.position.x + 8.f + bs, cy}, std::min(bs * 0.7f, 20.f), iraklia::prices::kBuild);
+        coin_row(t, {c2.position.x + 6.f + bs, cy}, std::min({bs * 0.7f, 22.f, (c2.size.x - bs - 8.f) / 1.42f}), iraklia::prices::kBuild);
         spots.explain(t, c2, building_help(god));
     }
     // 3. Pouvoir : déplacement (Poséidon, Arès), rotation des créatures (Zeus), Métropole (Athéna).
-    const sf::FloatRect c3{{h.position.x + W * 0.65f, h.position.y}, {W * 0.35f, H}};
-    const float cy = h.position.y + H / 2.f, isz = std::min(H * 0.6f, 24.f);
+    const sf::FloatRect c3{{h.position.x + W * 0.70f, h.position.y}, {W * 0.30f, H}};
+    const float cy = h.position.y + H / 2.f, isz = std::min({H * 0.6f, 28.f, (c3.size.x - 40.f) / 2.2f});
     float x = c3.position.x + 4.f;
     if (god == "poseidon" || god == "ares") {
         const std::string unit = god == "poseidon" ? "fleet" : "troop";
@@ -529,7 +580,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 const sf::Font* font, bool can_bid, std::optional<TrackHit> hover,
                 const std::optional<std::string>& plus10_god,
                 const std::optional<CreatureHit>& creature_hover,
-                std::optional<int> income, int plus_tens)
+                std::optional<int> income, int plus_tens, float shuffle)
 {
     const Geo g = geometry(area);
     const sf::Color wood(44, 32, 26), wood2(62, 46, 36), gold(222, 180, 64);
@@ -576,12 +627,42 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         text(t, font, info && info->figurine ? "figurine" : "effet immédiat", {r.position.x + r.size.x / 2.f, r.position.y + 70.f}, 11,
              info && info->figurine ? sf::Color(220, 170, 255) : sf::Color(190, 190, 170));
     }
+    // Pioche (dos des cartes) et défausse (la dernière carte défaussée, face visible), en piles décalées.
     for (const auto& [rc, label, n, kind] : {std::tuple{draw_pile_rect(g), "Pioche", v.creature_draw, CreatureHit::Kind::Draw},
                                               std::tuple{discard_pile_rect(g), "Défausse", static_cast<int>(v.creature_discard.size()), CreatureHit::Kind::Discard}}) {
         const bool hot = creature_hover && creature_hover->kind == kind;
-        rect(t, rc, sf::Color(52, 40, 62), hot && kind == CreatureHit::Kind::Discard ? sf::Color::White : sf::Color(110, 86, 130));
-        text(t, font, label, {rc.position.x + rc.size.x / 2.f, rc.position.y + 14.f}, 12, {220, 210, 230}, false, true);
-        text(t, font, std::to_string(n), {rc.position.x + rc.size.x / 2.f, rc.position.y + 31.f}, 15);
+        const bool draw_pile = kind == CreatureHit::Kind::Draw;
+        if (n == 0) {
+            rect(t, rc, sf::Color(36, 28, 24), sf::Color(90, 72, 100));
+            text(t, font, label, {rc.position.x + rc.size.x / 2.f, rc.position.y + 14.f}, 12, {170, 160, 180}, false, true);
+            text(t, font, "vide", {rc.position.x + rc.size.x / 2.f, rc.position.y + 31.f}, 11, {110, 100, 90});
+            continue;
+        }
+        const sf::FloatRect top = pile(t, rc, n);
+        if (draw_pile) card_back(t, top);
+        else card_face(t, v.creature_discard.back(), top, font);
+        if (hot && !draw_pile) rect(t, top, sf::Color::Transparent, sf::Color::White);
+        // libellé et nombre : pastille sombre en haut, lisible sur l'illustration
+        rect(t, {{top.position.x + 3.f, top.position.y + 3.f}, {top.size.x - 6.f, 17.f}}, sf::Color(14, 10, 18, 200));
+        text(t, font, std::string(label) + "  ", {top.position.x + 6.f, top.position.y + 11.f}, 11, {225, 215, 235}, true, true);
+        text(t, font, std::to_string(n), {top.position.x + top.size.x - 14.f, top.position.y + 11.f}, 13);
+        hover_spots().explain(t, rc, draw_pile
+            ? std::to_string(n) + " carte(s) dans la pioche. Quand une case de la piste se vide, elle se remplit depuis la pioche."
+            : std::to_string(n) + " carte(s) dans la défausse, la dernière face visible.\nClic : voir toute la défausse.");
+    }
+    // Remélange : des dos de cartes volent de la défausse à la pioche.
+    if (shuffle >= 0.f && shuffle <= 1.f) {
+        const auto from = discard_pile_rect(g), to = draw_pile_rect(g);
+        constexpr int kCards = 6;
+        for (int k = 0; k < kCards; ++k) {
+            const float u = std::clamp((shuffle - static_cast<float>(k) * 0.07f) / 0.58f, 0.f, 1.f);
+            if (u <= 0.f || u >= 1.f) continue;
+            const float e = u * u * (3.f - 2.f * u);
+            const float lift = std::sin(e * 3.14159f) * (22.f + 4.f * static_cast<float>(k));
+            const float side = (k % 2 ? 1.f : -1.f) * std::sin(e * 3.14159f) * 10.f;  // cartes qui s'écartent, comme un mélange à l'américaine
+            const sf::Vector2f p = from.position + (to.position - from.position) * e + sf::Vector2f{side - lift * 0.3f, -lift * 0.2f};
+            card_back(t, {p, {from.size.x - 8.f, from.size.y - 8.f}});
+        }
     }
 
     const std::string acting = v.acting_god().value_or("");  // dieu en train de jouer (phase d'actions)
@@ -693,8 +774,10 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             const bool by_priests = amount <= my_priests;  // offrande couverte par nos Prêtres (au moins 1 PO reste dû)
             disc(t, c, cell_r, by_priests ? sf::Color(90, 52, 130, 220) : usable ? sf::Color(26, 20, 18, 190) : sf::Color(36, 30, 27, 190),
                  by_priests && !hot ? sf::Color(200, 150, 255) : ring, hot ? 3.f : 2.f);
+            // Le chiffre de la case : ce que la mise nous coûte, Prêtres déduits (jamais moins de 1 PO).
             if (!(bid != v.bids.end() && col == std::clamp(bid->second.amount - 10 * bid_tens(bid->second.amount), 1, 10)))
-                text(t, font, std::to_string(col), c, 14, usable ? sf::Color(210, 180, 110) : sf::Color(90, 76, 60));
+                text(t, font, std::to_string(std::max(1, amount - my_priests)), c, 14,
+                     by_priests ? sf::Color(235, 215, 255) : usable ? sf::Color(210, 180, 110) : sf::Color(90, 76, 60));
         }
         // Le joueur délogé doit rejouer : son pion reste à sa place (fantôme) pour montrer le dieu
         // qu'il ne peut pas reprendre et la mise à battre pour y revenir.
@@ -843,6 +926,59 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         else if (i == 3) hover_spots().explain(t, zone, kPriestHelp);
         else if (i == 4) hover_spots().explain(t, zone, kPhilosopherHelp);
         else hover_spots().explain(t, zone, "Réductions de Temple qui vous restent ce cycle / vos Temples (Métropoles comprises).\n" + std::string(kTempleHelp));
+    }
+}
+
+std::vector<sf::FloatRect> gallery_layout(sf::Vector2f window, std::size_t count) {
+    std::vector<sf::FloatRect> out;
+    if (count == 0) return out;
+    constexpr float kGap = 16.f, kTop = 90.f, kMargin = 40.f;
+    // Les cartes les plus grandes qui tiennent : on réduit jusqu'à ce que toutes les lignes entrent.
+    float h = std::min(260.f, window.y * 0.34f);
+    std::size_t cols = 1, rows = count;
+    for (; h > 60.f; h *= 0.92f) {
+        const float w = h * 0.72f;
+        cols = std::max<std::size_t>(1, static_cast<std::size_t>((window.x - 2 * kMargin + kGap) / (w + kGap)));
+        rows = (count + cols - 1) / cols;
+        if (kTop + static_cast<float>(rows) * (h + kGap) <= window.y - kMargin) break;
+    }
+    const float w = h * 0.72f;
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::size_t row = i / cols, col = i % cols;
+        const std::size_t in_row = std::min(cols, count - row * cols);  // dernière ligne centrée
+        const float row_w = static_cast<float>(in_row) * w + static_cast<float>(in_row - 1) * kGap;
+        const float x = (window.x - row_w) / 2.f + static_cast<float>(col) * (w + kGap);
+        out.push_back({{x, kTop + static_cast<float>(row) * (h + kGap)}, {w, h}});
+    }
+    return out;
+}
+
+std::optional<std::size_t> gallery_hit(sf::Vector2f window, std::size_t count, sf::Vector2f p) {
+    const auto rects = gallery_layout(window, count);
+    for (std::size_t i = 0; i < rects.size(); ++i)
+        if (rects[i].contains(p)) return i;
+    return std::nullopt;
+}
+
+void draw_gallery(sf::RenderTarget& t, sf::Vector2f window, const std::vector<GalleryCard>& cards,
+                  std::optional<std::size_t> hover, const std::string& title, const std::string& hint, const sf::Font* font) {
+    auto& spots = hover_spots();
+    spots.clear();  // la galerie couvre tout : rien d'autre ne se survole
+    rect(t, {{0.f, 0.f}, window}, sf::Color(6, 4, 10, 200));
+    text(t, font, title, {window.x / 2.f, 38.f}, 26, {236, 214, 160}, false, true);
+    text(t, font, hint, {window.x / 2.f, 66.f}, 14, {190, 180, 160});
+    const auto rects = gallery_layout(window, cards.size());
+    for (std::size_t i = 0; i < cards.size(); ++i) {
+        const auto& c = cards[i];
+        const bool hot = hover && *hover == i;
+        sf::FloatRect r = rects[i];
+        if (hot && c.enabled) r = {{r.position.x - 6.f, r.position.y - 8.f}, {r.size.x + 12.f, r.size.y + 12.f}};  // la carte survolée se soulève
+        card_face(t, c.id, r, font, c.enabled ? 1.f : 0.35f);
+        rect(t, r, sf::Color::Transparent, hot && c.enabled ? sf::Color::White : sf::Color(150, 120, 70));
+        std::string help = creature_name(c.id);
+        if (const auto* info = creature_info(c.id)) help += std::string(info->figurine ? " (figurine)" : " (effet immédiat)") + "\n" + info->effect;
+        if (!c.enabled) help += "\n\nLa Chimère ne peut pas copier cette carte.";
+        spots.explain(t, r, help);
     }
 }
 
