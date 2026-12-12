@@ -171,6 +171,24 @@ def test_a_room_is_restored_from_its_log_with_seats_tokens_and_game() -> None:
     assert more[0]["seq"] == len(log) + 1
 
 
+def test_a_log_whose_events_no_longer_match_is_not_resumed(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Règles changées entre l'écriture du journal et la reprise : on ne reprend pas en silence."""
+    log: list[dict[str, object]] = []
+    room = Room("salle", 2, recorder=log.append)
+    room.join("a")
+    room.join("b")
+    room.start()
+    _play_a_bit(room)
+    assert Room.restore(log, recorder=None) is not None  # même moteur : reprise à l'identique
+    action = next(e for e in log if e["kind"] == "action")
+    action["events"] = [{"_": "BidPlaced", "player": 9, "god": "zeus", "amount": 99}]
+    with caplog.at_level("WARNING", logger="iraklia.lobby"):
+        assert Room.restore(log, recorder=None) is None
+    assert "ne redonne pas les mêmes événements" in caplog.text
+
+
 def test_logs_on_disk_resume_after_a_restart(tmp_path: Path) -> None:
     lobby = Lobby(file_recorders(tmp_path))
     room = lobby.room("partie", 2)

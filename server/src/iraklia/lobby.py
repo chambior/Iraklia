@@ -182,7 +182,17 @@ class Room:
             game, _ = core.start_game(load_board(players), room.seed)
             for e in entries:
                 if e.get("kind") == "action":
-                    game.apply(json.dumps(e["action"]))
+                    events = json.loads(game.apply(json.dumps(e["action"])))
+                    # Un moteur dont les règles ont changé peut accepter le coup mais en tirer
+                    # autre chose : on ne reprend pas une partie qui ne se rejoue pas à l'identique.
+                    if "events" in e and events != e["events"]:
+                        log.warning(
+                            "journal non repris : %s (le coup n° %s ne redonne pas les mêmes "
+                            "événements, moteur changé ?)",
+                            entries[0].get("room"),
+                            e.get("seq"),
+                        )
+                        return None
             room.game = game
         room._seq = max((int(e.get("seq", 0)) for e in entries), default=0)
         room._recorder = recorder
