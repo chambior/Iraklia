@@ -227,9 +227,9 @@ prises trouvée par la recherche :
 ## 10. Joueur éliminé
 
 Il n'a plus d'île mais garde ses tours restants du cycle : ses mises sont payées. La preuve garantit
-que la partie s'arrête à la fin du cycle. Le moteur doit accepter ses tours, ce qui a bloqué salle42 :
-- Apollon : `EndTurn` sans `apollo_island`, et ni revenu ni marqueur (pas d'île : ni « une seule
-  île » ni « plusieurs »). **À trancher par l'auteur de la règle** ; je propose 0 PO.
+que la partie s'arrête à la fin du cycle.
+- Apollon sans île : c'est ce qui a bloqué salle42 au dernier tour. Déjà corrigé pour la 1.0.4, rien
+  à ajouter ici.
 - Les autres dieux : `EndTurn` seul suffit. Il peut encore acheter des créatures (c'est pour ça qu'un
   Zeus éliminé compte comme fournisseur au §5.2).
 
