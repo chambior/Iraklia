@@ -496,6 +496,63 @@ void arrow(sf::RenderTarget& t, sf::Vector2f a, sf::Vector2f b, sf::Color color)
     t.draw(head);
 }
 
+// Triangle aux coins arrondis (rayon rc) : triangle rentré de rc, bords épaissis de rc, un disque à chaque coin.
+void rounded_triangle(sf::RenderTarget& t, std::array<sf::Vector2f, 3> p, float rc, sf::Color color) {
+    const sf::Vector2f g = (p[0] + p[1] + p[2]) / 3.f;
+    for (auto& q : p) { const sf::Vector2f d = q - g; const float l = std::hypot(d.x, d.y); if (l > 2.f * rc) q -= d / l * (2.f * rc); }
+    sf::ConvexShape tri(3);
+    for (std::size_t i = 0; i < 3; ++i) tri.setPoint(i, p[i]);
+    tri.setFillColor(color);
+    t.draw(tri);
+    for (std::size_t i = 0; i < 3; ++i) {
+        const sf::Vector2f a = p[i], b = p[(i + 1) % 3];
+        const sf::Vector2f e = b - a;
+        const float l = std::hypot(e.x, e.y);
+        if (l <= 0.f) continue;
+        sf::Vector2f n{e.y / l, -e.x / l};
+        if ((n.x * (g.x - a.x) + n.y * (g.y - a.y)) > 0.f) n = -n;  // normale vers l'extérieur
+        sf::ConvexShape q(4);
+        q.setPoint(0, a); q.setPoint(1, b); q.setPoint(2, b + n * rc); q.setPoint(3, a + n * rc);
+        q.setFillColor(color);
+        t.draw(q);
+        sf::CircleShape c(rc, 16);
+        c.setOrigin({rc, rc});
+        c.setPosition(a);
+        c.setFillColor(color);
+        t.draw(c);
+    }
+}
+
+// Deux flèches imbriquées sur un même cercle (centre c, rayon R, trait w), qui se suivent dans le sens des
+// aiguilles d'une montre : vrais arcs de cercle, queue arrondie, pointe aux coins arrondis.
+void rotation_arrows(sf::RenderTarget& t, sf::Vector2f c, float R, float w, sf::Color color) {
+    constexpr float kPi = 3.14159265f;
+    const float span = kPi * 0.62f;            // longueur de chaque arc (sans la pointe)
+    const float head_len = w * 2.1f, head_w = w * 2.3f;
+    for (int k = 0; k < 2; ++k) {
+        const float a0 = -kPi * 0.92f + static_cast<float>(k) * kPi, a1 = a0 + span;
+        constexpr int kN = 40;
+        sf::VertexArray va(sf::PrimitiveType::TriangleStrip, 2 * (kN + 1));
+        for (int i = 0; i <= kN; ++i) {
+            const float a = a0 + (a1 - a0) * static_cast<float>(i) / kN;
+            const sf::Vector2f u{std::cos(a), std::sin(a)};
+            va[static_cast<std::size_t>(2 * i)] = {c + u * (R - w / 2.f), color};
+            va[static_cast<std::size_t>(2 * i + 1)] = {c + u * (R + w / 2.f), color};
+        }
+        t.draw(va);
+        sf::CircleShape cap(w / 2.f, 20);  // queue arrondie
+        cap.setOrigin({w / 2.f, w / 2.f});
+        cap.setPosition(c + sf::Vector2f{std::cos(a0), std::sin(a0)} * R);
+        cap.setFillColor(color);
+        t.draw(cap);
+        // pointe : base sur le bout de l'arc, sommet un peu plus loin le long du cercle
+        const sf::Vector2f u1{std::cos(a1), std::sin(a1)};
+        const float at = a1 + head_len / R;
+        const sf::Vector2f tip = c + sf::Vector2f{std::cos(at), std::sin(at)} * R;
+        rounded_triangle(t, {c + u1 * (R - head_w / 2.f), c + u1 * (R + head_w / 2.f), tip}, std::max(1.f, w * 0.28f), color);
+    }
+}
+
 const char* building_of(const std::string& god) {
     if (god == "poseidon") return "building_port";
     if (god == "ares") return "building_fortress";
@@ -576,16 +633,26 @@ void power_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, co
     const float cy = box.position.y + box.size.y / 2.f + s * 0.08f;
     const float a0 = x + unit_w * s + 4.f, a1 = a0 + kArrow;
     if (zeus) {
-        const sf::Vector2f card{s * unit_w, s};
-        rect(t, {{x, cy - s / 2.f}, card}, {70, 54, 86}, {170, 140, 200});
-        rect(t, {{a1 + 4.f, cy - s / 2.f}, card}, {70, 54, 86}, {170, 140, 200});
-        text(t, font, "?", {a1 + 4.f + card.x / 2.f, cy}, static_cast<unsigned>(std::clamp(s * 0.5f, 10.f, 20.f)), ink);
+        // deux cartes (illustration icon_cards si présente) dans un cercle de deux flèches, 1 PO à droite
+        const float R = std::clamp(std::min(box.size.y * 0.46f, box.size.x * 0.3f), 8.f, 40.f);
+        const sf::Vector2f c{box.position.x + box.size.x * 0.42f, box.position.y + box.size.y / 2.f};
+        rotation_arrows(t, c, R, std::max(2.f, R * 0.16f), {225, 200, 140});
+        const float ch = R * 1.05f, cw = ch * 0.72f;
+        if (const auto* cards = art("icon_cards")) draw_art(t, *cards, {{c.x - R * 0.7f, c.y - R * 0.7f}, {R * 1.4f, R * 1.4f}}, false);
+        else {
+            rect(t, {{c.x - cw * 0.85f, c.y - ch / 2.f - 1.f}, {cw, ch}}, {70, 54, 86}, {170, 140, 200});
+            rect(t, {{c.x - cw * 0.15f, c.y - ch / 2.f + 1.f}, {cw, ch}}, {70, 54, 86}, {170, 140, 200});
+        }
+        coin(t, {c.x + R + std::clamp(R * 0.55f, 7.f, 16.f) + 2.f, c.y}, std::clamp(R * 1.1f, 12.f, 30.f));
+        return;
     } else {
         hint_icon(t, god == "poseidon" ? "fleet" : "troop", {x + s / 2.f, cy}, s, player);
         hint_icon(t, god == "poseidon" ? "fleet" : "troop", {a1 + 4.f + s / 2.f, cy}, s, player);
     }
-    arrow(t, {a0, cy}, {a1, cy}, ink);
-    coin(t, {(a0 + a1) / 2.f, cy - std::min(s * 0.42f, 13.f)}, std::clamp(s * 0.5f, 10.f, 20.f));
+    const auto* wave = god == "poseidon" ? art("icon_move_sea") : nullptr;
+    if (wave) draw_art(t, *wave, {{(a0 + a1) / 2.f - s * 0.45f, cy - s * 0.45f}, {s * 0.9f, s * 0.9f}}, false);
+    else arrow(t, {a0, cy}, {a1, cy}, ink);
+    coin(t, {(a0 + a1) / 2.f + (wave ? s * 0.42f : 0.f), cy - std::min(s * 0.42f, 13.f)}, std::clamp(s * 0.5f, 10.f, 20.f));
 }
 
 // Bâtiment du dieu et ses 2 PO dans `box`, aussi grands que possible.
@@ -800,7 +867,10 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         } else {
             text(t, font, std::to_string(i + 1), c, 16, open_slot ? sf::Color(240, 210, 120) : sf::Color(85, 72, 58));
         }
-        if (i == 0) {  // la corne d'abondance : même hexagone doré que sur le plateau
+        if (i == 0 && art("icon_horn")) {  // la corne d'abondance (illustration)
+            draw_art(t, *art("icon_horn"), {{c.x - 10.f, c.y - apollo_r - 17.f}, {20.f, 20.f}}, false);
+            hover_spots().explain(t, {{c.x - 10.f, c.y - apollo_r - 17.f}, {20.f, 20.f}}, "Corne d'abondance : le premier sur Apollon la pose sur une de ses îles\n(+1 prospérité, donc +1 PO de revenu à chaque cycle).");
+        } else if (i == 0) {  // la corne d'abondance : même hexagone doré que sur le plateau
             sf::CircleShape horn(6.f, 6);
             horn.setOrigin({6.f, 6.f});
             horn.setPosition({c.x, c.y - apollo_r - 6.f});
