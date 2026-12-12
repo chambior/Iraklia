@@ -44,6 +44,7 @@ class _Session:
 class Hub:
     def __init__(self, lobby: Lobby | None = None) -> None:
         self.lobby = lobby or Lobby()
+        self.lobby.in_use = lambda room: any(s.room is room for s in self._sessions.values())
         self._sessions: dict[Hashable, _Session] = {}
 
     def disconnect(self, conn: Hashable) -> None:

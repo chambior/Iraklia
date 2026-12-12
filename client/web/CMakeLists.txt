@@ -24,10 +24,18 @@ set(SFML ${sfml_src_SOURCE_DIR})
 # SFML/Config.hpp ne connaît pas Emscripten (« Unix », mais ni Linux ni BSD) : copie qui l'ajoute.
 set(SFML_WEB_INCLUDE ${CMAKE_BINARY_DIR}/sfml-web-include)
 file(READ ${SFML}/include/SFML/Config.hpp _config)
+string(FIND "${_config}" "#elif defined(__unix__)" _at)
+if(_at EQUAL -1)
+    message(FATAL_ERROR "SFML/Config.hpp a changé : motif « #elif defined(__unix__) » introuvable (client/web/CMakeLists.txt)")
+endif()
 string(REPLACE "#elif defined(__unix__)" "#elif defined(__EMSCRIPTEN__)\n\n// Navigateur (Emscripten) : backend WebGL2 du client Iraklia\n#define SFML_SYSTEM_EMSCRIPTEN\n\n#elif defined(__unix__)" _config "${_config}")
 file(WRITE ${SFML_WEB_INCLUDE}/SFML/Config.hpp "${_config}")
 # Idem pour le type de poignée de fenêtre (inutilisé dans le navigateur).
 file(READ ${SFML}/include/SFML/Window/WindowHandle.hpp _handle)
+string(FIND "${_handle}" "#elif defined(SFML_DOXYGEN)" _at)
+if(_at EQUAL -1)
+    message(FATAL_ERROR "SFML/Window/WindowHandle.hpp a changé : motif introuvable (client/web/CMakeLists.txt)")
+endif()
 string(REPLACE "#elif defined(SFML_DOXYGEN)" "#elif defined(SFML_SYSTEM_EMSCRIPTEN)
 
 using WindowHandle = void*;

@@ -3,11 +3,29 @@
 // d'événements du navigateur), mis en file comme en natif et relevés par poll().
 #include "net.hpp"
 
+#include <cstdlib>
+
+#include <emscripten.h>
 #include <emscripten/websocket.h>
 
 namespace iraklia {
 
 namespace {
+// Le navigateur lève une exception (et figerait la page) pour une adresse mal formée ou un ws://
+// depuis une page https : on vérifie avant. Renvoie un message d'erreur, ou une chaîne vide.
+EM_JS_DEPS(iraklia_net, "$stringToNewUTF8,$UTF8ToString");
+EM_JS(char*, web_url_problem, (const char* url), {
+    var u = UTF8ToString(url), msg = '';
+    try {
+        var p = new URL(u);
+        if (p.protocol !== 'ws:' && p.protocol !== 'wss:') msg = 'adresse en ws:// ou wss:// attendue';
+        else if (p.protocol === 'ws:' && location.protocol === 'https:') msg = 'page en https : adresse en wss:// attendue';
+    } catch (e) {
+        msg = 'adresse de serveur invalide';
+    }
+    return stringToNewUTF8(msg);
+});
+
 bool on_open(int, const EmscriptenWebSocketOpenEvent*, void* self) {
     static_cast<Net*>(self)->on_web_event(Net::WebEvent::Open, nullptr, 0);
     return true;
@@ -40,6 +58,13 @@ void Net::connect(const std::string& url) {
         emscripten_websocket_close(ws_, 1000, "reconnexion");
         emscripten_websocket_delete(ws_);
         ws_ = 0;
+    }
+    char* problem = web_url_problem(url.c_str());
+    const std::string why = problem;
+    std::free(problem);
+    if (!why.empty()) {
+        push({"erreur réseau : " + why + " (" + url + ")", std::nullopt});
+        return;
     }
     EmscriptenWebSocketCreateAttributes attrs;
     emscripten_websocket_init_create_attributes(&attrs);

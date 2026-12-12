@@ -310,7 +310,7 @@ def test_a_different_setup_is_not_resumed(tmp_path: Path, caplog: pytest.LogCapt
     assert "mise en place" in caplog.text
 
 
-@pytest.mark.skipif(not hasattr(__import__("os"), "fchmod"), reason="droits Unix")
+@pytest.mark.skipif(__import__("os").name == "nt", reason="droits Unix")
 def test_logs_are_private_to_the_server_account(tmp_path: Path) -> None:
     import stat
 
@@ -329,3 +329,16 @@ def test_an_action_with_raw_bytes_is_refused_not_fatal(tmp_path: Path) -> None:
     with pytest.raises(LobbyError):
         room.act(1, {"_": "PlaceBid", "player": 1, "god": b"zeus", "amount": 1})
     assert '"kind":"rejected"' in path.read_text(encoding="utf-8")
+
+
+def test_purge_keeps_rooms_with_connected_players(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Une partie finie dont l'écran de fin est encore affiché ne doit pas être oubliée."""
+    monkeypatch.setattr(Lobby, "MAX_ROOMS", 1)
+    lobby = Lobby()
+    shown = lobby.room("fin", 2)
+    shown.last_active -= 100 * 3600
+    lobby.in_use = lambda room: room is shown
+    with pytest.raises(LobbyError, match="trop de salons"):
+        lobby.room("autre", 2)
+    lobby.in_use = lambda room: False
+    assert lobby.room("autre", 2).id == "autre"

@@ -86,6 +86,17 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 - [ ] Dédupliquer les interfaces (panneau ImGui, piste, journal) une fois l'UI stabilisée.
 - [ ] Valider à la main le déplacement guidé des flottes et des armées.
 
+## Client dans le navigateur (`client/web/`)
+
+- [ ] Curseurs d'ImGui (main, texte) ignorés : toujours la flèche.
+- [ ] Pas d'entrée tactile (tablette) : seulement souris et clavier.
+- [ ] Shift+Insert colle l'ancien presse-papiers (seul Ctrl+V déclenche l'événement `paste`).
+- [ ] `--ui-shot` ne capture rien dans le navigateur (`Texture::update(Window)` non implémenté) :
+      à faire pour comparer aussi les écrans ImGui au natif dans `check.sh`.
+- [ ] `check.sh` dans la CI GitHub (Xvfb, emsdk, Playwright).
+- [ ] Serveur : un coup est écrit au journal juste après avoir été joué ; après un arrêt brutal
+      entre les deux, la partie reprend sans ce coup.
+
 ## Illustrations
 
 - Les 22 images fournies dans `ressources/` (dieux, créatures, Hadès) sont réduites par

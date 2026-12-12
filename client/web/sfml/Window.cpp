@@ -128,11 +128,11 @@ bool on_mouse(int type, const EmscriptenMouseEvent* e, void*) {
     switch (type) {
         case EMSCRIPTEN_EVENT_MOUSEMOVE: push(Event::MouseMoved{pos}); return false;
         case EMSCRIPTEN_EVENT_MOUSEDOWN:
-            if (e->button < 5) g_mouse_buttons[e->button] = true;
+            g_mouse_buttons[static_cast<std::size_t>(dom_button(e->button))] = true;
             push(Event::MouseButtonPressed{dom_button(e->button), pos});
             return true;
         case EMSCRIPTEN_EVENT_MOUSEUP:
-            if (e->button < 5) g_mouse_buttons[e->button] = false;
+            g_mouse_buttons[static_cast<std::size_t>(dom_button(e->button))] = false;
             push(Event::MouseButtonReleased{dom_button(e->button), pos});
             return true;
         case EMSCRIPTEN_EVENT_MOUSEENTER: push(Event::MouseEntered{}); return false;
@@ -156,11 +156,22 @@ bool on_key(int type, const EmscriptenKeyboardEvent* e, void*) {
     // ne la reçoit pas, sinon il recréerait sa fenêtre et son contexte ImGui comme en natif.
     if (std::strcmp(e->code, "F11") == 0) return false;
     const auto it = keymap().find(e->code);
-    const KeyMap k = it == keymap().end() ? KeyMap{Keyboard::Key::Unknown, Keyboard::Scancode::Unknown} : it->second;
+    KeyMap k = it == keymap().end() ? KeyMap{Keyboard::Key::Unknown, Keyboard::Scancode::Unknown} : it->second;
+    // Comme SFML en natif, Key suit la disposition du clavier (AZERTY : Ctrl+A reste Ctrl+A) et
+    // Scancode la position physique : les lettres et chiffres viennent de `key`, pas de `code`.
+    if (std::strlen(e->key) == 1) {
+        const char c = e->key[0];
+        if (c >= 'a' && c <= 'z') k.key = static_cast<Keyboard::Key>(static_cast<int>(Keyboard::Key::A) + (c - 'a'));
+        else if (c >= 'A' && c <= 'Z') k.key = static_cast<Keyboard::Key>(static_cast<int>(Keyboard::Key::A) + (c - 'A'));
+        else if (c >= '0' && c <= '9' && std::strncmp(e->code, "Numpad", 6) != 0)
+            k.key = static_cast<Keyboard::Key>(static_cast<int>(Keyboard::Key::Num0) + (c - '0'));
+    }
     if (type == EMSCRIPTEN_EVENT_KEYDOWN) {
         push(Event::KeyPressed{k.key, k.scan, e->altKey, e->ctrlKey, e->shiftKey, e->metaKey});
         // Caractère saisi (TextEntered) : une seule lettre UTF-8 dans `key`, hors raccourcis.
-        if (!e->ctrlKey && !e->metaKey) {
+        // AltGr arrive comme Ctrl+Alt sous Windows : ses caractères (@ # { } [ ] | \ ~ €) passent,
+        // seuls Ctrl sans Alt et Cmd sont des raccourcis.
+        if ((!e->ctrlKey || e->altKey) && !e->metaKey) {
             const auto* s = reinterpret_cast<const unsigned char*>(e->key);
             const std::size_t n = std::strlen(e->key);
             char32_t c = 0;

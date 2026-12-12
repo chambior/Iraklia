@@ -244,6 +244,11 @@ int main(int argc, char** argv) {
     std::optional<std::array<std::string, 3>> auto_join;
     for (int i = 1; i + 3 < argc; ++i)
         if (!std::strcmp(argv[i], "--auto-join")) auto_join = {argv[i + 1], argv[i + 2], argv[i + 3]};
+    // --remember : la session d'un --auto-join est enregistrée (lien d'invitation du client
+    // navigateur) ; sans lui, les lancements de test ne touchent pas à la session.
+    bool remember = false;
+    for (int i = 1; i < argc; ++i)
+        if (!std::strcmp(argv[i], "--remember")) remember = true;
     for (int i = 1; i + 1 < argc; ++i) {
         if (!std::strcmp(argv[i], "--ui-shot")) ui_shot_arg = argv[i + 1];
         if (!std::strcmp(argv[i], "--url")) url_arg = argv[i + 1];
@@ -847,7 +852,7 @@ int main(int argc, char** argv) {
                 session_token = j->token;
                 players = static_cast<int>(j->seats.size());
                 saved = {url, room, name, j->token};
-                if (!auto_join) save(saved);  // les lancements de test ne polluent pas la session
+                if (!auto_join || remember) save(saved);  // les lancements de test ne polluent pas la session
                 say("place " + std::to_string(seat) + " (" + player_name(seat) + ")");
                 net.send(proto::GetBoard{players});
             } else if (const auto* l = std::get_if<proto::Lobby>(&*e.msg)) {
@@ -934,7 +939,19 @@ int main(int argc, char** argv) {
                 if (net.connected()) net.send(proto::Join{room, name, players, std::nullopt});
                 else { join_when_connected = true; net.connect(url); }
             }
-            if (!saved.token.empty()) {
+            // Le jeton n'est envoyé qu'au serveur qui l'a donné : une autre adresse (tapée, ou imposée
+            // par un lien ?url= du client navigateur) ne doit pas pouvoir le récupérer.
+            const bool same_server = saved.url == url;
+            if (!saved.token.empty() && !same_server) {
+                ImGui::SameLine();
+                ImGui::BeginDisabled();
+                (void)ImGui::Button("Reprendre ma place");
+                ImGui::EndDisabled();
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                    ImGui::SetTooltip("Votre place est sur %s : remettez cette adresse de serveur pour la reprendre.",
+                                      saved.url.c_str());
+            }
+            if (!saved.token.empty() && same_server) {
                 ImGui::SameLine();
                 if (ImGui::Button("Reprendre ma place")) {
                     join_token = saved.token;

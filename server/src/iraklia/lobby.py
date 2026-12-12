@@ -234,6 +234,8 @@ class Lobby:
     def __init__(self, recorder_for: Callable[[str], Recorder] | None = None) -> None:
         self.rooms: dict[str, Room] = {}
         self._recorder_for = recorder_for
+        # Salons où quelqu'un est connecté (fourni par le hub) : jamais oubliés par purge().
+        self.in_use: Callable[[Room], bool] = lambda room: False
 
     def restore(self, resumable: list[tuple[list[dict[str, Any]], Recorder]]) -> int:
         """Remet en place les salons d'avant un redémarrage ; renvoie combien ont été repris.
@@ -260,7 +262,7 @@ class Lobby:
 
     def purge(self, now: float | None = None) -> int:
         """Oublie les salons terminés ou inactifs (voir Room.idle) ; renvoie combien."""
-        stale = [rid for rid, r in self.rooms.items() if r.idle(now)]
+        stale = [rid for rid, r in self.rooms.items() if r.idle(now) and not self.in_use(r)]
         for rid in stale:
             del self.rooms[rid]
         if stale:

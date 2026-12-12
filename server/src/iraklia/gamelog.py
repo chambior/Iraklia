@@ -32,7 +32,7 @@ def _open_append(path: Path) -> int:
     fd = os.open(
         path, os.O_RDWR | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0), _FILE_MODE
     )
-    if hasattr(os, "fchmod"):  # Unix : fichier d'avant cette règle, on resserre ses droits
+    if os.name != "nt":  # Unix (Windows ignore ces droits) : fichier d'avant cette règle, resserré
         os.fchmod(fd, _FILE_MODE)
     return fd
 

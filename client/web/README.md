@@ -56,5 +56,8 @@ logiciel), et les compare pixel à pixel (`client/tests/compare_render.py`) : la
 moteurs logiciels ne tramant pas exactement pareil). Seuils : 1/255 et 1 %. (Les chiffres diffèrent un peu : le natif de référence, sous Linux, n'a pas
 Segoe UI et prend DejaVu ; le navigateur prend Selawik, aux dimensions de Segoe UI.)
 
-Si le client se met à utiliser une partie de SFML que `sfml/` n'implémente pas, l'édition de liens
-de la construction navigateur échoue (symbole manquant) : c'est voulu.
+Si le client se met à utiliser une classe ou une fonction de SFML que `sfml/` n'implémente pas,
+l'édition de liens de la construction navigateur échoue (symbole manquant). **Exceptions**, qui
+compilent mais ne font rien dans le navigateur (le client ne s'en sert pas aujourd'hui) :
+`Texture::update(Window)` (donc `--ui-shot` ne capture rien), le stencil, sRGB,
+`pushGLStates`/`popGLStates`, l'anticrénelage des `RenderTexture`, `sf::VertexBuffer`.

@@ -10,6 +10,7 @@
 #include <SFML/Graphics/VertexBuffer.hpp>
 #include <SFML/System/Err.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <ostream>
@@ -73,11 +74,20 @@ Gl& gl() {
     glBindAttribLocation(g.program, 1, "a_color");
     glBindAttribLocation(g.program, 2, "a_tex");
     glLinkProgram(g.program);
+    GLint linked = 0;
+    glGetProgramiv(g.program, GL_LINK_STATUS, &linked);
+    if (!linked) {
+        char log[1024];
+        glGetProgramInfoLog(g.program, sizeof log, nullptr, log);
+        sf::err() << "programme WebGL : " << log << std::endl;
+    }
     g.u_proj = glGetUniformLocation(g.program, "u_proj");
     g.u_model = glGetUniformLocation(g.program, "u_model");
     g.u_texm = glGetUniformLocation(g.program, "u_texm");
     g.u_use_tex = glGetUniformLocation(g.program, "u_use_tex");
     g.u_tex = glGetUniformLocation(g.program, "u_tex");
+    glUseProgram(g.program);
+    glUniform1i(g.u_tex, 0);  // une seule unité de texture : réglée une fois pour toutes
     glGenVertexArrays(1, &g.vao);
     glGenBuffers(1, &g.vbo);
     glBindVertexArray(g.vao);
@@ -94,6 +104,9 @@ Gl& gl() {
 }
 
 void bind_framebuffer(GLuint fbo) {
+    // Seul ce backend change de framebuffer (ImGui dessine dans celui qui est lié) : inutile de
+    // relier celui qui l'est déjà.
+    if (fbo == g_framebuffer) return;
     g_framebuffer = fbo;
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 }
@@ -171,7 +184,6 @@ void RenderTarget::applyTexture(const Texture* texture, CoordinateType coordinat
     }
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texture->m_texture);
-    glUniform1i(g.u_tex, 0);
     glUniform1i(g.u_use_tex, 1);
     glUniformMatrix4fv(g.u_texm, 1, GL_FALSE, m.data());
     m_cache.lastTextureId = texture->m_cacheId;
@@ -243,7 +255,14 @@ void RenderTarget::draw(const Vertex* vertices, std::size_t vertexCount, Primiti
     setupDraw(false, states);
     const auto& g = web::gl();
     glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
-    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertexCount * sizeof(Vertex)), vertices, GL_STREAM_DRAW);
+    // Le tampon ne fait que grandir ; les tracés suivants n'y écrivent que leurs sommets.
+    static GLsizeiptr capacity = 0;
+    const auto bytes = static_cast<GLsizeiptr>(vertexCount * sizeof(Vertex));
+    if (bytes > capacity) {
+        capacity = std::max<GLsizeiptr>(bytes, capacity * 2);
+        glBufferData(GL_ARRAY_BUFFER, capacity, nullptr, GL_DYNAMIC_DRAW);
+    }
+    glBufferSubData(GL_ARRAY_BUFFER, 0, bytes, vertices);
     drawPrimitives(type, 0, vertexCount);
     cleanupDraw(states);
 }
