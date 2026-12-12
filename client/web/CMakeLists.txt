@@ -69,7 +69,7 @@ add_library(sfml_web STATIC
     sfml/RenderTexture.cpp
     sfml/Texture.cpp
     sfml/Window.cpp)
-target_include_directories(sfml_web PUBLIC ${SFML_WEB_INCLUDE} ${SFML}/include)
+target_include_directories(sfml_web PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${SFML_WEB_INCLUDE} ${SFML}/include)
 target_include_directories(sfml_web PRIVATE ${SFML}/src)
 target_include_directories(sfml_web SYSTEM PRIVATE ${SFML}/extlibs/headers/stb_image)
 target_compile_definitions(sfml_web PUBLIC SFML_STATIC)
@@ -87,3 +87,46 @@ target_link_options(render_probe PRIVATE
     "SHELL:--preload-file ${PROBE_FONT}@/fonts/DejaVuSans.ttf"
     "SHELL:--shell-file ${CMAKE_CURRENT_SOURCE_DIR}/shell_probe.html"
     "SHELL:-sEXPORTED_RUNTIME_METHODS=FS,callMain" "SHELL:-sINVOKE_RUN=0" "SHELL:-sEXIT_RUNTIME=0")
+
+# --- Le client ---------------------------------------------------------------------------------
+set(IMGUI ${imgui_src_SOURCE_DIR})
+FetchContent_Declare(imgui_sfml_src
+    GIT_REPOSITORY https://github.com/SFML/imgui-sfml.git GIT_TAG v3.0 GIT_SHALLOW ON
+    SOURCE_SUBDIR do-not-build)
+FetchContent_MakeAvailable(imgui_sfml_src)
+
+add_library(imgui_web STATIC
+    ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
+    ${IMGUI}/imgui_demo.cpp ${IMGUI}/backends/imgui_impl_opengl3.cpp
+    imgui/imgui_sfml_web.cpp)
+# imgui-SFML.h (l'en-tête d'origine) et la configuration d'ImGui d'imgui-sfml (types SFML)
+target_include_directories(imgui_web PUBLIC ${IMGUI} ${IMGUI}/backends ${imgui_sfml_src_SOURCE_DIR})
+target_compile_definitions(imgui_web PUBLIC IMGUI_IMPL_OPENGL_ES3 "IMGUI_USER_CONFIG=\"imconfig-SFML.h\"")
+target_link_libraries(imgui_web PUBLIC sfml_web)
+set_target_properties(imgui_web PROPERTIES CXX_STANDARD 20)
+
+set(CLIENT_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+add_executable(iraklia-client
+    ${CLIENT_SRC}/main.cpp ${CLIENT_SRC}/board_view.cpp ${CLIENT_SRC}/track_view.cpp ${CLIENT_SRC}/console.cpp
+    net_web.cpp)
+target_include_directories(iraklia-client PRIVATE ${CLIENT_SRC} ${CMAKE_CURRENT_SOURCE_DIR}/../../core/include)
+target_link_libraries(iraklia-client PRIVATE imgui_web nlohmann_json::nlohmann_json)
+set_target_properties(iraklia-client PROPERTIES SUFFIX ".html" CXX_STANDARD 20)
+
+# Fichiers lus par le client, préchargés dans le système de fichiers virtuel (mêmes chemins qu'en
+# natif depuis la racine du dépôt). Les illustrations (hors dépôt) : IRAKLIA_ART ou le lien
+# client/assets/art ; sans elles, le client dessine des formes comme en natif.
+set(IRAKLIA_ART "${CMAKE_CURRENT_SOURCE_DIR}/../assets/art" CACHE PATH "dossier des illustrations")
+set(WEB_FONT /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf)
+set(PRELOAD
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts@/client/assets/fonts"
+    "SHELL:--preload-file ${WEB_FONT}@${WEB_FONT}")
+if(EXISTS ${IRAKLIA_ART})
+    get_filename_component(_art "${IRAKLIA_ART}" REALPATH)
+    list(APPEND PRELOAD "SHELL:--preload-file ${_art}@/client/assets/art")
+endif()
+target_link_options(iraklia-client PRIVATE ${PRELOAD}
+    "SHELL:--shell-file ${CMAKE_CURRENT_SOURCE_DIR}/shell.html"
+    "SHELL:-lwebsocket.js" "SHELL:-sEXPORTED_RUNTIME_METHODS=FS" "SHELL:-sSTACK_SIZE=1048576")
+set_property(TARGET iraklia-client APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell.html)
+set_property(TARGET render_probe APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell_probe.html)
