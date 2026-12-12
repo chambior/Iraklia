@@ -586,11 +586,11 @@ void fade_rule(sf::RenderTarget& t, float x0, float x1, float y, sf::Color c) {
 // que la case le permet, centré.
 void recruit_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, const std::string& unit, int price, sf::Color player) {
     constexpr float kPlus = 14.f, kGap = 4.f, kCoin = 0.78f, kSpread = 1.f + 0.42f * 3.f;  // largeur d'une rangée de 4 pièces / taille
-    const float coins_w = price == 0 ? 2.6f : kCoin * (1.f + 0.42f * static_cast<float>(price - 1));
     // même taille d'icône dans toutes les cases : celle qui laisse la place à 4 pièces
     float s = std::min(box.size.y * 0.86f, (box.size.x - kPlus - 2 * kGap) / (1.f + kCoin * kSpread));
     s = std::clamp(s, 8.f, 44.f);
-    const float total = kPlus + s + kGap + coins_w * s;
+    // largeur fixe (celle de 4 pièces) quel que soit le prix : « + », icônes et 1re pièce alignés d'une case à l'autre
+    const float total = kPlus + s + kGap + kCoin * kSpread * s;
     const float x = box.position.x + std::max(0.f, (box.size.x - total) / 2.f);
     const float cy = box.position.y + box.size.y / 2.f;
     text(t, font, "+", {x + kPlus / 2.f, cy - 1.f}, static_cast<unsigned>(std::clamp(s * 0.55f, 10.f, 20.f)), {225, 210, 180});
