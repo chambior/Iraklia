@@ -605,23 +605,31 @@ void recruit_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, 
 void bust_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, const std::string& bust, const std::string& unit, int price, sf::Color player) {
     const auto* tex = art(bust);
     if (!tex) { recruit_hint(t, font, box, unit, price, player); return; }
-    // Prix au-dessus, buste dessous (la colonne reste étroite) ; « + » à gauche, au niveau des épaules.
-    constexpr float kPlus = 14.f, kAspect = 400.f / 480.f;
-    const float price_h = std::clamp(box.size.y * 0.22f, 10.f, 18.f);
-    // le haut de l'image (marge et cheveux) passe sous le prix : le buste garde presque toute la hauteur
-    const float bh = std::min(box.size.y - price_h * 0.45f, (box.size.x - kPlus) / kAspect);
+    // « + » au niveau des épaules, buste sur toute la hauteur, prix à sa droite en colonne : pièces empilées
+    // de haut en bas, ou « gratuit » écrit verticalement.
+    constexpr float kPlus = 14.f, kAspect = 400.f / 480.f, kStep = 0.42f;
+    const float cs = std::clamp(box.size.y * 0.3f, 10.f, 22.f);  // taille d'une pièce, largeur de la colonne du prix
+    const float bh = std::min(box.size.y, (box.size.x - kPlus - cs - 2.f) / kAspect);
     const float bw = bh * kAspect;
-    const float x = box.position.x + std::max(0.f, (box.size.x - kPlus - bw) / 2.f);
+    const float x = box.position.x + std::max(0.f, (box.size.x - kPlus - bw - cs - 2.f) / 2.f);
     const float top = box.position.y + box.size.y - bh;
-    const float mid = x + kPlus + bw / 2.f;
     text(t, font, "+", {x + kPlus / 2.f, top + bh * 0.62f - 1.f}, static_cast<unsigned>(std::clamp(bh * 0.25f, 10.f, 20.f)), {225, 210, 180});
     draw_art(t, *tex, {{x + kPlus, top}, {bw, bh}}, false);
-    const float py = box.position.y + price_h / 2.f - 3.f;
-    if (price == 0) text(t, font, "gratuit", {mid, py}, static_cast<unsigned>(std::clamp(price_h * 0.62f, 9.f, 15.f)), {150, 220, 130});
-    else {
-        const float cs = price_h;
-        const float w = cs * (1.f + 0.42f * static_cast<float>(price - 1));
-        coin_row(t, {mid - w / 2.f, py}, cs, price);
+    const float px = x + kPlus + bw + 2.f + cs / 2.f, pcy = top + bh / 2.f;
+    if (price == 0) {
+        const sf::Font* f = g_text_font ? g_text_font : font;
+        if (!f) return;
+        sf::Text txt(*f, "gratuit", static_cast<unsigned>(std::clamp(cs * 0.7f, 9.f, 15.f)));
+        txt.setFillColor({150, 220, 130});
+        const auto lb = txt.getLocalBounds();
+        txt.setOrigin({lb.position.x + lb.size.x / 2.f, lb.position.y + lb.size.y / 2.f});
+        txt.setRotation(sf::degrees(90.f));  // se lit de haut en bas
+        txt.setPosition({std::round(px), std::round(pcy)});
+        t.draw(txt);
+    } else {
+        const float h = cs * (1.f + kStep * static_cast<float>(price - 1));
+        for (int k = 0; k < price; ++k)  // de haut en bas, chaque pièce posée sur la précédente
+            coin(t, {px, pcy - h / 2.f + cs / 2.f + static_cast<float>(k) * cs * kStep}, cs);
     }
 }
 // Pouvoir du dieu dans `box` (Poséidon, Arès : déplacement ; Zeus : rotation des créatures).
