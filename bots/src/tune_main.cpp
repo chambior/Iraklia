@@ -129,7 +129,8 @@ int main(int argc, char** argv) {
     double sigma = o.sigma;
     const std::size_t mu = std::max<std::size_t>(2, o.population / 4);
     // les poids dont l'échelle est fixée : la Métropole sert d'unité
-    const auto fixed = [](std::size_t i) { return Weights::kNames[i] == "metropolis" || Weights::kNames[i] == "smart_bids"; };
+    const auto fixed = [](std::size_t i) { return Weights::kNames[i] == "metropolis" || Weights::kNames[i] == "smart_bids" ||
+                                         Weights::kNames[i] == "blocking" || Weights::kNames[i] == "reserve"; };
 
     const auto begin = std::chrono::steady_clock::now();
     for (unsigned generation = 1; generation <= o.generations; ++generation) {

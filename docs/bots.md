@@ -441,3 +441,41 @@ v3, un bot v5 contre des bots v3 (2000 à 2400 parties au total) :
 `look@bots/weights/tuned-v3.json#bots/weights/value-v3.bin` à 3, 4 et 5 joueurs. Un seul jeu de poids
 ne convient pas à tous les nombres de joueurs. La suite logique : des poids par nombre de joueurs,
 réglés séparément.
+
+## Corrections après un duel contre un humain (mises, pioche cachée)
+
+Une partie à 2 joueurs contre l'auteur (gagnée largement par l'humain) a montré des fautes que
+l'auto-jeu ne voyait pas, puisque les bots ont tous les mêmes :
+- **Victoire adverse laissée :** il manquait 2 bâtiments à l'humain, donc 2 dieux, et le bot les lui a
+  laissés tous les deux. La menace (`threat_on`) compte maintenant, à 2 joueurs, les paires de dieux
+  (chaque joueur a deux pions). Une mise sur un dieu qui fait gagner l'adversaire ne compte que s'il
+  ne peut plus la dépasser et jouer son coup avec l'or qui lui reste (poids `blocking`).
+- **Or du coup décisif misé :** le bot a payé Poséidon 6 et n'avait plus de quoi construire son Port.
+  Un dieu est maintenant jugé avec l'or qui reste après la mise (poids `reserve`).
+- **Surenchère sur soi-même :** avec un pion libre, c'est le même résultat qu'une mise directe
+  ailleurs, en plus cher : interdit. Avec le pion qu'on vient de déloger, c'est une vraie technique
+  (l'autre pion, délogé à son tour, peut revenir sur le dieu) : permis.
+- **Créatures remplacées sur un seul tirage :** le bot croyait connaître la carte suivante (dans
+  l'arène, il voyait même l'ordre réel de la pioche). Il mélange maintenant la pioche et les dieux
+  cachés avant de chercher, et juge un remplacement en moyenne sur 8 ordres possibles, sans prolonger
+  la séquence après le remplacement.
+
+Mesures (nouveau bot seul contre les anciens ; `look` + réseau v3, poids v5 à 2 joueurs, v3 au-delà) :
+
+| joueurs | parties | nouveau | égalité |
+|---|---|---|---|
+| 2 | 800 | **53,9 %** | 50 % |
+| 3 | 600 | **36,3 %** | 33 % |
+| 4 | 600 | **30,9 %** | 25 % |
+
+Avec les poids par défaut, garder l'or fait gagner l'heuristique à 74 % contre elle-même sans cette
+règle (4000 parties). L'heuristique mise si bien mieux que l'écart avec la recherche en faisceau tombe
+de 57 % à 51 %.
+
+Reste à faire, d'après la même partie :
+- **Bâtiments sans pouvoir trop tôt :** pas d'Université au cycle 1.
+- **Polyphème :** compter la défense de ses propres îles et le nombre de flottes touchées.
+- **Rotation des créatures :** ne la tenter qu'avec beaucoup d'or, pour aller chercher une carte
+  précise (les cartes qui restent sont connues).
+- **Règles du cœur à corriger, puis tout réentraîner :** capture qui complète les 4 bâtiments,
+  durée des figurines à 2 joueurs.

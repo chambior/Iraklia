@@ -170,7 +170,8 @@ TEST_CASE("l'heuristique bat nettement le hasard", "[bots]") {
 }
 
 TEST_CASE("la recherche en faisceau bat l'heuristique à un coup", "[bots]") {
-    // mesuré : ≈ 61 % de victoires à 2 joueurs ; le seuil laisse de la marge au bruit
+    // mesuré : ≈ 57 % avant que les mises gardent l'or du coup décisif (eserve) ; depuis, l'heuristique
+    // mise bien mieux et l'écart tombe à ≈ 51 % (arène, 2000 parties). La recherche ne doit pas faire pire.
     const Board board = board_for(2);
     unsigned wins = 0;
     constexpr unsigned kGames = 300;
@@ -183,7 +184,7 @@ TEST_CASE("la recherche en faisceau bat l'heuristique à un coup", "[bots]") {
         REQUIRE(result.finished);
         if ((result.winners & (first ? 1U : 2U)) != 0) ++wins;
     }
-    REQUIRE(wins * 100 >= kGames * 52);
+    REQUIRE(wins * 100 >= kGames * 44);
 }
 
 TEST_CASE("l'évaluation : début de partie symétrique, victoire hors de portée", "[bots][evaluation]") {
@@ -268,6 +269,96 @@ TEST_CASE("les offrandes : ce que chaque dieu permet, à soi et aux autres", "[b
     REQUIRE(bid_score(board, start, cheap, weights) != bid_score(board, start, dear, weights));
     const PlaceBid apollo{.player = 1, .god = God::apollo, .amount = 0};
     REQUIRE(bid_score(board, start, apollo, weights) == god_value(board, start, 1, God::apollo, weights));
+}
+
+TEST_CASE("les mises à 2 joueurs : bloquer la victoire, garder l'or, ne pas se surenchérir", "[bots][offerings]") {
+    // Remarques d'une partie contre un humain (docs/bots.md) : le bot lui a laissé les deux dieux des
+    // deux bâtiments qui lui manquaient, s'est surenchéri, et a misé l'or de son coup décisif.
+    const Board board = board_for(2);
+    Pcg32Rng rng(3);
+    NullSink sink;
+    auto created = new_game(board, rng, sink);
+    REQUIRE(created.has_value());
+    const State start = *created;
+    Weights weights;
+    Weights blind = weights;
+    blind.blocking = 0.0;
+    blind.reserve = 0.0;
+
+    // Le joueur 2 a 2 Métropoles (il en faut 3 à 2 joueurs), une Forteresse et une Université : il lui
+    // manque le Port et le Temple, donc Poséidon ET Zeus (ses deux pions). 8 PO.
+    State state = start;
+    const std::array<Building, 4> built{Building::metropolis, Building::metropolis, Building::fortress,
+                                        Building::university};
+    std::size_t placed = 0;
+    for (const IslandId island : board.island_ids) {
+        if (placed == built.size()) break;
+        if (state.island_owner[island] == 1) continue;
+        state.island_owner[island] = 2;
+        state.buildings[island][0] = built[placed++];
+    }
+    REQUIRE(placed == built.size());
+    state.player(2).gold = 8;
+    state.player(1).gold = 10;
+    REQUIRE(metropolises_with(board, state, 2, God::poseidon) == 0);  // un seul dieu ne suffit pas
+
+    // chacun des deux dieux devient une menace de victoire à bloquer
+    for (const God god : {God::poseidon, God::zeus}) {
+        REQUIRE(god_value(board, state, 1, god, weights) > god_value(board, state, 1, god, blind) + weights.metropolis);
+    }
+    // la mise doit être hors de sa portée : avec 8 PO, il paie 3 de mise + 5 (Port, Temple, l'autre dieu)
+    const auto score = [&](std::uint8_t amount) {
+        return bid_score(board, state, PlaceBid{.player = 1, .god = God::poseidon, .amount = amount}, weights);
+    };
+    REQUIRE(score(3) > score(1));
+    REQUIRE(score(3) > score(2));
+
+    // se surenchérir avec un pion libre : jamais ; avec le pion qu'on vient de déloger : permis
+    State bidding = start;
+    bidding.bids[static_cast<std::size_t>(God::athena)] = Bid{1, 2};
+    const PlaceBid over{.player = 1, .god = God::athena, .amount = 3};
+    REQUIRE(bid_score(board, bidding, over, weights) < -1e6);
+    REQUIRE(bid_score(board, bidding, over, blind) > -1e6);
+    bidding.displaced = Displaced{1, God::zeus, 2};
+    REQUIRE(bid_score(board, bidding, over, weights) > -1e6);
+
+    // garder l'or du coup décisif : 3 types sur 4 et 4 PO ; miser 3 sur Athéna ne laisse plus de quoi
+    // construire l'Université, la Métropole ne compte plus
+    State ready = start;
+    placed = 0;
+    for (const IslandId island : board.island_ids) {
+        if (placed == 3) break;
+        if (state.island_owner[island] == 2) continue;
+        ready.island_owner[island] = 1;
+        ready.buildings[island][0] = placed == 0 ? Building::port : placed == 1 ? Building::fortress : Building::temple;
+        ++placed;
+    }
+    ready.player(1).gold = 4;
+    const auto athena = [&](std::uint8_t amount, const Weights& w) {
+        return bid_score(board, ready, PlaceBid{.player = 1, .god = God::athena, .amount = amount}, w);
+    };
+    REQUIRE(athena(3, blind) > athena(3, weights) + 0.3 * weights.metropolis);
+    REQUIRE(athena(1, weights) > athena(3, weights) + 0.3 * weights.metropolis);
+}
+
+TEST_CASE("garder l'or du coup décisif fait mieux miser", "[bots][offerings]") {
+    // mesuré : ≈ 74 % à 2 joueurs (arène, 4000 parties, poids par défaut)
+    const Board board = board_for(2);
+    Weights keep;
+    Weights spend = keep;
+    spend.reserve = 0.0;
+    unsigned wins = 0;
+    constexpr unsigned kGames = 300;
+    for (std::uint64_t seed = 1; seed <= kGames; ++seed) {
+        const bool first = seed % 2 == 0;
+        std::vector<std::unique_ptr<Bot>> bots;
+        bots.push_back(make_heuristic_bot(first ? keep : spend));
+        bots.push_back(make_heuristic_bot(first ? spend : keep));
+        const GameResult result = play_game(board, bots, seed, 20000);
+        REQUIRE(result.finished);
+        if ((result.winners & (first ? 1U : 2U)) != 0) ++wins;
+    }
+    REQUIRE(wins * 100 >= kGames * 62);
 }
 
 TEST_CASE("les mises contextuelles battent les anciennes", "[bots][offerings]") {

@@ -117,6 +117,73 @@ double land_grab(const Board& board, const State& state, PlayerId me, const Weig
     return best[0] + best[1];
 }
 
+/// Les Métropoles qu'un joueur obtient avec deux dieux dans le même cycle (à 2 joueurs, chacun a deux
+/// pions) : les bâtiments qui manquent, et le 4e Philosophe. `cost` : les PO à dépenser hors offrandes.
+unsigned metropolises_with_pair(const Board& board, const State& state, PlayerId player, God a, God b, unsigned& cost) {
+    const PlayerState& who = state.player(player);
+    const unsigned owned = owned_types(board, state, player);
+    unsigned added = 0;
+    cost = 0;
+    for (const God god : {a, b}) {
+        const Building type = building_of(god);
+        if (type != Building::none && (owned & bit_of(type)) == 0 && (added & bit_of(type)) == 0) {
+            added |= bit_of(type);
+            cost += 2;
+        }
+    }
+    unsigned count = 0;
+    if (added != 0 && (owned | added) == kAllTypes) ++count;
+    if (a == God::athena || b == God::athena) {
+        if (who.philosophers + 1U >= 4U) {
+            ++count;
+        } else if (who.philosophers + 2U >= 4U) {
+            ++count;
+            cost += 4;
+        }
+    }
+    return cost <= who.gold ? count : 0U;
+}
+
+/// La menace d'un adversaire sur ce dieu : les Métropoles qu'il obtient s'il l'a (seul, ou avec un
+/// second dieu à 2 joueurs), si elles le font gagner, et les PO qu'il doit garder en plus de la mise
+/// sur ce dieu pour y arriver.
+struct Threat {
+    unsigned gained = 0;
+    bool wins = false;
+    unsigned extra = 0;
+};
+
+Threat threat_on(const Board& board, const State& state, PlayerId other, God god, bool pairs) {
+    Threat best;
+    const unsigned target = metropolises_to_win(state);
+    const unsigned have = metropolis_count(board, state, other);
+    const auto consider = [&](unsigned gained, unsigned extra) {
+        if (gained == 0) return;
+        const bool wins = have + gained >= target;
+        if (wins > best.wins || (wins == best.wins && gained > best.gained) ||
+            (wins == best.wins && gained == best.gained && extra < best.extra)) {
+            best = {gained, wins, extra};
+        }
+    };
+    const unsigned single = metropolises_with(board, state, other, god);
+    consider(single, building_of(god) != Building::none ? 2U : 0U);
+    if (pairs && state.player_count == 2 && god != God::apollo) {
+        for (const God second : kMainGods) {
+            if (second == god) continue;
+            unsigned cost = 0;
+            const unsigned gained = metropolises_with_pair(board, state, other, god, second, cost);
+            consider(gained, cost + 1U);  // + au moins 1 PO d'offrande sur le second dieu
+        }
+    }
+    return best;
+}
+
+/// L'adversaire peut-il encore nous déloger de ce dieu et jouer son coup ?
+bool can_outbid(const State& state, PlayerId other, std::uint8_t amount, unsigned extra) {
+    const PlayerState& who = state.player(other);
+    return who.gold >= offering_cost(who, static_cast<std::uint16_t>(amount + 1U)) + extra;
+}
+
 }  // namespace
 
 unsigned metropolises_with(const Board& board, const State& state, PlayerId player, God god) {
@@ -204,20 +271,34 @@ double god_value(const Board& board, const State& state, PlayerId me, God god, c
     // Priver les adversaires : ce qu'ils obtiendraient de ce dieu, pondéré par `denial`.
     for (PlayerId other = 1; other <= state.player_count; ++other) {
         if (other == me) continue;
-        const unsigned theirs = metropolises_with(board, state, other, god);
-        if (theirs == 0) continue;
-        const bool wins = metropolis_count(board, state, other) + theirs >= metropolises_to_win(state);
-        value += w.denial * theirs * w.metropolis * (wins ? 4.0 : 1.0);
+        const Threat threat = threat_on(board, state, other, god, w.blocking > 0.5);
+        if (threat.gained == 0) continue;
+        value += w.denial * threat.gained * w.metropolis * (threat.wins ? 4.0 : 1.0);
     }
     return value;
 }
 
 double bid_score(const Board& board, const State& state, const PlaceBid& bid, const Weights& w) {
     const PlayerId me = bid.player;
-    const double value = god_value(board, state, me, bid.god, w);
+    // Se surenchérir avec un pion libre donne le même résultat qu'une mise directe ailleurs, en plus
+    // cher. Seul un pion délogé y gagne : l'autre pion, délogé à son tour, peut revenir sur le dieu.
+    if (w.blocking > 0.5 && bid.god != God::apollo && state.bids[static_cast<std::size_t>(bid.god)].player == me &&
+        state.displaced.player != me) {
+        return -1e9;
+    }
+    // La valeur du dieu avec l'or qui reste après la mise : on garde de quoi jouer le coup décisif.
+    const auto paid = static_cast<std::uint16_t>(bid.god == God::apollo ? 0U : offering_cost(state.player(me), bid.amount));
+    State after = state;
+    if (w.reserve > 0.5) after.player(me).gold = static_cast<std::uint16_t>(after.player(me).gold > paid ? after.player(me).gold - paid : 0U);
+    const double value = god_value(board, after, me, bid.god, w);
     if (bid.god == God::apollo) return value;  // gratuit, partagé : on le garde
-    const double hold = std::clamp(w.hold_base + w.hold_slope * bid.amount, 0.0, 1.0);
-    const double paid = offering_cost(state.player(me), bid.amount);
+    double hold = std::clamp(w.hold_base + w.hold_slope * bid.amount, 0.0, 1.0);
+    // Un adversaire gagne avec ce dieu : la mise ne compte que s'il ne peut plus nous déloger.
+    for (PlayerId other = 1; other <= state.player_count; ++other) {
+        if (other == me) continue;
+        const Threat threat = threat_on(board, state, other, bid.god, true);
+        if (w.blocking > 0.5 && threat.wins && can_outbid(state, other, bid.amount, threat.extra)) hold = std::min(hold, 0.3);
+    }
     return hold * value - w.bid_cost * w.gold * paid;
 }
 

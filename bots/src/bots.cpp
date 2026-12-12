@@ -55,12 +55,17 @@ class HeuristicBot : public Bot {
 public:
     explicit HeuristicBot(const Weights& weights, std::shared_ptr<const ValueNet> net = nullptr)
         : weights_(weights), net_(std::move(net)) {}
-    Action choose(const Board& board, const State& state, Pcg32Rng& rng) override {
-        legal_actions(board, state, *list_);
+    Action choose(const Board& board, const State& real, Pcg32Rng& rng) override {
+        legal_actions(board, real, *list_);
         if (list_->size() == 1) return (*list_)[0];
-        const PlayerId me = current_player(state);
-        if (state.phase == Phase::offerings) return choose_bid(board, state, me, rng);
-        if (state.battle.kind != BattleKind::none) return choose_in_battle(board, state, me);
+        const PlayerId me = current_player(real);
+        if (real.phase == Phase::offerings) return choose_bid(board, real, me, rng);
+        if (real.battle.kind != BattleKind::none) return choose_in_battle(board, real, me);
+        // Un joueur ne connaît pas l'ordre de la pioche des créatures ni celui des dieux cachés : le bot
+        // non plus (dans l'arène, il voit l'état complet).
+        State state = real;
+        shuffle(rng, state.creature_draw.span());
+        shuffle(rng, state.gods_hidden.span());
         return choose_move(board, state, me, rng);
     }
     std::string_view name() const noexcept override { return "heuristic"; }
@@ -150,7 +155,28 @@ protected:
         Pcg32Rng dice(dice_seed);
         NullSink sink;
         legal = apply(board, next, action, dice, sink) == ErrorCode::ok;
+        if (legal && action.kind() == ActionKind::replace_creature) return judge_replace(board, state, action, me, dice_seed);
         return legal ? judge(board, next, me) : 0.0;
+    }
+
+    /// Remplacer une créature (Zeus) tire la première carte de la pioche, dont on ne connaît pas l'ordre :
+    /// on juge la moyenne sur plusieurs ordres, au lieu de croire à celui qu'on a tiré.
+    static constexpr unsigned kDrawSamples = 8;
+    double judge_replace(const Board& board, const State& from, const Action& action, PlayerId me,
+                         std::uint64_t seed) const {
+        double total = 0.0;
+        unsigned count = 0;
+        for (unsigned k = 0; k < kDrawSamples; ++k) {
+            State next = from;
+            Pcg32Rng order(seed + 0x9E3779B97F4A7C15ULL * (k + 1U));
+            shuffle(order, next.creature_draw.span());
+            Pcg32Rng dice(seed);
+            NullSink sink;
+            if (apply(board, next, action, dice, sink) != ErrorCode::ok) continue;
+            total += judge(board, next, me);
+            ++count;
+        }
+        return count > 0 ? total / count : 0.0;
     }
 
     Action best_single_move(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
@@ -251,10 +277,13 @@ protected:
                     Pcg32Rng dice(seed);
                     NullSink sink;
                     if (apply(board, next, action, dice, sink) != ErrorCode::ok) continue;
-                    const double score = judge(board, next, me);
+                    // Après un remplacement, la carte tirée n'est qu'une supposition : on ne prolonge pas la
+                    // séquence (on rechoisira une fois la vraie carte connue).
+                    const bool replace = action.kind() == ActionKind::replace_creature;
+                    const double score = replace ? judge_replace(board, node.state, action, me, seed) : judge(board, next, me);
                     const bool done = next.phase != Phase::actions || current_player(next) != me;
                     const std::uint64_t hash = hash_of(next);
-                    candidates.push_back({index, action, score, hash, done, candidates.size()});
+                    candidates.push_back({index, action, score, hash, done || replace, candidates.size()});
                     if (finalists_ > 0 && (done || depth == depth_)) {
                         finals.push_back({next, node.has_first ? node.first : action, score, hash, done});
                     }
