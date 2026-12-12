@@ -228,6 +228,12 @@ TEST_CASE("Temple : une réduction par cycle, même sur un second tour du joueur
     CHECK(creature_cost(line.board, line.state, 1, 1) == 3);
     CHECK(snapshot(line.board, line.state).at("temples_used") == json::array({1, 0}));
     CHECK(state_from_snapshot(line.board, snapshot(line.board, line.state)).value() == line.state);
+
+    // Vue : le compte de chaque joueur (public), et celui du joueur qui agit dans turn.
+    const json view = state_view(line.board, line.state, 2);
+    CHECK(view.at("players").at(0).at("temples_used") == 1);
+    CHECK(view.at("players").at(1).at("temples_used") == 0);
+    CHECK(view.at("turn").at("temple_discount_used") == 1);
 }
 
 TEST_CASE("Temple : avant la 1.0.4, une réduction par tour d'action") {

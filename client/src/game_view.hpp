@@ -18,6 +18,7 @@ struct PlayerInfo {
     std::optional<int> gold;  // nil pour les autres joueurs
     int priests = 0;
     int philosophers = 0;
+    int temples_used = 0;  // réductions de Temple utilisées ce cycle (1.0.4 ; absent avant : 0)
 };
 
 struct BidInfo { int player = 0; int amount = 0; };
@@ -172,6 +173,7 @@ inline GameView game_view_from_json(const nlohmann::json& j) {
         if (!p.at("gold").is_null()) info.gold = p.at("gold").get<int>();
         info.priests = p.at("priests").get<int>();
         info.philosophers = p.at("philosophers").get<int>();
+        info.temples_used = p.value("temples_used", 0);
         v.players.push_back(info);
     }
     each_pair(j.at("island_owner"), [&](const auto& k, const auto& x) { v.island_owner[k.template get<int>()] = x.template get<int>(); });

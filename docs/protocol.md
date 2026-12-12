@@ -74,6 +74,11 @@ dépôt) est encore lu, pour les traces figées, et récrit en pas d'une case.
 Masqué pour chaque joueur : `creature_draw` et `gods_hidden` deviennent des **nombres** de cartes, et
 le champ `gold` des autres joueurs vaut `nil`. Les offrandes, la défausse et les figurines sont publiques.
 
+Chaque joueur de `players` porte aussi `temples_used` (1.0.4) : réductions de Temple qu'il a déjà
+utilisées ce cycle (public : il se déduit des achats et des Temples perdus ; `docs/rules.md` §5,
+Temple). Toujours 0 pour des règles d'avant la 1.0.4, où `turn.temple_discount_used` compte celles du
+tour en cours ; en 1.0.4, `turn.temple_discount_used` reprend la valeur du joueur qui agit.
+
 ## À venir
 
 Authentification (clé Ed25519, défi/signature : elle remplacera le jeton de siège), liste des salons,

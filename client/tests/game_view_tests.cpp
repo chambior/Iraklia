@@ -19,6 +19,14 @@ int main() {
     CHECK(v.players.size() == 5);
     CHECK(v.player(1) && v.player(1)->gold.has_value());           // mon or est visible
     CHECK(v.player(2) && !v.player(2)->gold.has_value());          // celui des autres est masqué
+    CHECK(v.player(1)->temples_used == 0);
+    {
+        auto with_used = json;
+        with_used["players"][0]["temples_used"] = 2;
+        CHECK(game_view_from_json(with_used).players[0].temples_used == 2);
+        with_used["players"][0].erase("temples_used");                // serveur d'avant la 1.0.4 : 0
+        CHECK(game_view_from_json(with_used).players[0].temples_used == 0);
+    }
     CHECK(v.island_owner.size() == 13 && v.island_owner.at(1) == 3);
     CHECK(v.buildings.at(1).size() == 3 && v.buildings.at(1)[0] == "port" && !v.buildings.at(1)[1]);
     CHECK(v.fleets.at(Hex{0, 0}) == std::make_pair(3, 1));

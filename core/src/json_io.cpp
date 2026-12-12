@@ -830,7 +830,7 @@ json state_view(const Board& board, const State& state, PlayerId player) {
     for (PlayerId id = 1; id <= state.player_count; ++id) {
         const PlayerState& p = state.player(id);
         players.push_back({{"_", "PlayerState"}, {"id", id}, {"gold", id == player ? json(p.gold) : json(nullptr)},
-                           {"priests", p.priests}, {"philosophers", p.philosophers}});
+                           {"priests", p.priests}, {"philosophers", p.philosophers}, {"temples_used", p.temples_used}});
     }
     out["players"] = players;
 

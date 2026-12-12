@@ -435,35 +435,40 @@
    "gold": 78,
    "id": 1,
    "philosophers": 2,
-   "priests": 3
+   "priests": 3,
+   "temples_used": 0
   },
   {
    "_": "PlayerState",
    "gold": null,
    "id": 2,
    "philosophers": 3,
-   "priests": 3
+   "priests": 3,
+   "temples_used": 0
   },
   {
    "_": "PlayerState",
    "gold": null,
    "id": 3,
    "philosophers": 3,
-   "priests": 4
+   "priests": 4,
+   "temples_used": 0
   },
   {
    "_": "PlayerState",
    "gold": null,
    "id": 4,
    "philosophers": 3,
-   "priests": 0
+   "priests": 0,
+   "temples_used": 0
   },
   {
    "_": "PlayerState",
    "gold": null,
    "id": 5,
    "philosophers": 0,
-   "priests": 6
+   "priests": 6,
+   "temples_used": 0
   }
  ],
  "troops": [
