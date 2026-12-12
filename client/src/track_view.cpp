@@ -862,8 +862,9 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 continue;
             }
             const bool by_priests = amount <= my_priests;  // offrande couverte par nos Prêtres (au moins 1 PO reste dû)
-            disc(t, c, cell_r, by_priests ? sf::Color(90, 52, 130, 220) : usable ? sf::Color(26, 20, 18, 190) : sf::Color(36, 30, 27, 190),
-                 by_priests && !hot ? sf::Color(200, 150, 255) : ring, hot ? 3.f : 2.f);
+            disc(t, c, cell_r, usable ? sf::Color(26, 20, 18, 190) : sf::Color(36, 30, 27, 190), ring, hot ? 3.f : 2.f);
+            if (by_priests)  // intérieur teinté de violet, l'anneau garde sa couleur (le violet plein est celui d'un joueur)
+                disc(t, c, cell_r - 3.f, sf::Color(110, 60, 160, 150), sf::Color::Transparent, 0.f);
             // Le chiffre de la case : ce que la mise nous coûte, Prêtres déduits (jamais moins de 1 PO).
             if (!(bid != v.bids.end() && col == std::clamp(bid->second.amount - 10 * bid_tens(bid->second.amount), 1, 10)))
                 text(t, font, std::to_string(std::max(1, amount - my_priests)), c, 14,
@@ -874,7 +875,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         if (v.displaced && v.displaced->second == god) {
             const int amount = v.displaced_amount;
             const auto c = cell_center(g, i, std::clamp(amount - 10 * bid_tens(amount), 1, kTrackLevels));
-            const float r = cell_r * 1.15f;
+            const float r = cell_r * 1.3f;
             auto ghost = player_color(v.displaced->first);
             ghost.a = 110;
             column_pawn(t, c, r, ghost, player_color(v.displaced->first), 2.5f);
@@ -890,7 +891,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             const int amount = bid->second.amount;
             const int col = amount - 10 * bid_tens(amount);
             const auto c = cell_center(g, i, std::clamp(col, 1, kTrackLevels));
-            const float r = cell_r * 1.15f;
+            const float r = cell_r * 1.3f;
             column_pawn(t, c, r, player_color(bid->second.player), sf::Color::White, 2.f);
             hover_spots().player_disc(t, c, r, bid->second.player);
             text(t, font, std::to_string(amount), c, 17);
