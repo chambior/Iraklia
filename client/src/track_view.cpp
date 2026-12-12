@@ -50,7 +50,8 @@ Geo geometry(sf::FloatRect a) {
     constexpr float kApolloShare = 0.5f;
     g.row_h = std::min(300.f, (g.reserve_y - 8.f - 24.f - g.rows_y) / (4.f + kApolloShare));
     g.apollo = {{a.position.x + 8.f, g.rows_y + 4.f * g.row_h + 2.f}, {a.size.x - 16.f, g.row_h * kApolloShare - 4.f}};
-    g.art_w = 0.16f * (a.size.x - 2 * pad);  // zone du portrait, à gauche ; les cases commencent après
+    // zone du portrait, à gauche : le dieu entier (portraits en 3:4 sur la hauteur de la ligne), sans manger les cases
+    g.art_w = std::clamp((g.row_h - 4.f) * 0.75f, 0.16f * (a.size.x - 2 * pad), 0.26f * (a.size.x - 2 * pad));
     g.portrait_x = a.position.x + pad + g.art_w;
     g.cell_x0 = a.position.x + pad + g.art_w + 4.f;
     g.cell_w = (a.size.x - 2 * pad - g.art_w - 4.f) / (kTrackLevels + 1);  // 10 cases + « +10 »
@@ -144,12 +145,11 @@ float fade_alpha(float f) {
     return 1.f - u * u * (3.f - 2.f * u);
 }
 
-// Fondu des portraits des dieux : plus léger et plus étalé (dès 30 %), l'image reste bien visible
-// jusqu'au bout et n'atteint 0 qu'au bord droit.
+// Fondu des portraits des dieux : sur les 10 derniers % seulement, 0 pile au bord droit.
 float portrait_alpha(float f) {
-    if (f <= 0.3f) return 1.f;
-    const float u = (f - 0.3f) / 0.7f;
-    return 1.f - u * u * u;
+    if (f <= 0.9f) return 1.f;  // fondu sur les 10 derniers %
+    const float u = (f - 0.9f) / 0.1f;
+    return 1.f - u * u * (3.f - 2.f * u);
 }
 
 // Bandeau sombre horizontal qui suit le fondu du portrait (opaque à gauche, transparent à droite).
@@ -605,22 +605,25 @@ void recruit_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, 
 void bust_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, const std::string& bust, const std::string& unit, int price, sf::Color player) {
     const auto* tex = art(bust);
     if (!tex) { recruit_hint(t, font, box, unit, price, player); return; }
-    constexpr float kPlus = 14.f, kGap = 4.f, kAspect = 400.f / 480.f;
-    const float coin_s = std::clamp(box.size.y * 0.34f, 10.f, 30.f);
-    const float coins_w = price == 0 ? coin_s * 2.4f : coin_s * (1.f + 0.42f * static_cast<float>(price - 1));
-    const float bh = std::min(box.size.y, (box.size.x - kPlus - kGap - coins_w) / kAspect);
+    // Prix au-dessus, buste dessous (la colonne reste étroite) ; « + » à gauche, au niveau des épaules.
+    constexpr float kPlus = 14.f, kAspect = 400.f / 480.f;
+    const float price_h = std::clamp(box.size.y * 0.22f, 10.f, 18.f);
+    // le haut de l'image (marge et cheveux) passe sous le prix : le buste garde presque toute la hauteur
+    const float bh = std::min(box.size.y - price_h * 0.45f, (box.size.x - kPlus) / kAspect);
     const float bw = bh * kAspect;
-    const float total = kPlus + bw + kGap + coins_w;
-    const float x = box.position.x + std::max(0.f, (box.size.x - total) / 2.f);
+    const float x = box.position.x + std::max(0.f, (box.size.x - kPlus - bw) / 2.f);
     const float top = box.position.y + box.size.y - bh;
-    const float cy = top + bh * 0.62f;  // « + » et prix un peu sous les épaules
-    text(t, font, "+", {x + kPlus / 2.f, cy - 1.f}, static_cast<unsigned>(std::clamp(bh * 0.25f, 10.f, 20.f)), {225, 210, 180});
+    const float mid = x + kPlus + bw / 2.f;
+    text(t, font, "+", {x + kPlus / 2.f, top + bh * 0.62f - 1.f}, static_cast<unsigned>(std::clamp(bh * 0.25f, 10.f, 20.f)), {225, 210, 180});
     draw_art(t, *tex, {{x + kPlus, top}, {bw, bh}}, false);
-    const float cx = x + kPlus + bw + kGap;
-    if (price == 0) text(t, font, "gratuit", {cx, cy}, static_cast<unsigned>(std::clamp(coin_s * 0.5f, 9.f, 15.f)), {150, 220, 130}, true);
-    else coin_row(t, {cx, cy}, coin_s, price);
+    const float py = box.position.y + price_h / 2.f - 3.f;
+    if (price == 0) text(t, font, "gratuit", {mid, py}, static_cast<unsigned>(std::clamp(price_h * 0.62f, 9.f, 15.f)), {150, 220, 130});
+    else {
+        const float cs = price_h;
+        const float w = cs * (1.f + 0.42f * static_cast<float>(price - 1));
+        coin_row(t, {mid - w / 2.f, py}, cs, price);
+    }
 }
-
 // Pouvoir du dieu dans `box` (Poséidon, Arès : déplacement ; Zeus : rotation des créatures).
 void power_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, const std::string& god, sf::Color player) {
     const sf::Color ink(225, 210, 180);
