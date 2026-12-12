@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iraklia</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0d10; overflow: hidden; }
+  /* La taille CSS du canvas est celle de la fenêtre du jeu (client/web/sfml/Window.cpp) */
+  #canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+  #status { position: fixed; inset: 0; display: grid; place-items: center; color: #e6e2d8;
+            font: 18px system-ui, sans-serif; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1"></canvas>
+<div id="status">Chargement…</div>
+<script>
+  const status = document.getElementById('status');
+  const canvas = document.getElementById('canvas');
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());  // le jeu utilise le clic droit
+  // Contexte WebGL perdu (pilote réinitialisé, mise en veille…) : le jeu ne peut plus dessiner.
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    status.hidden = false;
+    status.textContent = "L'affichage a été interrompu par le navigateur : rechargez la page (votre place vous attend).";
+  });
+  // Arguments du client depuis l'adresse : ?url=wss://…/ws&auto-join=salle,nom,5
+  const params = new URLSearchParams(location.search);
+  const args = [];
+  const defaultUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/[^/]*$/, '') + 'ws';
+  const url = params.get('url') || defaultUrl;
+  args.push('--url', url);
+  // Tests (client/web/check.sh) : ?args=[…] remplace tous les arguments (ex. capture hors-ligne).
+  if (params.get('args')) args.splice(0, args.length, ...JSON.parse(params.get('args')));
+  // ?salon=…&nom=… : rejoint tout seul (comme --auto-join <url> <salon> <nom> en natif)
+  // --remember : la place prise par un lien est gardée, « Reprendre ma place » marche après un rechargement
+  if (params.get('salon') && params.get('nom')) args.push('--auto-join', url, params.get('salon'), params.get('nom'), '--remember');
+  var Module = {
+    canvas,
+    arguments: args,
+    setStatus: (t) => { status.textContent = t ? t.replace('Downloading data...', 'Téléchargement…') : ''; status.hidden = !t; },
+    print: (t) => console.log(t),
+    printErr: (t) => console.warn(t),
+  };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

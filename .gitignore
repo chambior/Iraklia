@@ -25,3 +25,7 @@ logs/
 # Illustrations locales (provenance à établir) : voir tools/prepare_art.py
 ressources/
 client/assets/art/
+
+# Client : constructions natives et navigateur, lien local vers les illustrations (dépôt à part)
+build-*/
+client/assets/art

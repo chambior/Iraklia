@@ -244,6 +244,11 @@ int main(int argc, char** argv) {
     std::optional<std::array<std::string, 3>> auto_join;
     for (int i = 1; i + 3 < argc; ++i)
         if (!std::strcmp(argv[i], "--auto-join")) auto_join = {argv[i + 1], argv[i + 2], argv[i + 3]};
+    // --remember : la session d'un --auto-join est enregistrée (lien d'invitation du client
+    // navigateur) ; sans lui, les lancements de test ne touchent pas à la session.
+    bool remember = false;
+    for (int i = 1; i < argc; ++i)
+        if (!std::strcmp(argv[i], "--remember")) remember = true;
     for (int i = 1; i + 1 < argc; ++i) {
         if (!std::strcmp(argv[i], "--ui-shot")) ui_shot_arg = argv[i + 1];
         if (!std::strcmp(argv[i], "--url")) url_arg = argv[i + 1];
@@ -838,6 +843,12 @@ int main(int argc, char** argv) {
                 say(e.text);
                 if (e.text == "connecté" && join_when_connected) {
                     join_when_connected = false;
+                    // le jeton ne part que vers le serveur qui l'a donné
+                    if (join_token && net.url() != saved.url) {
+                        join_token.reset();
+                        say("jeton de place non envoyé : ce n'est pas le serveur de votre place (" + saved.url + ")");
+                        continue;
+                    }
                     net.send(proto::Join{room, name, players, join_token});
                 }
                 continue;
@@ -846,8 +857,12 @@ int main(int argc, char** argv) {
                 in_room = true; seat = static_cast<int>(j->seat); std::snprintf(raw, sizeof raw, "{\"_\": \"EndTurn\", \"player\": %d}", seat); seats = j->seats; started = j->started;
                 session_token = j->token;
                 players = static_cast<int>(j->seats.size());
-                saved = {url, room, name, j->token};
-                if (!auto_join) save(saved);  // les lancements de test ne polluent pas la session
+                // La session note le serveur qui a vraiment répondu. Une arrivée automatique (lien
+                // d'invitation, test) n'efface pas la place d'une partie sur un autre serveur, et
+                // seul un lien (--remember) l'enregistre : les lancements de test n'y touchent pas.
+                const bool keep_other = auto_join && !saved.token.empty() && saved.url != net.url();
+                if (!keep_other) saved = {net.url(), room, name, j->token};
+                if (!auto_join || (remember && !keep_other)) save(saved);
                 say("place " + std::to_string(seat) + " (" + player_name(seat) + ")");
                 net.send(proto::GetBoard{players});
             } else if (const auto* l = std::get_if<proto::Lobby>(&*e.msg)) {
@@ -931,17 +946,21 @@ int main(int argc, char** argv) {
             players = std::clamp(players, 2, 5);
             if (ImGui::Button("Rejoindre")) {
                 join_token.reset();
-                if (net.connected()) net.send(proto::Join{room, name, players, std::nullopt});
+                if (net.connected() && net.url() == url) net.send(proto::Join{room, name, players, std::nullopt});
                 else { join_when_connected = true; net.connect(url); }
             }
+            // Reprendre vise toujours le serveur de la session (quel que soit le champ « Serveur », qu'un
+            // lien ?url= du client navigateur a pu remplir) : le jeton ne part jamais ailleurs.
             if (!saved.token.empty()) {
                 ImGui::SameLine();
                 if (ImGui::Button("Reprendre ma place")) {
                     join_token = saved.token;
+                    std::snprintf(url, sizeof url, "%s", saved.url.c_str());
                     std::snprintf(room, sizeof room, "%s", saved.room.c_str());
-                    if (net.connected()) net.send(proto::Join{room, name, players, join_token});
-                    else { join_when_connected = true; net.connect(url); }
+                    if (net.connected() && net.url() == saved.url) net.send(proto::Join{room, name, players, join_token});
+                    else { join_when_connected = true; net.connect(saved.url); }
                 }
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Salon « %s » sur %s", saved.room.c_str(), saved.url.c_str());
             }
             ImGui::EndDisabled();
             if (in_room) {

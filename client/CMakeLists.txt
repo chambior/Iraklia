@@ -9,6 +9,12 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 include(FetchContent)
 set(FETCHCONTENT_QUIET OFF)
 
+# Navigateur : même code, backend WebGL2 à la place de SFML pour le rendu et la fenêtre.
+if(EMSCRIPTEN)
+    add_subdirectory(web)
+    return()
+endif()
+
 # --- Dépendances (versions épinglées) ---
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
@@ -94,3 +100,7 @@ add_test(NAME track COMMAND track_tests)
 add_executable(creature_info_tests tests/creature_info_tests.cpp)
 target_link_libraries(creature_info_tests PRIVATE iraklia_core)
 add_test(NAME creature_info COMMAND creature_info_tests)
+
+# Sonde de rendu (comparée à la version navigateur : client/web/README.md)
+add_executable(render_probe tests/render_probe.cpp)
+target_link_libraries(render_probe PRIVATE SFML::Graphics)
