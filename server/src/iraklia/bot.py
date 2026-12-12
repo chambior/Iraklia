@@ -56,6 +56,8 @@ class Bot:
         v = self.view
         if v is None or v["phase"] == "finished":
             return False
+        if v.get("pending_metropolis"):  # Métropole à fonder après une conquête
+            return bool(v["pending_metropolis"] == self.seat)
         if v["phase"] == "offerings":
             bidder = v["displaced"][0] if v["displaced"] else v["turn_order"][v["bid_cursor"]]
             return bool(bidder == self.seat)
@@ -69,6 +71,8 @@ class Bot:
         v = self.view
         assert v is not None and self.board is not None
         me = self.seat
+        if v.get("pending_metropolis"):
+            return self.found_metropolis()
         if v["phase"] == "offerings":
             gold = next(p["gold"] for p in v["players"] if p["id"] == me)
             taken = set(v["bids"])
@@ -123,6 +127,28 @@ class Bot:
             moves.append({"_": "Build", "player": me, **building})
         self.rng.shuffle(moves)
         return [*moves, end]
+
+    def found_metropolis(self) -> list[dict[str, Any]]:
+        """Une conquête a réuni les 4 types : la Métropole sur une de nos îles, en retirant le
+        premier bâtiment trouvé de chaque type (toujours 4 emplacements, donc jamais ambigu)."""
+        v = self.view
+        assert v is not None
+        me = self.seat
+        owned = [i for i, o in _pairs(v["island_owner"]).items() if o == me]
+        first: dict[str, list[int]] = {}
+        for island, slots in _pairs(v.get("buildings", [])).items():
+            if island not in owned:
+                continue
+            for slot, kind in enumerate(slots):
+                if kind in ("port", "fortress", "temple", "university"):
+                    first.setdefault(kind, [island, slot])
+        remove = list(first.values())
+        islands = list(owned)
+        self.rng.shuffle(islands)
+        return [
+            {"_": "FoundMetropolis", "player": me, "metropolis_island": i, "remove": remove}
+            for i in islands
+        ]
 
     # --- boucle -----------------------------------------------------------------------------
 

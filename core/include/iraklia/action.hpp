@@ -25,6 +25,7 @@ enum class ActionKind : std::uint8_t {
     stand,
     buy_creature,
     replace_creature,
+    found_metropolis,
 };
 
 /// Miser sur un dieu (`amount` vaut 0 pour Apollon, qui est gratuit).
@@ -302,6 +303,17 @@ struct ReplaceCreature {
     static constexpr ActionKind kind = ActionKind::replace_creature;
     PlayerId player = 0;
     std::uint8_t slot = 0;
+};
+
+/// Fonder la Métropole due après une conquête (`State::pending_metropolis`) : le joueur a pris une
+/// île et possède ainsi les 4 types de bâtiments. Comme pour `Build` : la Métropole se pose sur
+/// `metropolis_island` et un bâtiment de chaque type est retiré ; `remove` précise lesquels quand
+/// un type existe en plusieurs exemplaires (vide, ou 4 emplacements).
+struct FoundMetropolis {
+    static constexpr ActionKind kind = ActionKind::found_metropolis;
+    PlayerId player = 0;
+    IslandId metropolis_island = 0;
+    SmallVec<SlotRef, 4> remove{};
 };
 
 using Action = Tagged<ActionKind, 64, 64>;

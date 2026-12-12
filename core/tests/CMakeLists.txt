@@ -9,6 +9,7 @@ add_executable(core_tests
     test_combat.cpp
     test_creatures.cpp
     test_legal.cpp
+    test_metropolis.cpp
     test_moves.cpp
     test_cycle.cpp
     test_offerings.cpp

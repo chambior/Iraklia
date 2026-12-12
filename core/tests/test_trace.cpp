@@ -45,7 +45,8 @@ std::size_t replay_file(const char* file, std::size_t minimum) {
         const int seed = trace.at("seed").get<int>();
         INFO(file << " : joueurs = " << players << ", graine = " << seed);
 
-        const Board board = load_map(players);
+        Board board = load_map(players);
+        if (!trace.contains("rules")) board.material = kMaterial_1_0_0;  // trace sans version : règles 1.0.0
         ReplayRng rng(draws_from(trace.at("draws")));
         EventLog log;
         State state;

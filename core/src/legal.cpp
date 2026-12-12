@@ -14,6 +14,7 @@ namespace iraklia {
 
 PlayerId current_player(const State& state) {
     if (state.phase == Phase::finished) return 0;
+    if (state.pending_metropolis != 0) return state.pending_metropolis;  // Métropole due après une conquête
     if (state.phase == Phase::offerings) {
         if (state.displaced.player != 0) return state.displaced.player;
         return state.bid_cursor < state.turn_order.size() ? state.turn_order[state.bid_cursor] : PlayerId{0};
@@ -70,7 +71,11 @@ public:
     }
 
     void run() {
-        if (state_.phase == Phase::offerings) {
+        if (state_.pending_metropolis != 0) {  // seule la Métropole due est permise
+            completions(state_.buildings, [&](IslandId metropolis, const SmallVec<SlotRef, 4>& remove) {
+                try_push(FoundMetropolis{player_, metropolis, remove});
+            });
+        } else if (state_.phase == Phase::offerings) {
             bids();
         } else if (state_.battle.kind != BattleKind::none) {
             battle();

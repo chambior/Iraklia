@@ -4,13 +4,15 @@
     python3 tools/dev_game.py       (Linux, macOS)
 
 Prérequis : serveur installé dans server/.venv et client compilé (voir README). Dans le client,
-laissez le serveur et le salon, entrez un nom, cliquez « Rejoindre ». Fermer le client arrête tout.
+le client rejoint le salon tout seul. Fermer le client arrête tout. Rejouer une vraie partie :
+    py tools/dev_game.py --replay journal.jsonl --upto N --seat S   (voir dev_scenario_server.py)
 Bibliothèque standard uniquement : aucune dépendance à installer pour ce script.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 import time
@@ -39,15 +41,35 @@ def client_exe() -> Path:
     return found
 
 
+def log_players(path: Path) -> int:
+    """Nombre de joueurs d'un journal de partie (ligne start)."""
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            entry = json.loads(line)
+            if entry.get("kind") == "start":
+                return int(entry["players"])
+    sys.exit(f"{path} : pas de ligne start")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=39039)
     parser.add_argument("--room", default="salle")
-    parser.add_argument("--bots", type=int, default=4)
+    parser.add_argument("--players", type=int, help="places (rejeu : celles du journal ; sinon 5)")
+    parser.add_argument("--bots", type=int, help="robots (par défaut : toutes les places sauf une)")
+    parser.add_argument("--name", default="Moi", help="votre nom (le client rejoint tout seul)")
     parser.add_argument("--delay", type=float, default=0.6, help="pause des robots entre coups (s)")
     parser.add_argument("--no-client", action="store_true", help="ne pas lancer le client")
-    parser.add_argument("--scenario", choices=["poseidon"], help="situation préparée : voir tools/dev_scenario_server.py")
+    parser.add_argument("--replay", help="journal de partie (.jsonl) à rejouer jusqu'à --upto")
+    parser.add_argument("--upto", type=int, default=10**9, help="dernier coup rejoué (champ s)")
+    parser.add_argument("--seat", type=int, default=0, help="place gardée pour vous (rejeu)")
+    parser.add_argument("--scenario", choices=["poseidon"],
+                        help="situation préparée : voir tools/dev_scenario_server.py")
     args = parser.parse_args()
+    if args.players is None:
+        args.players = log_players(Path(args.replay)) if args.replay else 5
+    if args.bots is None:
+        args.bots = args.players - 1
 
     python, client = server_python(), client_exe()
     url = f"ws://127.0.0.1:{args.port}"
@@ -57,10 +79,16 @@ def main() -> None:
     server_log = (logs / "server.log").open("w", encoding="utf-8")
     bots_log = (logs / "bots.log").open("w", encoding="utf-8")
     try:
+        if args.replay:
+            mode = ["../tools/dev_scenario_server.py", "--replay", str(Path(args.replay).resolve()),
+                    "--upto", str(args.upto), "--seat", str(args.seat)]
+        elif args.scenario:
+            mode = ["../tools/dev_scenario_server.py", "--scenario", args.scenario]
+        else:
+            mode = ["-m", "iraklia.server"]
         children.append(
             subprocess.Popen(
-                [str(python), *(["../tools/dev_scenario_server.py", "--scenario", args.scenario] if args.scenario
-                                else ["-m", "iraklia.server"]), "--port", str(args.port)],
+                [str(python), *mode, "--port", str(args.port)],
                 cwd=ROOT / "server",
                 stdout=server_log,
                 stderr=subprocess.STDOUT,
@@ -70,7 +98,8 @@ def main() -> None:
         children.append(
             subprocess.Popen(
                 [str(python), "-m", "iraklia.bot", "--url", url, "--room", args.room,
-                 "--count", str(args.bots), "--delay", str(args.delay)],
+                 "--count", str(args.bots), "--players", str(args.players),
+                 "--delay", str(args.delay)],
                 cwd=ROOT / "server",
                 stdout=bots_log,
                 stderr=subprocess.STDOUT,
@@ -78,12 +107,14 @@ def main() -> None:
         )
         print(f"Serveur sur {url}, {args.bots} robots dans le salon '{args.room}'.")
         print(f"Journaux : {logs} (server.log, bots.log, client.log)")
-        print(f"Dans le client : Serveur = {url}, Salon = {args.room}, un nom, puis Rejoindre.")
+        print(f"Le client rejoint le salon sous le nom {args.name!r}.")
         if args.no_client:
             print("Ctrl+C pour arrêter.")
             children[0].wait()
         else:
-            subprocess.run([str(client), "--url", url], cwd=ROOT, check=False)
+            time.sleep(2)  # les robots créent le salon (avec son nombre de places) avant le client
+            subprocess.run([str(client), "--auto-join", url, args.room, args.name], cwd=ROOT,
+                           check=False)
     except KeyboardInterrupt:
         pass
     finally:
