@@ -244,7 +244,10 @@ protected:
                               std::ranges::any_of(*list_, [](const Action& a) { return a.kind() == ActionKind::replace_creature; });
         std::vector<Finalist> finals;  // les fins de séquence, pour la simulation des tours adverses
         const Plan plan = search(board, state, me, seed, width_, depth_, !rotation, finalists_ > 0 ? &finals : nullptr);
-        if (rotation) {
+        // On ne se demande s'il faut tourner qu'au moment d'acheter une créature ou de finir le tour ; avant,
+        // les autres coups (recruter, bâtir) se jouent sans engager la piste (deux fois plus rapide).
+        const bool decide = plan.first.kind() == ActionKind::buy_creature || plan.first.kind() == ActionKind::end_turn;
+        if (rotation && decide) {
             if (const auto slot = rotation_slot(board, state, me, seed, plan.score)) {
                 return Action::make(ReplaceCreature{me, *slot});
             }
@@ -348,7 +351,7 @@ private:
 
     /// Faut-il faire tourner une case de la piste (Zeus), et laquelle ? Pour chaque case, on cherche le
     /// meilleur tour possible si telle carte de la pioche y apparaissait (V(c), même recherche que pour le
-    /// tour sans rotation). Les tirages suivants sont supposés indépendants, chaque rotation coûte 1 PO
+    /// tour sans rotation, réservée aux cartes qu'une recherche courte juge intéressantes). Les tirages suivants sont supposés indépendants, chaque rotation coûte 1 PO
     /// (δ : ce que vaut 1 PO pour l'évaluation), et on tourne tant que la case reste achetable. Arrêt
     /// optimal : W(n) = E[max(V(c) − (n−1)δ, W(n+1))], W(N) = E[V(c)] − (N−1)δ. On tourne si W(1) bat le
     /// meilleur tour sans rotation (`stop`). La décision est reprise après chaque carte réellement tirée.
@@ -374,10 +377,8 @@ private:
             if (state.creature_track[slot] == Creature::none) continue;
             std::vector<std::pair<double, unsigned>> values;  // V(c), nombre d'exemplaires
             unsigned rotations = 1;
-            for (std::size_t c = 0; c < kCreatureCount; ++c) {
-                if (counts[c] == 0) continue;
+            const auto drawn_state = [&](Creature drawn) {
                 State seen = state;
-                const auto drawn = static_cast<Creature>(c);
                 auto& from = from_draw ? seen.creature_draw : seen.creature_discard;
                 for (std::size_t i = 0; i < from.size(); ++i) {
                     if (from[i] == drawn) {
@@ -388,10 +389,36 @@ private:
                 seen.creature_discard.push_back(seen.creature_track[slot]);
                 seen.creature_track[slot] = drawn;
                 seen.player(me).gold = static_cast<std::uint16_t>(gold - 1U);
+                return seen;
+            };
+            // Une créature dont on ne veut pas vaut le « plancher » : le meilleur tour avec la case vidée et 1 PO
+            // de moins (rien n'oblige à l'acheter). Une créature trop chère vaut le plancher sans recherche ; les
+            // autres sont triées par une recherche courte, et seules les `kRotationFull` meilleures qui battent le
+            // plancher court reçoivent la recherche complète. Sans créature prometteuse, toutes valent le
+            // plancher, qui ne bat pas le tour sans rotation (moins d'or, une case de moins) : case écartée.
+            const State empty = drawn_state(Creature::none);
+            const double cheap_floor = search(board, empty, me, seed, kCheapWidth, kCheapDepth, false, nullptr).score;
+            std::vector<std::pair<double, std::size_t>> hopeful;  // gain court, créature
+            for (std::size_t c = 0; c < kCreatureCount; ++c) {
+                if (counts[c] == 0) continue;
+                const State seen = drawn_state(static_cast<Creature>(c));
                 const unsigned price = creature_cost(board, seen, me, slot);
                 if (gold > price) rotations = std::max(rotations, gold - price);
-                values.emplace_back(search(board, seen, me, seed, width_, depth_, false, nullptr).score, counts[c]);
+                if (price > gold - 1U) continue;
+                const double gain = search(board, seen, me, seed, kCheapWidth, kCheapDepth, false, nullptr).score - cheap_floor;
+                if (gain > 1e-9) hopeful.emplace_back(gain, c);
             }
+            if (hopeful.empty()) continue;
+            std::sort(hopeful.begin(), hopeful.end(), std::greater<>{});
+            if (hopeful.size() > kRotationFull) hopeful.resize(kRotationFull);
+            const double floor = search(board, empty, me, seed, width_, depth_, false, nullptr).score;
+            unsigned rest = static_cast<unsigned>(pool.size());
+            for (const auto& [gain, c] : hopeful) {
+                const State seen = drawn_state(static_cast<Creature>(c));
+                values.emplace_back(std::max(floor, search(board, seen, me, seed, width_, depth_, false, nullptr).score), counts[c]);
+                rest -= counts[c];
+            }
+            if (rest > 0) values.emplace_back(floor, rest);
             const double total = static_cast<double>(pool.size());
             double w = 0.0;
             for (const auto& [v, n] : values) w += n * v;
@@ -408,6 +435,10 @@ private:
         }
         return best_slot;
     }
+
+    static constexpr unsigned kCheapWidth = 2;
+    static constexpr unsigned kCheapDepth = 3;
+    static constexpr std::size_t kRotationFull = 3;
 
     std::unique_ptr<ActionList> search_list_ = std::make_unique<ActionList>();
     unsigned width_;

@@ -509,7 +509,7 @@ Réseau commun à 2 joueurs, revérifié avec une autre graine sur 1600 parties 
 Ensemble, `tuned-n2` + réseau v4 contre l'ancien bot à 2 joueurs (tuned-v5 + réseau v3), 800 parties : **71,4 %**.
 
 Retenus (`bots/weights/`) :
-- **2 joueurs :** `tuned-n2.json` et `value-v4.bin` (le réseau commun).
+- **2 joueurs :** `tuned-n2.json` et `value-v4.bin` (le réseau commun ; remplacé depuis par v5, voir plus bas).
 - **3 joueurs :** `tuned-n3.json`, réseau v3.
 - **4 et 5 joueurs :** inchangé (tuned-v3, réseau v3).
 
@@ -546,10 +546,50 @@ compris (une carte qui en complète une autre déjà sur la piste).
 | 4 | 600 | **33,4 %** | 25 % |
 | 5 | 600 | **25,8 %** | 20 % |
 
-Coût : environ 1,5 fois le temps de jeu. Activé dans tuned-n2, tuned-n3 et tuned-v3 (tous les bots
-par défaut).
+Coût : environ 1,5 fois le temps de jeu quand un seul bot tourne, 4 fois en auto-jeu (5,2 parties/s
+sans rotation, 1,3 avec, à 2 joueurs). Activé dans tuned-n2, tuned-n3 et tuned-v3 (tous les bots par
+défaut).
+
+**Élagage.** Une carte dont on ne veut pas vaut le « plancher », le meilleur tour avec la case vidée
+et 1 PO de moins : rien n'oblige à l'acheter. Le bot ne fait plus la recherche complète pour chaque
+carte :
+- une carte trop chère pour l'or restant vaut le plancher ;
+- les autres sont triées par une recherche courte (2 positions, 3 coups) ; seules les 3 meilleures
+  qui battent le plancher court ont la recherche complète, les autres valent le plancher ;
+- sans carte prometteuse, la case est écartée sans aucune recherche complète ;
+- la question de tourner ne se pose qu'au moment d'acheter une créature ou de finir le tour, plus
+  à chaque coup du tour.
+
+Vitesse en auto-jeu à 2 joueurs : 2,6 parties/s (1,3 avant). Élaguée contre complète, mêmes poids :
+**52,0 %** à 2 joueurs (800 parties, égalité 50 %), **31,3 %** à 3 (600 parties, égalité 33,3 %) : pas
+de perte mesurable. La version élaguée remplace la complète.
 
 Mises du premier cycle : dans salle42, les cinq joueurs misent sur des dieux au premier cycle, le bot
 toujours sur Apollon gratuit. Essai d'un bot à qui Apollon est interdit au premier cycle, contre le bot
 actuel : **38,0 %** à 2 joueurs (600 parties, égalité 50 %), **17,7 %** à 5 (égalité 20 %). Entre bots,
 Apollon au premier cycle reste le meilleur choix ; l'essai n'est pas gardé dans le code.
+
+## Réseau v5 (règles 1.0.4, bots avec rotation)
+
+Auto-jeu avec les bots par défaut (rotation complète), règles 1.0.4, `--sample 0.2` : 2550 parties à
+2 joueurs, 1680 à 3, 1080 à 4, 945 à 5 (~950 000 positions), plus les données de la nuit 1.0.1
+(~1,2 million). Un réseau commun.
+
+Correction de `nn/train.py` : la validation prenait les derniers 10 % de la concaténation, donc
+seulement le dernier fichier (les parties à 5 joueurs) ; l'arrêt précoce de v4 a été choisi ainsi.
+Elle prend maintenant les derniers 10 % de chaque fichier.
+
+Avec la validation corrigée, le réseau 256-128 apprend les parties par cœur dès la 2e époque
+(entraînement 0,43, validation 0,55 à la 8e). Un réseau plus petit valide mieux : une couche de 64,
+dropout 0,5, weight decay 0,01, validation 0,511 (0,517 pour 256-128). C'est `value-v5.bin`. Contre le
+réseau en place, mêmes poids :
+
+| joueurs | parties | v5 (256-128, ancienne validation) | v5 retenu (64) | égalité |
+|---|---|---|---|---|
+| 2 (contre v4) | 800 | 57,4 % | **58,6 %** | 50 % |
+| 3 (contre v3) | 600 | 35,3 % | 31,1 % | 33,3 % |
+| 4 (contre v3) | 400 | 19,9 % | | 25 % |
+
+Retenu à 2 joueurs seulement (`tuned-n2` + `value-v5.bin`) ; v3 reste à 3, 4 et 5 joueurs. Le
+facteur limitant est le nombre de parties différentes, pas de positions : il faudra des nuits
+entières d'auto-jeu, que l'élagage de la rotation rend deux fois plus productives.

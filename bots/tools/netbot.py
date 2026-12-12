@@ -40,7 +40,7 @@ log = logging.getLogger("netbot")
 
 DEFAULT_BOT = {
     # réglés par nombre de joueurs (docs/bots.md, « Entraînement par nombre de joueurs »)
-    2: "look@bots/weights/tuned-n2.json#bots/weights/value-v4.bin",
+    2: "look@bots/weights/tuned-n2.json#bots/weights/value-v5.bin",
     3: "look@bots/weights/tuned-n3.json#bots/weights/value-v3.bin",
 }
 OTHER_BOT = "look@bots/weights/tuned-v3.json#bots/weights/value-v3.bin"

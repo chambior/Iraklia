@@ -3,8 +3,8 @@
     nn/.venv/Scripts/python nn/train.py nn/data/v1.bin --out bots/weights/value-v1.bin
 
 Le réseau (perceptron : ReLU entre les couches) prédit la part de victoire du joueur dont la
-position est vue (sortie : logit ; le C++ applique la sigmoïde). Les derniers 10 % du fichier
-servent de validation : ce sont d'autres parties (les positions sont écrites partie par partie).
+position est vue (sortie : logit ; le C++ applique la sigmoïde). Les derniers 10 % de chaque
+fichier servent de validation : ce sont d'autres parties (les positions sont écrites partie par partie).
 Format de sortie : voir bots/include/iraklia/bots/value_net.hpp.
 """
 
@@ -81,9 +81,12 @@ def main() -> None:
         parts.append(rows)
     if len(versions) != 1:
         raise SystemExit(f"encodages différents : {versions}")
-    rows = np.concatenate(parts)
+    # la validation prend la fin de chaque fichier (pas seulement celle du dernier) : tous les nombres
+    # de joueurs et toutes les sources y sont représentés
+    cuts = [int(len(part) * 0.9) for part in parts]
+    rows = np.concatenate([part[:cut] for part, cut in zip(parts, cuts)] + [part[cut:] for part, cut in zip(parts, cuts)])
     features = rows[:, :-3]
-    split = int(len(rows) * 0.9)
+    split = sum(cuts)
     x = torch.from_numpy(features).to(device)
     y = torch.from_numpy(rows[:, -3].copy()).to(device)
     n = torch.from_numpy(rows[:, -2].copy()).to(device)
