@@ -51,6 +51,15 @@ Geo geometry(sf::FloatRect a) {
     return g;
 }
 
+}  // namespace
+
+sf::FloatRect gods_area(sf::FloatRect area) {
+    const Geo g = geometry(area);
+    return {{area.position.x + 8.f, g.rows_y}, {area.size.x - 16.f, 5.f * g.row_h}};
+}
+
+namespace {
+
 sf::FloatRect card_rect(const Geo& g, sf::FloatRect /*a*/, int slot) {
     return {{g.cards_x + static_cast<float>(slot) * (g.card_w + 6.f), g.cards_y}, {g.card_w, g.card_h}};
 }

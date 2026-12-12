@@ -37,6 +37,12 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 
 ## Client
 
+- [ ] **Fenêtre de la Métropole, à refaire** (4e bâtiment, Cyclope, conquête) : d'abord on choisit
+      ses **quatre bâtiments** (un par type) **en cliquant dessus sur le plateau**, puis on
+      sélectionne **l'île** de la Métropole à la fin. Aujourd'hui : boutons radio dans une fenêtre
+      (île d'abord, puis bâtiments en double).
+- [ ] **Gel du client** : un clic droit fait pendant un Alt+Tab fige le client jusqu'au prochain
+      Alt+Tab ; au lancement, le bouton « Connecter » ne répond parfois pas (focus de la fenêtre ?).
 - [ ] **Pathfinding autoritaire côté serveur** : aujourd'hui le client recalcule les chemins avec
       un miroir (BFS, testé contre le serveur) et envoie les pas ; le serveur revérifie. Pour les
       longs trajets (Zéphyr : 10 cases en tout) et pour n'avoir qu'une seule implémentation, ajouter

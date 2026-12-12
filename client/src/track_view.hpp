@@ -36,6 +36,9 @@ struct CreatureHit {
 };
 std::optional<CreatureHit> creature_hit(sf::FloatRect area, sf::Vector2f p);
 
+// Zone des lignes de dieux (Zeus à Apollon) de la piste dessinée dans `area`.
+sf::FloatRect gods_area(sf::FloatRect area);
+
 // `seat` : notre joueur (sa réserve s'affiche en bas). `hover` : case survolée. `can_bid` : c'est
 // à nous de miser (les cases impossibles sont alors grisées). `plus10_god` : dieu dont on a armé
 // la case « +10 » (la prochaine case numérotée donnera 10 + n).

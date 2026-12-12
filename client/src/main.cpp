@@ -162,6 +162,8 @@ ImVec4 imcolor(int p) {
 
 }  // namespace
 
+ImFont* g_big_font = nullptr;  // grande taille de la police ImGui (bandeaux), si elle a pu être chargée
+
 // Police des fenêtres ImGui : Arial (Windows) avec accents, ponctuation typographique (… — ’ « ») et flèches ; sinon la police par défaut.
 void load_imgui_font() {
     static const ImWchar ranges[] = {0x0020, 0x00FF, 0x0100, 0x017F, 0x2000, 0x206F, 0x20AC, 0x20AC, 0x2190, 0x2193, 0};
@@ -170,8 +172,10 @@ void load_imgui_font() {
         if (std::filesystem::exists(path)) {
             ImGuiIO& io = ImGui::GetIO();
             io.Fonts->Clear();
-            if (io.Fonts->AddFontFromFileTTF(path, 15.f, nullptr, ranges)) (void)ImGui::SFML::UpdateFontTexture();
-            else io.Fonts->AddFontDefault();
+            if (io.Fonts->AddFontFromFileTTF(path, 15.f, nullptr, ranges)) {
+                g_big_font = io.Fonts->AddFontFromFileTTF(path, 28.f, nullptr, ranges);  // titres des bandeaux : nets, sans mise à l'échelle
+                (void)ImGui::SFML::UpdateFontTexture();
+            } else io.Fonts->AddFontDefault();
             return;
         }
 }
@@ -2130,19 +2134,47 @@ int main(int argc, char** argv) {
         {
             const auto ws = sf::Vector2f(window.getSize());
             const float board_cx = panel_w() + track_w() + (ws.x - panel_w() - track_w()) / 2.f;
-            const auto banner = [&](const char* id, const char* title, const char* hint, ImVec2 pos, bool& open) {
-                ImGui::SetNextWindowPos(pos, ImGuiCond_Always, {0.5f, 0.f});
+            const ImU32 gold = IM_COL32(196, 163, 97, 255);
+            // Bouton de fermeture : croix dessinée dans une case carrée, qui s'arrondit au survol.
+            const auto close_button = [&](const char* id) {
+                const float s = 22.f;
+                ImGui::SameLine();
+                ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX() + 24.f, ImGui::GetWindowContentRegionMax().x - s));
+                ImGui::SetCursorPosY(ImGui::GetStyle().WindowPadding.y);
+                const bool clicked = ImGui::InvisibleButton(id, {s, s});
+                const bool hovered = ImGui::IsItemHovered();
+                const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+                const ImVec2 c{(a.x + b.x) / 2.f, (a.y + b.y) / 2.f};
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                if (hovered) {
+                    dl->AddCircleFilled(c, s / 2.f, IM_COL32(120, 95, 50, 255), 32);
+                    dl->AddCircle(c, s / 2.f, gold, 32, 1.5f);
+                } else {
+                    dl->AddRectFilled(a, b, IM_COL32(45, 36, 22, 255), 3.f);
+                    dl->AddRect(a, b, gold, 3.f, 0, 1.5f);
+                }
+                const float k = s * 0.22f;
+                const ImU32 ink = hovered ? IM_COL32(255, 240, 200, 255) : IM_COL32(230, 205, 150, 255);
+                dl->AddLine({c.x - k, c.y - k}, {c.x + k, c.y + k}, ink, 2.f);
+                dl->AddLine({c.x - k, c.y + k}, {c.x + k, c.y - k}, ink, 2.f);
+                if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                return clicked;
+            };
+            const auto banner = [&](const char* id, const char* title, const char* hint, ImVec2 pos, ImVec2 pivot, bool& open) {
+                ImGui::SetNextWindowPos(pos, ImGuiCond_Always, pivot);
                 ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.12f, 0.10f, 0.06f, 0.94f));
                 ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.77f, 0.64f, 0.38f, 1.f));
-                ImGui::Begin(id, &open, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
-                                            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
-                ImGui::SetWindowFontScale(1.8f);
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {16.f, 12.f});
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.f);
+                ImGui::Begin(id, nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
+                                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+                if (g_big_font) ImGui::PushFont(g_big_font);
                 ImGui::TextColored({1.f, 0.88f, 0.45f, 1.f}, "%s", title);
-                ImGui::SetWindowFontScale(1.f);
-                ImGui::SameLine(0.f, 24.f);
-                if (ImGui::SmallButton("X")) open = false;  // croix de fermeture
+                if (g_big_font) ImGui::PopFont();
+                if (close_button("##fermer")) open = false;
                 ImGui::TextUnformatted(hint);
                 ImGui::End();
+                ImGui::PopStyleVar(2);
                 ImGui::PopStyleColor(2);
             };
             // Un bandeau fermé reste fermé jusqu'à la prochaine mise / au prochain tour (clé de l'occasion).
@@ -2152,7 +2184,7 @@ int main(int argc, char** argv) {
                 bool open = bid_closed_key != key;
                 if (open) {
                     banner("##a_vous_de_parier", view->displaced ? "Mise dépassée : à vous de parier" : "À vous de parier",
-                           "Cliquez une case de la piste d'un dieu, ou Apollon.", {board_cx, 12.f}, open);
+                           "Cliquez une case de la piste d'un dieu, ou Apollon.", {board_cx, 12.f}, {0.5f, 0.f}, open);
                     if (!open) bid_closed_key = key;
                 }
             }
@@ -2161,7 +2193,10 @@ int main(int argc, char** argv) {
                 bool open = play_closed_key != key;
                 if (open) {
                     banner("##a_vous_de_jouer", "À vous de jouer", "Clic droit sur le plateau pour agir ; « Fin de tour » quand vous avez fini.",
-                           {panel_w() + track_w() / 2.f, 8.f}, open);
+                           [&] {  // au milieu des dieux de la piste, pas sur les créatures
+                               const sf::FloatRect g = iraklia::gods_area(track_area());
+                               return ImVec2{g.position.x + g.size.x / 2.f, g.position.y + g.size.y / 2.f};
+                           }(), {0.5f, 0.5f}, open);
                     if (!open) play_closed_key = key;
                 }
             }
