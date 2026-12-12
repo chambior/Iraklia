@@ -23,6 +23,8 @@ struct PlayerState {
     std::uint16_t gold = 0;
     std::uint8_t priests = 0;
     std::uint8_t philosophers = 0;
+    std::uint8_t temples_used = 0;  // réductions de Temple utilisées ce cycle (Rules::temple_once_per_cycle)
+    std::uint8_t reserved = 0;      // octet libre (toujours 0) : pas de remplissage implicite
     friend constexpr bool operator==(const PlayerState&, const PlayerState&) = default;
 };
 

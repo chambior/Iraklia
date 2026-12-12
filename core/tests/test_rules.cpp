@@ -5,6 +5,7 @@
 #include <memory>
 
 #include "iraklia/legal.hpp"
+#include "iraklia/queries.hpp"
 
 using namespace testing_helpers;
 using nlohmann::json;
@@ -18,6 +19,9 @@ TEST_CASE("règles : JSON, versions et refus") {
     CHECK(rules_from_json({{"version", "1.0.0"}}).value() == kRules_1_0_0);
     CHECK(rules_from_json({{"version", "1.0.2"}}).value() == kRules_1_0_2);
     CHECK(rules_from_json(rules_to_json(kRules_1_0_2)).value() == kRules_1_0_2);
+    CHECK(rules_from_json({{"version", "1.0.3"}}).value() == kRules_1_0_3);
+    CHECK(official.temple_once_per_cycle);
+    CHECK_FALSE(kRules_1_0_3.temple_once_per_cycle);
 
     const Rules variant = rules_from_json({{"bid_cap", 25}, {"chimera_reshuffle", false}, {"fleet_pickup", false}}).value();
     CHECK(variant.bid_cap == 25);
@@ -190,4 +194,66 @@ TEST_CASE("à 2 joueurs, une figurine d'île reste jusqu'au premier tour de son 
     };
     CHECK(play(true) == 1);   // son second tour du cycle ne la retire pas
     CHECK(play(false) == 0);  // règles 1.0.2 et avant : retirée à chaque tour du propriétaire
+}
+
+// --- Temples : une réduction par Temple et par cycle (1.0.4) --------------------------------------
+
+namespace {
+
+/// Ligne où le joueur 1 joue Arès, avec un Temple sur l'île 1 et les Moires en case 1 de la piste (4 PO).
+Line temple_line(const Rules& rules) {
+    Line line(God::ares);
+    line.board.rules = rules;
+    line.state.buildings[1][0] = Building::temple;
+    line.state.creature_track = {Creature::fates, Creature::fates, Creature::none};
+    return line;
+}
+
+ErrorCode buy_fates(Line& line, std::uint8_t slot = 0) {
+    return line.apply(Action::make(BuyCreature{1, slot, Effect::make(FatesEffect{})}));
+}
+
+}  // namespace
+
+TEST_CASE("Temple : une réduction par cycle, même sur un second tour du joueur") {
+    auto line = temple_line(Rules{});
+    CHECK(creature_cost(line.board, line.state, 1, 0) == 3);
+    REQUIRE(buy_fates(line) == ErrorCode::ok);
+    CHECK(line.find<CreatureBought>()->cost == 3);
+    CHECK(line.state.player(1).temples_used == 1);
+    CHECK(line.state.turn.temple_discount_used == 0);
+    CHECK(creature_cost(line.board, line.state, 1, 1) == 3);  // la réduction a servi
+
+    line.state.turn = {};  // second dieu du même joueur dans le cycle (à 2 joueurs)
+    CHECK(creature_cost(line.board, line.state, 1, 1) == 3);
+    CHECK(snapshot(line.board, line.state).at("temples_used") == json::array({1, 0}));
+    CHECK(state_from_snapshot(line.board, snapshot(line.board, line.state)).value() == line.state);
+}
+
+TEST_CASE("Temple : avant la 1.0.4, une réduction par tour d'action") {
+    auto line = temple_line(kRules_1_0_3);
+    REQUIRE(buy_fates(line) == ErrorCode::ok);
+    CHECK(line.state.turn.temple_discount_used == 1);
+    CHECK(line.state.player(1).temples_used == 0);
+    CHECK_FALSE(snapshot(line.board, line.state).contains("temples_used"));  // traces figées inchangées
+    CHECK(creature_cost(line.board, line.state, 1, 1) == 3);
+    line.state.turn = {};  // tour suivant : le Temple resert
+    CHECK(creature_cost(line.board, line.state, 1, 1) == 2);
+}
+
+TEST_CASE("Temple capturé : il se recharge pour son nouveau propriétaire") {
+    auto line = temple_line(Rules{});
+    line.state.buildings[2][0] = Building::temple;  // Temple de l'adversaire (île 2), déjà utilisé par lui
+    line.state.player(2).temples_used = 1;
+    REQUIRE(buy_fates(line) == ErrorCode::ok);
+    CHECK(creature_cost(line.board, line.state, 1, 1) == 3);
+    line.state.island_owner[2] = 1;  // conquête
+    CHECK(creature_cost(line.board, line.state, 1, 1) == 2);
+}
+
+TEST_CASE("Temple changé en Métropole : il ne se recharge pas") {
+    auto line = temple_line(Rules{});
+    REQUIRE(buy_fates(line) == ErrorCode::ok);
+    line.state.buildings[1][0] = Building::metropolis;  // la Métropole compte comme un Temple, déjà utilisé
+    CHECK(creature_cost(line.board, line.state, 1, 1) == 3);
 }

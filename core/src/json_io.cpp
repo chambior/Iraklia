@@ -722,6 +722,14 @@ json snapshot(const Board& board, const State& state) {
         players.push_back(json::array({p.gold, p.priests, p.philosophers}));
     }
     out["players"] = players;
+    // absent tant qu'aucune réduction de Temple n'a servi ce cycle : les traces figées n'ont pas ce champ
+    json used = json::array();
+    bool any_used = false;
+    for (std::size_t i = 0; i < state.player_count; ++i) {
+        used.push_back(state.players[i].temples_used);
+        any_used = any_used || state.players[i].temples_used != 0;
+    }
+    if (any_used) out["temples_used"] = used;
 
     json owners = json::array(), buildings = json::array(), prosperity = json::array(),
          troops = json::array();
@@ -886,8 +894,13 @@ json state_view(const Board& board, const State& state, PlayerId player) {
     }
     out["action_order"] = order;
     out["action_cursor"] = state.action_cursor;
+    // Réductions de Temple déjà utilisées par le joueur qui agit (ce tour, ou ce cycle en 1.0.4).
+    std::uint8_t temples_used = state.turn.temple_discount_used;
+    if (board.rules.temple_once_per_cycle && state.phase == Phase::actions && state.action_cursor < state.action_order.size()) {
+        temples_used = state.player(state.action_order[state.action_cursor].player).temples_used;
+    }
     out["turn"] = {{"_", "TurnState"}, {"recruited", state.turn.recruited},
-                   {"temple_discount_used", state.turn.temple_discount_used}};
+                   {"temple_discount_used", temples_used}};
 
     const Battle& battle = state.battle;
     out["battle"] = battle.kind == BattleKind::none
@@ -967,6 +980,10 @@ std::expected<State, std::string> state_from_snapshot(const Board& board, const 
             s.players[i] = PlayerState{players[i].at(0).get<std::uint16_t>(),
                                        players[i].at(1).get<std::uint8_t>(),
                                        players[i].at(2).get<std::uint8_t>()};
+        }
+        if (const auto used = d.find("temples_used"); used != d.end()) {  // absent : aucune réduction utilisée
+            check(used->size() == board.players, "temples_used : un nombre par joueur");
+            for (std::size_t i = 0; i < used->size(); ++i) s.players[i].temples_used = (*used)[i].get<std::uint8_t>();
         }
         for (const json& e : d.at("island_owner")) s.island_owner[island_id(e.at(0))] = player_id(e.at(1));
         for (const json& e : d.at("buildings")) {
@@ -1062,7 +1079,8 @@ json rules_to_json(const Rules& rules) {
             {"fleet_pickup", rules.fleet_pickup},
             {"zephyr_jump", rules.zephyr_jump},
             {"figurines_until_first_turn", rules.figurines_until_first_turn},
-            {"polyphemus_blocks_passage", rules.polyphemus_blocks_passage}};
+            {"polyphemus_blocks_passage", rules.polyphemus_blocks_passage},
+            {"temple_once_per_cycle", rules.temple_once_per_cycle}};
 }
 
 std::expected<Rules, std::string> rules_from_json(const json& data) {
@@ -1073,6 +1091,7 @@ std::expected<Rules, std::string> rules_from_json(const json& data) {
         const std::string version = v->get<std::string>();
         if (version == "1.0.0") rules = kRules_1_0_0;
         else if (version == "1.0.2") rules = kRules_1_0_2;
+        else if (version == "1.0.3") rules = kRules_1_0_3;
         else if (version != kRulesVersion) return std::unexpected("règles : version inconnue (" + version + ")");
     }
     for (const auto& [key, value] : data.items()) {
@@ -1086,6 +1105,7 @@ std::expected<Rules, std::string> rules_from_json(const json& data) {
                      : key == "zephyr_jump"                ? &rules.zephyr_jump
                      : key == "figurines_until_first_turn" ? &rules.figurines_until_first_turn
                      : key == "polyphemus_blocks_passage"  ? &rules.polyphemus_blocks_passage
+                     : key == "temple_once_per_cycle"      ? &rules.temple_once_per_cycle
                                                            : nullptr;
         if (number != nullptr) {
             if (!value.is_number_integer() || value.get<long long>() < 0 || value.get<long long>() > 255) {

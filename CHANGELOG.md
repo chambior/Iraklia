@@ -4,6 +4,24 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
+## 1.0.4 (en cours)
+
+### Règles
+- **Temples** : une réduction par Temple et par cycle, et non plus par tour d'action. À 2 joueurs, un
+  Temple ne sert plus pour les deux dieux d'un même joueur. Un Temple pris à un adversaire se recharge
+  pour son nouveau propriétaire ; un Temple changé en Métropole avec les 4 bâtiments ne se recharge
+  pas ; un joueur qui perd un Temple (île prise, Géant, Cyclope, Métropole posée dessus) garde la
+  réduction de ses autres Temples.
+
+### Corrections
+- **Apollon sans île** : un joueur qui n'a plus d'île et passe premier sur Apollon termine son tour
+  sans corne d'abondance. Le client lui demandait une île et envoyait celle d'un autre joueur, ce qui
+  bloquait la partie.
+
+### Serveur
+- Règles en version 1.0.4 ; une partie commencée en 1.0.3 reprend avec la réduction de Temple par
+  tour d'action.
+
 ## 1.0.3 — 12/12/2026
 
 ### Règles

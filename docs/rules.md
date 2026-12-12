@@ -102,7 +102,16 @@ puis passe la main. Actions possibles : appeler des créatures, recruter, constr
 - **Port** : +1 au dé du défenseur dans les batailles navales sur les mers voisines de l'île, par Port.
 - **Forteresse** : +1 au dé du défenseur dans les batailles sur l'île, par Forteresse.
 - **Temple** : −1 PO sur l'achat de créatures, une fois par Temple et par cycle ; **minimum 1 PO** par
-  créature, quel que soit le nombre de Temples.
+  créature, quel que soit le nombre de Temples. Compte par joueur (1.0.4) : x réductions utilisées ce
+  cycle, y Temples possédés (Métropoles comprises), max(y − x, 0) réductions disponibles.
+  - x revient à 0 au début de chaque cycle. À 2 joueurs, un Temple ne sert donc pas pour les deux
+    dieux d'un même joueur.
+  - Gagner un Temple (île prise, construction, Cyclope) : y + 1. Un Temple pris se « recharge » pour
+    son nouveau propriétaire (FAQ relue par l'auteur).
+  - Perdre un Temple (île prise par un autre, Géant, Cyclope, Métropole posée par-dessus) : y − 1 et
+    x − 1 (jamais sous 0), pour garder la réduction de ses autres Temples.
+  - Seule exception : la conversion des 4 bâtiments en Métropole. La Métropole remplace le Temple,
+    x et y ne changent pas : pas de recharge (FAQ relue par l'auteur).
 - **Université** : aucun pouvoir, mais elle compte pour la Métropole.
 - **Prêtre** : voir §4. **Philosophe** : le 4e est défaussé immédiatement contre une Métropole.
 
@@ -198,7 +207,7 @@ n'en plus trouver. Apollon ne permet pas d'en appeler.
 
 Dans le moteur (`creatures.py`) : `BuyCreature(player, slot, effect)` où `effect` est la classe de
 paramètres propre à la créature (cible, île, emplacement...). La **réduction de Temple** (−1 PO par
-Temple, Métropole comprise) est répartie sur les achats du tour, jamais en dessous de 1 PO par
+Temple, Métropole comprise) est répartie sur les achats du cycle (§5, Temple), jamais en dessous de 1 PO par
 créature. Zeus peut aussi payer `ReplaceCreature` (1 PO). La Chimère remélange pioche et défausse,
 elle-même comprise. 
 ### Créatures à figurine (effet durable)
@@ -297,8 +306,9 @@ règles de ces versions ; champ inconnu ou valeur hors bornes : refusé).
 | Ramassage de navires | `fleet_pickup` | `true` | `false` : en route, une flotte peut laisser des navires, pas en ramasser |
 | Rivage d'un Polyphème | `polyphemus_blocks_passage` | `true` : infranchissable (Legendary Edition) | `false` : on le traverse sans s'y arrêter (lecture littérale de la base ; 1.0.2 et avant) |
 
-Correction de règle, pas une variante : `figurines_until_first_turn` (figurines à 2 joueurs, §6),
-réglée seulement par la version des règles pour rejouer les anciennes parties.
+Corrections de règle, pas des variantes : `figurines_until_first_turn` (figurines à 2 joueurs, §6) et
+`temple_once_per_cycle` (réduction de Temple par cycle et non plus par tour d'action, 1.0.4), réglées
+seulement par la version des règles pour rejouer les anciennes parties.
 
 Restent tranchés sans variante, faute de texte qui les remette en cause (§7) : le minimum de 1 PO par
 offrande à 2 joueurs avec les Prêtres, deux pions sur Apollon à 2 joueurs, la retraite interdite sous

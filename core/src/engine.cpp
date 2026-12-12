@@ -47,6 +47,7 @@ void begin_cycle(const Board& board, State& state, const SmallVec<PlayerId, kMax
     state.displaced = {};
     state.action_order.clear();
     state.action_cursor = 0;
+    for (PlayerState& p : state.players) p.temples_used = 0;  // les Temples se rechargent à chaque cycle
 
     CycleStarted started;
     started.cycle = state.cycle;
@@ -235,13 +236,27 @@ PlayerId next_decider(const Board& board, const State& state, const Battle& batt
     return 0;
 }
 
+/// L'île `island` passe à `player` avec ses bâtiments. Son ancien propriétaire perd ses Temples (Métropoles
+/// comprises) : autant de réductions déjà utilisées ce cycle lui sont rendues, sans descendre sous 0, pour
+/// qu'il garde celles de ses autres Temples ; le nouveau propriétaire les gagne (recharge).
+void take_island(State& state, IslandId island, PlayerId player) {
+    if (const PlayerId before = state.island_owner[island]; before != 0 && before != player) {
+        const auto temples = std::ranges::count_if(state.buildings[island], [](Building b) {
+            return b == Building::temple || b == Building::metropolis;
+        });
+        std::uint8_t& used = state.player(before).temples_used;
+        used = static_cast<std::uint8_t>(used > temples ? used - temples : 0);
+    }
+    state.island_owner[island] = player;
+}
+
 /// `player` prend la case ou l'île du combat avec `units` unités.
 void occupy(State& state, const Battle& battle, PlayerId player, std::uint8_t units) {
     if (battle.kind == BattleKind::sea) {
         state.fleets[battle.where] = UnitStack(player, units);
     } else {
         state.troops[battle.where] = UnitStack(player, units);
-        state.island_owner[battle.where] = player;  // les bâtiments suivent l'île
+        take_island(state, battle.where, player);  // les bâtiments suivent l'île
     }
     state.battle = {};
 }
@@ -478,6 +493,31 @@ bool has_metropolis(const std::array<Building, kMaxSlots>& slots) {
     return std::ranges::find(slots, Building::metropolis) != slots.end();
 }
 
+/// Le propriétaire de `island` perd `count` Temples (Métropoles comprises) : autant de réductions déjà
+/// utilisées ce cycle lui sont rendues, sans descendre sous 0 (docs/rules.md §5, Temple).
+void lose_temples(State& state, IslandId island, unsigned count) {
+    const PlayerId owner = state.island_owner[island];
+    if (owner == 0 || count == 0) return;
+    std::uint8_t& used = state.player(owner).temples_used;
+    used = static_cast<std::uint8_t>(used > count ? used - count : 0);
+}
+
+/// Remplace les bâtiments par `after`. Chaque Temple ou Métropole retiré compte comme un Temple perdu
+/// (Géant, Cyclope, Métropole posée par-dessus), sauf le Temple d'une conversion des 4 types en Métropole
+/// (`converted` : la Métropole le remplace, sans recharge).
+void commit_buildings(const Board& board, State& state, const Buildings& after, bool converted, IslandId converted_from = 0) {
+    for (const IslandId island : board.island_ids) {
+        unsigned lost = 0;
+        for (std::size_t slot = 0; slot < kMaxSlots; ++slot) {
+            const Building was = state.buildings[island][slot];
+            if ((was == Building::temple || was == Building::metropolis) && after[island][slot] != was) ++lost;
+        }
+        if (converted && island == converted_from && lost > 0) --lost;
+        lose_temples(state, island, lost);
+    }
+    state.buildings = after;
+}
+
 bool slot_is_free(const Board& board, const Buildings& buildings, IslandId island, unsigned slot) {
     if (slot >= board.islands[island].size) return false;
     if (buildings[island][slot] != Building::none) return false;
@@ -521,7 +561,8 @@ bool has_all_types(const Board& board, const State& state, PlayerId player, cons
 /// Si les 4 types sont réunis, les remplace par une Métropole sur `metropolis_island`.
 /// `buildings` est la disposition déjà modifiée ; elle n'est touchée qu'en cas de succès.
 ErrorCode finish_buildings(const Board& board, const State& state, PlayerId player, Buildings& buildings,
-                           IslandId metropolis_island, const SmallVec<SlotRef, 4>& remove, bool& created) {
+                           IslandId metropolis_island, const SmallVec<SlotRef, 4>& remove, bool& created,
+                           IslandId* temple_island = nullptr) {
     created = false;
     if (!has_all_types(board, state, player, buildings)) {
         return remove.empty() ? ErrorCode::ok : ErrorCode::nothing_to_remove;
@@ -557,7 +598,10 @@ ErrorCode finish_buildings(const Board& board, const State& state, PlayerId play
             if (sites != 1) return ErrorCode::ambiguous_removal;
         }
     }
-    for (const SlotRef ref : doomed) buildings[ref.island][ref.slot] = Building::none;
+    for (const SlotRef ref : doomed) {
+        if (temple_island != nullptr && buildings[ref.island][ref.slot] == Building::temple) *temple_island = ref.island;
+        buildings[ref.island][ref.slot] = Building::none;
+    }
     if (const ErrorCode error = place_metropolis(board, state, player, metropolis_island, buildings);
         error != ErrorCode::ok) {
         return error;
@@ -592,7 +636,7 @@ ErrorCode recruit_philosophers(const Board& board, State& state, const RecruitPh
 
     spend(state, a.player, *cost);
     state.player(a.player).philosophers = static_cast<std::uint8_t>(total % 4);
-    state.buildings = buildings;
+    commit_buildings(board, state, buildings, false);
     state.turn.recruited = static_cast<std::uint8_t>(state.turn.recruited + a.count);
     emit(sink, Recruited{a.player, Unit::philosopher, a.count, *cost});
     for (const IslandId island : a.metropolis_islands) emit(sink, MetropolisCreated{a.player, island});
@@ -617,15 +661,16 @@ ErrorCode build(const Board& board, State& state, const Build& a, S& sink) {
     Buildings buildings = state.buildings;
     buildings[a.island][a.slot] = building;
     bool created = false;
+    IslandId temple_island = 0;
     if (const ErrorCode error =
-            finish_buildings(board, state, a.player, buildings, a.metropolis_island, a.remove, created);
+            finish_buildings(board, state, a.player, buildings, a.metropolis_island, a.remove, created, &temple_island);
         error != ErrorCode::ok) {
         return error;
     }
     if (kBuildCost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
 
     spend(state, a.player, kBuildCost);
-    state.buildings = buildings;
+    commit_buildings(board, state, buildings, created, temple_island);
     emit(sink, Built{a.player, a.island, a.slot, building, kBuildCost});
     if (created) emit(sink, MetropolisCreated{a.player, a.metropolis_island});
     return ErrorCode::ok;
@@ -771,7 +816,7 @@ void land_troops(State& state, PlayerId player, IslandId origin, IslandId destin
     }
     state.troops[destination] = UnitStack(player, static_cast<std::uint8_t>(defenders.count() + count));
     if (owner != player) {  // île vide : prise sans combat, même avec une Forteresse
-        state.island_owner[destination] = player;
+        take_island(state, destination, player);
         emit(sink, IslandCaptured{player, destination});
     }
 }
@@ -880,6 +925,7 @@ ErrorCode giant(const Board& board, State& state, PlayerId player, const GiantEf
     Building& building = state.buildings[e.island][e.slot];
     if (building == Building::none) return ErrorCode::no_building;
     if (building == Building::metropolis) return ErrorCode::metropolis_untouchable;
+    if (building == Building::temple) lose_temples(state, e.island, 1);
     building = Building::none;
     emit(sink, CreatureEffect{player, Creature::giant, {e.island, 0, 0}});
     return ErrorCode::ok;
@@ -897,11 +943,12 @@ ErrorCode cyclops(const Board& board, State& state, PlayerId player, const Cyclo
     Buildings buildings = state.buildings;
     buildings[e.island][e.slot] = e.building;
     bool created = false;
-    if (const ErrorCode error = finish_buildings(board, state, player, buildings, e.metropolis_island, e.remove, created);
+    IslandId temple_island = 0;
+    if (const ErrorCode error = finish_buildings(board, state, player, buildings, e.metropolis_island, e.remove, created, &temple_island);
         error != ErrorCode::ok) {
         return error;
     }
-    state.buildings = buildings;
+    commit_buildings(board, state, buildings, created, temple_island);
     if (created) emit(sink, MetropolisCreated{player, e.metropolis_island});
     return ErrorCode::ok;
 }
@@ -972,7 +1019,7 @@ ErrorCode satyr(const Board& board, State& state, PlayerId player, const SatyrEf
             error != ErrorCode::ok) {
             return error;
         }
-        state.buildings = buildings;
+        commit_buildings(board, state, buildings, false);
         emit(sink, MetropolisCreated{player, e.metropolis_island});
         total = 0;
     } else if (e.metropolis_island != 0) {
@@ -1319,7 +1366,8 @@ ErrorCode buy_creature(const Board& board, State& state, const BuyCreature& a, R
     // L'effet peut échouer après avoir tout modifié : on travaille sur une copie.
     State work = state;
     BufferSink<96> events;
-    work.turn.temple_discount_used = static_cast<std::uint8_t>(work.turn.temple_discount_used + (base - cost));
+    std::uint8_t& used = board.rules.temple_once_per_cycle ? work.player(a.player).temples_used : work.turn.temple_discount_used;
+    used = static_cast<std::uint8_t>(used + (base - cost));
     spend(work, a.player, static_cast<std::uint8_t>(cost));
     work.creature_track[a.slot] = Creature::none;
     emit(events, CreatureBought{a.player, creature, a.slot, static_cast<std::uint8_t>(cost)});
@@ -1448,14 +1496,15 @@ ErrorCode found_metropolis(const Board& board, State& state, const FoundMetropol
     if (a.player != state.pending_metropolis) return ErrorCode::wrong_player;
     Buildings buildings = state.buildings;
     bool created = false;
+    IslandId temple_island = 0;
     if (const ErrorCode error =
-            finish_buildings(board, state, a.player, buildings, a.metropolis_island, a.remove, created);
+            finish_buildings(board, state, a.player, buildings, a.metropolis_island, a.remove, created, &temple_island);
         error != ErrorCode::ok) {
         return error;
     }
     if (!created) return ErrorCode::no_metropolis_pending;  // état incohérent : les 4 types ne sont plus là
 
-    state.buildings = buildings;
+    commit_buildings(board, state, buildings, true, temple_island);
     state.pending_metropolis = 0;
     emit(sink, MetropolisCreated{a.player, a.metropolis_island});
     return ErrorCode::ok;

@@ -59,15 +59,21 @@ struct Rules {
     // Correction de règle (pas une variante : réglée par la version des règles, pour rejouer les
     // anciennes parties à l'identique).
     bool figurines_until_first_turn = true;  // figurine d'île retirée au 1er tour du propriétaire au cycle suivant
+    // Réduction de Temple : une fois par Temple et par cycle pour un joueur (à 2 joueurs, pas pour ses deux
+    // dieux du cycle) ; un Temple capturé se recharge, pas un Temple changé en Métropole. Avant la 1.0.4 :
+    // une fois par tour d'action.
+    bool temple_once_per_cycle = true;
     friend bool operator==(const Rules&, const Rules&) = default;
 };
 /// Règles de la version 1.0.0 (traces de tests sans version) : 16 Prêtres, Philosophes sans limite,
 /// offrande plafonnée à 20, figurines retirées à chaque tour de leur propriétaire, rivage d'un
 /// Polyphème traversable. Le Zéphyr de ces versions (déplacements de flottes avec ramassage) est relu
 /// en pas d'une case.
-inline constexpr Rules kRules_1_0_0{16, 0, 20, true, true, false, false, false};
+inline constexpr Rules kRules_1_0_0{16, 0, 20, true, true, false, false, false, false};
 /// Règles des versions 1.0.1 et 1.0.2 (journaux de partie sans règles).
-inline constexpr Rules kRules_1_0_2{18, 17, 20, true, true, false, false, false};
+inline constexpr Rules kRules_1_0_2{18, 17, 20, true, true, false, false, false, false};
+/// Règles de la version 1.0.3 : réduction de Temple une fois par tour d'action.
+inline constexpr Rules kRules_1_0_3{18, 17, 0, true, true, false, true, true, false};
 
 struct Board {
     std::uint8_t players = 0;
