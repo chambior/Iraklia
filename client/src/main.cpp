@@ -431,6 +431,9 @@ int main(int argc, char** argv) {
     iraklia::Toasts toasts;  // annonces, refus du serveur, « à vous » : s'effacent d'eux-mêmes
     bool was_my_turn = false;  // pour annoncer le début de notre tour une seule fois
     bool open_spawn = false, show_discard = false, open_creature_ctx = false;
+    std::optional<iraklia::Toast> spotlight;  // toast (ou entrée d'historique) survolé à l'image précédente : illustré
+    bool show_history = false;                // fenêtre d'historique des toasts
+    sf::Clock pulse_clock;                    // battement des îles mises en évidence par les toasts
     sf::Clock shuffle_clock;   // remélange de la défausse dans la pioche : départ de l'animation
     bool shuffling = false;
     constexpr float kShuffleSeconds = 1.1f;
@@ -1001,12 +1004,52 @@ int main(int argc, char** argv) {
                 try {
                     const int was_draw = view ? view->creature_draw : -1;
                     const auto was_discard = view ? view->creature_discard.size() : 0;
+                    const std::vector<iraklia::Figurine> was_figurines = view ? view->figurines : std::vector<iraklia::Figurine>{};
                     view = iraklia::game_view_from_json(u->state);
+                    bool reshuffled = false;
                     if (was_draw >= 0 && view->creature_draw > was_draw && view->creature_discard.size() < was_discard) {
                         shuffling = true;  // la défausse est repartie dans la pioche (Chimère)
                         shuffle_clock.restart();
-                        toasts.push(iraklia::Toast::Kind::info, "La défausse est mélangée dans la pioche (" + std::to_string(view->creature_draw) + " cartes).");
+                        reshuffled = true;
                     }
+                    // Récit d'un achat de créature : l'achat, puis ce qu'il a fait (effets, déplacements, prises),
+                    // en un seul toast de 10 s, illustré au survol (carte, îles et cases sur le plateau).
+                    struct Story {
+                        int player = 0, cost = 0;
+                        std::string creature, copied;
+                        std::vector<std::string> lines;
+                        std::vector<int> islands;
+                        std::vector<std::array<int, 2>> cells;
+                    };
+                    std::optional<Story> story;
+                    const auto number_after = [](const std::string& s, const std::string& key) -> std::optional<int> {
+                        const auto at = s.find(key);
+                        if (at == std::string::npos) return std::nullopt;
+                        std::size_t i = at + key.size();
+                        int n = 0; bool any = false;
+                        while (i < s.size() && s[i] >= '0' && s[i] <= '9') { n = n * 10 + (s[i] - '0'); ++i; any = true; }
+                        return any ? std::optional<int>(n) : std::nullopt;
+                    };
+                    const auto flush_story = [&] {
+                        if (!story) return;
+                        const auto who_cap = [&](int p) { return p == seat ? std::string("Vous") : "Le joueur " + std::to_string(p); };
+                        std::string text = who_cap(story->player) + (story->player == seat ? " achetez " : " achète ") +
+                                           iraklia::creature_name(story->creature) + " (" + std::to_string(story->cost) + " PO)";
+                        if (story->creature == "chimera")
+                            text += story->copied.empty() ? "." : " et copie " + iraklia::creature_name(story->copied) + ".";
+                        else text += ".";
+                        for (const auto& l : story->lines) text += "\n" + l;
+                        if (story->creature == "chimera" && reshuffled) {
+                            text += "\nLa défausse est remélangée dans la pioche (" + std::to_string(view->creature_draw) + " cartes).";
+                            reshuffled = false;  // annoncé ici, pas de toast à part
+                        }
+                        auto& t = toasts.push(story->player == seat ? iraklia::Toast::Kind::info : iraklia::Toast::Kind::announce, text, 10.f);
+                        t.creature = story->copied.empty() ? story->creature : story->copied;
+                        t.islands = story->islands;
+                        t.cells = story->cells;
+                        t.cycle = view->cycle;
+                        story.reset();
+                    };
                     view->rules = room_rules;
                     started = true;
                     for (const auto& ev : u->events) {
@@ -1015,9 +1058,56 @@ int main(int argc, char** argv) {
                         if (log.size() > 200) log.erase(log.begin());
                         const std::string type = ev.value("_", "");
                         if (type == "TurnEnded" && ev.value("player", 0) == seat) clear_selection();  // fin de mon tour : plus de sélection
-                        if (type == "CreatureEffect" && ev.value("creature", "") == "griffin")
-                            toasts.push(iraklia::Toast::Kind::announce, log.back());  // annoncé à tous
-                        if (type == "CreatureBought" && ev.value("player", 0) != seat) toasts.push(iraklia::Toast::Kind::info, log.back());
+                        if (type == "CreatureBought") {
+                            flush_story();
+                            story = Story{ev.value("player", 0), ev.value("cost", 0), ev.value("creature", ""), "", {}, {}, {}};
+                        } else if (type == "TurnEnded") {
+                            flush_story();
+                        } else if (story) {
+                            const std::string creature = ev.value("creature", "");
+                            const auto infer = [&](const char* c) { if (story->creature == "chimera" && story->copied.empty()) story->copied = c; };
+                            if (type == "CreatureEffect") {
+                                if (story->creature == "chimera" && story->copied.empty() && creature != "chimera") story->copied = creature;
+                                const std::string detail = ev.value("detail", "");
+                                if (const auto isl = number_after(detail, "île ")) story->islands.push_back(*isl);
+                                if (const auto x = number_after(detail, "Hex(x=")) if (const auto y = number_after(detail, ", y=")) story->cells.push_back({*x, *y});
+                                const bool figurine = creature == "minotaur" || creature == "medusa" || creature == "chiron" || creature == "polyphemus";
+                                // Deux figurines sur la même île s'annulent : celle posée ne reste pas, celle qui y était disparaît.
+                                std::optional<int> isl = number_after(detail, "île ");
+                                const bool stays = isl && std::ranges::any_of(view->figurines, [&](const iraklia::Figurine& f) { return f.creature == creature && f.island == *isl; });
+                                if (figurine && !stays) {
+                                    std::string other;
+                                    for (const auto& f : was_figurines) {
+                                        const bool gone = std::ranges::none_of(view->figurines, [&](const iraklia::Figurine& g) { return g.creature == f.creature && g.island == f.island; });
+                                        if (gone && (!isl || f.island == *isl)) { other = f.creature; isl = f.island; break; }
+                                    }
+                                    if (isl && std::ranges::find(story->islands, *isl) == story->islands.end()) story->islands.push_back(*isl);
+                                    story->lines.push_back(iraklia::creature_name(creature) + (other.empty() ? "" : " et " + iraklia::creature_name(other)) +
+                                                           " s'annulent" + (isl ? " sur l'île " + std::to_string(*isl) : "") + " : les deux cartes vont à la défausse.");
+                                } else if (creature == "griffin") {
+                                    story->lines.push_back(log.back());
+                                } else {
+                                    story->lines.push_back(iraklia::creature_name(creature) + (detail.empty() ? "" : " : " + detail));
+                                }
+                            } else if (type == "TroopsMoved") {
+                                infer("pegasus");
+                                story->islands.push_back(ev.value("origin", 0));
+                                story->islands.push_back(ev.value("destination", 0));
+                                story->lines.push_back(log.back());
+                            } else if (type == "FleetsMoved") {
+                                infer("sylph");
+                                if (ev.contains("path") && ev["path"].is_array())
+                                    for (const auto& c : ev["path"]) if (c.is_array() && c.size() == 2) story->cells.push_back({c[0].get<int>(), c[1].get<int>()});
+                                story->lines.push_back(log.back());
+                            } else if (type == "Built" || type == "MetropolisCreated") {
+                                infer("cyclops");
+                                story->islands.push_back(ev.value("island", 0));
+                                story->lines.push_back(log.back());
+                            } else if (type == "IslandCaptured" || type == "BattleStarted") {
+                                if (type == "IslandCaptured") story->islands.push_back(ev.value("island", 0));
+                                story->lines.push_back(log.back());
+                            }
+                        }
                         // Revenus : ceux du début de cycle (prospérité) et ceux d'Apollon, avec l'or qu'on a ensuite.
                         if ((type == "IncomeReceived" || type == "ApolloIncome") && ev.value("player", 0) == seat) {
                             const int amount = ev.value("amount", 0);
@@ -1064,6 +1154,9 @@ int main(int argc, char** argv) {
                                                                (ev.value("how", "") == "retreat" ? " (l'adversaire s'est retiré)." : " (adversaire éliminé).");
                         }
                     }
+                    flush_story();
+                    if (reshuffled)  // remélange sans achat de Chimère dans ce lot
+                        toasts.push(iraklia::Toast::Kind::info, "La défausse est mélangée dans la pioche (" + std::to_string(view->creature_draw) + " cartes).");
                     const bool mine = (view->phase == "offerings" && view->bidder() == seat) ||
                                       (view->phase == "actions" && view->actor() == seat);
                     if (mine && !was_my_turn) {
@@ -2498,13 +2591,66 @@ int main(int argc, char** argv) {
         }
 
         // --- Toasts : glissent depuis la droite, s'empilent, s'effacent (survol : en pause ; clic : fermer) ---
-        if (ui_shot_arg && ui_shot_phase == "toasts" && view && toasts.empty()) {  // démo pour les captures
+        static bool toast_demo_done = false;
+        if (ui_shot_arg && ui_shot_phase == "toasts" && view && board && !toast_demo_done) {  // démo pour les captures (une fois)
+            toast_demo_done = true;
+            toasts = {};
             toasts.push(iraklia::Toast::Kind::announce, "Le joueur 2 appelle le Griffon et vole 3 PO au joueur 1.");
             toasts.push(iraklia::Toast::Kind::error, "offrande au-delà du plafond de cette partie");
             toasts.push(iraklia::Toast::Kind::turn, "À vous de parier : cliquez une case de la piste d'un dieu, ou Apollon.");
             toasts.push(iraklia::Toast::Kind::info, "Connecté au serveur.");
+            if (board && !board->islands.empty()) {  // récit d'une Chimère, illustré (survol simulé ci-dessous)
+                const int isl = board->islands.begin()->first;
+                auto& t = toasts.push(iraklia::Toast::Kind::announce, "Le joueur 2 achète Chimère (2 PO) et copie Géant.\nGéant : bâtiment détruit sur l'île " + std::to_string(isl) +
+                                                                       "\nLa défausse est remélangée dans la pioche (14 cartes).", 10.f);
+                t.creature = "giant";
+                t.islands = {isl};
+            }
         }
+        for (auto& t : toasts.items()) if (!t.logged && t.cycle == 0 && view) t.cycle = view->cycle;  // daté pour l'historique
         toasts.update(frame_dt.asSeconds());
+        std::optional<iraklia::Toast> next_spotlight;
+        // Historique : bouton discret en haut à droite, fenêtre des toasts passés (le plus récent en haut).
+        if (view) {
+            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 16.f, 12.f}, ImGuiCond_Always, {1.f, 0.f});
+            ImGui::SetNextWindowBgAlpha(0.6f);
+            ImGui::Begin("##histbtn", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                                                    ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove);
+            if (ImGui::SmallButton(("Historique (" + std::to_string(toasts.history().size()) + ")").c_str())) show_history = !show_history;
+            ImGui::End();
+        }
+        if (show_history) {
+            const float W = static_cast<float>(window.getSize().x);
+            ImGui::SetNextWindowPos({W - 380.f, 40.f}, ImGuiCond_Appearing);
+            ImGui::SetNextWindowSize({360.f, 460.f}, ImGuiCond_Appearing);
+            if (ImGui::Begin("Historique des annonces", &show_history, ImGuiWindowFlags_NoSavedSettings)) {
+                const auto& h = toasts.history();
+                if (h.empty()) ImGui::TextDisabled("Rien pour l'instant.");
+                for (std::size_t k = h.size(); k-- > 0;) {
+                    using K = iraklia::Toast::Kind;
+                    const auto& t = h[k];
+                    const ImVec4 c = t.kind == K::error ? ImVec4(1.f, 0.42f, 0.38f, 1.f) : t.kind == K::announce ? ImVec4(1.f, 0.82f, 0.35f, 1.f)
+                                   : t.kind == K::turn ? ImVec4(0.45f, 0.95f, 0.5f, 1.f) : ImVec4(0.6f, 0.75f, 0.95f, 1.f);
+                    ImGui::PushID(static_cast<int>(k));
+                    ImGui::BeginGroup();
+                    if (t.cycle > 0) { ImGui::TextColored(c, "Cycle %d", t.cycle); }
+                    else ImGui::TextColored(c, "%s", "-");
+                    ImGui::PushTextWrapPos(0.f);
+                    ImGui::TextUnformatted(t.text.c_str());
+                    ImGui::PopTextWrapPos();
+                    ImGui::EndGroup();
+                    if (ImGui::IsItemHovered() && (!t.islands.empty() || !t.cells.empty() || !t.creature.empty())) {
+                        next_spotlight = t;
+                        const ImVec2 wp = ImGui::GetWindowPos();
+                        next_spotlight->screen_x = wp.x;
+                        next_spotlight->screen_y = ImGui::GetItemRectMin().y;
+                    }
+                    ImGui::Separator();
+                    ImGui::PopID();
+                }
+            }
+            ImGui::End();
+        }
         {
             constexpr float kToastW = 340.f;
             const float right = static_cast<float>(window.getSize().x) - 16.f;
@@ -2539,11 +2685,16 @@ int main(int argc, char** argv) {
                 t.hovered = ImGui::IsWindowHovered();
                 if (t.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) toasts.dismiss(t.id);
                 t.height = sz.y;
+                t.screen_x = p0.x; t.screen_y = p0.y;
+                if (t.hovered) next_spotlight = t;
                 ImGui::End();
                 ImGui::PopStyleColor();
                 ImGui::PopStyleVar(2);
             }
         }
+        spotlight = next_spotlight;
+        if (ui_shot_arg && ui_shot_phase == "toasts" && !toasts.items().empty() && !toasts.items().back().islands.empty())
+            spotlight = toasts.items().back();  // capture : comme si la souris survolait le récit
         if (open_confirm_end) { ImGui::OpenPopup("Terminer le tour ?"); open_confirm_end = false; }
         if (ImGui::BeginPopupModal("Terminer le tour ?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             if (!can_end_turn) ImGui::CloseCurrentPopup();
@@ -2626,6 +2777,54 @@ int main(int argc, char** argv) {
                 iraklia::draw_gallery(window, win, cards, hover, "Défausse (" + std::to_string(cards.size()) + " carte" + (cards.size() > 1 ? "s)" : ")"),
                                       cards.empty() ? "La défausse est vide. Cliquez pour fermer." : "Survolez une carte pour son pouvoir. Cliquez pour fermer.",
                                       have_font ? &font : nullptr);
+        }
+        // Illustration des toasts : les îles et cases concernées battent doucement tant que le toast est
+        // affiché ; au survol (toast ou historique), elles s'allument et la carte de la créature apparaît.
+        if (board && view && !gallery_open()) {
+            const float pulse = 0.5f + 0.5f * std::sin(pulse_clock.getElapsedTime().asSeconds() * 4.f);
+            const float hr = layout.size * 1.0f;
+            const auto light = [&](const iraklia::Toast& t, bool strong) {
+                const auto hex = [&](iraklia::Hex h) {
+                    sf::CircleShape hx(hr, 6);
+                    hx.setOrigin({hr, hr});
+                    hx.setPosition(layout.to_screen(h));
+                    const auto a = static_cast<std::uint8_t>(strong ? 70.f + 60.f * pulse : 18.f + 22.f * pulse);
+                    hx.setFillColor(sf::Color(255, 210, 90, a));
+                    hx.setOutlineColor(sf::Color(255, 225, 130, static_cast<std::uint8_t>(strong ? 230 : 90 + 60 * pulse)));
+                    hx.setOutlineThickness(strong ? 2.5f : 1.5f);
+                    window.draw(hx);
+                };
+                for (const int isl : t.islands)
+                    if (const auto it = board->islands.find(isl); it != board->islands.end())
+                        for (const auto& h : it->second.tiles) hex(h);
+                for (const auto& c : t.cells) hex(iraklia::Hex{c[0], c[1]});
+            };
+            for (const auto& t : toasts.items()) if (!t.hovered) light(t, false);
+            if (spotlight) {
+                light(*spotlight, true);
+                if (const auto* tex = iraklia::art_texture(spotlight->creature)) {  // la carte, à gauche du toast
+                    const sf::Vector2f sz{170.f, 200.f};
+                    const sf::Vector2f pos{std::max(4.f, spotlight->screen_x - sz.x - 12.f), std::max(4.f, spotlight->screen_y)};
+                    sf::RectangleShape frame(sz);
+                    frame.setPosition(pos);
+                    frame.setTexture(tex);
+                    frame.setOutlineColor(sf::Color(210, 170, 90));
+                    frame.setOutlineThickness(2.f);
+                    window.draw(frame);
+                    sf::RectangleShape band({sz.x, 26.f});
+                    band.setPosition({pos.x, pos.y + sz.y - 26.f});
+                    band.setFillColor(sf::Color(10, 8, 14, 200));
+                    window.draw(band);
+                    if (have_font) {
+                        const std::string name = iraklia::creature_name(spotlight->creature);
+                        sf::Text label(font, sf::String::fromUtf8(name.begin(), name.end()), 15);
+                        const auto b = label.getLocalBounds();
+                        label.setPosition({std::round(pos.x + (sz.x - b.size.x) / 2.f - b.position.x), std::round(pos.y + sz.y - 20.f - b.position.y)});
+                        label.setFillColor(sf::Color(240, 220, 170));
+                        window.draw(label);
+                    }
+                }
+            }
         }
         // Infobulles des zones enregistrées au dessin : pastille de joueur (son pseudo), icône (la règle).
         {
