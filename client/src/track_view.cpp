@@ -638,7 +638,7 @@ void power_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, co
         const sf::Vector2f c{box.position.x + box.size.x * 0.42f, box.position.y + box.size.y / 2.f};
         rotation_arrows(t, c, R, std::max(2.f, R * 0.16f), {225, 200, 140});
         const float ch = R * 1.05f, cw = ch * 0.72f;
-        if (const auto* cards = art("icon_cards")) draw_art(t, *cards, {{c.x - R * 0.7f, c.y - R * 0.7f}, {R * 1.4f, R * 1.4f}}, false);
+        if (const auto* cards = art("icon_cards")) draw_art(t, *cards, {{c.x - R * 0.9f, c.y - R * 0.9f}, {R * 1.8f, R * 1.8f}}, false);  // cartes sur 70 % de l'image
         else {
             rect(t, {{c.x - cw * 0.85f, c.y - ch / 2.f - 1.f}, {cw, ch}}, {70, 54, 86}, {170, 140, 200});
             rect(t, {{c.x - cw * 0.15f, c.y - ch / 2.f + 1.f}, {cw, ch}}, {70, 54, 86}, {170, 140, 200});
@@ -649,8 +649,8 @@ void power_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, co
         hint_icon(t, god == "poseidon" ? "fleet" : "troop", {x + s / 2.f, cy}, s, player);
         hint_icon(t, god == "poseidon" ? "fleet" : "troop", {a1 + 4.f + s / 2.f, cy}, s, player);
     }
-    const auto* wave = god == "poseidon" ? art("icon_move_sea") : nullptr;
-    if (wave) draw_art(t, *wave, {{(a0 + a1) / 2.f - s * 0.45f, cy - s * 0.45f}, {s * 0.9f, s * 0.9f}}, false);
+    const auto* wave = art(god == "poseidon" ? "icon_move_sea" : "icon_move_land");  // mer, ou d'île en île
+    if (wave) draw_art(t, *wave, {{(a0 + a1) / 2.f - s * 0.6f, cy - s * 0.6f}, {s * 1.2f, s * 1.2f}}, false);
     else arrow(t, {a0, cy}, {a1, cy}, ink);
     coin(t, {(a0 + a1) / 2.f + (wave ? s * 0.42f : 0.f), cy - std::min(s * 0.42f, 13.f)}, std::clamp(s * 0.5f, 10.f, 20.f));
 }
