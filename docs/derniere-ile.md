@@ -305,9 +305,14 @@ Les décisions finales sont celles de l'utilisateur, codées sur `dev`.
 
   Conséquences : un joueur qui a 2 Temples, en utilise un et perd l'autre garde 1 réduction. À 2
   joueurs, un Temple pris puis repris redonne sa réduction à chaque nouveau propriétaire, l'ancien
-  compris. Perdre un Temple ne fait jamais gagner de réduction (y − x reste égal tant que x > 0), donc
-  appliquer la même règle au Temple détruit par le Géant ou écrasé par la pose d'une Métropole ne
-  permet aucun abus : c'est ce que je propose, sauf avis contraire de l'utilisateur.
+  compris. Perdre un Temple ne fait jamais gagner de réduction (y − x reste égal tant que x > 0).
+
+  Décidé aussi par l'utilisateur, tout compte « comme si on se le faisait piquer » :
+  - Temple **détruit par le Géant**, **écrasé** par la pose d'une Métropole (emplacements 1 et 2),
+    ou **transformé par le Cyclope** en un autre bâtiment : règle de perte (y − 1, x = max(x − 1, 0)).
+  - Bâtiment **transformé en Temple par le Cyclope** : comme une construction de Temple, y + 1.
+  - Seule exception, la conversion des 4 bâtiments en Métropole (`Build`, Cyclope ou conquête des 4
+    types) : ni perte ni gain, comme ci-dessus.
 - **Figurines d'île** (`Rules::figurines_until_first_turn`) : une figurine reste jusqu'au premier
   tour de son propriétaire au cycle **suivant**. Celle que l'attaquant pose pendant son tour reste
   donc jusqu'à la fin du cycle, ce qui rend utile le raffinement « Chiron ou Polyphème sur nos
