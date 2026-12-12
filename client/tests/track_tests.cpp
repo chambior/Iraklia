@@ -52,5 +52,31 @@ int main() {
     const Board board = board_from_json(nlohmann::json::parse(map_in));
     const int expected[] = {8, 6, 7, 3, 5};
     for (int p = 1; p <= 5; ++p) CHECK(income(board, view, p) == expected[p - 1]);
+
+    // Mises : le client refuse avant l'envoi ce que le moteur refuserait (partie salle2 : mise de 9
+    // sans pouvoir la payer, re-mise sur le dieu dont on vient d'être délogé).
+    GameView bids;
+    bids.phase = "offerings";
+    bids.turn_order = {3, 2, 1};
+    bids.bid_cursor = 0;
+    bids.players = {{1, std::nullopt, 0, 0}, {2, 6, 0, 0}, {3, 8, 1, 0}};
+    bids.bids["ares"] = {1, 4};
+    CHECK(!bid_refusal(bids, 3, "zeus", 9));          // 9 - 1 prêtre = 8 PO : payable
+    CHECK(bid_refusal(bids, 3, "zeus", 10));          // 9 PO pour 8
+    CHECK(bid_refusal(bids, 3, "ares", 4));           // il faut dépasser 4
+    CHECK(!bid_refusal(bids, 3, "ares", 5));
+    CHECK(!bid_refusal(bids, 3, "apollo", 0));
+    CHECK(bid_refusal(bids, 2, "zeus", 1));           // pas son tour
+    bids.displaced = std::pair{2, std::string("ares")};
+    bids.displaced_amount = 4;
+    CHECK(bid_refusal(bids, 2, "ares", 6));           // délogé d'Arès : un autre dieu
+    CHECK(!bid_refusal(bids, 2, "zeus", 6));
+    CHECK(bid_refusal(bids, 2, "zeus", 7));           // 7 PO pour 6
+    CHECK(!bid_refusal(bids, 2, "apollo", 0));
+    bids.displaced.reset();                           // à 2 joueurs, toutes ses offrandes comptent
+    bids.bid_cursor = 2;
+    bids.players[0] = {1, 5, 0, 0};
+    CHECK(bid_refusal(bids, 1, "zeus", 2));           // 4 (Arès) + 2 = 6 PO pour 5
+    CHECK(!bid_refusal(bids, 1, "zeus", 1));
     std::puts("ok");
 }

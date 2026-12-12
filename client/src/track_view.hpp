@@ -36,6 +36,9 @@ struct CreatureHit {
 };
 std::optional<CreatureHit> creature_hit(sf::FloatRect area, sf::Vector2f p);
 
+// Zone des lignes de dieux (Zeus à Apollon) de la piste dessinée dans `area`.
+sf::FloatRect gods_area(sf::FloatRect area);
+
 // `seat` : notre joueur (sa réserve s'affiche en bas). `hover` : case survolée. `can_bid` : c'est
 // à nous de miser (les cases impossibles sont alors grisées). `plus10_god` : dieu dont on a armé
 // la case « +10 » (la prochaine case numérotée donnera 10 + n).
@@ -48,6 +51,11 @@ void draw_track(sf::RenderTarget& target, const GameView& view, int seat, sf::Fl
 // La case « +10 » d'un dieu n'a de sens que si c'est à nous de miser, que ce dieu peut encore être
 // surenchéri jusqu'à 11 au moins et que nous pouvons payer 11 (prêtres déduits).
 bool plus10_available(const GameView& view, int seat, const std::string& god);
+
+// Pourquoi le moteur refuserait la mise `amount` de `seat` sur `god` (mêmes règles que `place_bid`
+// dans core/src/engine.cpp : dieu qu'on vient de perdre, mise à dépasser, offrandes payables, prêtres
+// déduits) ; rien si elle est permise. Apollon (`amount` 0) est toujours permis à celui qui mise.
+std::optional<std::string> bid_refusal(const GameView& view, int seat, const std::string& god, int amount);
 
 // Mise (1..20) que donne un clic sur la case numérotée `n`, la case « +10 » étant armée ou non.
 inline int bid_amount(int n, bool plus10_armed) { return plus10_armed ? 10 + n : n; }

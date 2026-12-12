@@ -57,6 +57,13 @@ target_compile_features(iraklia_rules PUBLIC cxx_std_23)
 set_target_properties(iraklia_rules PROPERTIES POSITION_INDEPENDENT_CODE ON)
 iraklia_warnings(iraklia_rules)
 
+if(PROJECT_IS_TOP_LEVEL)
+    # Outil de développement : rejoue un journal de partie du serveur (voir core/tools/replay.cpp).
+    add_executable(iraklia-replay tools/replay.cpp)
+    target_link_libraries(iraklia-replay PRIVATE iraklia_rules nlohmann_json::nlohmann_json)
+    iraklia_warnings(iraklia-replay)
+endif()
+
 if(IRAKLIA_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)

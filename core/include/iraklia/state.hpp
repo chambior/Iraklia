@@ -126,6 +126,10 @@ struct State {
     SmallVec<Figurine, 4> figurines{};
     SeaIndex kraken = kNoSea;
     std::uint8_t winners = 0;  // masque de bits : bit (joueur - 1)
+    /// Joueur qui doit fonder une Métropole après une conquête (`FoundMetropolis`) ; 0 = personne.
+    /// Tant qu'il est armé, aucune autre action n'est acceptée.
+    PlayerId pending_metropolis = 0;
+    std::uint8_t reserved = 0;  // octet libre (toujours 0) : la taille reste paire, sans remplissage implicite
 
     friend constexpr bool operator==(const State&, const State&) = default;
 

@@ -271,6 +271,17 @@ std::expected<Action, std::string> action_from_json(const Board& board, const js
             return Action::make(Build{player(), data.at("island").get<IslandId>(), data.at("slot").get<std::uint8_t>(),
                                       metropolis.is_null() ? IslandId{0} : metropolis.get<IslandId>(), *remove});
         }
+        if (name == "FoundMetropolis") {  // mêmes champs que la Métropole de `Build`
+            const json none = nullptr;
+            const json& metropolis = data.contains("metropolis_island") ? data.at("metropolis_island") : none;
+            const auto remove = list_of<SmallVec<SlotRef, 4>>(
+                data.value("remove", json::array()), [](const json& j) {
+                    return SlotRef{j.at(0).get<IslandId>(), j.at(1).get<std::uint8_t>()};
+                });
+            if (!remove) return std::unexpected("trop d'emplacements à retirer");
+            return Action::make(FoundMetropolis{player(), metropolis.is_null() ? IslandId{0} : metropolis.get<IslandId>(),
+                                                *remove});
+        }
         if (name == "MoveFleets") {
             const auto cell = [&](const json& j) {
                 return board.sea_index(Hex{j.at(0).get<std::int16_t>(), j.at(1).get<std::int16_t>()}).value_or(kNoSea);
@@ -677,6 +688,11 @@ json action_to_json(const Board& board, const Action& action) {
             const auto a = action.get<ReplaceCreature>();
             return {{"_", "ReplaceCreature"}, {"player", a.player}, {"slot", a.slot}};
         }
+        case ActionKind::found_metropolis: {
+            const auto a = action.get<FoundMetropolis>();
+            return {{"_", "FoundMetropolis"}, {"player", a.player},
+                    {"metropolis_island", island_or_null(a.metropolis_island)}, {"remove", slots_json(a.remove)}};
+        }
     }
     return nullptr;
 }
@@ -780,6 +796,8 @@ json snapshot(const Board& board, const State& state) {
         if ((state.winners >> (id - 1)) & 1U) winners.push_back(id);
     }
     out["winners"] = winners;
+    // absent quand personne n'a de Métropole à fonder : les traces figées n'ont pas ce champ
+    if (state.pending_metropolis != 0) out["pending_metropolis"] = state.pending_metropolis;
     return out;
 }
 
@@ -879,6 +897,7 @@ json state_view(const Board& board, const State& state, PlayerId player) {
         if ((state.winners >> (id - 1)) & 1U) winners.push_back(id);
     }
     out["winners"] = winners;
+    out["pending_metropolis"] = state.pending_metropolis;  // 0 : aucune Métropole à fonder
     return out;
 }
 
@@ -1010,6 +1029,9 @@ std::expected<State, std::string> state_from_snapshot(const Board& board, const 
         }
         for (const json& w : d.at("winners")) {
             s.winners = static_cast<std::uint8_t>(s.winners | (1U << (player_id(w) - 1)));
+        }
+        if (const auto pending = d.find("pending_metropolis"); pending != d.end()) {  // absent : personne
+            s.pending_metropolis = player_id(*pending, static_cast<int>(board.players));
         }
         return s;
     } catch (const BadSnapshot& error) {

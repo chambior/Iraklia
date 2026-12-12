@@ -22,7 +22,10 @@ même cycle, celui qui a le plus de PO l'emporte. La partie n'est jamais arrêt�
   1 et 2 (seulement le 1 sur une île d'une case).
 - **Revenus** : marqueurs prospérité sur les îles (certaines en ont à l'origine, Apollon en
   ajoute) et sur certaines cases de mer « commerce maritime ».
-- Cartes : 17 créatures (voir §6), 16 Prêtres, 16 Philosophes. 4 tuiles Dieux : Poséidon, Arès,
+- Cartes : 17 créatures (voir §6), 18 Prêtres, 17 Philosophes (édition de l'auteur ; la v1.0.0
+  du moteur comptait 16 Prêtres et des Philosophes sans limite, voir `Material` dans
+  `core/include/iraklia/board.hpp`). Plus de carte à prendre : « plus de Prêtres / Philosophes ».
+  4 tuiles Dieux : Poséidon, Arès,
   Zeus, Athéna, plus Apollon qui a sa place fixe.
 - Bâtiments : Port, Forteresse, Temple, Université (10 de chaque), 10 Métropoles.
 - Dés spéciaux : un par combattant et par assaut (voir **Questions ouvertes**).
@@ -147,9 +150,26 @@ Deux voies :
   d'un même type, **il choisit** lequel retirer.
 - **Intellectuelle** : 4 Philosophes défaussés contre une Métropole, mêmes règles d'emplacement ; s'il
   n'a qu'une île et qu'elle contient déjà une Métropole, les Philosophes sont simplement perdus.
+- **Conquête des 4 types** : un joueur qui prend une île (débarquement sans combat, combat gagné,
+  y compris par la retraite du défenseur, Pégase…) et possède ainsi les 4 types de bâtiments sur
+  l'ensemble de ses îles fonde aussitôt une Métropole, exactement comme par la voie économique :
+  il choisit l'île de la Métropole et, s'il a plusieurs bâtiments d'un même type, lesquels retirer
+  (règle confirmée par l'auteur du jeu).
 - **Conquête** : prendre une île qui en contient une.
 
 Une Métropole cumule les effets de tous les bâtiments.
+
+Dans le moteur (`engine.cpp`) : `Build` et le Cyclope fondent la Métropole dans la même action
+(`finish_buildings`, champs `metropolis_island` et `remove`). Pour la conquête, la vérification est
+générique : après **toute** action réussie, s'il n'y a pas de combat ouvert et qu'un joueur qui
+vient de prendre une île pendant cette action (son propriétaire a changé) possède les 4 types,
+`State::pending_metropolis` reçoit son numéro (`arm_pending_metropolis`). Un combat qui se termine
+par `Retreat` ou `Stand` arme donc la Métropole à ce moment-là. Une position préparée où un joueur
+aurait déjà les 4 types sans conquête (traces figées de `core/tests/data`) n'arme rien. Tant qu'il
+est armé, seule `FoundMetropolis(player, metropolis_island, remove)` de ce joueur est acceptée
+(erreur `metropolis_pending` pour toute autre action, comme le verrou de combat) ; elle réutilise
+`finish_buildings`, émet `MetropolisCreated` et désarme. Si toutes ses îles ont déjà une Métropole,
+les 4 bâtiments sont retirés sans nouvelle Métropole (comme pour `Build`).
 
 ## 6. Créatures mythologiques
 
@@ -219,6 +239,10 @@ Confirmés sur le jeu physique :
 - **Kraken** : sa carte est défaussée immédiatement ; seule la figurine reste en mer.
 - **Sirène** : « flotte isolée » = la seule flotte de ce joueur dans sa case.
 - **Apollon** : revenus de 1 PO (plusieurs îles) ou 4 PO (une seule île).
+- **Chimère** : elle remélange bien pioche et défausse après usage (vérifié après la partie du
+  11/12/2026, où les remélanges avant la fin de la pioche venaient tous d'elle).
+- **Flottes** : en route, un déplacement peut **laisser et ramasser** des flottes (`FleetStep.drop`,
+  `FleetStep.pickup`).
 
 Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`, résumés des cartes) :
 - **Dernière île** : le livret dit « sauf si l'attaquant prouve qu'il peut gagner la partie en
@@ -239,7 +263,17 @@ Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`,
   payée (interprétation, à confirmer au jeu physique).
 - **Plateaux 2/3/4 joueurs** : reconstitués d'après les plans du livret (voir `docs/board.md`).
 
-## 8. Pour les extensions
+## 8. Variantes à prévoir
+
+Options de salon, hors règles officielles, à ajouter plus tard :
+- **Sans remélange par la Chimère** : la carte prise dans la défausse et la Chimère y retournent ;
+  la pioche n'est remélangée avec la défausse que lorsqu'elle est vide.
+- **Sans ramassage de navires** : en route, une flotte peut laisser des navires mais pas en
+  ramasser (`FleetStep.drop` seul).
+- **Zéphyr** : sa règle n'est pas claire ; la mise à jour de Zéphyr se fait à part. Variantes à
+  prévoir ensuite, dont un déplacement case par case comme le déplacement avancé des flottes.
+
+## 9. Pour les extensions
 
 Hadès (modules : héros, objets magiques, créatures et prêtresses supplémentaires), Titans (jusqu'à 6
 joueurs, nouveau plateau) et Monuments modifient surtout des **données** (cartes, dieux, plateaux) et

@@ -14,7 +14,7 @@ import json
 import sys
 from typing import Any
 
-from iraklia import server
+from iraklia import lobby, server
 from iraklia._core import core
 from iraklia.board import load_map
 from iraklia.hexgrid import Hex
@@ -66,20 +66,102 @@ def poseidon(snap: dict[str, Any]) -> None:
 SCENARIOS = {"poseidon": poseidon}
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--scenario", choices=sorted(SCENARIOS), required=True)
-    args, rest = parser.parse_known_args()
-    build = SCENARIOS[args.scenario]
+def replay_log(path: str, upto: int) -> tuple[int, int, list[dict[str, Any]]]:
+    """Graine, nombre de joueurs et actions (champ "s" <= upto) d'un journal de partie du serveur."""
+    seed, players, actions = 0, 0, []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            entry = json.loads(line)
+            if entry.get("kind") == "start":
+                seed, players = int(entry["seed"]), int(entry["players"])
+            elif "a" in entry:  # format compact des journaux déployés
+                if int(entry["s"]) <= upto:
+                    actions.append(entry["a"])
+            # format de docs/game-logs.md (lignes "rejected" ignorées)
+            elif entry.get("kind") == "action" and int(entry.get("seq", 0)) <= upto:
+                actions.append(entry["action"])
+    if not players:
+        sys.exit(f"{path} : pas de ligne start")
+    return seed, players, actions
+
+
+def install_replay(path: str, upto: int, seat: int) -> int:
+    """La partie démarre avec la graine du journal et ses actions rejouées jusqu'au coup `upto` (même
+    hasard que la vraie partie) ; la place `seat` est gardée pour le premier joueur qui n'est pas un
+    robot. Renvoie le nombre de joueurs du journal."""
+    seed, players, actions = replay_log(path, upto)
     real_start = core.start_game
 
-    def patched(board: Any, seed: int) -> Any:
+    def patched(board: Any, _seed: int) -> Any:
         state, events = real_start(board, seed)
-        snap = json.loads(state.snapshot())
-        build(snap)
-        return core.state_from_snapshot(board, json.dumps(snap), seed), events
+        for action in actions:
+            try:
+                state.apply(json.dumps(action))
+            except Exception:
+                # Journal d'avant la Métropole par conquête : on la fonde (premier choix légal) et on reprend.
+                legal = json.loads(state.legal_actions())
+                if not legal or legal[0].get("_") != "FoundMetropolis":
+                    raise
+                state.apply(json.dumps(legal[0]))
+                print(f"rejeu : Métropole fondée d'office {legal[0]}", flush=True)
+                state.apply(json.dumps(action))
+        print(f"rejeu : {len(actions)} actions jouées, au tour du joueur {state.current_player}", flush=True)
+        return state, events
 
     core.start_game = patched
+
+    real_join = lobby.Room.join
+    held = lobby.Seat("(réservé)", "")
+
+    def join(self: lobby.Room, name: str, token: str | None = None) -> tuple[int, str]:
+        if token is not None or self.started or not 1 <= seat <= self.players:
+            return real_join(self, name, token)
+        human = not name.strip().startswith("robot")
+        if self.seats[seat - 1] is None:
+            if human:  # l'humain prend la place voulue : on cache les autres le temps du join
+                others = [i for i, s in enumerate(self.seats) if s is None and i != seat - 1]
+                for i in others:
+                    self.seats[i] = held
+                try:
+                    return real_join(self, name, token)
+                finally:
+                    for i in others:
+                        self.seats[i] = None
+            self.seats[seat - 1] = held  # un robot ne prend pas la place gardée
+            try:
+                return real_join(self, name, token)
+            finally:
+                self.seats[seat - 1] = None
+        return real_join(self, name, token)
+
+    lobby.Room.join = join  # type: ignore[method-assign]
+    return players
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--scenario", choices=sorted(SCENARIOS))
+    parser.add_argument("--replay", help="journal de partie du serveur (.jsonl) à rejouer")
+    parser.add_argument("--upto", type=int, default=10**9, help="dernier coup rejoué (champ s)")
+    parser.add_argument("--seat", type=int, default=0, help="place gardée pour l'humain")
+    args, rest = parser.parse_known_args()
+    if args.replay:
+        install_replay(args.replay, args.upto, args.seat)
+    elif args.scenario:
+        build = SCENARIOS[args.scenario]
+        real_start = core.start_game
+
+        def patched(board: Any, seed: int) -> Any:
+            state, events = real_start(board, seed)
+            snap = json.loads(state.snapshot())
+            build(snap)
+            return core.state_from_snapshot(board, json.dumps(snap), seed), events
+
+        core.start_game = patched
+    else:
+        sys.exit("--scenario ou --replay")
     sys.argv = [sys.argv[0], *rest]
     server.main()
 

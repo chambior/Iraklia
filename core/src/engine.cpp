@@ -333,7 +333,6 @@ using prices::kTroop;
 constexpr unsigned kMaxFleets = 8;
 constexpr unsigned kMaxTroops = 8;
 constexpr std::uint8_t kBuildCost = prices::kBuild;
-constexpr unsigned kPriestPool = 16;
 constexpr std::array<Building, 4> kBasicBuildings{Building::port, Building::fortress,
                                                   Building::temple, Building::university};
 
@@ -452,7 +451,7 @@ ErrorCode recruit_troops(State& state, const RecruitTroops& a, S& sink) {
 }
 
 template <EventSink S>
-ErrorCode recruit_priests(State& state, const RecruitPriests& a, S& sink) {
+ErrorCode recruit_priests(const Board& board, State& state, const RecruitPriests& a, S& sink) {
     const Acting who = acting_god(state, a.player);
     if (who.error != ErrorCode::ok) return who.error;
     if (who.god != God::zeus) return ErrorCode::wrong_god;
@@ -460,7 +459,9 @@ ErrorCode recruit_priests(State& state, const RecruitPriests& a, S& sink) {
     if (!cost) return ErrorCode::bad_unit_count;
     unsigned taken = 0;
     for (PlayerId id = 1; id <= state.player_count; ++id) taken += state.player(id).priests;
-    if (taken + a.count > kPriestPool) return ErrorCode::priest_pool_empty;
+    if (const unsigned pool = board.material.priests; pool != 0 && taken + a.count > pool) {
+        return ErrorCode::priest_pool_empty;
+    }
     if (*cost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
 
     spend(state, a.player, *cost);
@@ -502,11 +503,8 @@ ErrorCode place_metropolis(const Board& board, const State& state, PlayerId play
     return ErrorCode::ok;
 }
 
-/// Si les 4 types sont réunis, les remplace par une Métropole sur `metropolis_island`.
-/// `buildings` est la disposition déjà modifiée ; elle n'est touchée qu'en cas de succès.
-ErrorCode finish_buildings(const Board& board, const State& state, PlayerId player, Buildings& buildings,
-                           IslandId metropolis_island, const SmallVec<SlotRef, 4>& remove, bool& created) {
-    created = false;
+/// Vrai si les îles de `player` portent, dans `buildings`, les 4 types de bâtiments.
+bool has_all_types(const Board& board, const State& state, PlayerId player, const Buildings& buildings) {
     std::array<bool, 4> found{};
     for (const IslandId island : board.island_ids) {
         if (state.island_owner[island] != player) continue;
@@ -516,7 +514,15 @@ ErrorCode finish_buildings(const Board& board, const State& state, PlayerId play
             }
         }
     }
-    if (!std::ranges::all_of(found, [](bool f) { return f; })) {
+    return std::ranges::all_of(found, [](bool f) { return f; });
+}
+
+/// Si les 4 types sont réunis, les remplace par une Métropole sur `metropolis_island`.
+/// `buildings` est la disposition déjà modifiée ; elle n'est touchée qu'en cas de succès.
+ErrorCode finish_buildings(const Board& board, const State& state, PlayerId player, Buildings& buildings,
+                           IslandId metropolis_island, const SmallVec<SlotRef, 4>& remove, bool& created) {
+    created = false;
+    if (!has_all_types(board, state, player, buildings)) {
         return remove.empty() ? ErrorCode::ok : ErrorCode::nothing_to_remove;
     }
     if (metropolis_island == 0) return ErrorCode::metropolis_island_needed;
@@ -566,6 +572,11 @@ ErrorCode recruit_philosophers(const Board& board, State& state, const RecruitPh
     if (who.god != God::athena) return ErrorCode::wrong_god;
     const auto cost = unit_price(kPhilosopher, state.turn.recruited, a.count);
     if (!cost) return ErrorCode::bad_unit_count;
+    unsigned held = 0;  // cartes chez les joueurs ; les autres (défaussées ou jamais prises) sont à la pioche
+    for (PlayerId id = 1; id <= state.player_count; ++id) held += state.player(id).philosophers;
+    if (const unsigned pool = board.material.philosophers; pool != 0 && held + a.count > pool) {
+        return ErrorCode::philosopher_pool_empty;
+    }
     const unsigned total = state.player(a.player).philosophers + a.count;
     if (a.metropolis_islands.size() != total / 4) return ErrorCode::wrong_metropolis_count;  // chaque 4e : Métropole
 
@@ -1322,6 +1333,49 @@ ErrorCode retreat(const Board& board, State& state, const Retreat& a, S& sink) {
     return ErrorCode::ok;
 }
 
+// --- Métropole après une conquête ------------------------------------------------------------
+
+/// Après une action réussie, sans combat ouvert : un joueur qui vient de prendre une île
+/// (débarquement, combat gagné ou retraite du défenseur, Pégase… : toute île dont le propriétaire a
+/// changé pendant l'action) et possède ainsi les 4 types de bâtiments doit fonder une Métropole.
+/// Les voies « économiques » (`Build`, Cyclope) la fondent elles-mêmes. Le choix (île, bâtiments
+/// retirés) revient au joueur : on arme `pending_metropolis`. Seule une prise d'île arme le verrou :
+/// une position préparée où un joueur aurait déjà les 4 types (traces figées) ne bloque pas la partie.
+void arm_pending_metropolis(const Board& board, State& state,
+                            const std::array<PlayerId, kMaxIslands>& owners_before) {
+    if (state.pending_metropolis != 0 || state.battle.kind != BattleKind::none || state.phase == Phase::finished) {
+        return;
+    }
+    for (const IslandId island : board.island_ids) {
+        const PlayerId taker = state.island_owner[island];
+        if (taker == 0 || taker == owners_before[island]) continue;
+        if (has_all_types(board, state, taker, state.buildings)) {
+            state.pending_metropolis = taker;
+            return;
+        }
+    }
+}
+
+/// Fonde la Métropole due après une conquête : mêmes choix et mêmes règles que `Build`.
+template <EventSink S>
+ErrorCode found_metropolis(const Board& board, State& state, const FoundMetropolis& a, S& sink) {
+    if (state.pending_metropolis == 0) return ErrorCode::no_metropolis_pending;
+    if (a.player != state.pending_metropolis) return ErrorCode::wrong_player;
+    Buildings buildings = state.buildings;
+    bool created = false;
+    if (const ErrorCode error =
+            finish_buildings(board, state, a.player, buildings, a.metropolis_island, a.remove, created);
+        error != ErrorCode::ok) {
+        return error;
+    }
+    if (!created) return ErrorCode::no_metropolis_pending;  // état incohérent : les 4 types ne sont plus là
+
+    state.buildings = buildings;
+    state.pending_metropolis = 0;
+    emit(sink, MetropolisCreated{a.player, a.metropolis_island});
+    return ErrorCode::ok;
+}
+
 // --- actions, Apollon, fin de cycle ----------------------------------------------------------
 
 template <EventSink S>
@@ -1401,6 +1455,29 @@ ErrorCode end_turn(const Board& board, State& state, const EndTurn& a, Rng& rng,
     return ErrorCode::ok;
 }
 
+template <EventSink S>
+ErrorCode dispatch(const Board& board, State& state, const Action& action, Rng& rng, S& sink) {
+    switch (action.kind()) {
+        case ActionKind::place_bid: return place_bid(state, action.get<PlaceBid>(), sink);
+        case ActionKind::end_turn: return end_turn(board, state, action.get<EndTurn>(), rng, sink);
+        case ActionKind::recruit_fleets: return recruit_fleets(board, state, action.get<RecruitFleets>(), rng, sink);
+        case ActionKind::recruit_troops: return recruit_troops(state, action.get<RecruitTroops>(), sink);
+        case ActionKind::recruit_priests: return recruit_priests(board, state, action.get<RecruitPriests>(), sink);
+        case ActionKind::recruit_philosophers:
+            return recruit_philosophers(board, state, action.get<RecruitPhilosophers>(), sink);
+        case ActionKind::build: return build(board, state, action.get<Build>(), sink);
+        case ActionKind::move_fleets: return move_fleets(board, state, action.get<MoveFleets>(), rng, sink);
+        case ActionKind::move_troops: return move_troops(board, state, action.get<MoveTroops>(), rng, sink);
+        case ActionKind::retreat: return retreat(board, state, action.get<Retreat>(), sink);
+        case ActionKind::stand: return stand(board, state, action.get<Stand>(), rng, sink);
+        case ActionKind::buy_creature: return buy_creature(board, state, action.get<BuyCreature>(), rng, sink);
+        case ActionKind::replace_creature: return replace_creature(state, action.get<ReplaceCreature>(), rng, sink);
+        case ActionKind::found_metropolis:
+            return found_metropolis(board, state, action.get<FoundMetropolis>(), sink);
+    }
+    return ErrorCode::not_implemented;
+}
+
 }  // namespace
 
 template <EventSink S>
@@ -1436,23 +1513,14 @@ std::expected<State, ErrorCode> new_game(const Board& board, Rng& rng, S& sink) 
 template <EventSink S>
 ErrorCode apply(const Board& board, State& state, const Action& action, Rng& rng, S& sink) {
     if (state.phase == Phase::finished) return ErrorCode::game_finished;
-    switch (action.kind()) {
-        case ActionKind::place_bid: return place_bid(state, action.get<PlaceBid>(), sink);
-        case ActionKind::end_turn: return end_turn(board, state, action.get<EndTurn>(), rng, sink);
-        case ActionKind::recruit_fleets: return recruit_fleets(board, state, action.get<RecruitFleets>(), rng, sink);
-        case ActionKind::recruit_troops: return recruit_troops(state, action.get<RecruitTroops>(), sink);
-        case ActionKind::recruit_priests: return recruit_priests(state, action.get<RecruitPriests>(), sink);
-        case ActionKind::recruit_philosophers:
-            return recruit_philosophers(board, state, action.get<RecruitPhilosophers>(), sink);
-        case ActionKind::build: return build(board, state, action.get<Build>(), sink);
-        case ActionKind::move_fleets: return move_fleets(board, state, action.get<MoveFleets>(), rng, sink);
-        case ActionKind::move_troops: return move_troops(board, state, action.get<MoveTroops>(), rng, sink);
-        case ActionKind::retreat: return retreat(board, state, action.get<Retreat>(), sink);
-        case ActionKind::stand: return stand(board, state, action.get<Stand>(), rng, sink);
-        case ActionKind::buy_creature: return buy_creature(board, state, action.get<BuyCreature>(), rng, sink);
-        case ActionKind::replace_creature: return replace_creature(state, action.get<ReplaceCreature>(), rng, sink);
+    // Une Métropole est due après une conquête : rien d'autre tant qu'elle n'est pas fondée.
+    if (state.pending_metropolis != 0 && action.kind() != ActionKind::found_metropolis) {
+        return ErrorCode::metropolis_pending;
     }
-    return ErrorCode::not_implemented;
+    const std::array<PlayerId, kMaxIslands> owners_before = state.island_owner;
+    const ErrorCode code = dispatch(board, state, action, rng, sink);
+    if (code == ErrorCode::ok) arm_pending_metropolis(board, state, owners_before);
+    return code;
 }
 
 template std::expected<State, ErrorCode> new_game<NullSink>(const Board&, Rng&, NullSink&);
