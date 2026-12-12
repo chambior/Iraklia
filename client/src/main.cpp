@@ -1005,6 +1005,7 @@ int main(int argc, char** argv) {
                     if (was_draw >= 0 && view->creature_draw > was_draw && view->creature_discard.size() < was_discard) {
                         shuffling = true;  // la défausse est repartie dans la pioche (Chimère)
                         shuffle_clock.restart();
+                        toasts.push(iraklia::Toast::Kind::info, "La défausse est mélangée dans la pioche (" + std::to_string(view->creature_draw) + " cartes).");
                     }
                     view->rules = room_rules;
                     started = true;
@@ -1583,7 +1584,7 @@ int main(int argc, char** argv) {
         }
 
         // --- Guide d'appel d'une créature ---------------------------------------------------------------
-        if (pending.active && view) {
+        if (pending.active && view && !chimera_picking()) {  // Chimère : le choix se fait dans la galerie, sans panneau
             ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Appearing);
             ImGui::Begin("##appel", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
             const std::string& id = pending.id;
@@ -1670,10 +1671,7 @@ int main(int argc, char** argv) {
                         else ImGui::BulletText("(%d, %d) détruite", from.x, from.y);
                 }
             }
-            else if (id == "chimera") {
-                ImGui::TextUnformatted("Choisissez dans la défausse la créature à copier.");
-                ImGui::TextDisabled("Un clic hors des cartes annule l'achat.");
-            } else if (id == "cyclops") {
+            else if (id == "cyclops") {
                 static const std::pair<const char*, const char*> kBuildings[] = {{"port", "Port"}, {"fortress", "Forteresse"}, {"temple", "Temple"}, {"university", "Université"}};
                 if (pending.step == 0) ImGui::TextUnformatted("Cliquez l'île (à vous) du bâtiment à remplacer.");
                 else {

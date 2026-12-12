@@ -48,7 +48,7 @@ Geo geometry(sf::FloatRect a) {
     g.rows_y = g.cards_y + g.card_h + 10.f;  // les créatures, puis l'ordre du tour, puis les dieux
     // Apollon : une ligne plus basse que les dieux (pas d'aides dessous), sous les quatre autres.
     constexpr float kApolloShare = 0.5f;
-    g.row_h = std::min(160.f, (g.reserve_y - 8.f - 24.f - g.rows_y) / (4.f + kApolloShare));
+    g.row_h = std::min(300.f, (g.reserve_y - 8.f - 24.f - g.rows_y) / (4.f + kApolloShare));
     g.apollo = {{a.position.x + 8.f, g.rows_y + 4.f * g.row_h + 2.f}, {a.size.x - 16.f, g.row_h * kApolloShare - 4.f}};
     g.art_w = 0.16f * (a.size.x - 2 * pad);  // zone du portrait, à gauche ; les cases commencent après
     g.portrait_x = a.position.x + pad + g.art_w;
@@ -161,7 +161,9 @@ void draw_fade_band(sf::RenderTarget& t, sf::FloatRect r, std::uint8_t max_alpha
 // Illustration en bande : visage en haut, opacité pleine sur 30 % de la largeur puis fondu jusqu'à 0 au bord droit.
 void draw_fade_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r, float dim) {
     const auto ts = tex.getSize();
-    const float tw = static_cast<float>(ts.x);
+    // recadrage centré dans les deux sens : jamais d'image écrasée, quelle que soit la forme de la bande
+    const float tw = std::min(static_cast<float>(ts.x), static_cast<float>(ts.y) * r.size.x / r.size.y);
+    const float tx = (static_cast<float>(ts.x) - tw) / 2.f;
     const float th = std::min(static_cast<float>(ts.y), tw * r.size.y / r.size.x);
     const float ty = (static_cast<float>(ts.y) - th) / 2.f;
     const auto shade = static_cast<std::uint8_t>(255.f * dim);
@@ -171,8 +173,8 @@ void draw_fade_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r,
         const float f = static_cast<float>(i) / static_cast<float>(kN);
         const sf::Color c(shade, shade, shade, static_cast<std::uint8_t>(255.f * fade_alpha(f)));
         const float x = r.position.x + f * r.size.x;
-        va[static_cast<std::size_t>(2 * i)] = {{x, r.position.y}, c, {f * tw, ty}};
-        va[static_cast<std::size_t>(2 * i + 1)] = {{x, r.position.y + r.size.y}, c, {f * tw, ty + th}};
+        va[static_cast<std::size_t>(2 * i)] = {{x, r.position.y}, c, {tx + f * tw, ty}};
+        va[static_cast<std::size_t>(2 * i + 1)] = {{x, r.position.y + r.size.y}, c, {tx + f * tw, ty + th}};
     }
     sf::RenderStates st;
     st.texture = &tex;
