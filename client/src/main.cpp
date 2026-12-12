@@ -538,6 +538,12 @@ int main(int argc, char** argv) {
         const int base = slot == 0 ? 4 : slot == 1 ? 3 : 2;
         return std::max(1, base - std::max(0, temples - view->turn_temple_used));
     };
+    // Kraken : peut-on encore payer un pas (1 PO) en plus de la carte et des pas déjà tracés ?
+    auto kraken_can_step = [&]() {
+        const auto* me = view ? view->player(seat) : nullptr;
+        const int gold = me && me->gold ? *me->gold : 0;
+        return gold >= creature_price(pending.slot) + static_cast<int>(pending.syl_steps.size()) + 1;
+    };
     auto creature_supported = [](const std::string& id) {
         for (const char* ok : {"fates", "griffin", "dryad", "satyr", "harpy", "giant", "minotaur", "medusa", "chiron", "pegasus", "siren", "kraken", "cyclops", "sphinx", "sylph", "chimera", "polyphemus"})
             if (id == ok) return true;
@@ -659,6 +665,7 @@ int main(int argc, char** argv) {
                 for (int i = 0; i < 6; ++i) adjacent = adjacent || iraklia::Hex{pending.syl_pos.x + kNx[i], pending.syl_pos.y + kNy[i]} == h;
             if (!t || t->land) refuse(h, "Le Kraken va en mer : cliquez une case de mer.");
             else if (!pending.syl_has_origin) { pending.syl_has_origin = true; pending.syl_origin = pending.syl_pos = h; }
+            else if (adjacent && !kraken_can_step()) refuse(h, "Plus assez d'or pour avancer : « Plonger ici » pour finir.");
             else if (adjacent) { pending.syl_steps.push_back({h, 0, 0}); pending.syl_pos = h; }
             else refuse(h, "Cliquez une case voisine (en vert) pour avancer d'une case (1 PO).");
         } else if (id == "cyclops") {
@@ -1421,7 +1428,10 @@ int main(int argc, char** argv) {
                 else {
                     ImGui::Text("Kraken en (%d,%d), avance de %d case(s) (+%d PO).", pending.syl_pos.x, pending.syl_pos.y,
                                 static_cast<int>(pending.syl_steps.size()), static_cast<int>(pending.syl_steps.size()));
-                    ImGui::TextDisabled("Cliquez une case voisine pour avancer ; les flottes de toutes les cases traversées sont détruites.");
+                    if (kraken_can_step())
+                        ImGui::TextDisabled("Cliquez une case voisine pour avancer ; les flottes de toutes les cases traversées sont détruites.");
+                    else
+                        ImGui::TextColored({1.f, 0.6f, 0.5f, 1.f}, "Plus assez d'or pour avancer : plongez ici.");
                     std::vector<iraklia::Hex> path;
                     for (const auto& st : pending.syl_steps) path.push_back(st.to);
                     if (ImGui::Button("Plonger ici")) buy(act::kraken_effect(pending.syl_origin, path));
@@ -1970,7 +1980,7 @@ int main(int argc, char** argv) {
                         arrow(prev, st.to, sf::Color(255, 120, 110, 235));
                         prev = st.to;
                     }
-                    for (int i = 0; i < 6; ++i) {
+                    for (int i = 0; i < 6 && kraken_can_step(); ++i) {  // plus d'or : plus de case proposée
                         const iraklia::Hex n{pending.syl_pos.x + kNx[i], pending.syl_pos.y + kNy[i]};
                         const auto* t = board->tile_at(n);
                         if (!t || t->land) continue;
