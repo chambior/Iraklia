@@ -131,6 +131,8 @@ if(EXISTS ${IRAKLIA_ART})
 endif()
 target_link_options(iraklia-client PRIVATE ${PRELOAD}
     "SHELL:--shell-file ${CMAKE_CURRENT_SOURCE_DIR}/shell.html"
-    "SHELL:-lwebsocket.js" "SHELL:-sEXPORTED_RUNTIME_METHODS=FS" "SHELL:-sSTACK_SIZE=1048576")
-set_property(TARGET iraklia-client APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell.html)
+    "SHELL:-lwebsocket.js" "SHELL:-lidbfs.js" "SHELL:-sEXPORTED_RUNTIME_METHODS=FS"
+    "SHELL:--pre-js ${CMAKE_CURRENT_SOURCE_DIR}/persist.pre.js"
+    "SHELL:-sSTACK_SIZE=1048576")
+set_property(TARGET iraklia-client APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell.html ${CMAKE_CURRENT_SOURCE_DIR}/persist.pre.js)
 set_property(TARGET render_probe APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell_probe.html)

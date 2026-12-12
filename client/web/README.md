@@ -21,6 +21,7 @@ navigateur ─▶ client C++ ─▶ SFML (en-têtes d'origine) ─┬─ natif :
 | boucle `while (window.isOpen())` | gardée telle quelle : `display()` rend la main au navigateur (ASYNCIFY) | `sfml/Window.cpp` |
 | taille de la fenêtre | celle du canvas en **pixels réels** (densité de l'écran, zoom du navigateur) : rendu net | `sfml/Window.cpp` |
 | F11 | laissée au navigateur (plein écran de la page) : le client ne la reçoit pas et suit la nouvelle taille | `sfml/Window.cpp` |
+| fichiers gardés d'une fois sur l'autre (`iraklia-session.json` : session et jeton de place ; `imgui.ini`) | dans IndexedDB, relus avant le démarrage : « Reprendre ma place » marche après un rechargement | `persist.pre.js` |
 | presse-papiers d'ImGui | celui du navigateur, donc du système (copier : `navigator.clipboard` ; coller : événement `paste` de Ctrl+V) | `imgui/` |
 
 `SFML/Config.hpp` et `SFML/Window/WindowHandle.hpp` ne connaissent pas Emscripten : la construction
