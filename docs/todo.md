@@ -41,21 +41,17 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
       ses **quatre bâtiments** (un par type) **en cliquant dessus sur le plateau**, puis on
       sélectionne **l'île** de la Métropole à la fin. Aujourd'hui : boutons radio dans une fenêtre
       (île d'abord, puis bâtiments en double).
-- [ ] **1.0.3 — Intégrer la branche Zéphyr** (`sylph-new-rules`, 8a0e566, partie de main 611efd9 ;
-      pas de PR pour l'instant, décision de l'auteur). Nouvelle règle : 10 déplacements d'une case au
-      total, répartis librement entre ses flottes, une bataille en dernier. Protocole :
-      `SylphEffect.moves` = `[{"from","to","count"}]` (l'ancien format à `steps` est encore lu).
-      Touche core (action, engine, json_io, legal, tests) et le client (interface dédiée, `SylphHop`,
-      `--ui-shot-phase sylph`) : conflits attendus avec `dev` (main.cpp, legal.cpp, engine.cpp).
-      Adapter le client web s'il construit des `SylphEffect`.
-- [ ] **1.0.3 — Retirer le plafond de mise** (décision de l'auteur). Règle officielle : aucun
-      plafond (au-delà de 10, marqueur sur la case 10+ ; seule la capacité à payer limite), y compris
-      à 2 joueurs (confirmé par Bruno Cathala sur Tric Trac, 2010). Par défaut : sans plafond ;
-      variantes : plafond 20 (moteur actuel, `docs/rules.md` §4), 25 (Legendary Edition), 10 à 2
-      joueurs (règle maison). À revoir : moteur, protocole, client (`bid_refusal` dans
-      `client/src/track_view.cpp` refuse au-delà de 20), bots.
-- [ ] **1.0.3 — Toasts animés** : les annonces (vol du Griffon, etc.) et les notifications passent
-      dans un système de toasts avec du mouvement, au lieu de fenêtres à fermer.
+- [x] **1.0.3 — Intégrer la branche Zéphyr** (`sylph-new-rules`, 8a0e566) : fusionnée dans `dev`.
+      Reste : essai à la main dans une vraie partie.
+- [x] **1.0.3 — Variantes et plafond de mise** : pas de plafond par défaut (règle officielle) ;
+      variantes de salon (`docs/rules.md` §8) : plafond 20 / 25 / 10, matériel 1.0.0, Zéphyr en un
+      seul déplacement, Chimère sans remélange, sans ramassage, rivage d'un Polyphème traversable.
+      Reste : essai à la main dans une vraie partie (piste au-delà de 20, Zéphyr en un déplacement).
+- [x] **1.0.3 — Toasts animés** (`client/src/toasts.hpp`) : annonces (vol du Griffon, créature
+      appelée par un adversaire, attaque subie), « À vous » (offrande, tour, combat à trancher),
+      refus du serveur et état de la connexion glissent depuis la droite, s'empilent et s'effacent
+      seuls (survol : en pause ; clic : fermer). Remplacent la fenêtre « Annonce », la fenêtre
+      « Action refusée » et les bandeaux fermables « À vous de parier / de jouer ».
 - [ ] **Gel du client** : un clic droit fait pendant un Alt+Tab fige le client jusqu'au prochain
       Alt+Tab ; au lancement, le bouton « Connecter » ne répond parfois pas (focus de la fenêtre ?).
 - [ ] **Pathfinding autoritaire côté serveur** : aujourd'hui le client recalcule les chemins avec

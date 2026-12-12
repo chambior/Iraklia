@@ -44,6 +44,24 @@ inline std::map<Hex, Path> reachable_in(const Board& board, Hex start, int max_s
     return paths;
 }
 
+// Cases de mer voisines des îles `islands` (rivage d'un Polyphème : on n'y accoste pas et, sauf
+// variante, on ne le traverse pas).
+inline std::set<Hex> sea_shore(const Board& board, const std::set<int>& islands) {
+    static constexpr int kDx[6] = {1, -1, 0, 0, 1, -1}, kDy[6] = {0, 0, 1, -1, 1, -1};
+    std::set<Hex> shore;
+    for (const int id : islands) {
+        const auto isl = board.islands.find(id);
+        if (isl == board.islands.end()) continue;
+        for (const Hex& tile : isl->second.tiles)
+            for (int i = 0; i < 6; ++i) {
+                const Hex n{tile.x + kDx[i], tile.y + kDy[i]};
+                const auto* t = board.tile_at(n);
+                if (t && !t->land) shore.insert(n);
+            }
+    }
+    return shore;
+}
+
 // Îles atteignables par une armée de `from_island` via une chaîne de flottes du joueur.
 inline std::set<int> army_destinations(const Board& board, const std::set<Hex>& own_fleets, int from_island) {
     static constexpr int kDx[6] = {1, -1, 0, 0, 1, -1}, kDy[6] = {0, 0, 1, -1, 1, -1};

@@ -9,8 +9,8 @@ Champs communs : `seq` (1, 2, 3…), `t` (secondes epoch), `room`, `kind`.
 
 | `kind` | Champs en plus |
 |---|---|
-| `start` | `players`, `names` (par siège), `bots` (par siège), `seed`, `events` |
-| `join` | `players`, `seat`, `name`, `token` : un siège pris. **Le jeton est un secret** : le journal doit rester privé |
+| `start` | `players`, `names` (par siège), `bots` (par siège), `seed`, `rules`, `events` |
+| `join` | `players`, `seat`, `name`, `token`, `rules` (celles du salon) : un siège pris. **Le jeton est un secret** : le journal doit rester privé |
 | `connect` / `disconnect` | `seat`, `reconnect` (connexion seulement) : arrivées et départs des joueurs |
 | `invalid` | `seat`, `reason`, `size`, `head` (200 premiers octets en hexadécimal) : message réseau illisible d'un joueur assis |
 | `action` | `player`, `action` (même JSON que sur le réseau), `events` produits |
@@ -25,7 +25,8 @@ La graine et les actions acceptées suffisent, dés compris (`rng` vaut `"pcg32"
 C++ ; les journaux plus anciens, sans ce champ, viennent du moteur Python et ne se rejouent plus) :
 
 ```python
-game = core.new_game(load_board(start["players"]), start["seed"])
+rules = start.get("rules") or first_join.get("rules") or {"version": "1.0.2"}  # journaux d'avant la 1.0.3
+game = core.new_game(load_board(start["players"]), start["seed"], json.dumps(rules))
 for e in entries:
     if e["kind"] == "action":
         game.apply(json.dumps(e["action"]))

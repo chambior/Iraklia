@@ -43,18 +43,35 @@ struct Island {
     std::array<Hex, kMaxSlots> tiles{};
 };
 
-/// Matériel limité de la boîte (cartes communes à tous les joueurs) ; 0 : pas de limite.
-struct Material {
+/// Règles d'une partie : matériel de la boîte et variantes (docs/rules.md §8). Par défaut, les règles
+/// officielles ; JSON : `rules_to_json` / `rules_from_json` (json_io.hpp).
+struct Rules {
+    // Matériel limité (cartes communes à tous les joueurs) ; 0 : pas de limite.
     std::uint8_t priests = 18;       // édition de l'auteur : 18 cartes Prêtre
     std::uint8_t philosophers = 17;  // et 17 cartes Philosophe
-    friend bool operator==(const Material&, const Material&) = default;
+    std::uint8_t bid_cap = 0;        // offrande maximale ; 0 : pas de plafond (règle officielle)
+    bool chimera_reshuffle = true;   // la Chimère remélange pioche et défausse après usage
+    bool fleet_pickup = true;        // en route, une flotte peut ramasser des flottes amies
+    bool zephyr_jump = false;        // Zéphyr : un seul déplacement d'une flotte, jusqu'à 10 cases
+    // Aucune flotte ne traverse le rivage d'un Polyphème (Legendary Edition ; le livret de base dit
+    // seulement qu'aucune flotte n'y accoste). Variante (false) : on le traverse sans s'y arrêter.
+    bool polyphemus_blocks_passage = true;
+    // Correction de règle (pas une variante : réglée par la version des règles, pour rejouer les
+    // anciennes parties à l'identique).
+    bool figurines_until_first_turn = true;  // figurine d'île retirée au 1er tour du propriétaire au cycle suivant
+    friend bool operator==(const Rules&, const Rules&) = default;
 };
-/// Règles de la version 1.0.0 (traces de tests sans version) : 16 Prêtres, Philosophes sans limite.
-inline constexpr Material kMaterial_1_0_0{16, 0};
+/// Règles de la version 1.0.0 (traces de tests sans version) : 16 Prêtres, Philosophes sans limite,
+/// offrande plafonnée à 20, figurines retirées à chaque tour de leur propriétaire, rivage d'un
+/// Polyphème traversable. Le Zéphyr de ces versions (déplacements de flottes avec ramassage) est relu
+/// en pas d'une case.
+inline constexpr Rules kRules_1_0_0{16, 0, 20, true, true, false, false, false};
+/// Règles des versions 1.0.1 et 1.0.2 (journaux de partie sans règles).
+inline constexpr Rules kRules_1_0_2{18, 17, 20, true, true, false, false, false};
 
 struct Board {
     std::uint8_t players = 0;
-    Material material{};  // pas lu dans la carte : réglé par la partie (édition, variantes, anciennes traces)
+    Rules rules{};  // pas lu dans la carte : réglé par la partie (variantes, anciennes traces)
     std::vector<Hex> sea;               // triées : l'indice est le SeaIndex
     std::bitset<kMaxSea> horns_at_sea;  // cases de mer avec une corne (commerce maritime)
     std::array<Island, kMaxIslands> islands{};  // indexé par identifiant (la case 0 est vide)

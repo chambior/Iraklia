@@ -29,6 +29,9 @@ MAX_NAME = 24
 IDLE_HOURS_WAITING = 24.0
 IDLE_HOURS_STARTED = 72.0
 
+# Règles des journaux d'avant la 1.0.3, qui ne les notent pas : celles des versions 1.0.1 et 1.0.2.
+LEGACY_RULES: dict[str, Any] = {"version": "1.0.2"}
+
 # Enregistreur de partie : reçoit un dict JSON par ligne (voir docs/game-logs.md).
 Recorder = Callable[[dict[str, Any]], None]
 
@@ -50,6 +53,7 @@ class Room:
         players: int,
         seed: int | None = None,
         recorder: Recorder | None = None,
+        rules: dict[str, Any] | None = None,
     ) -> None:
         if not _ROOM_ID.match(room_id):
             raise LobbyError("nom de salon invalide (1 à 32 caractères : lettres, chiffres, - _)")
@@ -57,6 +61,7 @@ class Room:
             raise LobbyError(f"pas de carte pour {players} joueurs")
         self.id = room_id
         self.players = players
+        self.rules = normalize_rules(rules)
         self.seats: list[Seat | None] = [None] * players
         self.game: core.State | None = None
         # La graine suffit à rejouer la partie à l'identique : mêmes dés, même pioche.
@@ -102,7 +107,12 @@ class Room:
                 # Le jeton est écrit dans le journal : il permet de reprendre la partie après un
                 # redémarrage du serveur (voir `restore`). Le journal reste donc privé.
                 self._record(
-                    "join", players=self.players, seat=index + 1, name=name, token=fresh.token
+                    "join",
+                    players=self.players,
+                    rules=self.rules,
+                    seat=index + 1,
+                    name=name,
+                    token=fresh.token,
                 )
                 return index + 1, fresh.token
         raise LobbyError("salon complet")  # pragma: no cover  (défensif)
@@ -116,11 +126,14 @@ class Room:
             raise LobbyError("la partie a déjà commencé")
         if not self.full:
             raise LobbyError("il manque des joueurs")
-        self.game, raw = core.start_game(load_board(self.players), self.seed)
+        self.game, raw = core.start_game(
+            load_board(self.players), self.seed, json.dumps(self.rules)
+        )
         events: list[dict[str, Any]] = json.loads(raw)
         self._record(
             "start",
             players=self.players,
+            rules=self.rules,
             names=self.names(),
             bots=[bool(n and n.startswith("robot")) for n in self.names()],
             seed=self.seed,
@@ -184,11 +197,15 @@ class Room:
             return None
         if start is not None and len({int(e["seat"]) for e in joins}) < players:
             return None  # journal d'avant les jetons : les joueurs n'ont plus de siège à reprendre
-        room = cls(str(entries[0]["room"]), players, seed=seed)
+        # Les règles notées au départ (ou à la première arrivée) ; un journal d'avant la 1.0.3 n'en
+        # a pas : ce sont alors celles de la 1.0.2, pour rejouer la partie à l'identique.
+        noted = start if start is not None else joins[0]
+        rules = noted.get("rules", LEGACY_RULES)
+        room = cls(str(entries[0]["room"]), players, seed=seed, rules=rules)
         for e in joins:
             room.seats[int(e["seat"]) - 1] = Seat(str(e["name"]), str(e["token"]))
         if start is not None:
-            game, raw = core.start_game(load_board(players), room.seed)
+            game, raw = core.start_game(load_board(players), room.seed, json.dumps(room.rules))
             # La mise en place aussi doit se rejouer à l'identique (îles, dieux, créatures tirés).
             if "events" in start and json.loads(raw) != start["events"]:
                 log.warning(
@@ -269,8 +286,9 @@ class Lobby:
             log.info("salons oubliés (terminés ou inactifs) : %d", len(stale))
         return len(stale)
 
-    def room(self, room_id: str, players: int) -> Room:
-        """Le salon existant, ou un nouveau salon de `players` places."""
+    def room(self, room_id: str, players: int, rules: dict[str, Any] | None = None) -> Room:
+        """Le salon existant (ses règles restent les siennes), ou un nouveau salon de `players`
+        places avec ces règles (les règles officielles si aucune n'est donnée)."""
         existing = self.rooms.get(room_id)
         if existing is not None:
             return existing
@@ -279,10 +297,26 @@ class Lobby:
         if len(self.rooms) >= self.MAX_ROOMS:
             raise LobbyError("trop de salons ouverts")
         created = Room(
-            room_id, players, recorder=self._recorder_for(room_id) if self._recorder_for else None
+            room_id,
+            players,
+            recorder=self._recorder_for(room_id) if self._recorder_for else None,
+            rules=rules,
         )
         self.rooms[room_id] = created
         return created
+
+
+def normalize_rules(rules: Any) -> dict[str, Any]:
+    """Règles complètes, vérifiées par le cœur (champs manquants : règles officielles)."""
+    if rules is None:
+        rules = {}
+    if not isinstance(rules, dict):
+        raise LobbyError("règles invalides : objet attendu")
+    try:
+        complete: dict[str, Any] = json.loads(core.rules(json.dumps(rules)))
+    except (TypeError, ValueError) as exc:
+        raise LobbyError(f"règles invalides : {exc}") from exc
+    return complete
 
 
 def _timestamp(entry: dict[str, Any]) -> float:

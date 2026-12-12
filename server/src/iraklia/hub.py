@@ -103,20 +103,24 @@ class Hub:
     def _join(self, conn: Hashable, msg: Join) -> list[Outgoing]:
         if conn in self._sessions:
             raise LobbyError("déjà dans un salon")
-        room = self.lobby.room(msg.room, msg.players)
+        room = self.lobby.room(msg.room, msg.players, msg.rules)
         seat, token = room.join(msg.name, msg.token)
         for other in [c for c, s in self._sessions.items() if s.room is room and s.seat == seat]:
             del self._sessions[other]  # une seule connexion par siège : la plus récente
         self._sessions[conn] = _Session(room, seat)
         room.note("connect", seat=seat, reconnect=msg.token is not None)
-        out = [Outgoing(conn, Joined(room.id, seat, token, tuple(room.names()), room.started))]
+        out = [
+            Outgoing(
+                conn, Joined(room.id, seat, token, tuple(room.names()), room.started, room.rules)
+            )
+        ]
         if msg.token is not None and room.started:
             out.append(Outgoing(conn, self._update(room, seat, [])))
             return out
         events: list[dict[str, object]] = []
         if room.full and not room.started:
             events = room.start()
-        lobby = LobbyMessage(room.id, tuple(room.names()), room.started)
+        lobby = LobbyMessage(room.id, tuple(room.names()), room.started, room.rules)
         out += [Outgoing(c, lobby) for c in self._members(room) if c != conn]
         if room.started:
             out += self._broadcast(room, events)

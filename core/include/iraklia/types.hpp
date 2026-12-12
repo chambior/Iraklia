@@ -42,7 +42,7 @@ enum class Phase : std::uint8_t { offerings, actions, finished };
 /// Ce que recrute un dieu (événement `Recruited`).
 enum class Unit : std::uint8_t { fleet, troop, priest, philosopher };
 
-inline constexpr std::size_t kMaxBid = 20;  // plateau d'origine : cases 1 à 10 + « +10 »
+inline constexpr std::size_t kMaxBid = 255;  // limite technique (octet) ; le plafond de jeu est dans Rules
 inline constexpr std::uint16_t kStartingGold = 5;
 
 // --- noms (protocole et traces) ------------------------------------------------------------

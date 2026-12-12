@@ -47,7 +47,9 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
 - Sphinx : les listes de pions à revendre sont limitées à 8 flottes et 8 troupes (le maximum en
   jeu) ; Python accepterait des listes plus longues mais elles seraient refusées de toute façon.
 - Zéphyr (Sylphe) restera fidèle aux règles de Poséidon (ramassage et dépôt en route) : sa charge
-  utile est la plus grosse, d'où les 64 octets par action.
+  utile est la plus grosse, d'où les 64 octets par action. *Remplacé depuis : le Zéphyr est une suite
+  de 10 pas d'une case au plus (`SylphMove`), voir `docs/rules.md` §7 ; les traces figées dans l'ancien
+  format sont relues et récrites en pas, et seul l'état obtenu y est comparé.*
 
 **Jalons**
 

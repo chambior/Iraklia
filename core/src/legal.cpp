@@ -108,7 +108,8 @@ private:
     void bids() {
         const PlayerState& me = state_.player(player_);
         try_push(PlaceBid{player_, God::apollo, 0});
-        const unsigned most = std::min<unsigned>(kMaxBid, unsigned{me.gold} + me.priests);
+        const unsigned cap = board_.rules.bid_cap != 0 ? board_.rules.bid_cap : kMaxBid;
+        const unsigned most = std::min<unsigned>(cap, unsigned{me.gold} + me.priests);
         for (const God god : state_.gods_visible) {
             const Bid& taken = state_.bids[static_cast<std::size_t>(god)];
             const unsigned first = taken.player != 0 ? taken.amount + 1U : 1U;
@@ -185,7 +186,8 @@ private:
 
     void reach(SeaIndex start, unsigned max_steps, Reach& r) const {
         std::uint64_t seen = bit(start);
-        const std::uint64_t wall = state_.kraken == kNoSea ? 0 : bit(state_.kraken);
+        std::uint64_t wall = state_.kraken == kNoSea ? 0 : bit(state_.kraken);
+        if (board_.rules.polyphemus_blocks_passage) wall |= forbidden_seas(board_, state_);  // pas de passage
         r.depth[start] = 0;
         r.queue[0] = start;
         std::size_t head = 0, tail = 1;
@@ -212,7 +214,7 @@ private:
             reach(origin, max_steps, r);
             const std::uint8_t fleets = state_.fleets[origin].count();
             for (std::size_t i = 1; i <= r.reached; ++i) {
-                std::array<SeaIndex, kSylphCells> path{};
+                std::array<SeaIndex, kSylphMoves> path{};
                 const std::size_t length = r.depth[r.queue[i]];
                 SeaIndex cell = r.queue[i];
                 for (std::size_t k = length; k > 0; --k, cell = r.parent[cell]) path[k - 1] = cell;
@@ -373,13 +375,20 @@ private:
                     if (other != player_) out(DryadEffect{other});
                 }
                 break;
-            case Creature::sylph:
-                fleet_moves(static_cast<unsigned>(kSylphCells),
+            case Creature::sylph:  // un seul groupe, mené case par case le long d'un plus court chemin
+                fleet_moves(static_cast<unsigned>(kSylphMoves),
                             [&](SeaIndex origin, std::uint8_t count, std::span<const SeaIndex> path) {
-                                if (count > 15) return;  // la charge compactée ne tient que 4 bits
                                 SylphEffect sylph;
-                                sylph.legs.push_back(SylphLeg::pack(origin, count, static_cast<std::uint8_t>(path.size())));
-                                for (const SeaIndex cell : path) sylph.steps.push_back(SylphStep::pack(cell, 0, 0));
+                                if (board_.rules.zephyr_jump) {  // variante : un seul déplacement
+                                    sylph.moves.push_back(SylphMove{origin, path.back(), count});
+                                    out(sylph);
+                                    return;
+                                }
+                                SeaIndex from = origin;
+                                for (const SeaIndex cell : path) {
+                                    sylph.moves.push_back(SylphMove{from, cell, count});
+                                    from = cell;
+                                }
                                 out(sylph);
                             });
                 break;

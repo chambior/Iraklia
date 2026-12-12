@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <concepts>
 #include <optional>
 #include <span>
@@ -110,7 +111,7 @@ void close_offerings(State& state, S& sink) {
 }
 
 template <EventSink S>
-ErrorCode place_bid(State& state, const PlaceBid& a, S& sink) {
+ErrorCode place_bid(const Board& board, State& state, const PlaceBid& a, S& sink) {
     if (state.phase != Phase::offerings) return ErrorCode::not_offerings_phase;
     const bool apollo = a.god == God::apollo;
     if (!apollo && !state.gods_visible.contains(a.god)) return ErrorCode::god_unavailable;
@@ -130,7 +131,7 @@ ErrorCode place_bid(State& state, const PlaceBid& a, S& sink) {
         if (a.amount != 0) return ErrorCode::apollo_is_free;
     } else {
         if (a.amount < 1) return ErrorCode::bid_too_small;
-        if (a.amount > kMaxBid) return ErrorCode::bid_too_large;
+        if (board.rules.bid_cap != 0 && a.amount > board.rules.bid_cap) return ErrorCode::bid_too_large;
         knocked = state.bids[god_index(a.god)];
         if (knocked.player != 0 && a.amount <= knocked.amount) return ErrorCode::bid_not_raised;
         // Toutes les offrandes du joueur doivent rester payables (une seule, sauf à 2 joueurs).
@@ -459,7 +460,7 @@ ErrorCode recruit_priests(const Board& board, State& state, const RecruitPriests
     if (!cost) return ErrorCode::bad_unit_count;
     unsigned taken = 0;
     for (PlayerId id = 1; id <= state.player_count; ++id) taken += state.player(id).priests;
-    if (const unsigned pool = board.material.priests; pool != 0 && taken + a.count > pool) {
+    if (const unsigned pool = board.rules.priests; pool != 0 && taken + a.count > pool) {
         return ErrorCode::priest_pool_empty;
     }
     if (*cost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
@@ -574,7 +575,7 @@ ErrorCode recruit_philosophers(const Board& board, State& state, const RecruitPh
     if (!cost) return ErrorCode::bad_unit_count;
     unsigned held = 0;  // cartes chez les joueurs ; les autres (défaussées ou jamais prises) sont à la pioche
     for (PlayerId id = 1; id <= state.player_count; ++id) held += state.player(id).philosophers;
-    if (const unsigned pool = board.material.philosophers; pool != 0 && held + a.count > pool) {
+    if (const unsigned pool = board.rules.philosophers; pool != 0 && held + a.count > pool) {
         return ErrorCode::philosopher_pool_empty;
     }
     const unsigned total = state.player(a.player).philosophers + a.count;
@@ -647,12 +648,12 @@ void add_fleets(std::array<UnitStack, kMaxSea>& fleets, SeaIndex cell, PlayerId 
 /// Résultat d'un déplacement de groupe, calculé sur une copie : l'état n'est touché que si tout est valide.
 struct GroupMove {
     std::array<UnitStack, kMaxSea> fleets{};
-    SmallVec<SeaIndex, kSylphCells> path{};
+    decltype(FleetsMoved::path) path{};
     Battle battle{};  // combat ouvert par l'arrivée du groupe, s'il y en a un
 };
 
-/// Déplace `count` flottes de `origin` le long de `steps` (au plus 3 cases pour Poséidon, davantage pour
-/// Sylphe : la limite est vérifiée par l'appelant), en ramassant et en laissant des flottes en route.
+/// Déplace `count` flottes de `origin` le long de `steps` (au plus 3 cases pour Poséidon : la limite est
+/// vérifiée par l'appelant), en ramassant et en laissant des flottes en route.
 ErrorCode group_move(const Board& board, const State& state, PlayerId player, SeaIndex origin, std::uint8_t count,
                      std::span<const FleetStep> steps, GroupMove& out) {
     if (steps.empty()) return ErrorCode::bad_step_count;
@@ -672,6 +673,9 @@ ErrorCode group_move(const Board& board, const State& state, PlayerId player, Se
         if (step.to >= board.sea.size()) return ErrorCode::not_a_sea;
         if (((board.sea_near[position] >> step.to) & 1U) == 0) return ErrorCode::not_adjacent;
         if (step.to == state.kraken) return ErrorCode::forbidden_sea;
+        if (board.rules.polyphemus_blocks_passage && ((forbidden >> step.to) & 1U) != 0) {
+            return ErrorCode::forbidden_sea;  // pas même en passant
+        }
         out.path.push_back(step.to);
         position = step.to;
         const UnitStack occupant = out.fleets[position];
@@ -683,6 +687,7 @@ ErrorCode group_move(const Board& board, const State& state, PlayerId player, Se
             break;
         }
         if (step.pickup != 0) {
+            if (!board.rules.fleet_pickup) return ErrorCode::pickup_disabled;
             if (occupant.empty() || occupant.count() < step.pickup) return ErrorCode::nothing_to_pick_up;
             remove_fleets(out.fleets, position, step.pickup);
             group = static_cast<std::uint8_t>(group + step.pickup);
@@ -1126,32 +1131,107 @@ ErrorCode kraken(const Board& board, State& state, PlayerId player, const Kraken
     return ErrorCode::ok;
 }
 
-/// Sylphe : plusieurs déplacements de flottes, sans PO. Un combat ne peut venir qu'à la fin du dernier.
+/// Sylphe : jusqu'à 10 déplacements d'une case, sans PO, appliqués dans l'ordre sur une copie. Les
+/// navires n'entrent pas sur le rivage d'un Polyphème (anciennes règles : ils le traversent sans y
+/// rester) ; un combat ne peut venir que du dernier déplacement.
+/// Variante (Rules::zephyr_jump) : un seul déplacement, `count` navires d'une case vers une case à au
+/// plus 10 cases, sans ramassage ni dépôt. Le chemin, un plus court par recherche en largeur, évite le
+/// Kraken et ne traverse pas de flotte adverse (l'arrivée sur une flotte adverse ouvre un combat) ni,
+/// sauf anciennes règles, le rivage d'un Polyphème.
+template <EventSink S>
+ErrorCode sylph_jump(const Board& board, State& state, PlayerId player, const SylphEffect& e, S& sink) {
+    if (e.moves.size() != 1) return ErrorCode::bad_step_count;
+    const SylphMove move = e.moves[0];
+    if (move.from >= board.sea.size() || move.to >= board.sea.size()) return ErrorCode::not_a_sea;
+    const UnitStack here = state.fleets[move.from];
+    if (here.empty() || here.owner() != player) return ErrorCode::no_fleet_here;
+    if (move.count < 1 || move.count > here.count()) return ErrorCode::not_enough_units;
+    if (move.to == move.from) return ErrorCode::bad_step_count;
+    if (move.to == state.kraken) return ErrorCode::forbidden_sea;
+    const UnitStack occupant = state.fleets[move.to];
+    const bool battle = !occupant.empty() && occupant.owner() != player;
+    const std::uint64_t forbidden = forbidden_seas(board, state);
+    if (((forbidden >> move.to) & 1U) != 0 && (!battle || board.rules.polyphemus_blocks_passage)) {
+        return ErrorCode::forbidden_sea;
+    }
+    const std::uint64_t wall = board.rules.polyphemus_blocks_passage ? forbidden : 0;
+
+    std::array<SeaIndex, kMaxSea> parent{};
+    std::array<std::uint8_t, kMaxSea> depth{};
+    std::array<SeaIndex, kMaxSea> queue{};
+    std::uint64_t seen = std::uint64_t{1} << move.from;
+    std::size_t head = 0, tail = 0;
+    queue[tail++] = move.from;
+    while (head < tail && ((seen >> move.to) & 1U) == 0) {
+        const SeaIndex cur = queue[head++];
+        if (depth[cur] >= kSylphMoves) continue;
+        const UnitStack there = state.fleets[cur];
+        if (cur != move.from && !there.empty() && there.owner() != player) continue;  // on n'y passe pas
+        for (const SeaIndex next : board.sea_adj[cur]) {
+            if (next == kNoSea || next == state.kraken || (((seen | wall) >> next) & 1U) != 0) continue;
+            seen |= std::uint64_t{1} << next;
+            parent[next] = cur;
+            depth[next] = static_cast<std::uint8_t>(depth[cur] + 1);
+            queue[tail++] = next;
+        }
+    }
+    if (((seen >> move.to) & 1U) == 0) return ErrorCode::out_of_reach;
+
+    FleetsMoved moved{player, move.from, {}};
+    std::array<SeaIndex, kSylphMoves> path{};
+    const std::size_t length = depth[move.to];
+    SeaIndex cell = move.to;
+    for (std::size_t k = length; k > 0; --k, cell = parent[cell]) path[k - 1] = cell;
+    for (std::size_t k = 0; k < length; ++k) moved.path.push_back(path[k]);
+
+    remove_fleets(state.fleets, move.from, move.count);
+    if (!battle) add_fleets(state.fleets, move.to, player, move.count);
+    emit(sink, moved);
+    if (battle) {
+        state.battle = Battle{BattleKind::sea, move.to, player, move.count, occupant.owner(), 0};
+        emit(sink, BattleStarted{BattleKind::sea, move.to, player, move.count, occupant.owner()});
+    }
+    return ErrorCode::ok;
+}
+
 template <EventSink S>
 ErrorCode sylph(const Board& board, State& state, PlayerId player, const SylphEffect& e, S& sink) {
-    if (e.legs.empty()) return ErrorCode::bad_step_count;
-    std::size_t first = 0;
-    for (std::size_t index = 0; index < e.legs.size(); ++index) {
-        const SylphLeg leg = e.legs[index];
-        std::array<FleetStep, kSylphCells> steps{};
-        for (std::size_t i = 0; i < leg.length(); ++i) {
-            const SylphStep step = e.steps[first + i];
-            steps[i] = FleetStep{step.to, step.pickup(), step.drop()};
+    if (board.rules.zephyr_jump) return sylph_jump(board, state, player, e, sink);
+    if (e.moves.empty()) return ErrorCode::bad_step_count;
+    const std::uint64_t forbidden = forbidden_seas(board, state);
+    std::array<UnitStack, kMaxSea> fleets = state.fleets;
+    std::uint64_t visited = 0;  // cases où nos navires sont arrivés
+    Battle battle{};
+    for (std::size_t index = 0; index < e.moves.size(); ++index) {
+        const SylphMove move = e.moves[index];
+        if (move.from >= board.sea.size() || move.to >= board.sea.size()) return ErrorCode::not_a_sea;
+        const UnitStack here = fleets[move.from];
+        if (here.empty() || here.owner() != player) return ErrorCode::no_fleet_here;
+        if (move.count < 1 || move.count > here.count()) return ErrorCode::not_enough_units;
+        if (((board.sea_near[move.from] >> move.to) & 1U) == 0) return ErrorCode::not_adjacent;
+        if (move.to == state.kraken) return ErrorCode::forbidden_sea;
+        if (board.rules.polyphemus_blocks_passage && ((forbidden >> move.to) & 1U) != 0) {
+            return ErrorCode::forbidden_sea;  // pas même en passant
         }
-        first += leg.length();
-        GroupMove move;
-        if (const ErrorCode error = group_move(board, state, player, leg.origin, leg.count(),
-                                               std::span<const FleetStep>(steps.data(), leg.length()), move);
-            error != ErrorCode::ok) {
-            return error;
+        remove_fleets(fleets, move.from, move.count);
+        const UnitStack occupant = fleets[move.to];
+        if (!occupant.empty() && occupant.owner() != player) {
+            if (index + 1 != e.moves.size()) return ErrorCode::sylph_battle_not_last;
+            battle = Battle{BattleKind::sea, move.to, player, move.count, occupant.owner(), 0};
+        } else {
+            add_fleets(fleets, move.to, player, move.count);
+            visited |= std::uint64_t{1} << move.to;
         }
-        state.fleets = move.fleets;
-        emit(sink, FleetsMoved{player, leg.origin, move.path});
-        if (move.battle.kind != BattleKind::none) {
-            state.battle = move.battle;
-            emit(sink, BattleStarted{BattleKind::sea, move.battle.where, player, move.battle.attackers, move.battle.defender});
-            if (index + 1 != e.legs.size()) return ErrorCode::sylph_battle_not_last;
-        }
+    }
+    for (std::uint64_t cells = visited & forbidden; cells != 0; cells &= cells - 1) {
+        const auto cell = static_cast<SeaIndex>(std::countr_zero(cells));
+        if (!fleets[cell].empty() && fleets[cell].owner() == player) return ErrorCode::forbidden_sea;
+    }
+    state.fleets = fleets;
+    for (const SylphMove& move : e.moves) emit(sink, FleetsMoved{player, move.from, {move.to}});
+    if (battle.kind != BattleKind::none) {
+        state.battle = battle;
+        emit(sink, BattleStarted{BattleKind::sea, battle.where, player, battle.attackers, battle.defender});
     }
     return ErrorCode::ok;
 }
@@ -1174,6 +1254,11 @@ ErrorCode chimera(const Board& board, State& state, PlayerId player, const Chime
     }
     // la carte copiée revient dans la défausse (sauf si sa figurine reste en jeu), puis tout est remélangé
     const bool on_board = std::ranges::any_of(state.figurines, [&](const Figurine& f) { return f.creature == e.pick; });
+    if (!board.rules.chimera_reshuffle) {  // variante : carte copiée et Chimère retournent à la défausse
+        if (!state.creature_discard.contains(e.pick) && !on_board) state.creature_discard.push_back(e.pick);
+        state.creature_discard.push_back(Creature::chimera);
+        return ErrorCode::ok;
+    }
     SmallVec<Creature, kCreatureCount> pool = state.creature_draw;
     for (const Creature card : state.creature_discard) pool.push_back(card);
     if (!state.creature_discard.contains(e.pick) && !on_board) pool.push_back(e.pick);
@@ -1450,7 +1535,16 @@ ErrorCode end_turn(const Board& board, State& state, const EndTurn& a, Rng& rng,
     if (state.action_cursor == state.action_order.size()) {
         end_cycle(board, state, rng, sink);
     } else {
-        release_figurines(state, state.action_order[state.action_cursor].player);
+        // Les figurines d'île partent au premier tour de leur propriétaire dans le cycle : à 2 joueurs,
+        // son second tour ne les retire pas (aide de jeu officielle ; règles 1.0.2 et avant : à chaque tour).
+        const PlayerId next = state.action_order[state.action_cursor].player;
+        bool first_turn = true;
+        if (board.rules.figurines_until_first_turn) {
+            for (std::size_t i = 0; i < state.action_cursor; ++i) {
+                if (state.action_order[i].player == next) first_turn = false;
+            }
+        }
+        if (first_turn) release_figurines(state, next);
     }
     return ErrorCode::ok;
 }
@@ -1458,7 +1552,7 @@ ErrorCode end_turn(const Board& board, State& state, const EndTurn& a, Rng& rng,
 template <EventSink S>
 ErrorCode dispatch(const Board& board, State& state, const Action& action, Rng& rng, S& sink) {
     switch (action.kind()) {
-        case ActionKind::place_bid: return place_bid(state, action.get<PlaceBid>(), sink);
+        case ActionKind::place_bid: return place_bid(board, state, action.get<PlaceBid>(), sink);
         case ActionKind::end_turn: return end_turn(board, state, action.get<EndTurn>(), rng, sink);
         case ActionKind::recruit_fleets: return recruit_fleets(board, state, action.get<RecruitFleets>(), rng, sink);
         case ActionKind::recruit_troops: return recruit_troops(state, action.get<RecruitTroops>(), sink);

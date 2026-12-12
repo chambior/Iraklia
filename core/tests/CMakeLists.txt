@@ -13,6 +13,7 @@ add_executable(core_tests
     test_moves.cpp
     test_cycle.cpp
     test_offerings.cpp
+    test_rules.cpp
     test_trace.cpp)
 target_link_libraries(core_tests PRIVATE iraklia_rules nlohmann_json::nlohmann_json Catch2::Catch2WithMain)
 target_compile_definitions(core_tests PRIVATE
