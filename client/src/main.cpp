@@ -4,6 +4,7 @@
 #include <iraklia/prices.hpp>
 #include "creature_info.hpp"
 #include "game_view.hpp"
+#include "hover_info.hpp"
 #include "net.hpp"
 #include "pathfinding.hpp"
 #include "toasts.hpp"
@@ -324,6 +325,13 @@ int main(int argc, char** argv) {
 
     int seat = 0;
     iraklia::protocol::Seats seats;
+    bool spot_last_frame = false;
+    // Pseudo d'un joueur (place libre : son numéro et sa couleur).
+    auto pseudo = [&](int pl) -> std::string {
+        const auto i = static_cast<std::size_t>(pl);
+        if (pl >= 1 && i <= seats.size() && seats[i - 1]) return *seats[i - 1];
+        return "joueur " + std::to_string(pl) + " (" + player_name(pl) + ")";
+    };  // une infobulle de zone (pastille, icône) était affichée à l'image précédente
     bool in_room = false, started = false, connexion_closed = false;
     std::string session_token;
     std::vector<std::string> log;
@@ -1995,7 +2003,7 @@ int main(int argc, char** argv) {
             track_hover = iraklia::track_hit(*view, track_area(), mouse);
             creature_hover = iraklia::creature_hit(track_area(), mouse);
         }
-        if (view && creature_hover && creature_hover->kind == iraklia::CreatureHit::Kind::Slot &&
+        if (view && !spot_last_frame && creature_hover && creature_hover->kind == iraklia::CreatureHit::Kind::Slot &&
             static_cast<std::size_t>(creature_hover->slot) < view->creature_track.size() &&
             view->creature_track[static_cast<std::size_t>(creature_hover->slot)]) {
             const auto& id = *view->creature_track[static_cast<std::size_t>(creature_hover->slot)];
@@ -2029,12 +2037,12 @@ int main(int argc, char** argv) {
             else ImGui::TextUnformatted("Mer");
             if (view) {
                 if (const auto f = view->fleets.find(*hovered); f != view->fleets.end())
-                    ImGui::Text("%d flotte(s) du joueur %d", f->second.second, f->second.first);
+                    ImGui::TextColored(imcolor(f->second.first), "%d flotte(s) de %s", f->second.second, pseudo(f->second.first).c_str());
                 if (t && t->land) {
                     if (const auto o = view->island_owner.find(t->island); o != view->island_owner.end() && o->second)
-                        ImGui::TextColored(imcolor(o->second), "Propriétaire : joueur %d%s", o->second, o->second == seat ? " (vous)" : "");
+                        ImGui::TextColored(imcolor(o->second), "Propriétaire : %s%s", pseudo(o->second).c_str(), o->second == seat ? " (vous)" : "");
                     if (const auto tr = view->troops.find(t->island); tr != view->troops.end())
-                        ImGui::Text("%d troupe(s) du joueur %d", tr->second.second, tr->second.first);
+                        ImGui::TextColored(imcolor(tr->second.first), "%d troupe(s) de %s", tr->second.second, pseudo(tr->second.first).c_str());
                     // Bâtiments de l'île, un emplacement par case ; celui de la case survolée est marqué d'une flèche.
                     if (const auto bs = view->buildings.find(t->island); bs != view->buildings.end()) {
                         static const std::map<std::string, const char*> kNames = {{"port", "Port"}, {"fortress", "Forteresse"}, {"temple", "Temple"},
@@ -2059,6 +2067,7 @@ int main(int argc, char** argv) {
         }
 
         window.clear(sf::Color(18, 52, 86));  // mer
+        iraklia::hover_spots().clear();
         if (board) {
             if (view) iraklia::draw_game(window, *board, *view, layout, have_font ? &font : nullptr, sel_hex);
             else iraklia::draw_board(window, *board, layout, hovered);
@@ -2579,6 +2588,26 @@ int main(int argc, char** argv) {
             }
             const int need = view->players.size() == 2 ? 3 : 2;
             centered(have_font ? font : tf, std::to_string(need) + " Métropoles à la fin d'un cycle  ·  à égalité, le plus de PO", 15, sf::Color(170, 160, 142), 62.f);
+        }
+        // Infobulles des zones enregistrées au dessin : pastille de joueur (son pseudo), icône (la règle).
+        {
+            std::optional<iraklia::HoverSpot> spot;
+            if (!ImGui::GetIO().WantCaptureMouse) spot = iraklia::hover_spots().at(sf::Vector2f(sf::Mouse::getPosition(window)));
+            if (spot) {
+                ImGui::BeginTooltip();
+                if (spot->player > 0) {
+                    const auto i = static_cast<std::size_t>(spot->player);
+                    const std::string name = i <= seats.size() && seats[i - 1] ? *seats[i - 1] : std::string("place libre");
+                    ImGui::TextColored(imcolor(spot->player), "%s", name.c_str());
+                    ImGui::TextDisabled("joueur %d (%s)%s", spot->player, player_name(spot->player), spot->player == seat ? " - vous" : "");
+                } else {
+                    ImGui::PushTextWrapPos(460.f);
+                    ImGui::TextUnformatted(spot->text.c_str());
+                    ImGui::PopTextWrapPos();
+                }
+                ImGui::EndTooltip();
+            }
+            spot_last_frame = spot.has_value();
         }
         ImGui::SFML::Render(window);
         if (ui_shot_arg && view) {

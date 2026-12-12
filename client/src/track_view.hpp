@@ -66,6 +66,11 @@ inline int bid_amount(int n, int tens) { return 10 * tens + n; }
 // le marqueur « +10 x dizaines » sur la case « +10 ».
 inline int bid_tens(int amount) { return amount > 0 ? (amount - 1) / 10 : 0; }
 
+// Réductions de Temple qui restent à `player` (docs/rules.md §5, Temple) : ses Temples et Métropoles,
+// moins celles déjà utilisées (ce cycle en 1.0.4 : players[].temples_used ; ce tour avant, quand il agit).
+// `owned` reçoit le nombre de Temples (Métropoles comprises).
+int temple_discounts_left(const GameView& view, int player, int* owned = nullptr);
+
 // Pièces et pions restants en réserve (hors plateau) : utilisé par l'affichage et testé.
 struct Reserve { int fleets = 0; int troops = 0; };
 Reserve reserve_of(const GameView& view, int player);

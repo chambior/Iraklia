@@ -2,6 +2,9 @@
 
 #include "board_view.hpp"
 #include "creature_info.hpp"
+#include "hover_info.hpp"
+
+#include <iraklia/prices.hpp>
 
 #include <algorithm>
 #include <array>
@@ -24,6 +27,8 @@ struct Geo {
     float card_w = 0, piles_x = 0, cards_x = 0, order_x = 0;  // l'ordre du tour est une colonne à gauche des cartes
     float rows_y = 0, row_h = 0;             // première ligne de dieu et hauteur d'une ligne
     float cell_x0 = 0, cell_w = 0;           // première case numérotée, largeur d'une case
+    float cell_r = 0, cell_dy = 0;           // rayon d'une case, centre des cases sous le haut de la ligne
+    float hint_dy = 0, hint_h = 0;           // aides du dieu : sous les cases, jusqu'au bas de la ligne
     float portrait_x = 0;                    // bord droit du portrait du dieu
     float art_w = 0;                         // largeur de la zone du portrait
     float reserve_y = 0;                     // haut de la zone de réserve
@@ -41,13 +46,19 @@ Geo geometry(sf::FloatRect a) {
     g.card_w = (g.piles_x - 8.f - g.cards_x - 12.f) / 3.f;
     g.order_y = g.cards_y;
     g.rows_y = g.cards_y + g.card_h + 10.f;  // les créatures, puis l'ordre du tour, puis les dieux
-    g.row_h = std::min(150.f, (g.reserve_y - 8.f - 24.f - g.rows_y) / 5.f);
-    // Apollon : une ligne comme les dieux, sous les quatre autres.
-    g.apollo = {{a.position.x + 8.f, g.rows_y + 4.f * g.row_h + 2.f}, {a.size.x - 16.f, g.row_h - 4.f}};
+    // Apollon : une ligne plus basse que les dieux (pas d'aides dessous), sous les quatre autres.
+    constexpr float kApolloShare = 0.62f;
+    g.row_h = std::min(160.f, (g.reserve_y - 8.f - 24.f - g.rows_y) / (4.f + kApolloShare));
+    g.apollo = {{a.position.x + 8.f, g.rows_y + 4.f * g.row_h + 2.f}, {a.size.x - 16.f, g.row_h * kApolloShare - 4.f}};
     g.art_w = 0.22f * (a.size.x - 2 * pad);  // zone du portrait, à gauche ; les cases commencent après
     g.portrait_x = a.position.x + pad + g.art_w;
     g.cell_x0 = a.position.x + pad + g.art_w + 4.f;
     g.cell_w = (a.size.x - 2 * pad - g.art_w - 4.f) / (kTrackLevels + 1);  // 10 cases + « +10 »
+    // Les cases d'offrande en haut de la ligne, les aides du dieu (prix, bâtiment, pouvoir) dessous.
+    g.cell_r = std::min(g.cell_w * 0.373f, g.row_h * 0.15f);
+    g.cell_dy = 5.f + g.cell_r + 3.f;
+    g.hint_dy = g.cell_dy + g.cell_r + 5.f;
+    g.hint_h = std::max(0.f, g.row_h - g.hint_dy - 7.f);
     return g;
 }
 
@@ -55,7 +66,7 @@ Geo geometry(sf::FloatRect a) {
 
 sf::FloatRect gods_area(sf::FloatRect area) {
     const Geo g = geometry(area);
-    return {{area.position.x + 8.f, g.rows_y}, {area.size.x - 16.f, 5.f * g.row_h}};
+    return {{area.position.x + 8.f, g.rows_y}, {area.size.x - 16.f, g.apollo.position.y + g.apollo.size.y + 2.f - g.rows_y}};
 }
 
 namespace {
@@ -228,7 +239,7 @@ void rect(sf::RenderTarget& t, sf::FloatRect r, sf::Color fill, sf::Color line =
 // Centre de la case `col` (1..10 numérotées, 11 = « +10 ») de la ligne du dieu `god_index`.
 sf::Vector2f cell_center(const Geo& g, int god_index, int col) {
     return {g.cell_x0 + (static_cast<float>(col) - 0.5f) * g.cell_w,
-            g.rows_y + (static_cast<float>(god_index) + 0.5f) * g.row_h};
+            g.rows_y + static_cast<float>(god_index) * g.row_h + g.cell_dy};
 }
 
 // Les dieux dans l'ordre du tirage de ce cycle (celui de la piste des dieux), puis ceux qui ne
@@ -255,6 +266,20 @@ Reserve reserve_of(const GameView& view, int player) {
     for (const auto& [pos, f] : view.fleets) if (f.first == player) fleets += f.second;
     for (const auto& [isl, t] : view.troops) if (t.first == player) troops += t.second;
     return {std::max(0, kMaxFleets - fleets), std::max(0, kMaxTroops - troops)};
+}
+
+int temple_discounts_left(const GameView& view, int player, int* owned) {
+    int temples = 0;
+    for (const auto& [island, slots] : view.buildings) {
+        const auto o = view.island_owner.find(island);
+        if (o == view.island_owner.end() || o->second != player) continue;
+        for (const auto& b : slots) temples += b && (*b == "temple" || *b == "metropolis") ? 1 : 0;
+    }
+    if (owned) *owned = temples;
+    const auto me = view.player(player);
+    int used = me ? me->temples_used : 0;
+    if (view.actor() == player) used = std::max(used, view.turn_temple_used);
+    return std::max(0, temples - used);
 }
 
 void set_art_dir(const std::string& dir) { g_art_dir = dir; }
@@ -317,13 +342,165 @@ sf::Color god_back(const std::string& god, sf::Color base) {
 }
 
 int apollo_slots(const GameView& v) { return std::max<int>(4, static_cast<int>(v.apollo_order.size())); }
-float apollo_radius(const Geo& g) { return std::min(g.cell_w, g.row_h) * 0.373f; }
+float apollo_radius(const Geo& g) { return std::min(g.cell_w, g.apollo.size.y) * 0.373f; }
 sf::Vector2f apollo_center(const Geo& g, const GameView& v, int i) {
     const float sw = g.cell_w * 11.f / static_cast<float>(std::max(apollo_slots(v), 6));
     const float left = g.cell_x0 + (g.cell_w * 11.f - sw * static_cast<float>(apollo_slots(v))) / 2.f;  // centré dans la zone des cases
     return {left + (static_cast<float>(i) + 0.5f) * sw, g.apollo.position.y + g.apollo.size.y / 2.f + 4.f};
 }
 }  // namespace
+
+// --- Aides de jeu sous les cases d'un dieu : prix des recrues, bâtiment, pouvoir ----------------
+
+const sf::Color kPurple(160, 90, 230);  // ce que paient les Prêtres (offrandes) et les Temples (créatures)
+const char* const kPriestHelp = "Prêtres (Zeus) : chacun réduit de 1 PO vos offrandes, à chaque cycle.\nUne offrande coûte toujours au moins 1 PO.\nSur la piste, les cases en violet sont celles que vos Prêtres paient.";
+const char* const kPhilosopherHelp = "Philosophes (Athéna) : au 4e, les 4 deviennent une Métropole,\nposée sur une de vos îles.";
+const char* const kTempleHelp = "Temples : chacun réduit de 1 PO un achat de créature, une fois par cycle.\nUn Temple pris à un adversaire sert aussitôt ; une Métropole compte comme un Temple.\nUne créature coûte toujours au moins 1 PO. Les pièces en violet sont payées par vos Temples.";
+
+// Pièce d'or ; `purple` : payée par un Prêtre ou un Temple.
+void coin(sf::RenderTarget& t, sf::Vector2f c, float size, bool purple = false) {
+    if (const auto* tex = art("icon_coin")) draw_art(t, *tex, {{c.x - size / 2.f, c.y - size / 2.f}, {size, size}}, false);
+    else disc(t, c, size / 2.f - 1.f, {222, 180, 64}, {150, 110, 30}, 1.f);
+    if (purple) disc(t, c, size / 2.f - 1.f, sf::Color(kPurple.r, kPurple.g, kPurple.b, 140), sf::Color(215, 170, 255), 1.5f);
+}
+
+// `n` pièces qui se chevauchent de gauche à droite, à partir de `left` ; rend le bord droit.
+float coin_row(sf::RenderTarget& t, sf::Vector2f left, float size, int n) {
+    const float step = size * 0.42f;
+    for (int k = 0; k < n; ++k) coin(t, {left.x + size / 2.f + static_cast<float>(k) * step, left.y}, size);
+    return n > 0 ? left.x + size + static_cast<float>(n - 1) * step : left.x;
+}
+
+// Icône d'une recrue ou d'un bâtiment, centrée en `c` : "fleet", "troop", "priest", "philosopher", "building_*".
+void hint_icon(sf::RenderTarget& t, const std::string& id, sf::Vector2f c, float size, sf::Color player) {
+    sf::RectangleShape q({size, size});
+    q.setOrigin({size / 2.f, size / 2.f});
+    q.setPosition(c);
+    if (id == "fleet" || id == "troop") {
+        const bool fleet = id == "fleet";
+        if (const auto* body = art(fleet ? "icon_ship_body" : "icon_soldier_body")) { q.setTexture(body); t.draw(q); }
+        else { disc(t, c, size / 2.f - 1.f, player, sf::Color::White, 1.f); return; }
+        if (const auto* paint = art(fleet ? "icon_ship_sail" : "icon_soldier_crest")) { q.setTexture(paint); q.setFillColor(player); t.draw(q); }
+    } else if (id == "priest" || id == "philosopher") {
+        disc(t, c, size / 2.f, {30, 26, 24}, id == "priest" ? sf::Color(170, 120, 220) : sf::Color(235, 235, 235), 1.5f);
+        if (const auto* bust = art(id == "priest" ? "icon_priest" : "icon_philosopher")) {
+            sf::CircleShape face(size / 2.f - 1.f);
+            face.setOrigin({size / 2.f - 1.f, size / 2.f - 1.f});
+            face.setPosition(c);
+            face.setTexture(bust);
+            t.draw(face);
+        }
+    } else if (const auto* tex = art(id)) {
+        q.setTexture(tex);
+        t.draw(q);
+    } else {
+        rect(t, {{c.x - size / 2.f, c.y - size / 2.f}, {size, size}}, {90, 80, 70}, {160, 140, 110});
+    }
+}
+
+// Flèche horizontale de `a` à `b` (déplacement, rotation).
+void arrow(sf::RenderTarget& t, sf::Vector2f a, sf::Vector2f b, sf::Color color) {
+    rect(t, {{a.x, a.y - 1.f}, {b.x - a.x - 5.f, 2.f}}, color);
+    sf::ConvexShape head(3);
+    head.setPoint(0, {b.x, b.y});
+    head.setPoint(1, {b.x - 7.f, b.y - 5.f});
+    head.setPoint(2, {b.x - 7.f, b.y + 5.f});
+    head.setFillColor(color);
+    t.draw(head);
+}
+
+const char* building_of(const std::string& god) {
+    if (god == "poseidon") return "building_port";
+    if (god == "ares") return "building_fortress";
+    if (god == "zeus") return "building_temple";
+    return "building_university";
+}
+
+const char* building_help(const std::string& god) {
+    if (god == "poseidon") return "Construire un Port : 2 PO.\nUn Port donne +1 en combat naval sur les cases voisines de l'île.";
+    if (god == "ares") return "Construire une Forteresse : 2 PO.\nUne Forteresse donne +1 en défense de l'île.";
+    if (god == "zeus") return "Construire un Temple : 2 PO.\nChaque Temple réduit de 1 PO un achat de créature, une fois par cycle\n(jamais moins de 1 PO par créature).";
+    return "Construire une Université : 2 PO.\nLes 4 types de bâtiments (Port, Forteresse, Temple, Université) réunis\ndeviennent une Métropole.";
+}
+
+void draw_god_hints(sf::RenderTarget& t, const GameView& v, int seat, const std::string& god, sf::FloatRect h, const sf::Font* font) {
+    if (h.size.y < 14.f) return;
+    auto& spots = hover_spots();
+    const sf::Color pc = player_color(seat), ink(225, 210, 180), dim(170, 150, 120);
+    const float W = h.size.x, H = h.size.y;
+    // 1. Recrues : une ligne par recrue du tour, « + » l'icône et son prix en pièces.
+    const sf::FloatRect c1{h.position, {W * 0.40f, H}};
+    if (god == "poseidon" || god == "ares") {
+        const auto& prices = god == "poseidon" ? iraklia::prices::kFleet : iraklia::prices::kTroop;
+        const float lh = H / 4.f, isz = std::min(lh * 1.05f, 22.f);
+        for (std::size_t k = 0; k < prices.size(); ++k) {
+            const float y = h.position.y + (static_cast<float>(k) + 0.5f) * lh;
+            const float x = h.position.x + 4.f;
+            text(t, font, "+", {x + 4.f, y - 1.f}, static_cast<unsigned>(std::max(10.f, lh * 0.9f)), ink);
+            hint_icon(t, god == "poseidon" ? "fleet" : "troop", {x + 12.f + isz / 2.f, y}, isz, pc);
+            const float cx = x + 16.f + isz;
+            if (prices[k] == 0) text(t, font, "gratuit", {cx, y}, static_cast<unsigned>(std::clamp(lh * 0.7f, 9.f, 12.f)), {150, 220, 130}, true);
+            else coin_row(t, {cx, y}, std::min(lh * 0.95f, 20.f), prices[k]);
+        }
+        spots.explain(t, c1, god == "poseidon"
+            ? "Recruter des flottes : la 1re gratuite, puis 1, 2 et 3 PO (4 au plus par tour).\nElles arrivent sur une case de mer voisine d'une de vos îles."
+            : "Recruter des troupes : la 1re gratuite, puis 2, 3 et 4 PO (4 au plus par tour).\nElles arrivent sur une de vos îles.");
+    } else {
+        const bool zeus = god == "zeus";
+        const auto& prices = zeus ? iraklia::prices::kPriest : iraklia::prices::kPhilosopher;
+        const float lh = std::min(H / 2.f, 26.f), isz = std::min(lh * 0.95f, 24.f);
+        for (std::size_t k = 0; k < prices.size(); ++k) {
+            const float y = h.position.y + (static_cast<float>(k) + 0.5f) * (H / 2.f);
+            const float x = h.position.x + 4.f;
+            text(t, font, "+", {x + 4.f, y - 1.f}, static_cast<unsigned>(std::max(10.f, lh * 0.7f)), ink);
+            hint_icon(t, zeus ? "priest" : "philosopher", {x + 12.f + isz / 2.f, y}, isz, pc);
+            const float cx = x + 16.f + isz;
+            if (prices[k] == 0) text(t, font, "gratuit", {cx, y}, static_cast<unsigned>(std::clamp(lh * 0.5f, 9.f, 12.f)), {150, 220, 130}, true);
+            else if (cx + std::min(lh * 0.9f, 20.f) * (1.f + 0.42f * 3.f) < c1.position.x + c1.size.x) coin_row(t, {cx, y}, std::min(lh * 0.9f, 20.f), prices[k]);
+            else { coin(t, {cx + lh * 0.45f, y}, lh * 0.9f); text(t, font, std::to_string(prices[k]), {cx + lh * 0.45f, y}, 12, {40, 26, 8}); }
+        }
+        spots.explain(t, c1, zeus
+            ? "Recruter des Prêtres : le 1er gratuit, le 2e pour 4 PO.\nChaque Prêtre réduit de 1 PO vos offrandes (jamais moins de 1 PO)."
+            : "Recruter des Philosophes : le 1er gratuit, le 2e pour 4 PO.\nAu 4e Philosophe, les 4 deviennent une Métropole.");
+    }
+    // 2. Bâtiment du dieu et son prix.
+    const sf::FloatRect c2{{h.position.x + W * 0.40f, h.position.y}, {W * 0.25f, H}};
+    {
+        const float bs = std::min(H * 0.8f, c2.size.x * 0.48f), cy = h.position.y + H / 2.f;
+        hint_icon(t, building_of(god), {c2.position.x + 4.f + bs / 2.f, cy}, bs, pc);
+        coin_row(t, {c2.position.x + 8.f + bs, cy}, std::min(bs * 0.7f, 20.f), iraklia::prices::kBuild);
+        spots.explain(t, c2, building_help(god));
+    }
+    // 3. Pouvoir : déplacement (Poséidon, Arès), rotation des créatures (Zeus), Métropole (Athéna).
+    const sf::FloatRect c3{{h.position.x + W * 0.65f, h.position.y}, {W * 0.35f, H}};
+    const float cy = h.position.y + H / 2.f, isz = std::min(H * 0.6f, 24.f);
+    float x = c3.position.x + 4.f;
+    if (god == "poseidon" || god == "ares") {
+        const std::string unit = god == "poseidon" ? "fleet" : "troop";
+        hint_icon(t, unit, {x + isz / 2.f, cy}, isz, pc);
+        arrow(t, {x + isz + 2.f, cy}, {x + isz + 26.f, cy}, ink);
+        coin(t, {x + isz + 14.f, cy - isz * 0.45f}, std::min(isz * 0.7f, 16.f));
+        hint_icon(t, unit, {x + isz * 1.5f + 30.f, cy}, isz, pc);
+        spots.explain(t, c3, god == "poseidon"
+            ? "Déplacer des flottes : 1 PO par déplacement, jusqu'à 3 cases.\nUne flotte qui entre sur une case adverse engage un combat naval."
+            : "Déplacer des troupes : 1 PO par déplacement, d'une de vos îles vers une île\nreliée par une chaîne de vos flottes. Une île adverse engage un combat.");
+    } else if (god == "zeus") {
+        const sf::Vector2f card{isz * 0.7f, isz};
+        rect(t, {{x, cy - card.y / 2.f}, card}, {70, 54, 86}, {170, 140, 200});
+        arrow(t, {x + card.x + 2.f, cy}, {x + card.x + 26.f, cy}, ink);
+        coin(t, {x + card.x + 14.f, cy - isz * 0.45f}, std::min(isz * 0.7f, 16.f));
+        rect(t, {{x + card.x + 30.f, cy - card.y / 2.f}, card}, {70, 54, 86}, {170, 140, 200});
+        text(t, font, "?", {x + card.x * 1.5f + 30.f, cy}, 13, ink);
+        spots.explain(t, c3, "1 PO : défausser une créature de la piste et la remplacer par la pioche.");
+    } else if (god == "athena") {
+        text(t, font, "4", {x + 6.f, cy}, 14, ink);
+        hint_icon(t, "philosopher", {x + 14.f + isz / 2.f, cy}, isz, pc);
+        arrow(t, {x + isz + 16.f, cy}, {x + isz + 34.f, cy}, ink);
+        hint_icon(t, "building_metropolis", {x + isz * 1.5f + 38.f, cy}, isz * 1.1f, pc);
+        spots.explain(t, c3, "4 Philosophes : une Métropole, posée sur une de vos îles.");
+    }
+    (void)dim;
+}
 
 std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::Vector2f p) {
     const Geo g = geometry(area);
@@ -340,7 +517,7 @@ std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::
         if (!god_in_play(view, rows[static_cast<std::size_t>(i)])) continue;
         for (int col = 1; col <= kTrackLevels + 1; ++col) {
             const auto c = cell_center(g, i, col);
-            if (std::abs(p.x - c.x) <= g.cell_w / 2.f && std::abs(p.y - c.y) <= g.row_h / 2.f)
+            if (std::abs(p.x - c.x) <= g.cell_w / 2.f && std::abs(p.y - c.y) <= g.cell_r + 4.f)
                 return col == kTrackLevels + 1 ? TrackHit{rows[static_cast<std::size_t>(i)], 0, true}
                                                : TrackHit{rows[static_cast<std::size_t>(i)], col, false};
         }
@@ -357,6 +534,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     const Geo g = geometry(area);
     const sf::Color wood(44, 32, 26), wood2(62, 46, 36), gold(222, 180, 64);
     rect(t, area, wood, {90, 66, 44});
+    const int temple_left = temple_discounts_left(v, seat);
     // --- Créatures : 3 cartes (4/3/2 PO), pioche et défausse ---------------------------------------
     for (int i = 0; i < 3; ++i) {
         const auto r = card_rect(g, area, i);
@@ -372,7 +550,11 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                     for (int ring = 4; ring >= 1; --ring)  // léger assombrissement autour de la pièce : halo doux en anneaux translucides
                         disc(t, cc + sf::Vector2f{0.f, 1.5f}, kCoin / 2.f + static_cast<float>(ring) * 2.2f, sf::Color(8, 5, 12, 34), sf::Color::Transparent, 0.f);
                     draw_art(t, *coin, {{cc.x - kCoin / 2.f, cc.y - kCoin / 2.f}, {kCoin, kCoin}}, false);
+                    if (k >= price - std::min(temple_left, price - 1))  // pièces payées par nos Temples : les plus basses
+                        disc(t, cc, kCoin / 2.f - 1.f, sf::Color(kPurple.r, kPurple.g, kPurple.b, 140), sf::Color(215, 170, 255), 1.5f);
                 }
+                hover_spots().explain(t, {{r.position.x + 3.f, r.position.y + 3.f}, {kCoin, kCoin * (1.f + 0.5f * static_cast<float>(price - 1))}},
+                                      "Prix : " + std::to_string(price) + " PO" + (temple_left > 0 ? ", " + std::to_string(std::max(1, price - temple_left)) + " PO avec vos Temples.\n" + kTempleHelp : ".\n" + std::string(kTempleHelp)));
             } else {
                 disc(t, {r.position.x + 16.f, r.position.y + 16.f}, 12.f, gold, {150, 110, 30}, 1.5f);
                 text(t, font, std::to_string(price), {r.position.x + 16.f, r.position.y + 15.f}, 13, {30, 20, 10});
@@ -416,6 +598,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         draw_fade_band(t, {{ar.position.x, ar.position.y + ar.size.y - 38.f}, {ar.size.x, 38.f}}, 170);
         text_right(t, font, "Apollon", {ar.position.x + ar.size.x - 6.f, ar.position.y + ar.size.y - 26.f}, 14, gold, true);
         text_right(t, font, "gratuit", {ar.position.x + ar.size.x - 6.f, ar.position.y + ar.size.y - 10.f}, 11, {200, 180, 150});
+        hover_spots().explain(t, ar, "Apollon : gratuit, plusieurs joueurs peuvent le choisir.\nRevenu : 1 PO, ou 4 PO si vous n'avez qu'une île.\nLe premier sur Apollon pose la corne d'abondance sur une de ses îles :\n+1 prospérité pour le reste de la partie.");
     }
     // Cases d'Apollon : l'ordre compte, seul le premier gagne la corne d'abondance.
     const int slots = apollo_slots(v);
@@ -430,6 +613,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         if (filled) {
             const int pl = v.apollo_order[static_cast<std::size_t>(i)];
             disc(t, c, apollo_r - 2.f, player_color(pl), sf::Color::White, 1.5f);
+            hover_spots().player_disc(t, c, apollo_r, pl);
             text(t, font, std::to_string(pl), c, 17);
         } else {
             text(t, font, std::to_string(i + 1), c, 16, open_slot ? sf::Color(240, 210, 120) : sf::Color(85, 72, 58));
@@ -442,6 +626,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             horn.setOutlineColor({150, 110, 30});
             horn.setOutlineThickness(1.5f);
             t.draw(horn);
+            hover_spots().explain(t, {{c.x - 8.f, c.y - apollo_r - 13.f}, {16.f, 14.f}}, "Corne d'abondance : le premier sur Apollon la pose sur une de ses îles\n(+1 prospérité, donc +1 PO de revenu à chaque cycle).");
         }
     }
     // Ordre du tour : colonne de pastilles à gauche des cartes, de haut en bas.
@@ -453,12 +638,15 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const bool now = (bidder && *bidder == pl) || (!bidder && actor && *actor == pl);
         const sf::Vector2f c{g.order_x, g.cards_y + margin + static_cast<float>(i) * step};
         disc(t, c, 13.f, player_color(pl), now ? sf::Color(120, 255, 120) : sf::Color(30, 30, 30), now ? 3.f : 1.5f);
+        hover_spots().player_disc(t, c, 13.f, pl);
         text(t, font, std::to_string(pl), {c.x, c.y - 1.f}, 14);
     }
 
     // --- Une ligne par dieu : portrait, cases 1..10, case « +10 » --------------------------------
-    const float cell_r = std::min(g.cell_w, g.row_h) * 0.373f;
+    const float cell_r = g.cell_r;
     const auto draw_rows = row_gods(v);
+    const auto me_info = v.player(seat);
+    const int my_priests = me_info ? me_info->priests : 0;
     for (int i = 0; i < 4; ++i) {
         const std::string god = draw_rows[static_cast<std::size_t>(i)];
         const bool in_play = god_in_play(v, god);
@@ -470,7 +658,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         if (is_acting) {  // double contour + étiquette : on voit tout de suite qui joue
             rect(t, {{row.position.x + 2.f, row.position.y + 2.f}, {row.size.x - 4.f, row.size.y - 4.f}}, sf::Color::Transparent, active);
             const auto who = v.actor();
-            text(t, font, who && *who == seat ? "À VOUS" : "joue", {row.position.x + row.size.x - 36.f, row.position.y + 10.f}, 12, active);
+            text(t, font, who && *who == seat ? "À VOUS" : "joue", {row.position.x + row.size.x - 30.f, row.position.y + row.size.y - 10.f}, 12, active);
         }
         // Portrait pleine hauteur à gauche (fondu court sur son bord droit), nom aligné à droite de cette zone ;
         // les cases commencent après, sans rien recouvrir.
@@ -483,6 +671,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         draw_fade_band(t, {{art_r.position.x, art_r.position.y + art_r.size.y - 26.f}, {art_r.size.x, 26.f}}, 170);
         text_right(t, font, god_name(god), {art_r.position.x + art_r.size.x - 6.f, art_r.position.y + art_r.size.y - 12.f}, 14,
                    in_play ? sf::Color(240, 232, 214) : sf::Color(130, 130, 130), true);
+        draw_god_hints(t, v, seat, god, {{g.cell_x0, row.position.y + g.hint_dy - 2.f}, {g.cell_w * (kTrackLevels + 1) - (is_acting ? 54.f : 0.f), g.hint_h}}, font);
         if (!in_play) continue;
         const auto bid = v.bids.find(god);
         const bool armed = plus10_god && *plus10_god == god;
@@ -501,7 +690,9 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 text(t, font, "+" + std::to_string(armed ? 10 * plus_tens : 10), c, 14, plus_ok || armed ? gold : sf::Color(90, 76, 60));
                 continue;
             }
-            disc(t, c, cell_r, usable ? sf::Color(26, 20, 18, 190) : sf::Color(36, 30, 27, 190), ring, hot ? 3.f : 2.f);
+            const bool by_priests = amount <= my_priests;  // offrande couverte par nos Prêtres (au moins 1 PO reste dû)
+            disc(t, c, cell_r, by_priests ? sf::Color(90, 52, 130, 220) : usable ? sf::Color(26, 20, 18, 190) : sf::Color(36, 30, 27, 190),
+                 by_priests && !hot ? sf::Color(200, 150, 255) : ring, hot ? 3.f : 2.f);
             if (!(bid != v.bids.end() && col == std::clamp(bid->second.amount - 10 * bid_tens(bid->second.amount), 1, 10)))
                 text(t, font, std::to_string(col), c, 14, usable ? sf::Color(210, 180, 110) : sf::Color(90, 76, 60));
         }
@@ -514,6 +705,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             auto ghost = player_color(v.displaced->first);
             ghost.a = 110;
             disc(t, c, r, ghost, player_color(v.displaced->first), 3.f);
+            hover_spots().player_disc(t, c, r, v.displaced->first);
             text(t, font, std::to_string(amount), c, 17, {255, 255, 255, 190});
             if (amount > 10) {
                 const auto pc = cell_center(g, i, kTrackLevels + 1);
@@ -527,6 +719,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             const auto c = cell_center(g, i, std::clamp(col, 1, kTrackLevels));
             const float r = cell_r * 1.15f;
             disc(t, c, r, player_color(bid->second.player), sf::Color::White, 2.f);
+            hover_spots().player_disc(t, c, r, bid->second.player);
             text(t, font, std::to_string(amount), c, 17);
             if (amount > 10) {
                 const auto pc = cell_center(g, i, kTrackLevels + 1);
@@ -554,6 +747,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             for (std::size_t k = 0; k < others.size(); ++k) {
                 const float x = area.position.x + 8.f + static_cast<float>(k) * slot + 10.f, cy = y0 + h / 2.f;
                 disc(t, {x + 7.f, cy}, 8.f, player_color(others[k]->id), sf::Color(20, 20, 20), 1.5f);
+                hover_spots().player_disc(t, {x + 7.f, cy}, 9.f, others[k]->id);
                 float cx = x + 22.f;
                 for (const bool priest : {true, false}) {
                     if (const auto* bust = art(priest ? "icon_priest" : "icon_philosopher")) {
@@ -565,6 +759,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                     }
                     text(t, font, std::to_string(priest ? others[k]->priests : others[k]->philosophers), {cx + 29.f, cy}, 13,
                          priest ? sf::Color(190, 150, 235) : sf::Color(235, 235, 235));
+                    hover_spots().explain(t, {{cx, cy - 10.f}, {36.f, 20.f}}, priest ? kPriestHelp : kPhilosopherHelp);
                     cx += 44.f;
                 }
             }
@@ -577,62 +772,77 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     const auto me = v.player(seat);
     const Reserve res = reserve_of(v, seat);
     struct Item { std::string name; std::string value; sf::Color color; };
-    const std::array<Item, 5> items = {{
+    int temples_owned = 0;
+    const int temples_left = temple_discounts_left(v, seat, &temples_owned);
+    const std::array<Item, 6> items = {{
         {"PO", me && me->gold ? std::to_string(*me->gold) : "?", gold},
         {"Flottes", std::to_string(res.fleets) + "/" + std::to_string(kMaxFleets), player_color(seat)},
         {"Troupes", std::to_string(res.troops) + "/" + std::to_string(kMaxTroops), player_color(seat)},
         {"Prêtres", me ? std::to_string(me->priests) : "?", {170, 120, 220}},
         {"Philos.", me ? std::to_string(me->philosophers) : "?", {235, 235, 235}},
+        {"Temples", std::to_string(temples_left) + "/" + std::to_string(temples_owned), {200, 160, 240}},
     }};
     const float slot_w = (area.size.x - 16.f) / static_cast<float>(items.size());
+    const float s = std::clamp(slot_w / 104.f, 0.66f, 1.f);  // icônes plus petites quand la bande est étroite
     for (std::size_t i = 0; i < items.size(); ++i) {
         const float x0 = area.position.x + 8.f + static_cast<float>(i) * slot_w;
         const float cy = ry + 26.f;
-        const float cx = x0 + 26.f;
+        const float cx = x0 + 4.f + 22.f * s;
         const auto& it = items[i];
         if (i == 0) {                                                                // pièce
-            if (const auto* coin = art("icon_coin")) draw_art(t, *coin, {{cx - 23.f, cy - 23.f}, {46.f, 46.f}}, false);
-            else disc(t, {cx, cy}, 20.f, it.color, {150, 110, 30});
+            if (const auto* coin = art("icon_coin")) draw_art(t, *coin, {{cx - 23.f * s, cy - 23.f}, {46.f * s, 46.f * s}}, false);
+            else disc(t, {cx, cy}, 20.f * s, it.color, {150, 110, 30});
         }
         else if (i == 1) {                                                           // flotte : trirème dans un rond de la couleur du joueur
-            disc(t, {cx, cy}, 22.f, emblem_back(it.color), it.color, 3.f);
+            disc(t, {cx, cy}, 22.f * s, emblem_back(it.color), it.color, 3.f);
             const auto* hull = art("icon_ship_body");
             if (hull) {  // trirème : voile à la couleur du joueur
-                sf::RectangleShape sp({40.f, 40.f});
-                sp.setOrigin({20.f, 20.f});
+                sf::RectangleShape sp({40.f * s, 40.f * s});
+                sp.setOrigin({20.f * s, 20.f * s});
                 sp.setPosition({cx, cy});
                 sp.setTexture(hull);
                 t.draw(sp);
                 if (const auto* sail = art("icon_ship_sail")) { sp.setTexture(sail); sp.setFillColor(it.color); t.draw(sp); }
             } else {
                 sf::ConvexShape sh(3);
-                sh.setPoint(0, {cx, cy - 22.f}); sh.setPoint(1, {cx + 22.f, cy + 18.f}); sh.setPoint(2, {cx - 22.f, cy + 18.f});
+                sh.setPoint(0, {cx, cy - 22.f}); sh.setPoint(1, {cx + 22.f, cy + 18.f}); sh.setPoint(2, {cx - 22.f * s, cy + 18.f});
                 sh.setFillColor(it.color); sh.setOutlineColor(sf::Color::White); sh.setOutlineThickness(1.f);
                 t.draw(sh);
             }
         } else if (i == 2) {                                                         // troupe : casque dans un rond de la couleur du joueur
-            disc(t, {cx, cy}, 22.f, emblem_back(it.color), it.color, 3.f);
-            sf::RectangleShape h({40.f, 40.f});
-            h.setOrigin({20.f, 20.f});
+            disc(t, {cx, cy}, 22.f * s, emblem_back(it.color), it.color, 3.f);
+            sf::RectangleShape h({40.f * s, 40.f * s});
+            h.setOrigin({20.f * s, 20.f * s});
             h.setPosition({cx, cy});
             if (const auto* body = art("icon_soldier_body")) { h.setTexture(body); t.draw(h); }
             if (const auto* crest = art("icon_soldier_crest")) { h.setTexture(crest); h.setFillColor(it.color); t.draw(h); }
         }
+        else if (i == 5) {                                                           // Temples : réductions qui restent ce cycle
+            disc(t, {cx, cy}, 22.f * s, {30, 26, 24}, it.color, 2.f);
+            hint_icon(t, "building_temple", {cx, cy}, 34.f * s, it.color);
+        }
         else {                                                                       // prêtre / philosophe : buste dans un médaillon
             const auto* bust = art(i == 3 ? "icon_priest" : "icon_philosopher");
-            disc(t, {cx, cy}, 22.f, {30, 26, 24}, it.color, 2.f);
+            disc(t, {cx, cy}, 22.f * s, {30, 26, 24}, it.color, 2.f);
             if (bust) {
                 sf::CircleShape face(20.f);
-                face.setOrigin({20.f, 20.f});
+                face.setOrigin({20.f * s, 20.f * s});
                 face.setPosition({cx, cy});
                 face.setTexture(bust);
                 t.draw(face);
             }
         }
-        text(t, font, it.value, {x0 + 54.f, cy - 8.f}, 16, sf::Color::White, true);
+        text(t, font, it.value, {x0 + 8.f + 44.f * s, cy - 8.f}, s < 0.9f ? 14 : 16, sf::Color::White, true);
         if (i == 0 && income && me && me->gold)  // revenu du prochain cycle : « +x », deux tailles en dessous
-            text(t, font, "+" + std::to_string(*income), {x0 + 54.f + 10.f * static_cast<float>(it.value.size()) + 6.f, cy - 6.f}, 14, {150, 220, 130}, true);
-        text(t, font, it.name, {x0 + 54.f, cy + 12.f}, 10, {200, 210, 180}, true);
+            text(t, font, "+" + std::to_string(*income), {x0 + 8.f + 44.f * s + 10.f * static_cast<float>(it.value.size()) + 6.f, cy - 6.f}, 14, {150, 220, 130}, true);
+        text(t, font, it.name, {x0 + 8.f + 44.f * s, cy + 12.f}, 10, {200, 210, 180}, true);
+        const sf::FloatRect zone{{x0, ry}, {slot_w, 52.f}};
+        if (i == 0) hover_spots().explain(t, zone, "Pièces d'or (PO). Le vert : revenu attendu au prochain cycle\n(prospérité de vos îles et de vos flottes sur les cornes).");
+        else if (i == 1) hover_spots().explain(t, zone, "Flottes en réserve / 8. Poséidon en recrute et les déplace.");
+        else if (i == 2) hover_spots().explain(t, zone, "Troupes en réserve / 8. Arès en recrute et les déplace.");
+        else if (i == 3) hover_spots().explain(t, zone, kPriestHelp);
+        else if (i == 4) hover_spots().explain(t, zone, kPhilosopherHelp);
+        else hover_spots().explain(t, zone, "Réductions de Temple qui vous restent ce cycle / vos Temples (Métropoles comprises).\n" + std::string(kTempleHelp));
     }
 }
 

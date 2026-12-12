@@ -19,6 +19,25 @@ int main() {
     const GameView view = game_view_from_json(nlohmann::json::parse(in));
     const sf::FloatRect area({340.f, 0.f}, {480.f, 750.f});
 
+    // Réductions de Temple qui restent : Temples et Métropoles du joueur, moins celles du cycle
+    // (players[].temples_used), ou du tour pour le joueur qui agit face à un serveur d'avant la 1.0.4.
+    {
+        GameView tv;
+        tv.players = {PlayerInfo{1, 10, 0, 0, 1}, PlayerInfo{2, std::nullopt, 0, 0, 0}};
+        tv.island_owner = {{1, 1}, {2, 1}, {3, 2}};
+        tv.buildings[1] = {std::string("temple"), std::nullopt};
+        tv.buildings[2] = {std::string("metropolis"), std::nullopt};
+        tv.buildings[3] = {std::string("temple")};
+        int owned = 0;
+        CHECK(temple_discounts_left(tv, 1, &owned) == 1 && owned == 2);
+        CHECK(temple_discounts_left(tv, 2, &owned) == 1 && owned == 1);
+        tv.phase = "actions";
+        tv.action_order = {{2, "zeus"}};
+        tv.action_cursor = 0;
+        tv.turn_temple_used = 1;  // serveur 1.0.3 : compte du tour du joueur qui agit
+        CHECK(temple_discounts_left(tv, 2) == 0);
+        CHECK(temple_discounts_left(tv, 1) == 1);
+    }
     CHECK(bid_amount(3, false) == 3 && bid_amount(3, true) == 13 && bid_amount(10, true) == 20);
     CHECK(bid_amount(5, 3) == 35);
     CHECK(bid_tens(10) == 0 && bid_tens(11) == 1 && bid_tens(20) == 1 && bid_tens(35) == 3);
