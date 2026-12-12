@@ -548,3 +548,8 @@ compris (une carte qui en complète une autre déjà sur la piste).
 
 Coût : environ 1,5 fois le temps de jeu. Activé dans tuned-n2, tuned-n3 et tuned-v3 (tous les bots
 par défaut).
+
+Mises du premier cycle : dans salle42, les cinq joueurs misent sur des dieux au premier cycle, le bot
+toujours sur Apollon gratuit. Essai d'un bot à qui Apollon est interdit au premier cycle, contre le bot
+actuel : **38,0 %** à 2 joueurs (600 parties, égalité 50 %), **17,7 %** à 5 (égalité 20 %). Entre bots,
+Apollon au premier cycle reste le meilleur choix ; l'essai n'est pas gardé dans le code.
