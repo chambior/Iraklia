@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <tuple>
 
 namespace iraklia {
@@ -56,9 +57,9 @@ Geo geometry(sf::FloatRect a) {
     g.cell_x0 = a.position.x + pad + g.art_w + 4.f;
     g.cell_w = (a.size.x - 2 * pad - g.art_w - 4.f) / (kTrackLevels + 1);  // 10 cases + « +10 »
     // Les cases d'offrande en haut de la ligne, les aides du dieu (prix, bâtiment, pouvoir) dessous.
-    g.cell_r = std::min(g.cell_w * 0.36f, g.row_h * 0.14f);
-    g.cell_dy = 5.f + g.cell_r + 3.f;
-    g.hint_dy = g.cell_dy + g.cell_r + 5.f;
+    g.cell_r = std::min(g.cell_w * 0.32f, g.row_h * 0.115f);  // cases d'offrande compactes : la place va aux aides
+    g.cell_dy = 4.f + g.cell_r + 2.f;
+    g.hint_dy = g.cell_dy + g.cell_r + 3.f;
     g.hint_h = std::max(0.f, g.row_h - g.hint_dy - 7.f);
     return g;
 }
@@ -111,6 +112,64 @@ const sf::Texture* art(const std::string& id) {
         it = cache.emplace(id, std::move(tex)).first;
     }
     return it->second.get();
+}
+
+// Cadre utile d'une illustration : le plus petit rectangle qui contient ses pixels visibles (alpha > 20),
+// calculé une fois au chargement. Les icônes des aides s'y recadrent : pas de marge vide à l'écran.
+sf::IntRect art_trim(const std::string& id) {
+    static std::map<std::string, sf::IntRect> cache;
+    if (auto it = cache.find(id); it != cache.end()) return it->second;
+    sf::IntRect box;
+    if (const auto* tex = art(id)) {
+        const auto sz = tex->getSize();
+        box = {{0, 0}, {static_cast<int>(sz.x), static_cast<int>(sz.y)}};
+        sf::Image img;
+        if (img.loadFromFile(g_art_dir + "/" + id + ".png")) {
+            unsigned x0 = sz.x, y0 = sz.y, x1 = 0, y1 = 0;
+            for (unsigned y = 0; y < sz.y; ++y)
+                for (unsigned x = 0; x < sz.x; ++x)
+                    if (img.getPixel({x, y}).a > 20) { x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x); y1 = std::max(y1, y); }
+            if (x1 >= x0 && y1 >= y0)
+                box = {{static_cast<int>(x0), static_cast<int>(y0)}, {static_cast<int>(x1 - x0 + 1), static_cast<int>(y1 - y0 + 1)}};
+        }
+    }
+    cache.emplace(id, box);
+    return box;
+}
+
+// Union des cadres utiles de plusieurs calques d'une même icône (coque et voile, casque et crête).
+sf::IntRect trim_union(std::initializer_list<const char*> ids) {
+    std::optional<sf::IntRect> u;
+    for (const char* id : ids) {
+        if (!art(id)) continue;
+        const auto r = art_trim(id);
+        if (!u) { u = r; continue; }
+        const int x0 = std::min(u->position.x, r.position.x), y0 = std::min(u->position.y, r.position.y);
+        const int x1 = std::max(u->position.x + u->size.x, r.position.x + r.size.x), y1 = std::max(u->position.y + u->size.y, r.position.y + r.size.y);
+        u = sf::IntRect{{x0, y0}, {x1 - x0, y1 - y0}};
+    }
+    return u.value_or(sf::IntRect{});
+}
+
+// Dessine la partie src de la texture aussi grande que possible dans ox (proportions gardées, centrée).
+void draw_fit(sf::RenderTarget& t, const sf::Texture& tex, sf::IntRect src, sf::FloatRect box, sf::Color tint = sf::Color::White) {
+    if (src.size.x <= 0 || src.size.y <= 0) return;
+    const float k = std::min(box.size.x / static_cast<float>(src.size.x), box.size.y / static_cast<float>(src.size.y));
+    const sf::Vector2f sz{static_cast<float>(src.size.x) * k, static_cast<float>(src.size.y) * k};
+    sf::RectangleShape q(sz);
+    q.setPosition({box.position.x + (box.size.x - sz.x) / 2.f, box.position.y + (box.size.y - sz.y) / 2.f});
+    q.setTexture(&tex);
+    q.setTextureRect(src);
+    q.setFillColor(tint);
+    t.draw(q);
+}
+
+// Icône recadrée sur son contenu, au plus grand dans le carré de côté size centré en c.
+bool icon_fit(sf::RenderTarget& t, const std::string& id, sf::Vector2f c, float size) {
+    const auto* tex = art(id);
+    if (!tex) return false;
+    draw_fit(t, *tex, art_trim(id), {{c.x - size / 2.f, c.y - size / 2.f}, {size, size}});
+    return true;
 }
 
 // Dessine le haut de l'illustration (le visage) dans `r`, sans déformation.
@@ -464,10 +523,15 @@ void hint_icon(sf::RenderTarget& t, const std::string& id, sf::Vector2f c, float
     q.setOrigin({size / 2.f, size / 2.f});
     q.setPosition(c);
     if (id == "fleet" || id == "troop") {
+        // deux calques recadrés ensemble sur leur contenu commun : l'icône remplit le carré
         const bool fleet = id == "fleet";
-        if (const auto* body = art(fleet ? "icon_ship_body" : "icon_soldier_body")) { q.setTexture(body); t.draw(q); }
+        const char* body_id = fleet ? "icon_ship_body" : "icon_soldier_body";
+        const char* paint_id = fleet ? "icon_ship_sail" : "icon_soldier_crest";
+        const sf::IntRect src = trim_union({body_id, paint_id});
+        const sf::FloatRect box{{c.x - size / 2.f, c.y - size / 2.f}, {size, size}};
+        if (const auto* body = art(body_id)) draw_fit(t, *body, src, box);
         else { disc(t, c, size / 2.f - 1.f, player, sf::Color::White, 1.f); return; }
-        if (const auto* paint = art(fleet ? "icon_ship_sail" : "icon_soldier_crest")) { q.setTexture(paint); q.setFillColor(player); t.draw(q); }
+        if (const auto* paint = art(paint_id)) draw_fit(t, *paint, src, box, player);
     } else if (id == "priest" || id == "philosopher") {
         disc(t, c, size / 2.f, {30, 26, 24}, id == "priest" ? sf::Color(170, 120, 220) : sf::Color(235, 235, 235), 1.5f);
         if (const auto* bust = art(id == "priest" ? "icon_priest" : "icon_philosopher")) {
@@ -477,9 +541,7 @@ void hint_icon(sf::RenderTarget& t, const std::string& id, sf::Vector2f c, float
             face.setTexture(bust);
             t.draw(face);
         }
-    } else if (const auto* tex = art(id)) {
-        q.setTexture(tex);
-        t.draw(q);
+    } else if (icon_fit(t, id, c, size)) {
     } else {
         rect(t, {{c.x - size / 2.f, c.y - size / 2.f}, {size, size}}, {90, 80, 70}, {160, 140, 110});
     }
@@ -649,7 +711,7 @@ void power_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, co
         const sf::Vector2f c{box.position.x + box.size.x * 0.42f, box.position.y + box.size.y / 2.f};
         rotation_arrows(t, c, R, std::max(2.f, R * 0.16f), {225, 200, 140});
         const float ch = R * 1.05f, cw = ch * 0.72f;
-        if (const auto* cards = art("icon_cards")) draw_art(t, *cards, {{c.x - R * 0.9f, c.y - R * 0.9f}, {R * 1.8f, R * 1.8f}}, false);  // cartes sur 70 % de l'image
+        if (art("icon_cards")) icon_fit(t, "icon_cards", c, R * 1.3f);  // recadrée : les cartes seules, dans le cercle
         else {
             rect(t, {{c.x - cw * 0.85f, c.y - ch / 2.f - 1.f}, {cw, ch}}, {70, 54, 86}, {170, 140, 200});
             rect(t, {{c.x - cw * 0.15f, c.y - ch / 2.f + 1.f}, {cw, ch}}, {70, 54, 86}, {170, 140, 200});
@@ -661,7 +723,7 @@ void power_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, co
         hint_icon(t, god == "poseidon" ? "fleet" : "troop", {a1 + 4.f + s / 2.f, cy}, s, player);
     }
     const auto* wave = art(god == "poseidon" ? "icon_move_sea" : "icon_move_land");  // mer, ou d'île en île
-    if (wave) draw_art(t, *wave, {{(a0 + a1) / 2.f - s * 0.6f, cy - s * 0.6f}, {s * 1.2f, s * 1.2f}}, false);
+    if (wave) icon_fit(t, god == "poseidon" ? "icon_move_sea" : "icon_move_land", {(a0 + a1) / 2.f, cy}, s * 1.2f);
     else arrow(t, {a0, cy}, {a1, cy}, ink);
     coin(t, {(a0 + a1) / 2.f + (wave ? s * 0.42f : 0.f), cy - std::min(s * 0.42f, 13.f)}, std::clamp(s * 0.5f, 10.f, 20.f));
 }
@@ -879,7 +941,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             text(t, font, std::to_string(i + 1), c, 16, open_slot ? sf::Color(240, 210, 120) : sf::Color(85, 72, 58));
         }
         if (i == 0 && art("icon_horn")) {  // la corne d'abondance (illustration)
-            draw_art(t, *art("icon_horn"), {{c.x - 10.f, c.y - apollo_r - 17.f}, {20.f, 20.f}}, false);
+            icon_fit(t, "icon_horn", {c.x, c.y - apollo_r - 7.f}, 20.f);
             hover_spots().explain(t, {{c.x - 10.f, c.y - apollo_r - 17.f}, {20.f, 20.f}}, "Corne d'abondance : le premier sur Apollon la pose sur une de ses îles\n(+1 prospérité, donc +1 PO de revenu à chaque cycle).");
         } else if (i == 0) {  // la corne d'abondance : même hexagone doré que sur le plateau
             sf::CircleShape horn(6.f, 6);
@@ -952,7 +1014,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 rect(t, {{c.x - cell_r - 1.f, c.y - cell_r - 1.f}, {2 * cell_r + 2.f, 2 * cell_r + 2.f}},
                      armed ? sf::Color(120, 90, 30) : plus_ok ? sf::Color(40, 30, 22) : sf::Color(30, 25, 22),
                      plus_ok || armed ? ring : sf::Color(70, 56, 42));
-                text(t, font, "+" + std::to_string(armed ? 10 * plus_tens : 10), c, 14, plus_ok || armed ? gold : sf::Color(90, 76, 60));
+                text(t, font, "+" + std::to_string(armed ? 10 * plus_tens : 10), c, 11, plus_ok || armed ? gold : sf::Color(90, 76, 60));
                 continue;
             }
             const bool by_priests = amount <= my_priests;  // offrande couverte par nos Prêtres (au moins 1 PO reste dû)
