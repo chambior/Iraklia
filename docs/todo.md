@@ -41,6 +41,8 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
       ses **quatre bâtiments** (un par type) **en cliquant dessus sur le plateau**, puis on
       sélectionne **l'île** de la Métropole à la fin. Aujourd'hui : boutons radio dans une fenêtre
       (île d'abord, puis bâtiments en double).
+- [ ] **1.0.3 — Toasts animés** : les annonces (vol du Griffon, etc.) et les notifications passent
+      dans un système de toasts avec du mouvement, au lieu de fenêtres à fermer.
 - [ ] **Gel du client** : un clic droit fait pendant un Alt+Tab fige le client jusqu'au prochain
       Alt+Tab ; au lancement, le bouton « Connecter » ne répond parfois pas (focus de la fenêtre ?).
 - [ ] **Pathfinding autoritaire côté serveur** : aujourd'hui le client recalcule les chemins avec
