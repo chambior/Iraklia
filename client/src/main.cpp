@@ -374,6 +374,9 @@ int main(int argc, char** argv) {
     // Zone rouge qui apparaît puis s'efface à chaque round de combat (durée en secondes depuis le dernier round).
     struct Flash { std::string kind; json where; float t = 99.f; } flash;
     constexpr float kFlashSeconds = 1.6f;
+    // Mauvais clic sur le plateau : la case rougeoie un instant, avec un message au-dessus d'elle.
+    struct BadClick { iraklia::Hex where{}; std::string text; float t = 99.f; } bad_click;
+    constexpr float kBadClickSeconds = 1.4f;
     // Métropole : après le 4e bâtiment (ou le 4e philosophe), le joueur doit choisir l'île où la bâtir.
     struct MetroPick {
         bool active = false;
@@ -407,6 +410,11 @@ int main(int argc, char** argv) {
         log.push_back(s);
         if (log.size() > 200) log.erase(log.begin());
         if (logfile) { logfile << s << '\n'; logfile.flush(); }
+    };
+    // Refus d'un clic sur le plateau : visible sur la case (plus seulement dans le journal).
+    auto refuse = [&](iraklia::Hex h, const std::string& s) {
+        bad_click = {h, s, 0.f};
+        say(s);
     };
     // Journal lisible : les événements du serveur en français ; le JSON brut reste dans logs/client.log.
     auto describe_event = [&](const json& ev) -> std::string {
@@ -658,7 +666,7 @@ int main(int argc, char** argv) {
             else say("Cyclope : cliquez une de vos îles.");
         } else if (id == "polyphemus") {
             if (pending.step == 0) {
-                if (!isl) say("Cliquez l'île où poser Polyphème.");
+                if (!isl) refuse(h, "Cliquez l'île où poser Polyphème.");
                 else if (!polyphemus_start(isl)) buy(act::polyphemus_effect(isl, {}));  // aucune flotte à repousser
                 else { pending.island_a = isl; pending.step = 1; }
             } else if (pending.poly_todo.count(h)) {  // une flotte du rivage : on la prend en main
@@ -669,8 +677,8 @@ int main(int argc, char** argv) {
             } else if (pending.poly_sel) {
                 const auto opts = poly_options(*pending.poly_sel);
                 if (std::find(opts.begin(), opts.end(), h) != opts.end()) polyphemus_push(*pending.poly_sel, h);
-                else say("Polyphème : cliquez une case proposée pour cette flotte.");
-            } else say("Polyphème : cliquez une flotte du rivage à repousser.");
+                else refuse(h, "Cliquez une case proposée (en vert) pour cette flotte.");
+            } else refuse(h, "Cliquez une flotte du rivage à repousser (en jaune).");
             if (pending.step == 1 && pending.poly_todo.empty()) buy(act::polyphemus_effect(pending.island_a, pending.poly_pushes));
         } else if (id == "sylph") {
             // Comme Poséidon : on choisit une flotte, la zone atteignable (10 cases au total, ennemis inclus) s'éclaire,
@@ -815,6 +823,7 @@ int main(int argc, char** argv) {
         const sf::Time frame_dt = clock.restart();
         ImGui::SFML::Update(window, frame_dt);
         flash.t += frame_dt.asSeconds();
+        bad_click.t += frame_dt.asSeconds();
         if (ui_shot_phase == "combat" && !combat.lines.empty()) flash = {combat.kind, combat.where, kFlashSeconds / 2.f};  // capture : zone au maximum
 
         for (auto& e : net.poll()) {
@@ -1913,6 +1922,46 @@ int main(int argc, char** argv) {
                     for (const auto& c : hv->second) glow(c, sf::Color(255, 255, 255, 230), 0.2f);
                 for (const auto& st : pending.syl_steps) glow(st.to, sf::Color(120, 255, 140, 190), st.to == pending.syl_pos ? 0.5f : 0.3f);
             }
+            // Flèche épaisse d'une case à une autre (pointe à l'arrivée).
+            const auto arrow = [&](iraklia::Hex from, iraklia::Hex to, sf::Color c) {
+                const sf::Vector2f a = layout.to_screen(from), b = layout.to_screen(to);
+                const sf::Vector2f d = b - a;
+                const float len = std::hypot(d.x, d.y);
+                if (len < 1.f) return;
+                const sf::Vector2f u = d / len, n{-u.y, u.x};
+                const float w = layout.size * 0.14f, head = layout.size * 0.42f;
+                const sf::Vector2f s = a + u * (layout.size * 0.35f), e = b - u * (layout.size * 0.3f);
+                const sf::Vector2f base = e - u * head;
+                sf::ConvexShape body(4);
+                body.setPoint(0, s + n * (w / 2.f)); body.setPoint(1, base + n * (w / 2.f));
+                body.setPoint(2, base - n * (w / 2.f)); body.setPoint(3, s - n * (w / 2.f));
+                body.setFillColor(c); body.setOutlineColor(sf::Color(20, 20, 20, 160)); body.setOutlineThickness(1.f);
+                sf::ConvexShape tip(3);
+                tip.setPoint(0, e); tip.setPoint(1, base + n * (head * 0.6f)); tip.setPoint(2, base - n * (head * 0.6f));
+                tip.setFillColor(c); tip.setOutlineColor(sf::Color(20, 20, 20, 160)); tip.setOutlineThickness(1.f);
+                window.draw(body);
+                window.draw(tip);
+            };
+            if (pending.active && pending.id == "polyphemus" && pending.step == 1 && view) {
+                // Polyphème : flottes à repousser (jaune), flotte en main (blanc) et ses cases possibles (vert),
+                // poussées déjà décidées (flèche), flottes détruites (rouge).
+                for (const auto& h : pending.poly_todo) glow(h, sf::Color(255, 230, 80, 130), 0.55f);
+                if (pending.poly_sel) {
+                    glow(*pending.poly_sel, sf::Color(255, 255, 255, 170), 0.6f);
+                    for (const auto& o : poly_options(*pending.poly_sel)) {
+                        glow(o, sf::Color(90, 230, 110, hovered && *hovered == o ? 200 : 120), 0.5f);
+                        if (hovered && *hovered == o) arrow(*pending.poly_sel, o, sf::Color(170, 255, 180, 200));
+                    }
+                }
+                for (const auto& [from, to] : pending.poly_pushes) {
+                    if (to) arrow(from, *to, sf::Color(255, 245, 200, 235));
+                    else glow(from, sf::Color(230, 40, 30, 150), 0.5f);
+                }
+            }
+            if (bad_click.t < kBadClickSeconds) {  // mauvais clic : la case rougeoie puis s'éteint
+                const float k = 1.f - bad_click.t / kBadClickSeconds;
+                glow(bad_click.where, sf::Color(235, 35, 25, static_cast<std::uint8_t>(190.f * k)), 0.6f);
+            }
             if (sel_island && !fleet_origin)  // île sélectionnée : toutes ses cases
                 if (const auto it = board->islands.find(sel_island); it != board->islands.end())
                     for (const auto& t : it->second.tiles) glow(t, sf::Color(255, 255, 255, 60), 0.55f);
@@ -2199,6 +2248,18 @@ int main(int argc, char** argv) {
                            }(), {0.5f, 0.5f}, open);
                     if (!open) play_closed_key = key;
                 }
+            }
+            if (bad_click.t < kBadClickSeconds && board) {  // message du mauvais clic, au-dessus de la case
+                const sf::Vector2f p = layout.to_screen(bad_click.where);
+                ImGui::SetNextWindowPos({p.x, p.y - layout.size * 0.9f}, ImGuiCond_Always, {0.5f, 1.f});
+                ImGui::SetNextWindowBgAlpha(0.9f * (1.f - bad_click.t / kBadClickSeconds));
+                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.9f, 0.2f, 0.15f, 1.f));
+                ImGui::Begin("##mauvais_clic", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                                          ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings |
+                                                          ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+                ImGui::TextColored({1.f, 0.6f, 0.55f, 1.f - bad_click.t / kBadClickSeconds}, "%s", bad_click.text.c_str());
+                ImGui::End();
+                ImGui::PopStyleColor();
             }
             if (notice) {  // annonce pour tous (vol du Griffon), jusqu'à fermeture
                 bool open = true;
