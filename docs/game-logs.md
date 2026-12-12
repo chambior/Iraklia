@@ -52,4 +52,7 @@ les parties terminées (`GameWon`), les journaux sans `rng` (ancien moteur) ou s
 
 Limite : la reprise rejoue les actions avec le code **actuel** du cœur C++. Si une correction change
 une règle ou le hasard (`core/`), les anciennes parties peuvent ne plus se rejouer à l'identique ;
-une correction du réseau ou des salons (`server/`) est sans risque.
+une correction du réseau ou des salons (`server/`) est sans risque. Garde-fou : chaque coup rejoué
+doit redonner exactement les `events` notés dans le journal ; sinon le salon n'est **pas** repris
+(avertissement « ne redonne pas les mêmes événements » dans les logs du serveur) plutôt que de
+reprendre une partie faussée.
