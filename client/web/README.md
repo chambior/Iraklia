@@ -19,6 +19,9 @@ navigateur ─▶ client C++ ─▶ SFML (en-têtes d'origine) ─┬─ natif :
 | IXWebSocket | WebSocket du navigateur (seul changement du code commun : le type du socket dans `src/net.hpp`) | `net_web.cpp` |
 | fichiers (polices, illustrations, cartes) | préchargés dans le système de fichiers virtuel, **aux mêmes chemins** | `CMakeLists.txt` |
 | boucle `while (window.isOpen())` | gardée telle quelle : `display()` rend la main au navigateur (ASYNCIFY) | `sfml/Window.cpp` |
+| taille de la fenêtre | celle du canvas en **pixels réels** (densité de l'écran, zoom du navigateur) : rendu net | `sfml/Window.cpp` |
+| F11 | laissée au navigateur (plein écran de la page) : le client ne la reçoit pas et suit la nouvelle taille | `sfml/Window.cpp` |
+| presse-papiers d'ImGui | celui du navigateur, donc du système (copier : `navigator.clipboard` ; coller : événement `paste` de Ctrl+V) | `imgui/` |
 
 `SFML/Config.hpp` et `SFML/Window/WindowHandle.hpp` ne connaissent pas Emscripten : la construction
 en génère une copie qui ajoute ce cas, sans modifier SFML. Le code de SFML repris ou adapté reste

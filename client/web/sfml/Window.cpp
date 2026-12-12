@@ -46,10 +46,19 @@ constexpr const char* kCanvas = "#canvas";
 priv::WindowImpl* g_window = nullptr;  // la fenêtre ouverte (pour les callbacks DOM et sf::Mouse)
 bool g_mouse_buttons[5] = {};
 
+// Pixels réels de l'écran par pixel CSS (mise à l'échelle de Windows, zoom du navigateur, écrans
+// haute densité). La fenêtre SFML a la taille du canvas en pixels réels : le rendu est net, sans
+// agrandissement par le navigateur.
+double pixel_ratio() {
+    const double r = emscripten_get_device_pixel_ratio();
+    return r > 0 ? r : 1.0;
+}
+
 Vector2u canvas_css_size() {
     double w = 0, h = 0;
     emscripten_get_element_css_size(kCanvas, &w, &h);
-    return {static_cast<unsigned>(std::lround(w)), static_cast<unsigned>(std::lround(h))};
+    const double r = pixel_ratio();
+    return {static_cast<unsigned>(std::lround(w * r)), static_cast<unsigned>(std::lround(h * r))};
 }
 
 void push(const Event& e) {
@@ -113,7 +122,8 @@ const std::unordered_map<std::string, KeyMap>& keymap() {
 }
 
 bool on_mouse(int type, const EmscriptenMouseEvent* e, void*) {
-    const Vector2i pos{static_cast<int>(e->targetX), static_cast<int>(e->targetY)};
+    const double r = pixel_ratio();
+    const Vector2i pos{static_cast<int>(std::lround(e->targetX * r)), static_cast<int>(std::lround(e->targetY * r))};
     if (g_window) g_window->mouse = pos;
     switch (type) {
         case EMSCRIPTEN_EVENT_MOUSEMOVE: push(Event::MouseMoved{pos}); return false;
@@ -132,7 +142,8 @@ bool on_mouse(int type, const EmscriptenMouseEvent* e, void*) {
 }
 
 bool on_wheel(int, const EmscriptenWheelEvent* e, void*) {
-    const Vector2i pos{static_cast<int>(e->mouse.targetX), static_cast<int>(e->mouse.targetY)};
+    const double r = pixel_ratio();
+    const Vector2i pos{static_cast<int>(std::lround(e->mouse.targetX * r)), static_cast<int>(std::lround(e->mouse.targetY * r))};
     // DOM : delta en pixels (≈ 100 par cran) ou en lignes (≈ 3) ; SFML : 1 par cran, vers le haut positif
     const double unit = e->deltaMode == DOM_DELTA_PIXEL ? 100.0 : e->deltaMode == DOM_DELTA_LINE ? 3.0 : 1.0;
     if (e->deltaY != 0) push(Event::MouseWheelScrolled{Mouse::Wheel::Vertical, static_cast<float>(-e->deltaY / unit), pos});
@@ -141,6 +152,9 @@ bool on_wheel(int, const EmscriptenWheelEvent* e, void*) {
 }
 
 bool on_key(int type, const EmscriptenKeyboardEvent* e, void*) {
+    // F11 appartient au navigateur (plein écran de la page, que le jeu suit par Resized) : le client
+    // ne la reçoit pas, sinon il recréerait sa fenêtre et son contexte ImGui comme en natif.
+    if (std::strcmp(e->code, "F11") == 0) return false;
     const auto it = keymap().find(e->code);
     const KeyMap k = it == keymap().end() ? KeyMap{Keyboard::Key::Unknown, Keyboard::Scancode::Unknown} : it->second;
     if (type == EMSCRIPTEN_EVENT_KEYDOWN) {

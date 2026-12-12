@@ -12,9 +12,11 @@
 #include <imgui_impl_opengl3.h>
 
 #include <GLES3/gl3.h>
+#include <emscripten.h>
 
 #include <cstdint>
 #include <optional>
+#include <string>
 
 namespace {
 
@@ -71,6 +73,61 @@ void modifiers(ImGuiIO& io, bool ctrl, bool shift, bool alt, bool system) {
 
 bool g_backend_ready = false;
 
+// --- Presse-papiers du navigateur (donc du système) -----------------------------------------------
+// Copier : navigator.clipboard (HTTPS) ou, sinon, l'ancienne commande « copy » sur un champ caché.
+// Coller : le navigateur ne laisse pas lire le presse-papiers à la demande, mais Ctrl+V déclenche un
+// événement « paste » qui contient le texte : on le garde, et ImGui le lit à l'image suivante.
+EM_JS_DEPS(iraklia_clipboard, "$stringToUTF8,$lengthBytesUTF8,$UTF8ToString");
+
+EM_JS(void, web_clipboard_install, (), {
+    if (window.irakliaClipboardInstalled) return;
+    window.irakliaClipboardInstalled = true;
+    window.irakliaPaste = '';
+    window.addEventListener('paste', (e) => {
+        const t = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+        if (t) window.irakliaPaste = t;
+    });
+});
+
+EM_JS(void, web_clipboard_copy, (const char* text), {
+    const s = UTF8ToString(text);
+    window.irakliaPaste = s;  // coller dans le jeu même si le navigateur refuse la copie
+    const fallback = () => {
+        const ta = document.createElement('textarea');
+        ta.value = s;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        const c = document.getElementById('canvas');
+        if (c) c.focus();
+    };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(s).catch(fallback);
+    else fallback();
+});
+
+EM_JS(int, web_clipboard_length, (), { return lengthBytesUTF8(window.irakliaPaste || '') + 1; });
+EM_JS(void, web_clipboard_read, (char* buf, int size), { stringToUTF8(window.irakliaPaste || '', buf, size); });
+
+std::string g_clipboard;
+
+const char* get_clipboard(ImGuiContext*) {
+    g_clipboard.assign(static_cast<std::size_t>(web_clipboard_length()), '\0');
+    web_clipboard_read(g_clipboard.data(), static_cast<int>(g_clipboard.size()));
+    return g_clipboard.c_str();
+}
+
+void set_clipboard(ImGuiContext*, const char* text) { web_clipboard_copy(text ? text : ""); }
+
+void install_clipboard() {
+    web_clipboard_install();
+    ImGuiPlatformIO& pio = ImGui::GetPlatformIO();
+    pio.Platform_GetClipboardTextFn = get_clipboard;
+    pio.Platform_SetClipboardTextFn = set_clipboard;
+}
+
 }  // namespace
 
 namespace ImGui::SFML {
@@ -82,6 +139,7 @@ bool Init(sf::Window& window, sf::RenderTarget& target, bool loadDefaultFont) {
     if (!ImGui::GetCurrentContext()) ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.BackendPlatformName = "imgui_sfml_web";
+    install_clipboard();
     io.DisplaySize = ImVec2(static_cast<float>(target.getSize().x), static_cast<float>(target.getSize().y));
     if (loadDefaultFont && io.Fonts->Fonts.empty()) io.Fonts->AddFontDefault();
     g_backend_ready = ImGui_ImplOpenGL3_Init("#version 300 es");
@@ -92,6 +150,7 @@ bool Init(sf::Window& window, const sf::Vector2f& displaySize, bool loadDefaultF
     (void)window;
     if (!ImGui::GetCurrentContext()) ImGui::CreateContext();
     ImGui::GetIO().DisplaySize = ImVec2(displaySize.x, displaySize.y);
+    install_clipboard();
     if (loadDefaultFont && ImGui::GetIO().Fonts->Fonts.empty()) ImGui::GetIO().Fonts->AddFontDefault();
     g_backend_ready = ImGui_ImplOpenGL3_Init("#version 300 es");
     return g_backend_ready;
