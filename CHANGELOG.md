@@ -4,7 +4,7 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
-## 1.0.3 (en cours)
+## 1.0.3 — 12/12/2026
 
 ### Règles
 - **Zéphyr** : dix pas d'une case au total, répartis librement entre ses flottes ; un pas emmène
