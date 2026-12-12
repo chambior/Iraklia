@@ -472,85 +472,147 @@ const char* building_help(const std::string& god) {
     return "Construire une Université : 2 PO.\nLes 4 types de bâtiments (Port, Forteresse, Temple, Université) réunis\ndeviennent une Métropole.";
 }
 
-void draw_god_hints(sf::RenderTarget& t, const GameView& v, int seat, const std::string& god, sf::FloatRect h, const sf::Font* font) {
+// Trait horizontal de la couleur du dieu (assombrie), qui s'efface vers les deux bords.
+void fade_rule(sf::RenderTarget& t, float x0, float x1, float y, sf::Color c) {
+    constexpr int kN = 12;
+    sf::VertexArray va(sf::PrimitiveType::TriangleStrip, 2 * (kN + 1));
+    for (int i = 0; i <= kN; ++i) {
+        const float f = static_cast<float>(i) / static_cast<float>(kN);
+        const float a = std::sin(f * 3.14159f);  // 0 aux bords, plein au milieu
+        const sf::Color col(c.r, c.g, c.b, static_cast<std::uint8_t>(230.f * a));
+        const float x = x0 + f * (x1 - x0);
+        va[static_cast<std::size_t>(2 * i)] = {{x, y - 1.f}, col};
+        va[static_cast<std::size_t>(2 * i + 1)] = {{x, y + 1.f}, col};
+    }
+    t.draw(va);
+}
+
+// Une recrue dans la case `box` : « + », l'icône, puis son prix en pièces (ou « gratuit »), aussi grand
+// que la case le permet, centré.
+void recruit_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, const std::string& unit, int price, sf::Color player) {
+    constexpr float kPlus = 14.f, kGap = 4.f, kCoin = 0.78f, kSpread = 1.f + 0.42f * 3.f;  // largeur d'une rangée de 4 pièces / taille
+    const float coins_w = price == 0 ? 2.6f : kCoin * (1.f + 0.42f * static_cast<float>(price - 1));
+    // même taille d'icône dans toutes les cases : celle qui laisse la place à 4 pièces
+    float s = std::min(box.size.y * 0.86f, (box.size.x - kPlus - 2 * kGap) / (1.f + kCoin * kSpread));
+    s = std::clamp(s, 8.f, 44.f);
+    const float total = kPlus + s + kGap + coins_w * s;
+    const float x = box.position.x + std::max(0.f, (box.size.x - total) / 2.f);
+    const float cy = box.position.y + box.size.y / 2.f;
+    text(t, font, "+", {x + kPlus / 2.f, cy - 1.f}, static_cast<unsigned>(std::clamp(s * 0.55f, 10.f, 20.f)), {225, 210, 180});
+    hint_icon(t, unit, {x + kPlus + s / 2.f, cy}, s, player);
+    const float cx = x + kPlus + s + kGap;
+    if (price == 0) text(t, font, "gratuit", {cx, cy}, static_cast<unsigned>(std::clamp(s * 0.42f, 9.f, 15.f)), {150, 220, 130}, true);
+    else coin_row(t, {cx, cy}, s * kCoin, price);
+}
+
+// Prêtre ou Philosophe en grand dans `box` : « + », buste (torse et tête, fondu vers le bas, toute la
+// hauteur de la case), puis son prix. Sans l'illustration, l'icône habituelle.
+void bust_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, const std::string& bust, const std::string& unit, int price, sf::Color player) {
+    const auto* tex = art(bust);
+    if (!tex) { recruit_hint(t, font, box, unit, price, player); return; }
+    constexpr float kPlus = 14.f, kGap = 4.f, kAspect = 400.f / 480.f;
+    const float coin_s = std::clamp(box.size.y * 0.34f, 10.f, 30.f);
+    const float coins_w = price == 0 ? coin_s * 2.4f : coin_s * (1.f + 0.42f * static_cast<float>(price - 1));
+    const float bh = std::min(box.size.y, (box.size.x - kPlus - kGap - coins_w) / kAspect);
+    const float bw = bh * kAspect;
+    const float total = kPlus + bw + kGap + coins_w;
+    const float x = box.position.x + std::max(0.f, (box.size.x - total) / 2.f);
+    const float cy = box.position.y + box.size.y / 2.f;
+    text(t, font, "+", {x + kPlus / 2.f, cy - 1.f}, static_cast<unsigned>(std::clamp(bh * 0.25f, 10.f, 20.f)), {225, 210, 180});
+    draw_art(t, *tex, {{x + kPlus, box.position.y + box.size.y - bh}, {bw, bh}}, false);
+    const float cx = x + kPlus + bw + kGap;
+    if (price == 0) text(t, font, "gratuit", {cx, cy}, static_cast<unsigned>(std::clamp(coin_s * 0.5f, 9.f, 15.f)), {150, 220, 130}, true);
+    else coin_row(t, {cx, cy}, coin_s, price);
+}
+
+// Pouvoir du dieu dans `box` (Poséidon, Arès : déplacement ; Zeus : rotation des créatures).
+void power_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, const std::string& god, sf::Color player) {
+    const sf::Color ink(225, 210, 180);
+    constexpr float kArrow = 30.f;
+    const bool zeus = god == "zeus";
+    const float unit_w = zeus ? 0.72f : 1.f;  // une carte est plus étroite qu'une icône d'unité
+    const float s = std::clamp(std::min(box.size.y * 0.8f, (box.size.x - kArrow - 12.f) / (2.f * unit_w)), 8.f, 46.f);
+    const float total = 2.f * unit_w * s + kArrow + 8.f;
+    const float x = box.position.x + std::max(0.f, (box.size.x - total) / 2.f);
+    const float cy = box.position.y + box.size.y / 2.f + s * 0.08f;
+    const float a0 = x + unit_w * s + 4.f, a1 = a0 + kArrow;
+    if (zeus) {
+        const sf::Vector2f card{s * unit_w, s};
+        rect(t, {{x, cy - s / 2.f}, card}, {70, 54, 86}, {170, 140, 200});
+        rect(t, {{a1 + 4.f, cy - s / 2.f}, card}, {70, 54, 86}, {170, 140, 200});
+        text(t, font, "?", {a1 + 4.f + card.x / 2.f, cy}, static_cast<unsigned>(std::clamp(s * 0.5f, 10.f, 20.f)), ink);
+    } else {
+        hint_icon(t, god == "poseidon" ? "fleet" : "troop", {x + s / 2.f, cy}, s, player);
+        hint_icon(t, god == "poseidon" ? "fleet" : "troop", {a1 + 4.f + s / 2.f, cy}, s, player);
+    }
+    arrow(t, {a0, cy}, {a1, cy}, ink);
+    coin(t, {(a0 + a1) / 2.f, cy - std::min(s * 0.42f, 13.f)}, std::clamp(s * 0.5f, 10.f, 20.f));
+}
+
+// Bâtiment du dieu et ses 2 PO dans `box`, aussi grands que possible.
+void building_hint(sf::RenderTarget& t, sf::FloatRect box, const std::string& god, sf::Color player) {
+    constexpr float kCoin = 0.7f, kGap = 4.f;
+    const float coins_w = kCoin * 1.42f;  // 2 pièces qui se chevauchent
+    const float s = std::clamp(std::min(box.size.y * 0.9f, (box.size.x - kGap - 8.f) / (1.f + coins_w)), 8.f, 56.f);
+    const float total = s + kGap + coins_w * s;
+    const float x = box.position.x + std::max(0.f, (box.size.x - total) / 2.f);
+    const float cy = box.position.y + box.size.y / 2.f;
+    hint_icon(t, building_of(god), {x + s / 2.f, cy}, s, player);
+    coin_row(t, {x + s + kGap, cy}, s * kCoin, iraklia::prices::kBuild);
+}
+
+// Aides d'un dieu sous ses cases d'offrande. Deux tiers à gauche : les recrues du tour et leur prix
+// (Prêtre ou Philosophe : une colonne chacun ; flottes ou troupes : un carré de 4, de gauche à droite
+// puis de haut en bas). Tiers droit : le pouvoir en haut, un trait, le bâtiment en bas (Athéna : le
+// bâtiment seul).
+void draw_god_hints(sf::RenderTarget& t, const GameView& /*v*/, int seat, const std::string& god, sf::FloatRect h, const sf::Font* font) {
     if (h.size.y < 14.f) return;
     auto& spots = hover_spots();
-    const sf::Color pc = player_color(seat), ink(225, 210, 180), dim(170, 150, 120);
+    const sf::Color pc = player_color(seat);
     const float W = h.size.x, H = h.size.y;
-    // 1. Recrues : une ligne par recrue du tour, « + » l'icône et son prix en pièces.
-    const sf::FloatRect c1{h.position, {W * 0.50f, H}};
+    const sf::FloatRect left{h.position, {W * 2.f / 3.f, H}};
+    const sf::FloatRect right{{h.position.x + W * 2.f / 3.f, h.position.y}, {W / 3.f, H}};
+
     if (god == "poseidon" || god == "ares") {
-        // 4 recrues : deux colonnes de deux lignes (1re et 2e à gauche, 3e et 4e à droite), plus grandes
-        // que quatre lignes empilées.
         const auto& prices = god == "poseidon" ? iraklia::prices::kFleet : iraklia::prices::kTroop;
-        const float lh = H / 2.f, isz = std::min(lh * 0.9f, 26.f);
         for (std::size_t k = 0; k < prices.size(); ++k) {
-            const float y = h.position.y + (static_cast<float>(k % 2) + 0.5f) * lh;
-            const float x = h.position.x + 4.f + static_cast<float>(k / 2) * c1.size.x / 2.f;
-            text(t, font, "+", {x + 4.f, y - 1.f}, static_cast<unsigned>(std::clamp(lh * 0.5f, 10.f, 16.f)), ink);
-            hint_icon(t, god == "poseidon" ? "fleet" : "troop", {x + 12.f + isz / 2.f, y}, isz, pc);
-            const float cx = x + 16.f + isz;
-            if (prices[k] == 0) text(t, font, "gratuit", {cx, y}, static_cast<unsigned>(std::clamp(lh * 0.4f, 9.f, 13.f)), {150, 220, 130}, true);
-            else coin_row(t, {cx, y}, std::min({lh * 0.75f, 22.f, (c1.size.x / 2.f - 22.f - isz) / (1.f + 0.42f * 3.f)}), prices[k]);
+            const sf::FloatRect cell{{left.position.x + static_cast<float>(k % 2) * left.size.x / 2.f,
+                                      left.position.y + static_cast<float>(k / 2) * H / 2.f},
+                                     {left.size.x / 2.f, H / 2.f}};
+            recruit_hint(t, font, cell, god == "poseidon" ? "fleet" : "troop", prices[k], pc);
         }
-        spots.explain(t, c1, god == "poseidon"
+        spots.explain(t, left, god == "poseidon"
             ? "Recruter des flottes : la 1re gratuite, puis 1, 2 et 3 PO (4 au plus par tour).\nElles arrivent sur une case de mer voisine d'une de vos îles."
             : "Recruter des troupes : la 1re gratuite, puis 2, 3 et 4 PO (4 au plus par tour).\nElles arrivent sur une de vos îles.");
     } else {
         const bool zeus = god == "zeus";
         const auto& prices = zeus ? iraklia::prices::kPriest : iraklia::prices::kPhilosopher;
-        const float lh = std::min(H / 2.f, 26.f), isz = std::min(lh * 0.95f, 24.f);
         for (std::size_t k = 0; k < prices.size(); ++k) {
-            const float y = h.position.y + (static_cast<float>(k) + 0.5f) * (H / 2.f);
-            const float x = h.position.x + 4.f;
-            text(t, font, "+", {x + 4.f, y - 1.f}, static_cast<unsigned>(std::max(10.f, lh * 0.7f)), ink);
-            hint_icon(t, zeus ? "priest" : "philosopher", {x + 12.f + isz / 2.f, y}, isz, pc);
-            const float cx = x + 16.f + isz;
-            if (prices[k] == 0) text(t, font, "gratuit", {cx, y}, static_cast<unsigned>(std::clamp(lh * 0.5f, 9.f, 12.f)), {150, 220, 130}, true);
-            else if (cx + std::min(lh * 0.9f, 20.f) * (1.f + 0.42f * 3.f) < c1.position.x + c1.size.x) coin_row(t, {cx, y}, std::min(lh * 0.9f, 20.f), prices[k]);
-            else { coin(t, {cx + lh * 0.45f, y}, lh * 0.9f); text(t, font, std::to_string(prices[k]), {cx + lh * 0.45f, y}, 12, {40, 26, 8}); }
+            const sf::FloatRect cell{{left.position.x + static_cast<float>(k) * left.size.x / 2.f, left.position.y}, {left.size.x / 2.f, H}};
+            bust_hint(t, font, cell, zeus ? (k == 0 ? "bust_priest" : "bust_priestess") : "bust_philosopher",
+                      zeus ? "priest" : "philosopher", prices[k], pc);
         }
-        spots.explain(t, c1, zeus
+        spots.explain(t, left, zeus
             ? "Recruter des Prêtres : le 1er gratuit, le 2e pour 4 PO.\nChaque Prêtre réduit de 1 PO vos offrandes (jamais moins de 1 PO)."
-            : "Recruter des Philosophes : le 1er gratuit, le 2e pour 4 PO.\nAu 4e Philosophe, les 4 deviennent une Métropole.");
+            : "Recruter des Philosophes : le 1er gratuit, le 2e pour 4 PO.\nAu 4e Philosophe, les 4 deviennent une Métropole, posée sur une de vos îles.");
     }
-    // 2. Bâtiment du dieu et son prix.
-    const sf::FloatRect c2{{h.position.x + W * 0.50f, h.position.y}, {W * 0.20f, H}};
-    {
-        const float bs = std::min(H * 0.8f, c2.size.x * 0.5f), cy = h.position.y + H / 2.f;
-        hint_icon(t, building_of(god), {c2.position.x + 4.f + bs / 2.f, cy}, bs, pc);
-        coin_row(t, {c2.position.x + 6.f + bs, cy}, std::min({bs * 0.7f, 22.f, (c2.size.x - bs - 8.f) / 1.42f}), iraklia::prices::kBuild);
-        spots.explain(t, c2, building_help(god));
+
+    if (god == "athena") {
+        building_hint(t, right, god, pc);
+        spots.explain(t, right, building_help(god));
+        return;
     }
-    // 3. Pouvoir : déplacement (Poséidon, Arès), rotation des créatures (Zeus), Métropole (Athéna).
-    const sf::FloatRect c3{{h.position.x + W * 0.70f, h.position.y}, {W * 0.30f, H}};
-    const float cy = h.position.y + H / 2.f, isz = std::min({H * 0.6f, 28.f, (c3.size.x - 40.f) / 2.2f});
-    float x = c3.position.x + 4.f;
-    if (god == "poseidon" || god == "ares") {
-        const std::string unit = god == "poseidon" ? "fleet" : "troop";
-        hint_icon(t, unit, {x + isz / 2.f, cy}, isz, pc);
-        arrow(t, {x + isz + 2.f, cy}, {x + isz + 26.f, cy}, ink);
-        coin(t, {x + isz + 14.f, cy - isz * 0.45f}, std::min(isz * 0.7f, 16.f));
-        hint_icon(t, unit, {x + isz * 1.5f + 30.f, cy}, isz, pc);
-        spots.explain(t, c3, god == "poseidon"
-            ? "Déplacer des flottes : 1 PO par déplacement, jusqu'à 3 cases.\nUne flotte qui entre sur une case adverse engage un combat naval."
-            : "Déplacer des troupes : 1 PO par déplacement, d'une de vos îles vers une île\nreliée par une chaîne de vos flottes. Une île adverse engage un combat.");
-    } else if (god == "zeus") {
-        const sf::Vector2f card{isz * 0.7f, isz};
-        rect(t, {{x, cy - card.y / 2.f}, card}, {70, 54, 86}, {170, 140, 200});
-        arrow(t, {x + card.x + 2.f, cy}, {x + card.x + 26.f, cy}, ink);
-        coin(t, {x + card.x + 14.f, cy - isz * 0.45f}, std::min(isz * 0.7f, 16.f));
-        rect(t, {{x + card.x + 30.f, cy - card.y / 2.f}, card}, {70, 54, 86}, {170, 140, 200});
-        text(t, font, "?", {x + card.x * 1.5f + 30.f, cy}, 13, ink);
-        spots.explain(t, c3, "1 PO : défausser une créature de la piste et la remplacer par la pioche.");
-    } else if (god == "athena") {
-        text(t, font, "4", {x + 6.f, cy}, 14, ink);
-        hint_icon(t, "philosopher", {x + 14.f + isz / 2.f, cy}, isz, pc);
-        arrow(t, {x + isz + 16.f, cy}, {x + isz + 34.f, cy}, ink);
-        hint_icon(t, "building_metropolis", {x + isz * 1.5f + 38.f, cy}, isz * 1.1f, pc);
-        spots.explain(t, c3, "4 Philosophes : une Métropole, posée sur une de vos îles.");
-    }
-    (void)dim;
+    const sf::FloatRect top{right.position, {right.size.x, H / 2.f - 2.f}};
+    const sf::FloatRect bottom{{right.position.x, right.position.y + H / 2.f + 2.f}, {right.size.x, H / 2.f - 2.f}};
+    power_hint(t, font, top, god, pc);
+    const sf::Color gc = god_color(god);
+    fade_rule(t, right.position.x + 4.f, right.position.x + right.size.x - 4.f, right.position.y + H / 2.f,
+              {static_cast<std::uint8_t>(gc.r * 0.6f), static_cast<std::uint8_t>(gc.g * 0.6f), static_cast<std::uint8_t>(gc.b * 0.6f)});
+    building_hint(t, bottom, god, pc);
+    spots.explain(t, top, god == "poseidon" ? "Déplacer des flottes : 1 PO par déplacement, jusqu'à 3 cases.\nUne flotte qui entre sur une case adverse engage un combat naval."
+                          : god == "ares"   ? "Déplacer des troupes : 1 PO par déplacement, d'une de vos îles vers une île\nreliée par une chaîne de vos flottes. Une île adverse engage un combat."
+                                            : "1 PO : défausser une créature de la piste et la remplacer par la pioche.");
+    spots.explain(t, bottom, building_help(god));
 }
 
 std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::Vector2f p) {
