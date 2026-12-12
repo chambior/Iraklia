@@ -19,6 +19,9 @@ On prouve que la partie **se termine**, pas que l'attaquant gagne : si un autre 
 Métropole et atteint lui-même le compte, la preuve tient (il gagne, ou le départage par les PO joue).
 On n'élimine jamais un joueur sans avoir soi-même le compte au moment de la conquête.
 
+**La règle est la même quel que soit le nombre de joueurs**, sans cas particulier à 2 joueurs :
+seul T change, puisque c'est la condition de victoire du jeu. Aucune variante.
+
 La preuve est **prudente** : le moteur applique les raisonnements de ce document. S'ils ne prouvent
 pas la fin de partie, l'attaque est refusée, même si une analyse plus fine l'aurait permise
 (exemple : le Cyclope acheté après la conquête grâce à la réduction d'un Temple pris). L'erreur va
@@ -69,6 +72,7 @@ On l'évalue dans l'état après conquête, dans l'ordre suivant.
 Soit M le nombre total de Métropoles après conquête (en comptant celle de P0), et n les joueurs en
 lice. Si **M ≥ n·(T − 1) + 1**, quelqu'un a forcément T Métropoles à la fin du cycle, quelles que
 soient les prises : la conquête est permise.
+Ces exemples sont des conséquences de la formule, pas des cas à coder :
 - 2 joueurs : n = 1, toujours vrai une fois P0 vérifié (il ne reste personne pour reprendre).
 - 3 joueurs : n = 2, il suffit que l'autre joueur en lice ait une Métropole. Avec A 2 et B 1, si B
   en prend une à A, B en a 2 et gagne.
@@ -112,7 +116,7 @@ moins T Métropoles, la suite est « finie ».
 
 **Le certificat est valide si toutes les suites sont finies.**
 
-Coût : au plus 10 Métropoles et 4 tours restants (8 à 2 joueurs, mais n = 1 y règle tout en 5.1).
+Coût : au plus 10 Métropoles et 4 tours restants.
 En pratique, 2 à 6 Métropoles et 2^k parties par tour, avec une table des états déjà vus : quelques
 microsecondes. Cette recherche couvre tes règles 1 à 5 sans les écrire une à une :
 
@@ -280,10 +284,12 @@ empêche la fin de partie. Un succès est un trou dans la preuve, que je signale
 
 Points relevés par la session « Assets IA et captures Iraklia », à la demande de l'utilisateur.
 Les décisions finales sont celles de l'utilisateur, codées sur `dev`.
-- **Temples** : voir §6.1. Seul point encore ouvert, **la réduction à 2 joueurs**, « par cycle »
-  (livret) ou « par tour d'action » (moteur actuel : un Temple sert pour les deux dieux du cycle).
-  Ça ne change rien à la preuve : à 2 joueurs, le raccourci du §5.1 la règle toujours (n = 1), et
-  l'obligation de vider la piste n'y apparaît jamais.
+- **Temples** : voir §6.1. **Décision de l'utilisateur : pas de variante sur le prix des
+  créatures**, une seule règle de réduction pour tous les nombres de joueurs. Reste à choisir
+  laquelle, « une fois par Temple et par cycle » (livret) ou « par tour d'action » (moteur actuel).
+  Les deux ne diffèrent qu'à 2 joueurs, où l'on joue deux tours par cycle. La preuve n'en dépend pas,
+  puisqu'elle passe par `creature_cost` (§6.1). Si c'est « par cycle », le compteur
+  `temple_discount_used` passe de `TurnState` au joueur et se remet à zéro au début du cycle.
 - **Figurines d'île** (`Rules::figurines_until_first_turn`) : une figurine reste jusqu'au premier
   tour de son propriétaire au cycle **suivant**. Celle que l'attaquant pose pendant son tour reste
   donc jusqu'à la fin du cycle, ce qui rend utile le raffinement « Chiron ou Polyphème sur nos
