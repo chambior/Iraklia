@@ -34,6 +34,14 @@ std::expected<LoggedGame, std::string> parse_game_log(std::istream& in) {
                 game.bots = entry.at("bots").get<std::vector<bool>>();
                 game.seed = entry.at("seed").get<std::uint64_t>();
                 game.start_events = entry.value("events", nlohmann::json::array());
+                // Règles de la partie (docs/game-logs.md) : absentes avant la 1.0.3, ce sont alors
+                // celles de la 1.0.2.
+                const nlohmann::json rules = entry.contains("rules") && entry.at("rules").is_object()
+                                                 ? entry.at("rules")
+                                                 : nlohmann::json{{"version", "1.0.2"}};
+                auto parsed = rules_from_json(rules);
+                if (!parsed) return std::unexpected("start : règles refusées (" + parsed.error() + ")");
+                game.rules = *parsed;
                 if (game.names.size() != game.players || game.bots.size() != game.players)
                     return std::unexpected("start : names ou bots ne correspondent pas à players");
             } else if (kind == "action") {
@@ -65,8 +73,10 @@ std::string compare_events(const Board& board, const std::vector<Event>& produce
 
 }  // namespace
 
-std::expected<Replay, std::string> replay_game(const Board& board, const LoggedGame& game) {
-    if (board.players != game.players) return std::unexpected("carte d'un autre nombre de joueurs");
+std::expected<Replay, std::string> replay_game(const Board& map, const LoggedGame& game) {
+    if (map.players != game.players) return std::unexpected("carte d'un autre nombre de joueurs");
+    Board board = map;
+    board.rules = game.rules;  // la partie se rejoue avec ses propres règles
     Pcg32Rng rng(game.seed);
     EventLog log;
     auto created = new_game(board, rng, log);

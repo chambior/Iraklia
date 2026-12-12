@@ -148,6 +148,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "carte : %s\n", board.error().c_str());
         return 1;
     }
+    board->rules = game->rules;  // le bot réfléchit avec les règles de la partie
     auto replay = replay_game(*board, *game);
     if (!replay) {
         std::fprintf(stderr, "relecture : %s\n", replay.error().c_str());

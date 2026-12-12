@@ -39,6 +39,7 @@ struct LoggedGame {
     std::vector<std::string> names;  // par siège
     std::vector<bool> bots;          // par siège
     std::uint64_t seed = 0;
+    Rules rules{};  // celles de la ligne start ; à copier dans `Board::rules` avant de rejouer
     nlohmann::json start_events;
     std::vector<LoggedAction> actions;
     std::vector<LoggedRejection> rejections;
