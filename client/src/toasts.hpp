@@ -23,6 +23,7 @@ struct Toast {
     float height = 0.f;     // hauteur mesurée au dessin précédent (0 : inconnue)
     int count = 1;          // même message répété : « (x2) » au lieu d'un second toast
     bool hovered = false;   // survolé : ne vieillit pas
+    bool closing = false;   // fermé d'un clic : joue sa sortie même sous la souris
 };
 
 class Toasts {
@@ -46,7 +47,7 @@ public:
     void push(Toast::Kind kind, const std::string& text, float life = 0.f) {
         if (life <= 0.f) life = default_life(kind);
         for (Toast& t : items_) {
-            if (t.kind == kind && t.text == text && t.age < t.life - kExit) {
+            if (t.kind == kind && t.text == text && !t.closing && t.age < t.life - kExit) {
                 ++t.count;
                 t.age = std::min(t.age, kEnter);  // reste affiché, sans rejouer l'entrée
                 t.life = life;
@@ -65,14 +66,17 @@ public:
     /// Fait partir un toast (clic) : il joue sa sortie au lieu de disparaître d'un coup.
     void dismiss(std::uint64_t id) {
         for (Toast& t : items_)
-            if (t.id == id) t.age = std::max(t.age, t.life - kExit);
+            if (t.id == id) {
+                t.age = std::max(t.age, t.life - kExit);
+                t.closing = true;
+            }
     }
 
     /// Avance le temps : vieillit les toasts non survolés, retire les finis, rapproche chacun de sa
     /// place dans la pile (les suivants remontent en douceur quand l'un part).
     void update(float dt) {
         for (Toast& t : items_)
-            if (!t.hovered) t.age += dt;
+            if (!t.hovered || t.closing) t.age += dt;
         std::erase_if(items_, [](const Toast& t) { return t.age >= t.life; });
         float target = 0.f;
         const float k = 1.f - std::exp(-dt * 14.f);  // poursuite exponentielle, indépendante du rythme d'images

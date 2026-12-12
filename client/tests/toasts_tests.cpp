@@ -53,6 +53,14 @@ int main() {
         CHECK(toasts.items().size() == 1 && Toasts::alpha(toasts.items()[0]) > 0.9f);
         run(toasts, Toasts::kExit + 0.05f);
         CHECK(toasts.empty());
+
+        // le clic se fait souris dessus : le toast survolé doit quand même partir
+        toasts.push(Toast::Kind::error, "refus");
+        run(toasts, 1.f);
+        toasts.items()[0].hovered = true;
+        toasts.dismiss(toasts.items()[0].id);
+        run(toasts, Toasts::kExit + 0.05f);
+        CHECK(toasts.empty());
     }
 
     // Même message répété : un seul toast, « x2 », relancé.
