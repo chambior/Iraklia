@@ -108,7 +108,8 @@ private:
     void bids() {
         const PlayerState& me = state_.player(player_);
         try_push(PlaceBid{player_, God::apollo, 0});
-        const unsigned most = std::min<unsigned>(kMaxBid, unsigned{me.gold} + me.priests);
+        const unsigned cap = board_.rules.bid_cap != 0 ? board_.rules.bid_cap : kMaxBid;
+        const unsigned most = std::min<unsigned>(cap, unsigned{me.gold} + me.priests);
         for (const God god : state_.gods_visible) {
             const Bid& taken = state_.bids[static_cast<std::size_t>(god)];
             const unsigned first = taken.player != 0 ? taken.amount + 1U : 1U;
@@ -377,6 +378,11 @@ private:
                 fleet_moves(static_cast<unsigned>(kSylphMoves),
                             [&](SeaIndex origin, std::uint8_t count, std::span<const SeaIndex> path) {
                                 SylphEffect sylph;
+                                if (board_.rules.zephyr_jump) {  // variante : un seul déplacement
+                                    sylph.moves.push_back(SylphMove{origin, path.back(), count});
+                                    out(sylph);
+                                    return;
+                                }
                                 SeaIndex from = origin;
                                 for (const SeaIndex cell : path) {
                                     sylph.moves.push_back(SylphMove{from, cell, count});

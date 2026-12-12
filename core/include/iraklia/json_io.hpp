@@ -47,4 +47,12 @@ namespace iraklia {
 [[nodiscard]] std::expected<State, std::string> state_from_snapshot(const Board& board,
                                                                     const nlohmann::json& data);
 
+/// Règles d'une partie en JSON (docs/protocol.md) : tous les champs, plus `"version"`.
+[[nodiscard]] nlohmann::json rules_to_json(const Rules& rules);
+/// Lit des règles : `"version"` (facultatif : "1.0.0", "1.0.2", "1.0.3") choisit la base, les autres
+/// champs la modifient. Refuse un champ inconnu ou une valeur hors limites.
+[[nodiscard]] std::expected<Rules, std::string> rules_from_json(const nlohmann::json& data);
+/// Version actuelle des règles (corrections comprises).
+inline constexpr const char* kRulesVersion = "1.0.3";
+
 }  // namespace iraklia

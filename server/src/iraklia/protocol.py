@@ -54,6 +54,8 @@ class Join:
     name: str = ""
     players: int = 5
     token: str | None = None
+    # Règles voulues si le salon est créé par ce message (sinon ignorées) ; voir docs/rules.md §8.
+    rules: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -65,15 +67,17 @@ class Joined:
     token: str
     seats: tuple[str | None, ...]
     started: bool
+    rules: dict[str, Any] | None = None  # règles du salon (complètes)
 
 
 @dataclass(frozen=True)
 class LobbyMessage:
-    """Serveur -> salon : noms des joueurs assis (None = place libre)."""
+    """Serveur -> salon : noms des joueurs assis (None = place libre) et règles du salon."""
 
     room: str
     seats: tuple[str | None, ...]
     started: bool
+    rules: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -123,11 +127,13 @@ def encode(msg: Message) -> bytes:
             body = {"type": "get_board", "players": players}
         case BoardMessage(board):
             body = {"type": "board", "board": board}
-        case Join(room, name, players, token):
+        case Join(room, name, players, token, rules):
             body = {"type": "join", "room": room, "name": name, "players": players}
             if token is not None:
                 body["token"] = token
-        case Joined(room, seat, token, seats, started):
+            if rules is not None:
+                body["rules"] = rules
+        case Joined(room, seat, token, seats, started, rules):
             body = {
                 "type": "joined",
                 "room": room,
@@ -136,8 +142,12 @@ def encode(msg: Message) -> bytes:
                 "seats": list(seats),
                 "started": started,
             }
-        case LobbyMessage(room, seats, started):
+            if rules is not None:
+                body["rules"] = rules
+        case LobbyMessage(room, seats, started, rules):
             body = {"type": "lobby", "room": room, "seats": list(seats), "started": started}
+            if rules is not None:
+                body["rules"] = rules
         case ActionMessage(action):
             body = {"type": "action", "action": action}
         case GetState():
@@ -166,6 +176,10 @@ def _map(data: dict[str, Any], key: str) -> dict[str, Any]:
     if not isinstance(value, dict) or not all(isinstance(k, str) for k in value):
         raise ProtocolError(f"champ '{key}' map attendue")
     return value
+
+
+def _optional_map(data: dict[str, Any], key: str) -> dict[str, Any] | None:
+    return _map(data, key) if key in data else None
 
 
 def _seats(data: dict[str, Any]) -> tuple[str | None, ...]:
@@ -210,7 +224,13 @@ def decode(raw: bytes) -> Message:
             if token is not None and not isinstance(token, str):
                 raise ProtocolError("champ 'token' chaîne attendue")
             players = _int(data, "players") if "players" in data else 5
-            return Join(_str(data, "room"), _str(data, "name", ""), players, token)
+            return Join(
+                _str(data, "room"),
+                _str(data, "name", ""),
+                players,
+                token,
+                _optional_map(data, "rules"),
+            )
         case "joined":
             return Joined(
                 _str(data, "room"),
@@ -218,9 +238,15 @@ def decode(raw: bytes) -> Message:
                 _str(data, "token"),
                 _seats(data),
                 _bool(data, "started"),
+                _optional_map(data, "rules"),
             )
         case "lobby":
-            return LobbyMessage(_str(data, "room"), _seats(data), _bool(data, "started"))
+            return LobbyMessage(
+                _str(data, "room"),
+                _seats(data),
+                _bool(data, "started"),
+                _optional_map(data, "rules"),
+            )
         case "action":
             return ActionMessage(_map(data, "action"))
         case "get_state":

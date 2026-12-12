@@ -95,6 +95,8 @@ enum class ErrorCode : std::uint8_t {
     metropolis_pending,        // une conquête a réuni les 4 types : fonder la Métropole d'abord
     no_metropolis_pending,     // aucune Métropole à fonder après une conquête
     philosopher_pool_empty,    // 17 Philosophes en tout
+    pickup_disabled,           // variante sans ramassage de navires
+    out_of_reach,              // Zéphyr en un seul déplacement : arrivée à plus de 10 cases
 };
 
 [[nodiscard]] constexpr std::string_view message(ErrorCode code) noexcept {
@@ -109,7 +111,7 @@ enum class ErrorCode : std::uint8_t {
         case ErrorCode::wrong_player: return "ce n'est pas à ce joueur de jouer";
         case ErrorCode::apollo_is_free: return "Apollon ne demande aucune offrande";
         case ErrorCode::bid_too_small: return "une offrande vaut au moins 1";
-        case ErrorCode::bid_too_large: return "une offrande vaut au plus 20";
+        case ErrorCode::bid_too_large: return "offrande au-delà du plafond de cette partie";
         case ErrorCode::bid_not_raised: return "il faut surenchérir sur l'offrande en cours";
         case ErrorCode::bid_unaffordable: return "offrandes supérieures à ce que le joueur peut payer";
         case ErrorCode::not_actions_phase: return "ce n'est pas la phase d'actions";
@@ -186,6 +188,8 @@ enum class ErrorCode : std::uint8_t {
             return "les 4 types de bâtiments sont réunis : il faut d'abord fonder la Métropole";
         case ErrorCode::no_metropolis_pending: return "aucune Métropole à fonder";
         case ErrorCode::philosopher_pool_empty: return "plus de Philosophes";
+        case ErrorCode::pickup_disabled: return "pas de ramassage de navires dans cette partie";
+        case ErrorCode::out_of_reach: return "case hors de portée";
     }
     return "erreur inconnue";
 }

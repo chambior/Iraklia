@@ -244,8 +244,9 @@ std::expected<Action, std::string> action_from_json(const Board& board, const js
         if (name == "PlaceBid") {
             const auto god = god_from_string(data.at("god").get<std::string>());
             if (!god) return std::unexpected("dieu inconnu");
-            return Action::make(PlaceBid{data.at("player").get<PlayerId>(), *god,
-                                         data.value("amount", std::uint8_t{0})});
+            const long long amount = data.value("amount", 0LL);  // pas d'octet tronqué : 300 n'est pas 44
+            if (amount < 0 || amount > static_cast<long long>(kMaxBid)) return std::unexpected("offrande hors limites");
+            return Action::make(PlaceBid{data.at("player").get<PlayerId>(), *god, static_cast<std::uint8_t>(amount)});
         }
         if (name == "EndTurn") {
             const json& island = data.contains("apollo_island") ? data.at("apollo_island") : json();
@@ -1050,6 +1051,53 @@ std::expected<State, std::string> state_from_snapshot(const Board& board, const 
     } catch (const json::exception& error) {
         return std::unexpected(std::string("instantané mal formé : ") + error.what());
     }
+}
+
+json rules_to_json(const Rules& rules) {
+    return {{"version", kRulesVersion},
+            {"priests", rules.priests},
+            {"philosophers", rules.philosophers},
+            {"bid_cap", rules.bid_cap},
+            {"chimera_reshuffle", rules.chimera_reshuffle},
+            {"fleet_pickup", rules.fleet_pickup},
+            {"zephyr_jump", rules.zephyr_jump},
+            {"figurines_until_first_turn", rules.figurines_until_first_turn}};
+}
+
+std::expected<Rules, std::string> rules_from_json(const json& data) {
+    if (!data.is_object()) return std::unexpected(std::string("règles : objet JSON attendu"));
+    Rules rules{};
+    if (const auto v = data.find("version"); v != data.end()) {
+        if (!v->is_string()) return std::unexpected(std::string("règles : version invalide"));
+        const std::string version = v->get<std::string>();
+        if (version == "1.0.0") rules = kRules_1_0_0;
+        else if (version == "1.0.2") rules = kRules_1_0_2;
+        else if (version != kRulesVersion) return std::unexpected("règles : version inconnue (" + version + ")");
+    }
+    for (const auto& [key, value] : data.items()) {
+        if (key == "version") continue;
+        std::uint8_t* number = key == "priests"        ? &rules.priests
+                               : key == "philosophers" ? &rules.philosophers
+                               : key == "bid_cap"      ? &rules.bid_cap
+                                                       : nullptr;
+        bool* flag = key == "chimera_reshuffle"            ? &rules.chimera_reshuffle
+                     : key == "fleet_pickup"               ? &rules.fleet_pickup
+                     : key == "zephyr_jump"                ? &rules.zephyr_jump
+                     : key == "figurines_until_first_turn" ? &rules.figurines_until_first_turn
+                                                           : nullptr;
+        if (number != nullptr) {
+            if (!value.is_number_integer() || value.get<long long>() < 0 || value.get<long long>() > 255) {
+                return std::unexpected("règles : " + key + " doit être un entier de 0 à 255");
+            }
+            *number = static_cast<std::uint8_t>(value.get<int>());
+        } else if (flag != nullptr) {
+            if (!value.is_boolean()) return std::unexpected("règles : " + key + " doit valoir true ou false");
+            *flag = value.get<bool>();
+        } else {
+            return std::unexpected("règles : champ inconnu (" + key + ")");
+        }
+    }
+    return rules;
 }
 
 }  // namespace iraklia
