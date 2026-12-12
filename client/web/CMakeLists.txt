@@ -1,0 +1,89 @@
+# Construction du client pour le navigateur (Emscripten, WebAssembly + WebGL2).
+# Le code du client est le même que sur ordinateur : seul un sous-ensemble de SFML est remplacé
+# (client/web/sfml : rendu, textures, fenêtre, événements) ; le reste de SFML (formes, sprites,
+# texte, images, transformations, vues) est compilé depuis ses propres sources. Voir README.md.
+#
+#   source ~/emsdk/emsdk_env.sh
+#   emcmake cmake -S client -B build/web -G Ninja -DCMAKE_BUILD_TYPE=Release
+#   cmake --build build/web
+
+include(FetchContent)
+# Sources seulement (pas de construction par leurs CMakeLists) : SOURCE_SUBDIR inexistant.
+FetchContent_Declare(sfml_src
+    GIT_REPOSITORY https://github.com/SFML/SFML.git GIT_TAG 3.0.2 GIT_SHALLOW ON
+    SOURCE_SUBDIR do-not-build)
+FetchContent_Declare(imgui_src
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git GIT_TAG v1.91.9 GIT_SHALLOW ON
+    SOURCE_SUBDIR do-not-build)
+FetchContent_Declare(json
+    GIT_REPOSITORY https://github.com/nlohmann/json.git GIT_TAG v3.11.3 GIT_SHALLOW ON)
+FetchContent_MakeAvailable(sfml_src imgui_src json)
+
+set(SFML ${sfml_src_SOURCE_DIR})
+
+# SFML/Config.hpp ne connaît pas Emscripten (« Unix », mais ni Linux ni BSD) : copie qui l'ajoute.
+set(SFML_WEB_INCLUDE ${CMAKE_BINARY_DIR}/sfml-web-include)
+file(READ ${SFML}/include/SFML/Config.hpp _config)
+string(REPLACE "#elif defined(__unix__)" "#elif defined(__EMSCRIPTEN__)\n\n// Navigateur (Emscripten) : backend WebGL2 du client Iraklia\n#define SFML_SYSTEM_EMSCRIPTEN\n\n#elif defined(__unix__)" _config "${_config}")
+file(WRITE ${SFML_WEB_INCLUDE}/SFML/Config.hpp "${_config}")
+# Idem pour le type de poignée de fenêtre (inutilisé dans le navigateur).
+file(READ ${SFML}/include/SFML/Window/WindowHandle.hpp _handle)
+string(REPLACE "#elif defined(SFML_DOXYGEN)" "#elif defined(SFML_SYSTEM_EMSCRIPTEN)
+
+using WindowHandle = void*;
+
+#elif defined(SFML_DOXYGEN)" _handle "${_handle}")
+file(WRITE ${SFML_WEB_INCLUDE}/SFML/Window/WindowHandle.hpp "${_handle}")
+
+set(EM_PORTS "SHELL:-sUSE_FREETYPE=1")
+
+add_library(sfml_web STATIC
+    # SFML d'origine (sans OpenGL)
+    ${SFML}/src/SFML/System/Clock.cpp
+    ${SFML}/src/SFML/System/Err.cpp
+    ${SFML}/src/SFML/System/FileInputStream.cpp
+    ${SFML}/src/SFML/System/MemoryInputStream.cpp
+    ${SFML}/src/SFML/System/Sleep.cpp
+    ${SFML}/src/SFML/System/Unix/SleepImpl.cpp
+    ${SFML}/src/SFML/System/String.cpp
+    ${SFML}/src/SFML/System/Utils.cpp
+    ${SFML}/src/SFML/System/Vector2.cpp
+    ${SFML}/src/SFML/System/Vector3.cpp
+    ${SFML}/src/SFML/Graphics/BlendMode.cpp
+    ${SFML}/src/SFML/Graphics/CircleShape.cpp
+    ${SFML}/src/SFML/Graphics/ConvexShape.cpp
+    ${SFML}/src/SFML/Graphics/Font.cpp
+    ${SFML}/src/SFML/Graphics/Image.cpp
+    ${SFML}/src/SFML/Graphics/RectangleShape.cpp
+    ${SFML}/src/SFML/Graphics/RenderStates.cpp
+    ${SFML}/src/SFML/Graphics/Shape.cpp
+    ${SFML}/src/SFML/Graphics/Sprite.cpp
+    ${SFML}/src/SFML/Graphics/StencilMode.cpp
+    ${SFML}/src/SFML/Graphics/Text.cpp
+    ${SFML}/src/SFML/Graphics/Transform.cpp
+    ${SFML}/src/SFML/Graphics/Transformable.cpp
+    ${SFML}/src/SFML/Graphics/VertexArray.cpp
+    ${SFML}/src/SFML/Graphics/View.cpp
+    # Backend WebGL2 (remplace ce qui appelle OpenGL ou la fenêtre)
+    sfml/RenderTarget.cpp
+    sfml/RenderTexture.cpp
+    sfml/Texture.cpp
+    sfml/Window.cpp)
+target_include_directories(sfml_web PUBLIC ${SFML_WEB_INCLUDE} ${SFML}/include)
+target_include_directories(sfml_web PRIVATE ${SFML}/src)
+target_include_directories(sfml_web SYSTEM PRIVATE ${SFML}/extlibs/headers/stb_image)
+target_compile_definitions(sfml_web PUBLIC SFML_STATIC)
+target_compile_options(sfml_web PUBLIC ${EM_PORTS})
+target_link_options(sfml_web PUBLIC ${EM_PORTS} "SHELL:-sUSE_WEBGL2=1" "SHELL:-sMAX_WEBGL_VERSION=2"
+    "SHELL:-sMIN_WEBGL_VERSION=2" "SHELL:-sALLOW_MEMORY_GROWTH=1" "SHELL:-sASYNCIFY=1")
+set_target_properties(sfml_web PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+
+# --- Sonde de rendu : mêmes tracés en natif et dans le navigateur, comparés pixel à pixel -------
+add_executable(render_probe ${CMAKE_CURRENT_SOURCE_DIR}/../tests/render_probe.cpp)
+target_link_libraries(render_probe PRIVATE sfml_web)
+set_target_properties(render_probe PROPERTIES SUFFIX ".html" CXX_STANDARD 20)
+set(PROBE_FONT /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf)
+target_link_options(render_probe PRIVATE
+    "SHELL:--preload-file ${PROBE_FONT}@/fonts/DejaVuSans.ttf"
+    "SHELL:--shell-file ${CMAKE_CURRENT_SOURCE_DIR}/shell_probe.html"
+    "SHELL:-sEXPORTED_RUNTIME_METHODS=FS,callMain" "SHELL:-sINVOKE_RUN=0" "SHELL:-sEXIT_RUNTIME=0")
