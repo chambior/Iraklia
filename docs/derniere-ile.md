@@ -133,19 +133,29 @@ créatures restantes, si l'attaquant peut les payer.
 
 ### 6.1 Coût
 
-Après la conquête, l'attaquant a G PO, une fois payés le déplacement ou le Pégase de l'attaque. Sa
-réserve de réduction est D = Temples possédés après conquête (Métropoles comprises, celles de l'île
-prise aussi) − `turn.temple_discount_used`, au minimum 0. Les réductions sont interchangeables :
-aucun Temple n'a d'identité, et le joueur n'a pas à choisir lequel sert. Pour les cases restantes,
-aux prix p₁…pₖ :
+Après la conquête, l'attaquant a G PO, une fois payés le déplacement ou le Pégase de l'attaque.
+Sa réserve de réduction D est celle que le moteur utilise déjà pour `BuyCreature` (`creature_cost`) :
+Temples possédés (Métropoles comprises) − `turn.temple_discount_used`, au minimum 0. Le certificat
+doit appeler **la même fonction** que l'achat, pas en recalculer une copie : si la règle des Temples
+change, les deux restent d'accord. Les réductions sont interchangeables : aucun Temple n'a
+d'identité, et le joueur n'a pas à choisir lequel sert. Pour les cases restantes, aux prix
+p₁…pₖ :
 
     coût = Σ pᵢ − min(D, Σ (pᵢ − 1))
 
 C'est exact, puisque chaque créature coûte au moins 1 PO. Si G < coût : refus, raison « il faut
 pouvoir acheter les N créatures restantes (X PO) ».
 
-Une Métropole qui en remplace une autre comme Temple ne change pas D. Le compteur
-`temple_discount_used` n'est **pas** remis à zéro, c'est le fonctionnement actuel, à garder.
+Règles des Temples retenues pour la 1.0.4 (FAQ BoardGameGeek relue par l'auteur, déjà conformes
+dans le moteur, voir §13) :
+- **Un Temple capturé redonne sa réduction** au nouveau propriétaire, même s'il a déjà servi ce
+  cycle : les Temples de l'île prise s'ajoutent à D. C'est ce qui peut rendre l'obligation payable
+  « grâce à la conquête ».
+- **Un Temple utilisé puis converti en Métropole ne la redonne pas** : la Métropole compte comme un
+  Temple, D ne change pas, et `temple_discount_used` n'est pas remis à zéro.
+- Une Métropole posée sur un Temple qui n'est pas un des 4 bâtiments retirés fait perdre ce Temple :
+  D baisse de 1. Avec la réserve sans identité, c'est vrai même si ce Temple avait déjà servi. C'est
+  prudent pour la preuve, et c'est le comportement actuel de l'achat.
 
 ### 6.2 L'état forcé
 
@@ -265,7 +275,33 @@ Côté bots (ma session), une **réfutation par recherche** : dans l'auto-jeu, c
 conquête de dernière île est permise, les bots cherchent pour les joueurs restants une suite qui
 empêche la fin de partie. Un succès est un trou dans la preuve, que je signale avec la position.
 
-## 12. À mettre à jour
+## 12. Changements de règles 1.0.3 et 1.0.4 qui touchent la preuve
+
+Points relevés par la session « Assets IA et captures Iraklia », à la demande de l'utilisateur.
+Les décisions finales sont celles de l'utilisateur, codées sur `dev`.
+- **Temples** : voir §6.1. Seul point encore ouvert, **la réduction à 2 joueurs**, « par cycle »
+  (livret) ou « par tour d'action » (moteur actuel : un Temple sert pour les deux dieux du cycle).
+  Ça ne change rien à la preuve : à 2 joueurs, le raccourci du §5.1 la règle toujours (n = 1), et
+  l'obligation de vider la piste n'y apparaît jamais.
+- **Figurines d'île** (`Rules::figurines_until_first_turn`) : une figurine reste jusqu'au premier
+  tour de son propriétaire au cycle **suivant**. Celle que l'attaquant pose pendant son tour reste
+  donc jusqu'à la fin du cycle, ce qui rend utile le raffinement « Chiron ou Polyphème sur nos
+  Métropoles » (§9). Il reste soumis à l'annulation par une autre figurine.
+- **Polyphème** (`Rules::polyphemus_blocks_passage`, par défaut) : on ne traverse plus son rivage,
+  ni avec Poséidon ni avec le Zéphyr. Pas d'effet sur la version 1 (les chemins d'Arès y sont ceux des
+  flottes en place). Le raffinement « vrais chemins du Zéphyr » (§9) devra en tenir compte, ainsi que
+  de la variante désactivée dans les préréglages 1.0.0 et 1.0.2.
+- **Zéphyr** (10 pas d'une case, une bataille seulement au dernier pas) : la version 1 suppose
+  qu'il ouvre tous les chemins à Arès, donc rien à changer. Pour l'effet vide du §6.3, « 0 pas » doit
+  être accepté par le nouveau format de `SylphEffect`.
+- **Mises sans plafond** (1.0.3) : sans effet sur la preuve, qui ne regarde que le cycle en cours,
+  après les offrandes.
+
+La preuve ne dépend pas du préréglage, à une exception près : la vérification doit lire les règles
+de la partie (`Rules`), pas des constantes, pour les raffinements qui en dépendent (Polyphème,
+figurines).
+
+## 13. À mettre à jour
 
 - `docs/rules.md` §5 « Dernière île » : renvoyer à ce document, et §7 : remplacer le point ouvert
   par la décision (lecture « la partie se termine », pas de variante).
