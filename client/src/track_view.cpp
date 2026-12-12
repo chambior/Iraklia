@@ -622,7 +622,7 @@ void bust_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, con
         sf::Text txt(*f, "gratuit", static_cast<unsigned>(std::clamp(cs * 0.7f, 9.f, 15.f)));
         txt.setFillColor({150, 220, 130});
         const auto lb = txt.getLocalBounds();
-        txt.setOrigin({lb.position.x + lb.size.x / 2.f, lb.position.y + lb.size.y / 2.f});
+        txt.setOrigin({std::round(lb.position.x + lb.size.x / 2.f), std::round(lb.position.y + lb.size.y / 2.f)});  // pixels entiers : net
         txt.setRotation(sf::degrees(90.f));  // se lit de haut en bas
         txt.setPosition({std::round(px), std::round(pcy)});
         t.draw(txt);
