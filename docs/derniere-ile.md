@@ -84,8 +84,9 @@ C'est ta « règle 0 », généralisée et exacte. Sinon, on passe aux menaces.
 
 Acc(X) est l'ensemble des créatures que X pourrait appeler pendant son tour, avec des moyens infinis :
 - les créatures de la piste ;
-- \+ toute la défausse si la Chimère est accessible : elle copie n'importe quelle carte de la
-  défausse, Pégase compris s'il y est ;
+- \+ toute la **défausse au tour de X**, Déf(X), si la Chimère est accessible : elle copie n'importe
+  quelle carte de la défausse, Pégase compris s'il y est. Déf(X) est la défausse après conquête, plus
+  le Polyphème dans les cas du §5.2.1 ;
 - **toutes les créatures** si X est sur Zeus, ou si un tour de Zeus le précède dans R (n'importe quel
   joueur, même éliminé), **et que la piste n'est pas vide**. Avec assez d'or, la rotation trouve
   n'importe quelle carte : Pégase n'a pas de figurine, il est toujours dans la pioche, la défausse ou
@@ -93,6 +94,49 @@ Acc(X) est l'ensemble des créatures que X pourrait appeler pendant son tour, av
   tourner (`empty_track_slot`, vérifié dans le moteur), et rien ne remplit la piste en cours de cycle.
 
 Un tour d'Apollon ne permet pas d'appeler de créature.
+
+#### 5.2.1 Un Polyphème du plateau qui revient dans la défausse
+
+La défausse grossit pendant R : une figurine d'île (Minotaure, Méduse, Chiron, Polyphème) qui quitte le
+plateau y retourne (`release_figurines`, `place_figurine`). Parmi les cartes qui servent à prendre une
+île (Pégase, Sirène, Zéphyr, Polyphème), seul Polyphème a une figurine : c'est le seul cas à traiter.
+Pégase, la Sirène et le Zéphyr ne sont jamais sur le plateau, donc toujours dans la pioche, la défausse
+ou sur la piste.
+
+Un Polyphème posé sur le plateau, au joueur Z, est dans Déf(X) pour le tour (X, dieu) de R si l'un de
+ces deux cas se produit **au plus tard au tour de X**, c'est-à-dire avant son tour ou au début de
+celui-ci :
+
+1. **Libération** : un tour de Z dans R, avant celui de X ou ce tour-là s'il est à Z, libère ses
+   figurines. Le moteur libère les figurines d'un joueur au premier tour de ce joueur dans le cycle
+   (avec `Rules::figurines_until_first_turn = false` : à chacun de ses tours ; la vérification lit les
+   règles de la partie). C'est déterministe une fois les offrandes finies : l'ordre R est connu. Si le
+   premier tour de Z dans le cycle est déjà passé (avant ou pendant le tour de l'attaquant), ou s'il
+   tombe après le tour de X, ce cas ne s'applique pas. X lui-même peut être Z : son Polyphème revient
+   dans la défausse au début de son tour, et il le copie avec la Chimère.
+2. **Annulation** : un tour (Y, dieu) de R, avant celui de X ou celui de X lui-même, permet à Y
+   d'appeler une créature à figurine, c'est-à-dire que Acc(Y) contient le Minotaure, la Méduse, Chiron
+   ou Polyphème. Y la pose sur l'île du Polyphème et les deux cartes partent à la défausse. Acc(Y) se
+   calcule avec Déf(Y) : une figurine revenue plus tôt (cas 1) et copiée par la Chimère compte. Si la
+   variante où deux figurines sur la même île restent toutes les deux est active, ce cas ne
+   s'applique pas.
+
+Si le Polyphème ne revient qu'après le tour de X, il ne compte pas pour X : la victoire garantie n'est
+pas bloquée pour un retour trop tardif. Un Polyphème posé sur le plateau ne compte jamais comme un
+blocage dans la preuve (§5.3).
+
+#### 5.2.2 Monotonie le long de R
+
+Si le tour de Y précède celui de X dans R, alors Acc(Y) ⊆ Acc(X) : la piste est commune et prise dans
+l'état après conquête, Déf ne fait que grossir le long de R, et un tour de Zeus qui précède Y précède
+aussi X (Y sur Zeus aussi). Conséquence : ce qu'un joueur précédent peut faire avec une créature, X
+peut le faire lui-même. C'est pour ça que le §5.3 ne regarde que Acc(X) :
+- un **Polyphème joué par Y** peut pousser les flottes de X, puisque le joueur qui le joue pousse les
+  flottes de toutes les couleurs. Il est alors aussi dans Acc(X), et X a déjà « toutes les îles » ;
+- une **Sirène jouée par Y** ne convertit une flotte qu'au profit de Y.
+
+Toute créature ajoutée plus tard dont l'accès dépend du joueur (carte personnelle, main) casserait
+cette monotonie : il faudrait alors revoir le §5.3.
 
 ### 5.3 Ce qu'un joueur X peut prendre
 
@@ -105,6 +149,10 @@ la limite de 8 troupes, c'est prudent), l'ensemble Prise(X) des îles qu'il peut
   nouveau départ. Si Acc(X) contient la Sirène (une flotte isolée adverse devient à lui), le Zéphyr
   (10 pas de ses flottes) ou Polyphème (le joueur qui le joue pousse les flottes, les siennes
   comprises, où il veut) : **toutes les îles**, en version 1 (voir §9 pour affiner).
+  Les composantes se calculent sur **les seules flottes de X**, dans l'état après conquête, comme
+  `reachable_islands` : on ne retire pas de chemin pour le Kraken, le rivage d'un Polyphème, une
+  Méduse ou des flottes adverses, qui peuvent bouger ou disparaître avant le tour de X. Ces blocages
+  ne servent jamais à la preuve en version 1.
 - Sinon (Poséidon ou Athéna sans Pégase, Apollon, joueur éliminé) : rien.
 
 ### 5.4 Recherche sur les Métropoles
@@ -275,6 +323,20 @@ Catch2, dans `core/tests` :
     - seq 240 : violet a 2 Métropoles (Satyre), même Pégase. R = [vert Poséidon, jaune Apollon], piste
       vide (les Grées, Pan, Pégase achetés) : Prise vide pour tous, **permis** sans obligation ;
     - après le cycle 9 : la partie se termine, violet gagne.
+12. **Polyphème du plateau** (§5.2.1). À 3 joueurs, A prend la dernière île de B avec Pégase et a
+    2 Métropoles ; R = [Z Apollon, X Arès] ; la Chimère est sur la piste, sans Pégase, Sirène, Zéphyr
+    ni Polyphème ailleurs ; les flottes de X n'atteignent aucune Métropole de A ; un Polyphème de Z,
+    posé au cycle précédent, est sur le plateau.
+    - Libération : le premier tour de Z dans le cycle est dans R, avant X : **refus**. Même position
+      où le Polyphème a été posé par Z pendant ce cycle, à un tour avant l'attaquant (son premier
+      tour est passé, il reste jusqu'au cycle suivant) : **permis**. R = [X Arès, Z Apollon]
+      (retour après le tour de X) : **permis**.
+    - Le Polyphème est à X : il revient au début du tour de X : **refus**.
+    - Annulation : le Polyphème posé ce cycle (cas « permis » ci-dessus), mais un Minotaure est sur
+      la piste : **refus** (X ou un joueur avant
+      lui annule le Polyphème). Le même Minotaure, avec la variante où les deux figurines restent :
+      **permis**.
+    - Monotonie : Polyphème sur la piste, Y sur Poséidon avant X : **refus**, par Acc(X) seul.
 
 Côté bots (ma session), une **réfutation par recherche** : dans l'auto-jeu, chaque fois qu'une
 conquête de dernière île est permise, les bots cherchent pour les joueurs restants une suite qui
