@@ -52,8 +52,11 @@ TEST_CASE("les bots connus se fabriquent, les autres non", "[bots]") {
     REQUIRE(make_bot("beam:3:2"));
     REQUIRE(make_bot("beam:3:2:4"));
     REQUIRE(make_bot("beam:3:2:0"));
+    REQUIRE(make_bot("beam:3:2:4:2:2"));
+    REQUIRE(make_bot("beam:3:2:4:0:0:3"));
     REQUIRE(make_bot("look"));
-    for (const char* bad : {"beam:", "beam:3", "beam:0:2", "beam:3:0", "beam:a:b", "beam:3:2x", "beam:3:2:4:1", "beam:3:2:", "beam:3:2:x"}) {
+    for (const char* bad : {"beam:", "beam:3", "beam:0:2", "beam:3:0", "beam:a:b", "beam:3:2x", "beam:3:2:4:1", "beam:3:2:", "beam:3:2:x",
+                            "beam:3:2:4:2:0", "beam:3:2:4:0:0:0", "beam:3:2:4:0:0:1:1"}) {
         INFO(bad);
         REQUIRE(make_bot(bad) == nullptr);
     }

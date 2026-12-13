@@ -34,9 +34,13 @@ public:
 [[nodiscard]] std::unique_ptr<Bot> make_heuristic_bot(const Weights& weights,
                                                       std::shared_ptr<const ValueNet> net = nullptr);
 /// `finalists` > 0 : les meilleures fins de tour sont jouées jusqu'au tour suivant, les adversaires
-/// répondant avec l'heuristique.
+/// répondant avec l'heuristique, ou, si `reply_width` > 0, avec une recherche en faisceau
+/// `reply_width` × `reply_depth` jugée par le réseau de leur point de vue. `samples` : nombre de
+/// simulations des tours adverses par fin de tour (moyenne des jugements).
 [[nodiscard]] std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights& weights,
-                                                 unsigned finalists = 0, std::shared_ptr<const ValueNet> net = nullptr);
+                                                 unsigned finalists = 0, std::shared_ptr<const ValueNet> net = nullptr,
+                                                 unsigned reply_width = 0, unsigned reply_depth = 0,
+                                                 unsigned samples = 1);
 [[nodiscard]] std::span<const std::string_view> bot_names();
 
 }  // namespace iraklia::bots

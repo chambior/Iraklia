@@ -645,6 +645,22 @@ Réseau entraîné sur les seules parties à 3 joueurs (night3 + night2, contre 
 validation 0,557 (le réseau commun : 0,548), 22,9 % ; 128, validation 0,550, 33,2 %. Pas mieux que
 le réseau commun : à 3 joueurs les autres nombres de joueurs aident l'apprentissage.
 
+Mieux simuler les tours adverses de `look` ? Option `beam:L:P:F:RL:RP:S` : les adversaires jouent leur
+tour par une recherche RL × RP jugée par le réseau de leur point de vue (0 : l'heuristique, comme
+`look`), et chaque fin de tour est jugée en moyenne sur S simulations (autres dés, autres choix).
+À 3 joueurs (v3, tuned-n3), contre deux `look` :
+
+| bot | parties | victoires | temps (8 threads) |
+|---|---|---|---|
+| `beam:6:6:6:3:3` | 600 | 34,5 % | 1130 s |
+| `beam:6:6:6:6:4` | 600 | 33,3 % | 1951 s |
+| `beam:6:6:6:0:0:4` | 600 + 900 | 35,3 %, 34,7 % (34,9 % sur 1500) | 535 s, 794 s |
+| `beam:6:6:6:0:0:8` | 900 | 34,8 % | 860 s |
+
+Un adversaire simulé plus fort n'aide pas ; la moyenne sur plusieurs simulations donne au mieux 1,5
+point (un écart type et demi), sans effet de 4 à 8. Rien n'est adopté : à 3 joueurs et plus, la limite
+est l'évaluation des positions, pas la recherche.
+
 ## Annulation du tour (1.0.5)
 
 Un joueur peut reprendre ses coups réversibles pendant son tour de dieu. Côté bots :

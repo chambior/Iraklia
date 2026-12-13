@@ -349,8 +349,9 @@ protected:
 class BeamBot final : public HeuristicBot {
 public:
     BeamBot(unsigned width, unsigned depth, unsigned finalists, const Weights& weights,
-            std::shared_ptr<const ValueNet> net)
-        : HeuristicBot(weights, net), width_(width), depth_(depth), finalists_(finalists), opponents_(weights) {}
+            std::shared_ptr<const ValueNet> net, unsigned reply_width = 0, unsigned reply_depth = 0, unsigned samples = 1)
+        : HeuristicBot(weights, net), width_(width), depth_(depth), finalists_(finalists), reply_width_(reply_width),
+          reply_depth_(reply_depth), samples_(samples), opponents_(weights) {}
     std::string_view name() const noexcept override { return finalists_ > 0 ? "look" : "beam"; }
 
 protected:
@@ -585,6 +586,9 @@ private:
     unsigned width_;
     unsigned depth_;
     unsigned finalists_;   // combien de fins de tour on regarde jusqu'à notre tour suivant (0 : aucune)
+    unsigned reply_width_;  // tours adverses de la simulation : recherche reply_width_ × reply_depth_ (0 : heuristique)
+    unsigned reply_depth_;
+    unsigned samples_;  // simulations des tours adverses par fin de tour (on fait la moyenne)
     HeuristicBot opponents_;  // joue les tours des autres (et nos offrandes) dans la simulation, sans réseau (vitesse)
     ActionList scratch_;
 
@@ -617,7 +621,13 @@ private:
                 }
                 if (!ended) continue;
             }
-            const double value = after_replies(board, after, me, dice, rng);
+            double value = 0.0;
+            for (unsigned k = 0; k < samples_; ++k) {
+                Pcg32Rng sample_dice = dice;
+                if (k > 0) sample_dice = Pcg32Rng(seed + 7919ULL * k);  // autres dés pour les tours adverses
+                value += after_replies(board, after, me, sample_dice, rng);
+            }
+            value /= samples_;
             if (value > best_value) {
                 best_value = value;
                 best = finalist.first;
@@ -630,8 +640,14 @@ private:
         NullSink sink;
         Pcg32Rng thinking(rng.next());
         for (unsigned step = 0; step < 600 && state.phase != Phase::finished; ++step) {
-            if (state.phase == Phase::actions && current_player(state) == me) break;
-            const Action action = opponents_.choose(board, state, thinking);
+            const PlayerId current = current_player(state);
+            if (state.phase == Phase::actions && current == me) break;
+            // Avec `reply_width_`, l'adversaire joue son tour par une petite recherche jugée par le réseau, de son
+            // point de vue ; offrandes, combats et Métropoles restent à l'heuristique.
+            const bool searched = reply_width_ > 0 && state.phase == Phase::actions &&
+                                  state.battle.kind == BattleKind::none && state.pending_metropolis == 0;
+            const Action action = searched ? search(board, state, current, thinking.next(), reply_width_, reply_depth_, true, nullptr).first
+                                           : opponents_.choose(board, state, thinking);
             if (apply(board, state, action, dice, sink) != ErrorCode::ok) break;
         }
         return judge(board, state, me);
@@ -652,13 +668,15 @@ std::unique_ptr<Bot> make_heuristic_bot(const Weights& weights, std::shared_ptr<
 }
 
 std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights& weights, unsigned finalists,
-                                   std::shared_ptr<const ValueNet> net) {
-    return std::make_unique<BeamBot>(width, depth, finalists, weights, std::move(net));
+                                   std::shared_ptr<const ValueNet> net, unsigned reply_width, unsigned reply_depth,
+                                   unsigned samples) {
+    return std::make_unique<BeamBot>(width, depth, finalists, weights, std::move(net), reply_width, reply_depth,
+                                     std::max(1U, samples));
 }
 
 /// `LARGEUR:PROFONDEUR` ou `LARGEUR:PROFONDEUR:FINALISTES` (les trois, des entiers > 0 ; le dernier peut valoir 0).
 std::unique_ptr<Bot> parse_beam(std::string_view text, const Weights& weights, const std::shared_ptr<const ValueNet>& net) {
-    std::array<unsigned, 3> numbers{0, 0, 0};
+    std::array<unsigned, 6> numbers{0, 0, 0, 0, 0, 1};
     std::size_t count = 0;
     while (true) {
         if (count == numbers.size()) return nullptr;
@@ -670,8 +688,10 @@ std::unique_ptr<Bot> parse_beam(std::string_view text, const Weights& weights, c
         if (colon == std::string_view::npos) break;
         text.remove_prefix(colon + 1);
     }
-    if (count < 2 || numbers[0] == 0 || numbers[1] == 0) return nullptr;
-    return make_beam_bot(numbers[0], numbers[1], weights, numbers[2], net);
+    if (count < 2 || count == 4 || numbers[0] == 0 || numbers[1] == 0) return nullptr;
+    if (numbers[3] > 0 && numbers[4] == 0) return nullptr;
+    if (numbers[5] == 0) return nullptr;
+    return make_beam_bot(numbers[0], numbers[1], weights, numbers[2], net, numbers[3], numbers[4], numbers[5]);
 }
 
 std::unique_ptr<Bot> make_bot(std::string_view full_name) {
