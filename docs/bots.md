@@ -614,6 +614,18 @@ Contre-épreuves sur une autre graine : 64 à 2 joueurs, 53,7 % (800 parties, do
 128 à 3 joueurs, 33,7 % (900 parties) : pas de gain. Le 64 devient `value-v6.bin` à 2 joueurs ; v3
 reste à 3, 4 et 5 joueurs, où aucun réseau commun récent ne le bat.
 
+La profondeur de recherche change-t-elle l'écart ? v6 contre le réseau en place, même recherche des
+deux côtés (graine 9300) :
+
+| recherche | 2 joueurs (contre v5, 800) | 3 joueurs (contre v3, 600) | 4 joueurs (contre v3, 400) |
+|---|---|---|---|
+| `beam:3:3:3` | 56,0 % | 32,4 % | 23,1 % |
+| `look` (6:6:6) | 56,0 % | 32,5 % | 20,4 % |
+| `beam:12:10:6` | 54,6 % | 31,5 % | 25,5 % |
+
+Rien au-delà du bruit (écart type 1,8 à 2,2 points) : la profondeur avantage les réseaux autant l'un
+que l'autre. À 4 joueurs, la pente (20,4 → 25,5 %) reste sous deux écarts types.
+
 ## Veto : bloquer le joueur en tête (`veto`)
 
 Partie à 3 joueurs (1.0.4, un humain contre deux bots) : le bot en tête ne bloquait pas par le prix
