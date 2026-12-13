@@ -129,8 +129,11 @@ puis passe la main. Actions possibles : appeler des créatures, recruter, constr
   - **Dernière île** : on n'attaque pas la dernière île d'un joueur, sauf si l'attaquant a, juste après la
     conquête, le nombre de Métropoles de la victoire (2, ou 3 à 2 joueurs) : les siennes, celle de l'île
     visée, et celle qui lui est due si la conquête lui donne les 4 types de bâtiments, à condition qu'il ait
-    une île sans Métropole pour la recevoir (1.0.4 ; avant, cette dernière était oubliée). Spécification
-    complète, en cours d'implémentation : `docs/derniere-ile.md` (branche `spec-derniere-ile`).
+    une île sans Métropole pour la recevoir (1.0.4 ; avant, cette dernière était oubliée). Depuis la
+    1.0.4, il faut aussi prouver que la partie se termine forcément à la fin du cycle, quoi que fassent
+    les joueurs qui jouent encore (certificat, `core/src/last_island.cpp`), vérifié au débarquement,
+    avant le combat. Spécification : `docs/derniere-ile.md` (branche `spec-derniere-ile`) ; l'obligation
+    de vider la piste (§6) reste à faire : en attendant, ces attaques sont refusées.
 
 ### Combat
 

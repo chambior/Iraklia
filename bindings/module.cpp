@@ -88,10 +88,10 @@ NB_MODULE(iraklia_core, m) {
         .def("copy", [](const PyState& s) { return s; }, "Une copie indépendante (état et hasard).")
         .def("legal_actions",
              [](const PyState& s) {
-                 ActionList list;
-                 legal_actions(*s.board, s.state, list);
+                 const auto list = std::make_unique<ActionList>();  // grande : pas sur la pile
+                 legal_actions(*s.board, s.state, *list);
                  nlohmann::json out = nlohmann::json::array();
-                 for (const Action& action : list) out.push_back(action_to_json(*s.board, action));
+                 for (const Action& action : *list) out.push_back(action_to_json(*s.board, action));
                  return out.dump();
              },
              "Les actions que `current_player` peut jouer (JSON), avec les simplifications de legal.hpp.")

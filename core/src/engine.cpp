@@ -8,6 +8,7 @@
 #include <span>
 
 #include "iraklia/cycle.hpp"
+#include "iraklia/last_island.hpp"
 #include "iraklia/prices.hpp"
 #include "iraklia/queries.hpp"
 
@@ -785,29 +786,44 @@ ErrorCode check_landing(const Board& board, const State& state, PlayerId player,
     return ErrorCode::ok;
 }
 
-/// On n'attaque pas la dernière île d'un joueur, sauf si la conquête fait gagner l'attaquant.
-ErrorCode check_last_island(const Board& board, const State& state, PlayerId player, IslandId destination) {
+/// Comment les troupes arrivent, pour bâtir l'état après conquête (docs/derniere-ile.md §2).
+struct Landing {
+    IslandId origin = 0;
+    std::uint8_t count = 0;
+    bool pegasus = false;  // par Pégase (ou la Chimère en Pégase) : la carte part à la défausse
+    bool certificate = true;  // faux : seulement le compte de Métropoles (§4), pour `effect_possible`
+};
+
+/// On n'attaque pas la dernière île d'un joueur, sauf si l'attaquant a le compte de la victoire juste
+/// après la conquête et que la partie se termine forcément à la fin du cycle (règles 1.0.4 :
+/// docs/derniere-ile.md ; avant : Métropoles de l'attaquant et de l'île visée seulement). La preuve se
+/// fait avant le combat, dans l'état où l'île serait prise : elle ne dépend pas des dés.
+ErrorCode check_last_island(const Board& board, const State& state, PlayerId player, IslandId destination,
+                            const Landing& landing = {}) {
     const PlayerId owner = state.island_owner[destination];
-    if (owner != 0 && owner != player && owned_island_count(board, state, owner) <= 1) {
-        const unsigned target = state.player_count == 2 ? 3 : 2;
-        unsigned gain = has_metropolis(state.buildings[destination]) ? 1 : 0;
-        if (board.rules.last_island_proof) {
-            // Métropole due si la conquête réunit les 4 types, à condition d'avoir une île sans Métropole
-            // pour la recevoir (sinon elle « écrase » une Métropole existante, comme pour `Build`).
-            State after = state;
-            after.island_owner[destination] = player;
-            if (has_all_types(board, after, player, after.buildings)) {
-                for (const IslandId island : board.island_ids) {
-                    if (after.island_owner[island] == player && !has_metropolis(after.buildings[island])) {
-                        ++gain;
-                        break;
-                    }
-                }
-            }
-        }
-        if (metropolis_count(board, state, player) + gain < target) return ErrorCode::last_island;
+    if (owner == 0 || owner == player || owned_island_count(board, state, owner) > 1) return ErrorCode::ok;
+    const unsigned target = state.player_count == 2 ? 3 : 2;
+    if (!board.rules.last_island_proof) {
+        const unsigned gain = has_metropolis(state.buildings[destination]) ? 1 : 0;
+        return metropolis_count(board, state, player) + gain < target ? ErrorCode::last_island : ErrorCode::ok;
     }
-    return ErrorCode::ok;
+    // l'état après conquête : l'île et ses bâtiments à l'attaquant, ses troupes dessus, la carte jouée
+    State after = state;
+    after.island_owner[destination] = player;
+    after.battle = {};
+    if (landing.count != 0 && landing.origin < kMaxIslands) {
+        const UnitStack here = after.troops[landing.origin];
+        after.troops[landing.origin] =
+            here.count() <= landing.count ? UnitStack{} : UnitStack(player, static_cast<std::uint8_t>(here.count() - landing.count));
+        after.troops[destination] = UnitStack(player, landing.count);
+    }
+    // Pégase va à la défausse ; avec la Chimère, la défausse est remélangée : la garder pleine est prudent.
+    if (landing.pegasus && !after.creature_discard.contains(Creature::pegasus)) {
+        after.creature_discard.push_back(Creature::pegasus);
+    }
+    if (metropolises_after_conquest(board, after, player) < target) return ErrorCode::last_island;
+    if (!landing.certificate) return ErrorCode::ok;
+    return last_island_certificate(board, after, player).allowed ? ErrorCode::ok : ErrorCode::last_island;
 }
 
 /// Débarque les troupes (validées) : prise d'une île vide, ou ouverture d'un combat. Le premier
@@ -847,7 +863,8 @@ ErrorCode move_troops(const Board& board, State& state, const MoveTroops& a, Rng
     if (((reachable_islands(board, state, a.player, a.origin) >> a.destination) & 1U) == 0) {
         return ErrorCode::no_fleet_chain;
     }
-    if (const ErrorCode error = check_last_island(board, state, a.player, a.destination); error != ErrorCode::ok) {
+    if (const ErrorCode error = check_last_island(board, state, a.player, a.destination, Landing{a.origin, a.count});
+        error != ErrorCode::ok) {
         return error;
     }
     if (kMoveCost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
@@ -953,7 +970,9 @@ bool effect_possible(const Board& board, const State& state, PlayerId player, Cr
                 if (figurine_on(state, Creature::medusa, origin) != nullptr) continue;
                 for (const IslandId destination : board.island_ids) {
                     if (destination == origin || check_protected(state, destination) != ErrorCode::ok) continue;
-                    if (check_last_island(board, state, player, destination) == ErrorCode::ok) return true;
+                    if (check_last_island(board, state, player, destination, Landing{0, 0, true, false}) == ErrorCode::ok) {
+                        return true;
+                    }
                 }
             }
             return false;
@@ -1140,7 +1159,8 @@ ErrorCode pegasus(const Board& board, State& state, PlayerId player, const Pegas
         error != ErrorCode::ok) {
         return error;
     }
-    if (const ErrorCode error = check_last_island(board, state, player, e.destination); error != ErrorCode::ok) {
+    if (const ErrorCode error = check_last_island(board, state, player, e.destination, Landing{e.origin, e.count, true});
+        error != ErrorCode::ok) {
         return error;
     }
     land_troops(state, player, e.origin, e.destination, e.count, sink);

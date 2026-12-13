@@ -47,6 +47,7 @@ add_library(iraklia_rules STATIC
     src/cycle.cpp
     src/engine.cpp
     src/json_io.cpp
+    src/last_island.cpp
     src/legal.cpp
     src/queries.cpp
     src/rng.cpp

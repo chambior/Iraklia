@@ -25,9 +25,10 @@
 
 namespace iraklia {
 
-/// Capacité de la liste. Les parties jouées au hasard dépassent rarement 300 coups légaux ; au-delà
-/// de cette taille la liste s'arrête et `truncated()` devient vrai.
-inline constexpr std::size_t kMaxLegalActions = 1024;
+/// Capacité de la liste. Les parties jouées au hasard dépassent rarement 300 coups légaux, mais une Chimère
+/// devant une grosse défausse (Pégase copié : départs × arrivées × troupes) dépasse 1000 ; au-delà de cette
+/// taille la liste s'arrête et `truncated()` devient vrai. Grande : à allouer sur le tas.
+inline constexpr std::size_t kMaxLegalActions = 2048;
 
 /// Liste d'actions de capacité fixe, fournie par l'appelant (aucune allocation, réutilisable).
 class ActionList {
