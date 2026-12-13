@@ -88,6 +88,14 @@ class ActionMessage:
 
 
 @dataclass(frozen=True)
+class Undo:
+    """Client -> serveur : annule son dernier coup du dieu en cours (`all` : tous, « Recommencer
+    le tour »). Voir docs/annulation.md."""
+
+    all: bool = False
+
+
+@dataclass(frozen=True)
 class GetState:
     """Client -> serveur : redemande l'état courant (après une reconnexion)."""
 
@@ -110,6 +118,7 @@ Message = (
     | Joined
     | LobbyMessage
     | ActionMessage
+    | Undo
     | GetState
     | Update
 )
@@ -150,6 +159,8 @@ def encode(msg: Message) -> bytes:
                 body["rules"] = rules
         case ActionMessage(action):
             body = {"type": "action", "action": action}
+        case Undo(all_steps):
+            body = {"type": "undo", "all": all_steps}
         case GetState():
             body = {"type": "get_state"}
         case Update(events, state):  # pragma: no branch  (union de messages exhaustive)
@@ -249,6 +260,8 @@ def decode(raw: bytes) -> Message:
             )
         case "action":
             return ActionMessage(_map(data, "action"))
+        case "undo":
+            return Undo(_bool(data, "all") if "all" in data else False)
         case "get_state":
             return GetState()
         case "update":

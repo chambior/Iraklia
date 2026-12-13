@@ -29,6 +29,7 @@ Un message mal formé ou de version inconnue reçoit un `error` ; la connexion r
 | `joined` | serveur → client | `room`, `seat: int`, `token: str`, `seats: [str\|nil]`, `started: bool`, `rules: map` | Place attribuée. **Conservez `token`** pour vous reconnecter. `seat` est votre numéro de joueur (1..N). `rules` : les règles complètes du salon (`rules_to_json`). |
 | `lobby` | serveur → salon | `room`, `seats`, `started`, `rules` | Qui est assis ; envoyé aux autres joueurs à chaque arrivée. |
 | `action` | client → serveur | `action: map` | Une action de jeu (voir plus bas). |
+| `undo` | client → serveur | `all?: bool` (défaut faux) | Annule son dernier coup du dieu en cours ; `all` : tous (« Recommencer le tour »). Voir plus bas, **Annulation du tour**. |
 | `get_state` | client → serveur | — | Redemande l'état (après une reconnexion). |
 | `update` | serveur → client | `events: [map]`, `state: map` | Ce qui vient de se passer et l'état **tel que ce joueur le voit**. |
 
@@ -87,7 +88,21 @@ dépôt) est encore lu, pour les traces figées, et récrit en pas d'une case.
 quand la figurine que `player` vient de poser annule celle qui était sur l'île (les deux cartes vont à la
 défausse ; pas avec la variante `figurines_coexist`). Il précède le `CreatureEffect` de la figurine posée.
 
-État (`update.state`) : les champs de `GameState` sans la carte (demandez-la avec `get_board`).
+**Annulation du tour** (1.0.5, `docs/annulation.md`) : pendant son tour de dieu, le joueur qui agit
+envoie `{"type": "undo"}` (son dernier coup) ou `{"type": "undo", "all": true}` (tous ceux du dieu en
+cours). Seuls les coups réversibles joués depuis le début du dieu, ou depuis le dernier coup
+irréversible (dés, Griffon, carte retournée par Zeus, décision d'un autre joueur), s'annulent ; jamais
+pendant les enchères ni après le passage au dieu suivant. Sinon : `error` (« rien à annuler », ou
+« vous ne pouvez annuler que pendant votre tour de dieu »). En retour, **tous** les joueurs reçoivent
+un `update` avec l'état restauré et un seul événement, émis par le serveur (pas par le moteur) :
+`{"_": "TurnRewound", "player": n, "all": bool, "undone": k, "remaining": r, "actions": [{"seq": s, "action": a}, …]}`
+— `all` vrai pour « Recommencer le tour », `undone` coups annulés, `remaining` encore annulables, `actions` les coups annulés du plus récent au
+plus ancien (`seq` : leur ligne dans le journal, 0 sans journal). Le client efface alors sa sélection,
+ses animations et ses aides calculées sur les coups annulés, et se réaffiche depuis l'état reçu.
+
+État (`update.state`) : les champs de `GameState` sans la carte (demandez-la avec `get_board`), plus
+`undo` (1.0.5) : nombre de coups que le joueur qui agit peut encore annuler (public, 0 hors d'un tour
+de dieu).
 Masqué pour chaque joueur : `creature_draw` et `gods_hidden` deviennent des **nombres** de cartes, et
 le champ `gold` des autres joueurs vaut `nil`. Les offrandes, la défausse et les figurines sont publiques.
 

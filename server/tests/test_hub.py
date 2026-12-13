@@ -14,6 +14,7 @@ from iraklia.protocol import (
     LobbyMessage,
     Ping,
     Pong,
+    Undo,
     Update,
     decode,
     encode,
@@ -137,10 +138,48 @@ def test_new_messages_roundtrip_on_the_wire() -> None:
         LobbyMessage("salle", ("ana", "bob"), True),
         ActionMessage({"_": "EndTurn", "player": 1, "apollo_island": None}),
         GetState(),
+        Undo(),
+        Undo(all=True),
         Update(({"_": "TurnEnded", "player": 1},), {"cycle": 1}),
     ):
         assert decode(encode(msg)) == msg
     assert msgpack.unpackb(encode(GetState()), raw=False) == {"v": 1, "type": "get_state"}
+
+
+def test_undo_is_broadcast_to_everyone_and_refused_to_the_others() -> None:
+    """Annulation du tour : chacun reçoit l'état restauré et l'événement TurnRewound."""
+    hub, _ = seated_hub()
+    state = snapshot_of(hub, 1)
+    first, god = state["turn_order"][0], state["gods_visible"][0]
+    hub.handle(first, ActionMessage(bid(first, god, 1)))
+    while snapshot_of(hub, 1)["phase"] == "offerings":
+        current = hub._sessions[1].room.game.current_player  # type: ignore[union-attr]  # noqa: SLF001
+        hub.handle(current, ActionMessage(bid(current, "apollo")))
+    room = hub._sessions[1].room  # noqa: SLF001
+    assert room.game is not None and room.game.current_player == first
+    before = room.game.snapshot()
+    move = next(
+        a
+        for a in json.loads(room.game.legal_actions())
+        if a["_"] in ("RecruitTroops", "RecruitFleets", "RecruitPriests", "RecruitPhilosophers")
+    )
+    played = hub.handle(first, ActionMessage(move))
+    assert all(isinstance(o.message, Update) and o.message.state["undo"] == 1 for o in played)
+
+    other = first % 5 + 1
+    refused = hub.handle(other, Undo())
+    assert [o.conn for o in refused] == [other] and isinstance(refused[0].message, Error)
+
+    out = hub.handle(first, Undo())
+    assert sorted(int(str(o.conn)) for o in out) == [1, 2, 3, 4, 5]
+    for o in out:
+        assert isinstance(o.message, Update)
+        assert o.message.events[0]["_"] == "TurnRewound"
+        assert o.message.events[0]["player"] == first and o.message.events[0]["undone"] == 1
+        assert o.message.state["undo"] == 0
+    assert room.game.snapshot() == before
+    nothing = hub.handle(first, Undo(all=True))
+    assert isinstance(nothing[0].message, Error)  # rien à annuler
 
 
 def test_client_style_fleet_and_troop_moves_work_over_the_hub() -> None:

@@ -46,6 +46,15 @@ class Seat:
     token: str
 
 
+@dataclass
+class _Saved:
+    """Annulation du tour (docs/annulation.md) : l'état d'avant un coup réversible."""
+
+    state: core.State  # copie de la partie juste avant le coup
+    action: dict[str, Any]
+    seq: int  # ligne du journal où le coup est noté (0 sans journal)
+
+
 class Room:
     def __init__(
         self,
@@ -69,6 +78,9 @@ class Room:
         self._recorder = recorder
         self._seq = 0
         self.last_active = time.time()  # dernière ligne de journal (arrivée, coup, connexion…)
+        # Annulation du tour : une sauvegarde par coup réversible du dieu en cours, la plus récente
+        # en dernier. Vidée à chaque coup irréversible et au dieu suivant ; en mémoire seulement.
+        self._undo: list[_Saved] = []
 
     @property
     def started(self) -> bool:
@@ -146,7 +158,13 @@ class Room:
         """L'état tel que le joueur `seat` peut le voir (voir docs/protocol.md)."""
         assert self.game is not None
         view: dict[str, Any] = json.loads(self.game.view(seat))
+        view["undo"] = len(self._undo)  # coups que le joueur qui agit peut encore annuler
         return view
+
+    @property
+    def undoable(self) -> int:
+        """Nombre de coups du dieu en cours qui peuvent encore être annulés."""
+        return len(self._undo)
 
     def act(self, player: int, action: dict[str, Any]) -> list[dict[str, Any]]:
         """Applique l'action de `player` ; l'action doit porter son propre numéro de joueur."""
@@ -165,16 +183,70 @@ class Room:
         except (TypeError, ValueError) as exc:
             self._record("rejected", player=player, action=repr(action), reason=str(exc))
             raise LobbyError(f"action illisible : {exc}") from exc
+        before = self.game.copy()
         try:
-            events: list[dict[str, Any]] = json.loads(self.game.apply(text))
+            raw, step = self.game.apply_turn(text)
         except core.IllegalAction as exc:  # le cœur ne consomme aucun dé quand il refuse
             self._record("rejected", player=player, action=action, reason=str(exc))
             raise LobbyError(f"action refusée : {exc}") from exc
         except ValueError as exc:  # action mal formée
             self._record("rejected", player=player, action=action, reason=f"mal formée : {exc}")
             raise LobbyError(f"action invalide : {exc}") from exc
+        events: list[dict[str, Any]] = json.loads(raw)
         self._record("action", player=player, action=action, events=events)
+        self._track_undo(before, action, step)
         return events
+
+    def _track_undo(self, before: core.State, action: dict[str, Any], step: str) -> None:
+        """Tient la pile d'annulation à jour après un coup joué (classé par le cœur)."""
+        if step == "reversible":
+            self._undo.append(_Saved(before, action, self._seq))
+        else:  # irréversible, dieu suivant, ou hors d'un tour de dieu : on ne remonte plus avant
+            self._undo.clear()
+
+    def undo(self, player: int, all_steps: bool = False) -> list[dict[str, Any]]:
+        """Annule le dernier coup de `player`, ou tous ceux du dieu en cours (`all_steps`, bouton
+        « Recommencer le tour »).
+
+        Seul le joueur qui joue son dieu peut annuler, et seulement les coups réversibles joués
+        depuis le début du dieu ou depuis le dernier coup irréversible (docs/annulation.md)."""
+        if self.game is None:
+            raise LobbyError("la partie n'a pas commencé")
+        if self.game.phase != "actions" or self.game.current_player != player:
+            self._record("rejected", player=player, action={"_": "Undo"}, reason="pas son tour")
+            raise LobbyError("vous ne pouvez annuler que pendant votre tour de dieu")
+        if not self._undo:
+            self._record("rejected", player=player, action={"_": "Undo"}, reason="rien à annuler")
+            raise LobbyError("rien à annuler")
+        events = self._rewind(player, len(self._undo) if all_steps else 1, all_steps)
+        undone = events[0]["actions"]
+        self._record(
+            "undo",
+            player=player,
+            all=all_steps,
+            undone=undone,
+            cycle=self.game.cycle,
+            state=json.loads(self.game.snapshot()),
+            events=events,
+        )
+        return events
+
+    def _rewind(self, player: int, count: int, all_steps: bool) -> list[dict[str, Any]]:
+        """Reprend l'état d'avant les `count` derniers coups ; renvoie l'événement TurnRewound."""
+        assert self.game is not None and 1 <= count <= len(self._undo)
+        undone = self._undo[-count:]
+        del self._undo[-count:]
+        self.game.restore(undone[0].state)  # le hasard continue : il n'est pas sauvegardé
+        return [
+            {
+                "_": "TurnRewound",
+                "player": player,
+                "all": all_steps,
+                "undone": count,
+                "remaining": len(self._undo),
+                "actions": [{"seq": s.seq, "action": s.action} for s in reversed(undone)],
+            }
+        ]
 
     def note(self, kind: str, **fields: Any) -> None:
         """Ajoute une ligne au journal (connexions, messages invalides) : sans effet sur le jeu."""
@@ -214,9 +286,12 @@ class Room:
                     entries[0].get("room"),
                 )
                 return None
+            room.game = game
             for e in entries:
                 if e.get("kind") == "action":
-                    events = json.loads(game.apply(json.dumps(e["action"])))
+                    before = game.copy()
+                    raw, step = game.apply_turn(json.dumps(e["action"]))
+                    events = json.loads(raw)
                     # Un moteur dont les règles ont changé peut accepter le coup mais en tirer
                     # autre chose : on ne reprend pas une partie qui ne se rejoue pas à l'identique.
                     if "events" in e and events != e["events"]:
@@ -227,7 +302,30 @@ class Room:
                             e.get("seq"),
                         )
                         return None
-            room.game = game
+                    room._seq = int(e.get("seq", 0))
+                    room._track_undo(before, e["action"], step)
+                elif e.get("kind") == "undo":
+                    # Les coups annulés sont restés dans le journal (le hasard a avancé pendant
+                    # eux) : on les a rejoués, on annule maintenant comme pendant la partie.
+                    count = len(e.get("undone", []))
+                    if not 1 <= count <= len(room._undo):
+                        log.warning(
+                            "journal non repris : %s (l'annulation n° %s ne correspond à "
+                            "aucun coup)",
+                            entries[0].get("room"),
+                            e.get("seq"),
+                        )
+                        return None
+                    room._rewind(int(e["player"]), count, bool(e.get("all", False)))
+                    if "state" in e and json.loads(game.snapshot()) != e["state"]:
+                        log.warning(
+                            "journal non repris : %s (l'annulation n° %s ne redonne pas le même "
+                            "état)",
+                            entries[0].get("room"),
+                            e.get("seq"),
+                        )
+                        return None
+            room._undo.clear()  # la pile vit en mémoire : vide après une reprise
         room._seq = max((int(e.get("seq", 0)) for e in entries), default=0)
         room._recorder = recorder
         room.last_active = _timestamp(entries[-1])

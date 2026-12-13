@@ -509,6 +509,11 @@ int main(int argc, char** argv) {
         }
         if (t == "TrackReplaced") return who(pl) + " remplace " + iraklia::creature_name(ev.value("discarded", "")) + " par " + iraklia::creature_name(ev.value("drawn", ""));
         if (t == "TurnEnded") return who(pl) + " termine son tour";
+        if (t == "TurnRewound") {
+            const int n = ev.value("undone", 0);
+            return "RETOUR EN ARRIÈRE : " + who(pl) + (ev.value("all", false) ? " recommence son tour (" : " annule (") +
+                   std::to_string(n) + (n > 1 ? " coups)" : " coup)");
+        }
         if (t == "GameWon") return "VICTOIRE !";
         return t;
     };
@@ -885,6 +890,16 @@ int main(int argc, char** argv) {
     };
     auto reset_input = [&] { plus10_god.reset(); };
     auto clear_selection = [&] { sel_hex.reset(); sel_island = 0; fleet_origin.reset(); troop_origin.reset(); };
+    // Annulation du tour (docs/annulation.md) : seulement pendant son tour de dieu, s'il reste un coup à annuler.
+    auto can_undo = [&] {
+        return view && view->phase == "actions" && view->actor() == seat && view->undo > 0 && !awaiting_reply;
+    };
+    auto request_undo = [&](bool all) {
+        if (!can_undo()) return;
+        say(all ? "-> recommencer le tour" : "-> annuler le dernier coup");
+        awaiting_reply = true;
+        net.send(proto::Undo{all});
+    };
 
     // Galerie en surimpression : la défausse (clic sur sa pile), ou le choix de la Chimère.
     // Défausse vide : pas de galerie, le panneau d'appel propose l'achat sans effet.
@@ -906,6 +921,10 @@ int main(int argc, char** argv) {
         while (const auto event = window.pollEvent()) {
             ImGui::SFML::ProcessEvent(window, *event);
             if (event->is<sf::Event::Closed>()) window.close();
+            if (const auto* key = event->getIf<sf::Event::KeyPressed>();
+                key && key->code == sf::Keyboard::Key::Z && key->control && !key->shift && !ImGui::GetIO().WantTextInput) {
+                request_undo(false);  // Ctrl+Z : le dernier coup (tout le tour : bouton « Recommencer le tour »)
+            }
             if (const auto* key = event->getIf<sf::Event::KeyPressed>(); key && key->code == sf::Keyboard::Key::F1) {
                 panel_open = log_open = !panel_open;  // F1 : panneau de gauche et journal, ensemble
                 refit();
@@ -1128,12 +1147,34 @@ int main(int argc, char** argv) {
                     };
                     view->rules = room_rules;
                     started = true;
+                    // Les toasts de cette mise à jour forment un groupe : un retour en arrière les grise.
+                    if (!u->events.empty()) toasts.begin_group();
                     for (const auto& ev : u->events) {
                         if (logfile) logfile << ev.dump() << '\n';
                         log.push_back(describe_event(ev));
                         if (log.size() > 200) log.erase(log.begin());
                         const std::string type = ev.value("_", "");
                         if (type == "TurnEnded" && ev.value("player", 0) == seat) clear_selection();  // fin de mon tour : plus de sélection
+                        if (type == "TurnRewound") {
+                            // Annulation du tour : l'état reçu est celui d'avant les coups annulés. On oublie
+                            // ce qui dépendait d'eux (sélection, saisie, animations, combat affiché) et on le dit.
+                            flush_story();
+                            const int pl = ev.value("player", 0), n = ev.value("undone", 0);
+                            toasts.mark_undone(static_cast<std::size_t>(std::max(n, 0)));
+                            clear_selection();
+                            reset_input();
+                            pending = {};
+                            figurine_confirm.reset();
+                            shuffling = false;
+                            combat = {};
+                            const std::string count = std::to_string(n) + (n > 1 ? " coups" : " coup");
+                            const std::string text =
+                                pl == seat ? (ev.value("all", false) ? "Retour en arrière : vous recommencez votre tour (" + count + " annulé" + (n > 1 ? "s" : "") + ")."
+                                                                      : "Retour en arrière : votre dernier coup est annulé.")
+                                           : "Retour en arrière : " + Pseudo(pl) + (ev.value("all", false) ? " recommence son tour (" : " annule (") + count + ").";
+                            auto& t = toasts.push(pl == seat ? iraklia::Toast::Kind::info : iraklia::Toast::Kind::announce, text);
+                            t.cycle = view->cycle;
+                        }
                         if (type == "CreatureBought") {
                             flush_story();
                             story = Story{ev.value("player", 0), ev.value("cost", 0), ev.value("creature", ""), "", {}, {}, {}};
@@ -1241,6 +1282,7 @@ int main(int argc, char** argv) {
                     flush_story();
                     if (reshuffled)  // remélange sans achat de Chimère dans ce lot
                         toasts.push(iraklia::Toast::Kind::info, "La défausse est mélangée dans la pioche (" + std::to_string(view->creature_draw) + " cartes).");
+                    toasts.end_group();
                     const bool mine = (view->phase == "offerings" && view->bidder() == seat) ||
                                       (view->phase == "actions" && view->actor() == seat);
                     if (mine && !was_my_turn) {
@@ -1258,7 +1300,7 @@ int main(int argc, char** argv) {
                     // Une mise à jour d'un autre joueur ne doit pas effacer la saisie en cours.
                     if (awaiting_reply || !mine) reset_input();
                     awaiting_reply = false;
-                } catch (const std::exception& ex) { say(std::string("état invalide : ") + ex.what()); }
+                } catch (const std::exception& ex) { toasts.end_group(); say(std::string("état invalide : ") + ex.what()); }
             } else if (const auto* err = std::get_if<proto::Error>(&*e.msg)) {
                 say("ERREUR : " + err->reason);
                 awaiting_reply = false;
@@ -1389,6 +1431,7 @@ int main(int argc, char** argv) {
                     ImGui::Separator();
                     if (god == "apollo") { ImGui::SetNextItemWidth(60); ImGui::InputInt("Île (1er Apollon)", &apollo_island); }
                     ImGui::TextDisabled("Fin de tour : bouton sous le plateau, ou clic droit.");
+                    ImGui::TextDisabled("Ctrl+Z : annuler votre dernier coup (%d possible%s).", v.undo, v.undo > 1 ? "s" : "");
                 }
                 if (view) {
                     ImGui::SeparatorText("Action JSON (créatures, cas particuliers)");
@@ -2640,6 +2683,19 @@ int main(int argc, char** argv) {
                 else ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Sélectionnez votre île (corne d'abondance)");
                 ImGui::SameLine();
             }
+            // Annulation du tour : le dernier coup (Ctrl+Z), ou tous ceux du dieu en cours. Grisés quand il n'y
+            // a rien à annuler (début du dieu, ou juste après un coup irréversible : dés, Griffon, carte de Zeus).
+            ImGui::BeginDisabled(!can_undo());
+            if (ImGui::Button("Annuler", {96.f, 36.f})) request_undo(false);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip(view->undo > 0 ? "Annuler votre dernier coup (Ctrl+Z)."
+                                                 : "Rien à annuler : début du tour, ou coup irréversible\n(dés, Griffon, carte retournée par Zeus).");
+            ImGui::SameLine();
+            if (ImGui::Button("Recommencer le tour", {170.f, 36.f})) request_undo(true);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && view->undo > 0)
+                ImGui::SetTooltip("Annuler tous vos coups depuis le début du tour\n(ou depuis le dernier coup irréversible).");
+            ImGui::EndDisabled();
+            ImGui::SameLine();
             ImGui::PushStyleColor(ImGuiCol_Button, {0.15f, 0.55f, 0.2f, 1.f});
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, {0.2f, 0.7f, 0.28f, 1.f});
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, {0.1f, 0.4f, 0.15f, 1.f});
@@ -2742,11 +2798,14 @@ int main(int argc, char** argv) {
                                    : t.kind == K::turn ? ImVec4(0.45f, 0.95f, 0.5f, 1.f) : ImVec4(0.6f, 0.75f, 0.95f, 1.f);
                     ImGui::PushID(static_cast<int>(k));
                     ImGui::BeginGroup();
+                    if (t.undone) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.45f);  // coup annulé : grisé
                     if (t.cycle > 0) { ImGui::TextColored(c, "Cycle %d", t.cycle); }
                     else ImGui::TextColored(c, "%s", "-");
+                    if (t.undone) { ImGui::SameLine(); ImGui::TextDisabled("(annulé)"); }
                     ImGui::PushTextWrapPos(0.f);
                     ImGui::TextUnformatted(t.text.c_str());
                     ImGui::PopTextWrapPos();
+                    if (t.undone) ImGui::PopStyleVar();
                     ImGui::EndGroup();
                     if (ImGui::IsItemHovered() && (!t.islands.empty() || !t.cells.empty() || !t.creature.empty())) {
                         next_spotlight = t;
@@ -2782,8 +2841,10 @@ int main(int argc, char** argv) {
                 const char* title = t.kind == K::error ? "Refusé" : t.kind == K::announce ? "Annonce" : t.kind == K::turn ? "À vous" : nullptr;
                 if (title) ImGui::TextColored(accent, "%s", title);
                 if (t.count > 1) { if (title) ImGui::SameLine(); ImGui::TextDisabled("(x%d)", t.count); }
+                if (t.undone) { if (title || t.count > 1) ImGui::SameLine(); ImGui::TextDisabled("(annulé)"); }
                 ImGui::PushTextWrapPos(kToastW - 16.f);
-                ImGui::TextUnformatted(t.text.c_str());
+                if (t.undone) ImGui::TextDisabled("%s", t.text.c_str());  // coup annulé : grisé
+                else ImGui::TextUnformatted(t.text.c_str());
                 ImGui::PopTextWrapPos();
                 const ImVec2 p0 = ImGui::GetWindowPos(), sz = ImGui::GetWindowSize();
                 auto* dl = ImGui::GetWindowDrawList();

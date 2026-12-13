@@ -23,6 +23,7 @@ from .protocol import (
     Message,
     Ping,
     Pong,
+    Undo,
     Update,
 )
 
@@ -85,6 +86,16 @@ class Hub:
                     "action du joueur %d (%s) : %s", session.seat, session.room.id, _short(msg)
                 )
                 events = session.room.act(session.seat, action)
+                return self._broadcast(session.room, events)
+            case Undo(all_steps):
+                session = self._session(conn)
+                log.info(
+                    "annulation du joueur %d (%s)%s",
+                    session.seat,
+                    session.room.id,
+                    " : tout le tour" if all_steps else "",
+                )
+                events = session.room.undo(session.seat, all_steps)
                 return self._broadcast(session.room, events)
             case GetState():
                 session = self._session(conn)

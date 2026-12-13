@@ -34,9 +34,11 @@ struct Joined {
 struct Lobby { std::string room; Seats seats; bool started; nlohmann::json rules = nlohmann::json::object(); };
 struct ActionMsg { nlohmann::json action; };  // {"_": "NomDeClasse", ...}
 struct GetState {};
+// Annulation du tour (docs/annulation.md) : son dernier coup du dieu en cours, ou tous (all).
+struct Undo { bool all = false; };
 struct Update { std::vector<nlohmann::json> events; nlohmann::json state; };
 using Message = std::variant<Ping, Pong, Error, GetBoard, BoardMsg, Join, Joined, Lobby, ActionMsg,
-                             GetState, Update>;
+                             GetState, Undo, Update>;
 
 inline nlohmann::json seats_json(const Seats& seats) {
     auto out = nlohmann::json::array();
@@ -69,6 +71,7 @@ inline std::vector<std::uint8_t> encode(const Message& msg) {
             }
             else if constexpr (std::is_same_v<T, ActionMsg>) { j["type"] = "action"; j["action"] = m.action; }
             else if constexpr (std::is_same_v<T, GetState>) { j["type"] = "get_state"; }
+            else if constexpr (std::is_same_v<T, Undo>) { j["type"] = "undo"; j["all"] = m.all; }
             else {
                 j["type"] = "update"; j["events"] = m.events; j["state"] = m.state;
             }
@@ -119,6 +122,7 @@ inline std::optional<Message> decode(const std::uint8_t* data, std::size_t size)
                          j.at("started").get<bool>(), rules_of(j)};
         if (type == "action" && j.at("action").is_object()) return ActionMsg{j.at("action")};
         if (type == "get_state") return GetState{};
+        if (type == "undo") return Undo{j.value("all", false)};
         if (type == "update" && j.at("events").is_array() && j.at("state").is_object())
             return Update{j.at("events").get<std::vector<nlohmann::json>>(), j.at("state")};
     } catch (const nlohmann::json::exception&) {

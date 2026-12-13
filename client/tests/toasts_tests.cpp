@@ -112,6 +112,40 @@ int main() {
         run(toasts, 0.1f);
         CHECK(toasts.history().size() == 9 && toasts.history().back().text == "7");
     }
+
+    // Annulation du tour : les toasts des coups annulés sont marqués, affichés comme dans l'historique ;
+    // le toast du retour en arrière, lui, ne l'est pas, et un coup annulé ne compte qu'une fois.
+    {
+        Toasts toasts;
+        toasts.begin_group();
+        toasts.push(Toast::Kind::announce, "début de tour");  // coup d'un autre joueur, avant
+        toasts.end_group();
+        toasts.push(Toast::Kind::error, "refus hors groupe");  // erreur du serveur : aucun groupe
+        for (const char* text : {"coup 1", "coup 2", "coup 3"}) {
+            toasts.begin_group();
+            toasts.push(Toast::Kind::info, text);
+            toasts.end_group();
+            run(toasts, 0.05f);  // les premiers sont déjà copiés dans l'historique
+        }
+        toasts.begin_group();  // la mise à jour du retour en arrière
+        CHECK(toasts.mark_undone(2) == 2);
+        toasts.push(Toast::Kind::announce, "retour en arrière");
+        toasts.end_group();
+        run(toasts, 0.05f);
+        const auto undone = [&](const std::string& text) {
+            for (const Toast& t : toasts.history())
+                if (t.text == text) return t.undone;
+            return false;
+        };
+        CHECK(undone("coup 2") && undone("coup 3"));
+        CHECK(!undone("coup 1") && !undone("début de tour") && !undone("refus hors groupe") && !undone("retour en arrière"));
+        for (const Toast& t : toasts.items())
+            CHECK(t.undone == (t.text == "coup 2" || t.text == "coup 3"));  // les affichés aussi
+        toasts.begin_group();
+        CHECK(toasts.mark_undone(1) == 1);  // le coup suivant à annuler est « coup 1 »
+        toasts.end_group();
+        CHECK(undone("coup 1") && !undone("début de tour"));
+    }
     std::printf("toasts : OK\n");
     return 0;
 }

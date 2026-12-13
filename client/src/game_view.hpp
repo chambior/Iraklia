@@ -108,6 +108,7 @@ struct GameView {
     int pending_clear_track = 0;  // dernière île prise : joueur qui doit acheter les créatures restantes (0 : personne)
     int turn_temple_used = 0;  // réductions de Temple déjà consommées ce tour
     int turn_recruited = 0;  // unités du dieu déjà recrutées ce tour (le prix monte à chaque unité)
+    int undo = 0;  // coups que le joueur qui agit peut encore annuler (serveur 1.0.5 ; 0 avant)
 
     const PlayerInfo* player(int id) const {
         for (const auto& p : players) if (p.id == id) return &p;
@@ -226,6 +227,7 @@ inline GameView game_view_from_json(const nlohmann::json& j) {
     if (!j.at("kraken").is_null()) v.kraken = hex_of(j.at("kraken"));
     v.winners = detail::ints(j.at("winners"));
     v.pending_metropolis = j.value("pending_metropolis", 0);
+    v.undo = j.value("undo", 0);
     v.pending_clear_track = j.value("pending_clear_track", 0);
     return v;
 }

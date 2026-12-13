@@ -93,6 +93,8 @@ def replay_log(path: str, upto: int) -> tuple[int, int, list[dict[str, Any]]]:
             # format de docs/game-logs.md (lignes "rejected" ignorées)
             elif entry.get("kind") == "action" and int(entry.get("seq", 0)) <= upto:
                 actions.append(entry["action"])
+            elif entry.get("kind") == "undo" and int(entry.get("seq", 0)) <= upto:
+                actions.append({"_undo": len(entry["undone"])})  # annulation du tour (1.0.5)
     if not players:
         sys.exit(f"{path} : pas de ligne start")
     return seed, players, actions
@@ -107,9 +109,16 @@ def install_replay(path: str, upto: int, seat: int) -> int:
 
     def patched(board: Any, _seed: int, rules: str = "{}") -> Any:
         state, events = real_start(board, seed, rules)
+        saved: list[Any] = []  # annulation : états d'avant les coups réversibles du dieu en cours
         for action in actions:
+            if "_undo" in action:
+                state.restore(saved[-action["_undo"]])
+                del saved[-action["_undo"] :]
+                continue
+            before = state.copy()
             try:
-                state.apply(json.dumps(action))
+                _, step = state.apply_turn(json.dumps(action))
+                saved = [*saved, before] if step == "reversible" else []
             except Exception:
                 # Journal d'avant la Métropole par conquête : on la fonde (premier choix légal) et on reprend.
                 legal = json.loads(state.legal_actions())
@@ -118,6 +127,7 @@ def install_replay(path: str, upto: int, seat: int) -> int:
                 state.apply(json.dumps(legal[0]))
                 print(f"rejeu : Métropole fondée d'office {legal[0]}", flush=True)
                 state.apply(json.dumps(action))
+                saved = []  # journal d'avant l'annulation du tour : rien à annuler
         print(f"rejeu : {len(actions)} actions jouées, au tour du joueur {state.current_player}", flush=True)
         return state, events
 
