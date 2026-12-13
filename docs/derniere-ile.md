@@ -127,12 +127,24 @@ blocage dans la preuve (§5.3).
 
 #### 5.2.2 Monotonie le long de R
 
-Si le tour de Y précède celui de X dans R, alors Acc(Y) ⊆ Acc(X) : la piste est commune et prise dans
-l'état après conquête, Déf ne fait que grossir le long de R, et un tour de Zeus qui précède Y précède
-aussi X (Y sur Zeus aussi). Conséquence : ce qu'un joueur précédent peut faire avec une créature, X
-peut le faire lui-même. C'est pour ça que le §5.3 ne regarde que Acc(X) :
+Acc(X) est un accès **théorique** : les créatures que X pourrait appeler si les joueurs d'avant lui
+jouaient en sa faveur et avec des moyens infinis. Ce n'est pas ce que X pourra appeler dans la partie
+réelle : un joueur d'avant peut acheter une carte et la retirer de la piste.
+
+Si le tour de Y précède celui de X dans R, alors Acc(Y) ⊆ Acc(X) :
+- la piste est prise dans l'état après conquête, la même pour tous ;
+- Déf ne fait que grossir le long de R (§5.2.1) ;
+- si Y est sur Zeus, ou suit un tour de Zeus, ce tour de Zeus précède aussi X. Or, en théorie, toutes
+  les créatures de la pioche sont accessibles à tous les joueurs qui jouent après un Zeus : il peut
+  les amener sur la piste pour eux. Acc(X) contient donc déjà tout ce que Y peut atteindre.
+
+L'inclusion ne dit pas que X pourra refaire ce que Y a fait : elle dit que la preuve compte déjà, chez
+X, toute créature qu'un joueur d'avant pourrait atteindre. Elle ne fait qu'ajouter des menaces, donc
+elle ne peut jamais laisser passer une attaque à tort. C'est pour ça que le §5.3 ne regarde que
+Acc(X) :
 - un **Polyphème joué par Y** peut pousser les flottes de X, puisque le joueur qui le joue pousse les
-  flottes de toutes les couleurs. Il est alors aussi dans Acc(X), et X a déjà « toutes les îles » ;
+  flottes de toutes les couleurs. Polyphème est dans Acc(Y), donc dans Acc(X), et X a déjà « toutes
+  les îles » ;
 - une **Sirène jouée par Y** ne convertit une flotte qu'au profit de Y.
 
 Toute créature ajoutée plus tard dont l'accès dépend du joueur (carte personnelle, main) casserait
