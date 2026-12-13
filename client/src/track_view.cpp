@@ -482,7 +482,7 @@ namespace {
 // Fond de la case d'un dieu : le bois sombre légèrement teinté (Arès orange, Zeus violet, Athéna blanc, Apollon jaune, Poséidon cyan).
 sf::Color god_back(const std::string& god, sf::Color base) {
     sf::Color tint = base;
-    if (god == "ares") tint = {255, 140, 40};
+    if (god == "ares") tint = {225, 45, 45};  // rouge de sa cape : moins brun, contraste proche des autres dieux
     else if (god == "zeus") tint = {170, 90, 230};
     else if (god == "athena") tint = {245, 245, 245};
     else if (god == "apollo") tint = {255, 220, 60};
@@ -505,14 +505,21 @@ struct ApolloLayout {
     float others_x0 = 0;              // centre de la case 2
     float plus_x = 0, coin_x0 = 0, coin_size = 0;  // « + », centre de la première pièce
 };
-constexpr float kApolloCoinStep = 0.55f;  // pièces en rangée, chacune à demi sur la précédente
+constexpr float kApolloCoinStep = 0.42f;  // pièces en rangée, comme celles des recrues (coin_row)
+// Taille des pièces dans les aides des recrues (recruit_hint, cases du carré de 4 sous les cases d'offrande).
+float recruit_coin_size(const Geo& g) {
+    constexpr float kPlus = 14.f, kGap = 4.f, kCoin = 0.78f, kSpread = 1.f + 0.42f * 3.f;
+    const float w = g.cell_w * (kTrackLevels + 1) * 2.f / 3.f / 2.f, h = g.hint_h / 2.f;
+    const float s = std::clamp(std::min(h * 0.86f, (w - kPlus - 2 * kGap) / (1.f + kCoin * kSpread)), 8.f, 44.f);
+    return s * kCoin;
+}
 ApolloLayout apollo_layout(const Geo& g) {
     ApolloLayout l;
     l.r = apollo_radius(g);
     l.pitch = g.cell_w;
     l.cy = g.apollo.position.y + g.apollo.size.y / 2.f;
-    l.horn_size = std::min(l.pitch * 0.9f, g.apollo.size.y - 6.f);
-    l.coin_size = std::min(l.r * 1.7f, g.apollo.size.y - 8.f);
+    l.horn_size = std::min(l.pitch * 1.35f, g.apollo.size.y * 1.3f);  // corne grande (une fois et demie)
+    l.coin_size = recruit_coin_size(g);  // même taille que les pièces des recrues (soldats, navires)
     // largeurs du groupe, de gauche à droite (en partant du bord gauche de la corne)
     const float horn_to_first = l.pitch * 0.95f, first_to_sep = l.pitch * 0.85f, sep_to_slot = l.pitch * 0.9f;
     const float slots = l.pitch * 2.f, slot_to_sep = l.pitch * 0.9f, sep_to_plus = l.pitch * 0.6f, plus_to_coin = l.pitch * 0.55f;
@@ -1078,15 +1085,13 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const sf::Vector2f c = apollo_center(g, v, i);
         const bool filled = i < next_slot, open_slot = i == next_slot;
         const bool hot = open_slot && can_bid && apollo_hover;
+        // Pas de numéro : les joueurs se reconnaissent à leur couleur, comme leurs mises sur les dieux.
         disc(t, c, apollo_r, open_slot ? sf::Color(26, 20, 18, 190) : sf::Color(30, 26, 24, 150),
              hot ? sf::Color::White : open_slot ? gold : sf::Color(70, 58, 46), open_slot ? 3.f : 1.5f);
         if (filled) {
             const int pl = v.apollo_order[static_cast<std::size_t>(i)];
-            disc(t, c, apollo_r - 2.f, player_color(pl), sf::Color::White, 1.5f);
+            column_pawn(t, c, apollo_r - 2.f, player_color(pl), sf::Color::White, 2.f);  // le pion « soleil » des mises
             hover_spots().player_disc(t, c, apollo_r, pl);
-            text(t, font, std::to_string(pl), c, 17);
-        } else {
-            text(t, font, std::to_string(i + 1), c, 16, open_slot ? sf::Color(240, 210, 120) : sf::Color(85, 72, 58));
         }
     }
     {  // corne d'abondance à gauche de la case 1, séparateurs, et « + » le revenu (1 pièce, 4 pour une seule île)
@@ -1280,7 +1285,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const float cx = x0 + 2.f + 22.f * s;
         const auto& it = items[i];
         if (i == 0) {                                                                // pièce
-            if (const auto* coin = art("icon_coin")) draw_art(t, *coin, {{cx - 23.f * s, cy - 23.f}, {46.f * s, 46.f * s}}, false);
+            if (const auto* coin = art("icon_coin")) draw_art(t, *coin, {{cx - 22.f * s, cy - 22.f * s}, {44.f * s, 44.f * s}}, false);  // même rond que les autres
             else disc(t, {cx, cy}, 20.f * s, it.color, {150, 110, 30});
         }
         else if (i == 1) {                                                           // flotte : trirème dans un rond de la couleur du joueur
