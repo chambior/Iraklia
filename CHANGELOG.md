@@ -4,6 +4,53 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
+## 1.0.5 — 14/12/2026
+
+### Interface
+- **Annulation du tour** (`docs/annulation.md`) : pendant son tour de dieu, **Ctrl+Z** ou le bouton
+  « Annuler » reprend le dernier coup, « Recommencer le tour » les reprend tous. Seuls les coups qui
+  n'ont rien révélé s'annulent : un combat (dés), le Griffon, une carte retournée par Zeus ou la
+  décision d'un autre joueur ferment l'annulation, et le bouton dit jusqu'où on peut revenir
+  (« Revenir après … »). Les autres joueurs voient les coups annulés dans leurs toasts.
+- **C'est ton tour** : l'icône clignote dans la barre des tâches Windows, le titre devient « À toi »
+  (aussi dans l'onglet du navigateur) et l'écran s'assombrit brièvement autour de ce qui est à jouer :
+  le dieu joué, toute la piste pendant les offrandes, ou le dieu perdu quand on vient d'être délogé
+  (plus longtemps et plus sombre). Le toast dit qui nous déloge, de quel dieu et pour combien.
+- **Historique** : un vrai bouton (et la touche **H**), annonces regroupées par cycle. Les toasts sont
+  **persistants** par défaut, façon Civilization 5 : ils restent jusqu'au clic droit (réglage dans
+  l'historique).
+- **Déconnexion visible** : le joueur coupé voit un logo pendant la reconnexion automatique, les autres
+  le voient en petit sur sa couleur. La reconnexion reprend enfin sa place (le jeton n'était pas
+  renvoyé, et le client du navigateur ne se reconnectait pas).
+- **Plein écran** sans bordure sur l'écran choisi (F11, ou menu F1 › Affichage : case « Plein écran » et
+  choix de l'écran), gardé d'une partie à l'autre ; il allait toujours sur l'écran principal.
+- **Apparence** : icône d'Iraklia (exécutable, fenêtre, onglet), chiffres en Courier Prime Bold centrés
+  sur l'encre, nouvelles icônes (dos de carte, cartes, déplacements, corne d'abondance, pièce dessinée
+  à la main), corne d'abondance sur le plateau à la place des lingots (réglage « lingots d'or » dans le
+  menu F1), Arès en rouge comme sa cape, dieu qui joue bordé à sa couleur, case d'Apollon redessinée
+  (corne, première place, autres places, revenu), prix des Prêtres et Philosophes dans le buste, cartes
+  des créatures plus hautes, illustrations retouchées (bords nettoyés) et portraits collés au cadre.
+
+### Corrections
+- **Fenêtre qui ne répondait plus** jusqu'à un Alt+Tab : l'interface croyait la fenêtre sans focus
+  quand un événement de focus se perdait ; son état est maintenant recalé à chaque image.
+
+### Protocole et serveur
+- Message `undo` (`all?`), événement `TurnRewound` émis par le serveur, champs d'état `undo` et
+  `undo_after` ; `lobby` porte `online` (qui est connecté), envoyé à tout le salon à chaque arrivée,
+  reconnexion et déconnexion (`docs/protocol.md`).
+- Journaux de partie : lignes `undo`, rejouées à la reprise d'une partie (`docs/game-logs.md`) ; après
+  un redémarrage du serveur, l'annulation repart du point de reprise (`undo_after: "resume"`).
+- Cœur : `undo_step` classe chaque coup (réversible, irréversible, fin du tour) ; le module Python
+  expose `apply_turn` (événements et classement) et `restore`.
+
+### Outils
+- `tools/dev_scenario_server.py` : scénarios « annulation », « surenchere », « victoire » et
+  « defaite » pour essayer une version à la main.
+- `tools/prepare_art.py` prend la source la plus retouchée de chaque illustration (`_fixed`,
+  `_fixedborder`) et, avec des noms, ne régénère que ces illustrations.
+- `client/tests/number_sheet.cpp` : planche de contrôle du centrage des nombres.
+
 ## 1.0.4 — 13/12/2026
 
 ### Règles
