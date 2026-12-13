@@ -80,6 +80,30 @@ protected:
     /// Ce que vaut la position pour `me` : le réseau (part de victoire estimée), sinon l'avantage
     /// de l'évaluation écrite à la main. Partie finie : le résultat.
     double judge(const Board& board, const State& state, PlayerId me) const {
+        const double value = judge_position(board, state, me);
+        if (state.phase == Phase::finished) return value;
+        // Victoire en cours de cycle : si le cycle finissait maintenant, qui gagnerait (Métropoles, puis
+        // or, comme le moteur) ? Une telle position vaut ±kWinScore / 2 : au-delà de toute position sans
+        // vainqueur (le réseau ne dépasse pas ±net_scale × 14), en deçà d'une partie finie (un joueur qui
+        // agit plus tard dans le cycle peut encore prendre une Métropole).
+        const unsigned target = state.player_count == 2 ? 3U : 2U;
+        std::uint8_t projected = 0;
+        std::uint16_t richest = 0;
+        for (PlayerId id = 1; id <= state.player_count; ++id) {
+            if (metropolis_count(board, state, id) < target) continue;
+            if (state.player(id).gold > richest) projected = 0;
+            if (state.player(id).gold >= richest) {
+                richest = state.player(id).gold;
+                projected = static_cast<std::uint8_t>(projected | (1U << (id - 1U)));
+            }
+        }
+        if (projected == 0) return value;
+        const double scale = 0.1 * value;  // garde l'ordre entre deux positions du même côté
+        if (((projected >> (me - 1U)) & 1U) != 0) return kWinScore / 2.0 / std::popcount(projected) + scale;
+        return -kWinScore / 2.0 + scale;
+    }
+
+    double judge_position(const Board& board, const State& state, PlayerId me) const {
         if (!net_) return advantage(evaluate(board, state, weights_), me, state.player_count);
         if (state.phase == Phase::finished) {
             const auto winners = static_cast<unsigned>(std::popcount(state.winners));
@@ -141,6 +165,17 @@ protected:
     /// suppose le pire pour nous (toutes nos réserves perdues) : pas de bluff, un blocage seulement quand
     /// le laisser faire coûte plus cher que tout ce qu'on a. Parmi plusieurs dieux, le plus grand écart.
     std::optional<PlaceBid> veto_bid(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
+        // On ne bloque que le joueur en tête (le meilleur aux yeux du réseau, chacun vu par lui-même), ou
+        // n'importe qui dont le tour le ferait gagner : sinon les bloqueurs se ruinent entre eux.
+        PlayerId leader = 0;
+        double leader_value = -std::numeric_limits<double>::infinity();
+        for (PlayerId id = 1; id <= state.player_count; ++id) {
+            const double value = judge_position(board, state, id);
+            if (value > leader_value) {
+                leader_value = value;
+                leader = id;
+            }
+        }
         double best_gap = 0.0;
         std::optional<PlaceBid> best;
         for (const Action& action : *list_) {
@@ -148,7 +183,9 @@ protected:
             if (bid.god == God::apollo) continue;
             const Bid& holder = state.bids[static_cast<std::size_t>(bid.god)];
             if (holder.player == 0 || holder.player == me || bid.amount != holder.amount + 1U) continue;
-            const double gap = veto_gap(board, state, me, holder.player, bid.god, holder.amount, rng);
+            double let_value = 0.0;
+            const double gap = veto_gap(board, state, me, holder.player, bid.god, holder.amount, rng, let_value);
+            if (holder.player != leader && let_value > -kWinScore / 4.0) continue;
             if (gap > best_gap) {
                 best_gap = gap;
                 best = bid;
@@ -160,7 +197,7 @@ protected:
     /// Ce que nous coûte de laisser `holder` jouer `god` (payé `amount`), comparé à perdre toutes nos PO :
     /// > 0 quand le laisser faire est pire. Son tour est joué par l'heuristique, sans réseau (vitesse).
     double veto_gap(const Board& board, const State& state, PlayerId me, PlayerId holder, God god, std::uint8_t amount,
-                    Pcg32Rng& rng) {
+                    Pcg32Rng& rng, double& let_value) {
         State base = state;
         base.phase = Phase::actions;
         base.action_order.clear();
@@ -188,7 +225,8 @@ protected:
 
         State let = base;  // il joue son tour avec ce dieu
         play_turn(board, let, holder, seed);
-        return block_value - judge(board, let, me);
+        let_value = judge(board, let, me);
+        return block_value - let_value;
     }
     /// Joue le tour de `who` dans `state` (sans le terminer) : ici l'heuristique à un coup, dés fixés par
     /// `seed` ; la recherche en faisceau le remplace par la sienne.

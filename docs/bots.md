@@ -618,3 +618,22 @@ Celui que le tour adverse vise le plus est celui pour qui bloquer vaut le plus :
 Sans le « meilleur autre dieu » dans le cas bloqué, le bot bloquait beaucoup trop (39,7 % à 2 joueurs).
 Activé dans tuned-n2 et tuned-n3 ; pas dans tuned-v3 (4 et 5 joueurs). Résumé de toutes les versions
 des bots : `docs/bots-versions.md`.
+
+**Victoire en cours de cycle, veto ciblé sur le leader.** La victoire ne se décide qu'à la fin du
+cycle (règle du moteur). `judge` ajoute un étage : si le cycle finissait maintenant, qui gagnerait
+(Métropoles, puis or) ? Ces positions valent ±kWinScore / 2 (500), au-delà de toute position sans
+vainqueur (le réseau ne dépasse pas ±138), en deçà d'une partie finie (±1000) : gagner est
+strictement meilleur que tout le reste, perdre strictement pire. Le veto ne vise plus que le joueur
+en tête (le meilleur aux yeux du réseau), ou n'importe qui dont le tour le ferait gagner.
+
+| mesure (avec ces deux changements) | résultat | égalité |
+|---|---|---|
+| 2 joueurs, veto contre sans veto (600) | 51,8 % | 50 % |
+| 3 joueurs, 1 veto contre 2 sans (600) | **35,6 %** | 33,3 % |
+| 4 joueurs, 1 veto contre 3 sans (400) | 24,6 % | 25 % |
+| 4 joueurs, un bot sans veto contre 3 avec (400) | 29,0 % pour celui sans veto (24,2 % contre 3 sans veto) | 25 % |
+
+La dernière ligne est le dilemme du prisonnier : celui qui ne bloque jamais profite des blocages des
+autres. Entre bots, ça ne se tranche pas ; contre un humain qui attend son coup sûr, il faut que
+quelqu'un bloque. Décision de l'utilisateur : le veto est activé à tous les nombres de joueurs
+(tuned-n2, tuned-n3, tuned-v3).

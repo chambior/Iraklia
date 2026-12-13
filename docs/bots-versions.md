@@ -31,8 +31,7 @@ utilisent toujours `bid_score` (offerings.cpp), qui lit les poids, jamais le ré
 | tuned-n3 | réglage de nuit à 3 joueurs : 44,4 % (égalité 33,3 %) | **3 joueurs** |
 
 Interrupteurs (fixes, non réglés) : `smart_bids`, `blocking`, `reserve`, `type_progress`,
-`rotation` (= 1 dans tous les fichiers en usage), `veto` (= 1 dans tuned-n2 et tuned-n3, absent donc 0
-dans tuned-v3 : voir plus bas).
+`rotation` et `veto` (= 1 dans tous les fichiers en usage).
 Les réglages de nuit à 4 et 5 joueurs n'ont pas battu tuned-v3 (26,5 % et 14,3 %).
 
 ## Les réseaux de valeur (`bots/weights/value-v*.bin`)
@@ -89,7 +88,9 @@ Il lit les règles du salon (`joined.rules`) et le compteur de Temples 1.0.4 (`t
   mesurable (52,0 % et 31,3 % contre la version complète).
 - **Polyphème** coince les flottes adverses ; un type de bâtiment vaut selon la Métropole qu'il
   rapproche (`type_progress`).
-- **Veto** (`veto`, activé à 2 et 3 joueurs) : voir plus bas.
+- **Veto** (`veto`, activé partout) : voir plus bas.
+- **Victoire en cours de cycle** (`judge`) : si le cycle finissait maintenant, le vainqueur projeté vaut
+  +500 et les autres −500 (partie finie : ±1000, réseau : ±138 au plus).
 
 ## Outils
 
@@ -116,7 +117,7 @@ Il lit les règles du salon (`joined.rules`) et le compteur de Temples 1.0.4 (`t
   bloquer. L'humain juge sa cité indéfendable dès le cycle 9. Les enchères à trois sur Athéna au
   cycle 11 (jusqu'à 14) ont vidé tout le monde.
 
-## Veto (activé dans tuned-n2 et tuned-n3)
+## Veto (activé partout)
 
 Critère de l'utilisateur : bloquer seulement si « laisser le joueur en tête sur son dieu » est pire
 que « perdre toutes mes réserves pour l'en empêcher ». Une mise de blocage est un bluff : si
@@ -138,8 +139,12 @@ Mesures (veto contre le même bot sans veto) : sans « meilleur autre dieu », 3
 | 3 | 600 + 900 (deux graines) | 37,1 % puis 32,2 % (34,2 % en tout : neutre) | 33,3 % |
 | 4 | 400 | 24,8 % (neutre) | 25 % |
 
-Activé à 2 joueurs (gain) et à 3 joueurs (neutre entre bots, mais il corrige la faiblesse exploitée
-par l'humain) ; pas à 4 et 5 joueurs (neutre à 4, pas mesuré à 5). Sur salle2, le bot surenchérit bien
+Ensuite : veto ciblé sur le joueur en tête (ou sur qui gagnerait avec son tour), et étage « victoire en
+cours de cycle » dans `judge`. Avec les deux : 51,8 % à 2 joueurs, 35,6 % à 3, 24,6 % à 4 (un veto contre
+les autres). Une table de 3 bots avec veto laisse gagner 29,0 % un bot sans veto (24,2 % contre une table
+sans veto) : le dilemme du prisonnier, celui qui ne bloque pas profite des autres. L'utilisateur a
+tranché : le veto est activé à tous les nombres de joueurs, parce que contre un humain il faut que
+quelqu'un bloque, et refuser le sacrifice parce que les autres en profitent, c'est de l'antijeu. Sur salle2, le bot surenchérit bien
 sur l'Arès du cycle 9 (7 au lieu d'Apollon). Au cycle 10, une fois délogé de Poséidon, la règle lui
 interdit d'y remiser : le blocage se joue à la première mise.
 
@@ -150,7 +155,7 @@ interdit d'y remiser : le blocage se joue à la première mise.
 - Menace par conquête dans `threat_on` (le veto la voit par la recherche, `bid_score` non).
 - Réentraîner avec beaucoup plus de parties différentes (nuit d'auto-jeu prête :
   `nn/data/night3/run.ps1`, 8 h, tranches de 400 parties, trois tailles de réseau, évaluation
-  automatique). La lancer après avoir tranché sur le veto.
+  automatique), avec les poids actuels (rotation élaguée, veto).
 - Règle de la dernière île (spec `docs/derniere-ile.md`, branche `spec-derniere-ile`) : quand elle
   arrive sur `dev`, lire `pending_clear_track` dans `state_from_view`, gérer l'achat forcé, et
   chercher des failles de la preuve par auto-jeu adverse.
