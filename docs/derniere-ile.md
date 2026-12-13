@@ -39,7 +39,12 @@ toujours du côté « la partie continue ».
 - **En lice** : les joueurs qui ont au moins une île après la conquête. Un joueur éliminé ne peut plus
   reprendre d'île ce cycle : il n'a plus de troupes et n'en recrute nulle part. **n** : leur nombre.
 - **État après conquête** : l'état où la dernière île est à l'attaquant, avec ses bâtiments. La
-  vérification ne dépend ni des troupes qui restent après le combat ni des dés.
+  vérification ne dépend ni des troupes qui restent après le combat ni des dés. C'est l'état
+  **après l'achat** de la carte qui sert à l'attaque : avec Pégase, sa case de la piste est vide et
+  Pégase est dans la défausse ; avec la Chimère en Pégase, sa case est vide et la défausse est
+  remélangée dans la pioche (`chimera_reshuffle`) ; l'or de l'attaquant est déjà payé (déplacement
+  d'Arès ou prix de la carte). Calculée avant l'achat, la preuve verrait Pégase encore sur la piste
+  et refuserait à tort (salle42, seq 240).
 
 ## 3. Pourquoi c'est vérifiable
 
@@ -121,6 +126,10 @@ celui-ci :
    variante où deux figurines sur la même île restent toutes les deux est active, ce cas ne
    s'applique pas.
 
+Déf(X) est une **surestimation** de la défausse réelle : la Chimère remélange la défausse dans la
+pioche après usage, ce qui la vide. Des joueurs qui coopèrent gardent la défausse le plus longtemps
+possible ; et un remélange ne fait que retirer des cartes, donc la surestimation reste prudente.
+
 Si le Polyphème ne revient qu'après le tour de X, il ne compte pas pour X : la victoire garantie n'est
 pas bloquée pour un retour trop tardif. Un Polyphème posé sur le plateau ne compte jamais comme un
 blocage dans la preuve (§5.3).
@@ -142,7 +151,8 @@ un coup que les adversaires peuvent jouer, et une attaque n'est permise que si a
 
 Si le tour de Y précède celui de X dans R, alors Acc(Y) ⊆ Acc(X) :
 - la piste est prise dans l'état après conquête, la même pour tous ;
-- Déf ne fait que grossir le long de R (§5.2.1) ;
+- Déf, telle que définie au §5.2.1, ne fait que grossir le long de R (la défausse réelle peut être
+  vidée par un remélange, Déf la surestime) ;
 - si Y est sur Zeus, ou suit un tour de Zeus, ce tour de Zeus précède aussi X. Toutes les créatures
   de la pioche sont accessibles à tous les joueurs qui jouent après un Zeus : il les amène sur la piste
   pour eux. Acc(X) contient donc déjà tout ce que Y peut atteindre.
@@ -163,12 +173,22 @@ cette monotonie : il faudrait alors revoir le §5.3.
 ### 5.3 Ce qu'un joueur X peut prendre
 
 Pour chaque tour (X, dieu) de R, en supposant que X **gagne tout combat** (on ignore les dés et
-la limite de 8 troupes, c'est prudent), l'ensemble Prise(X) des îles qu'il peut prendre :
+la limite de 8 troupes, c'est prudent), l'ensemble Prise(X) des îles qu'il peut prendre.
+
+Prise(X) est un **ensemble fixe**, calculé une fois dans l'état après conquête, qui **contient les
+îles de X** à ce moment-là : un joueur d'avant peut prendre à X une de ses Métropoles, et X la
+reprend à son tour. C'est la recherche du §5.4 qui filtre, au tour de X, les Métropoles qui ne sont
+pas (ou plus) à lui. Sur les seules Métropoles, une reprise ne crée pas de nouvelle suite : prendre
+puis se faire reprendre revient à ne pas prendre, et la recherche essaie aussi cette suite-là. Mais
+l'ensemble fixe ne dépend pas de cet argument, qui tomberait si la recherche suivait un jour autre
+chose que les propriétaires des Métropoles (Temples, bâtiments) : c'est la forme à coder.
+
 - **Pégase** : si Pégase ∈ Acc(X) et que X a des troupes sur une île, ou qu'il est sur Arès et
-  possède une île pour en recruter. Prise(X) = toutes les îles qui ne sont pas à X.
-- **Arès** : si X est sur Arès. Prise(X) = la fermeture suivante : on part des îles de X. Deux îles
-  bordées par une même composante connexe de flottes de X se rejoignent, et une île prise devient un
-  nouveau départ. Si Acc(X) contient la Sirène (une flotte isolée adverse devient à lui), le Zéphyr
+  possède une île pour en recruter. Prise(X) = **toutes les îles**.
+- **Arès** : si X est sur Arès. Prise(X) = la fermeture suivante, îles de X comprises : on part des
+  îles de X. Deux îles bordées par une même composante connexe de flottes de X se rejoignent, et une
+  île prise devient un nouveau départ. Les flottes de X sont celles de l'état après conquête,
+  **élargies par les retraites navales** (§5.3.1). Si Acc(X) contient la Sirène (une flotte isolée adverse devient à lui), le Zéphyr
   (10 pas de ses flottes) ou Polyphème (le joueur qui le joue pousse les flottes, les siennes
   comprises, où il veut) : **toutes les îles**, en version 1 (voir §9 pour affiner).
   Les composantes se calculent sur **les seules flottes de X**, dans l'état après conquête, comme
@@ -176,6 +196,44 @@ la limite de 8 troupes, c'est prudent), l'ensemble Prise(X) des îles qu'il peut
   Méduse ou des flottes adverses, qui peuvent bouger ou disparaître avant le tour de X. Ces blocages
   ne servent jamais à la preuve en version 1.
 - Sinon (Poséidon ou Athéna sans Pégase, Apollon, joueur éliminé) : rien.
+
+#### 5.3.1 Retraites navales avant le tour de X
+
+Les flottes de X peuvent bouger avant son tour sans qu'il joue : quand un joueur l'attaque en mer, X
+peut faire reculer sa flotte. Règles du moteur (`run_assaults`, `valid_retreats`, `docs/rules.md` §5) :
+après **chaque** assaut, s'il reste des unités des deux côtés, le défenseur peut battre en retraite,
+quel que soit le résultat de l'assaut ; toute la pile recule d'une case, vers une case voisine vide ou
+à lui, hors Kraken et rivage d'un Polyphème. La preuve doit tenir quels que soient les dés : une flotte
+de X qui survit au premier assaut peut reculer.
+
+Seul un tour de **Poséidon** d'un autre joueur p, placé avant celui de X dans R, peut attaquer les
+flottes de X (le Zéphyr aussi, mais il est alors dans Acc(X) et X a déjà toutes les îles). Un joueur
+éliminé garde ses flottes : son tour de Poséidon compte aussi.
+
+**Budget.** Chaque retraite est précédée d'un assaut, et chaque assaut détruit au moins un navire, à
+l'un des deux camps : Poséidon s'il perd l'assaut, X s'il le gagne (X recule quand même s'il lui reste
+des navires), les deux en cas d'égalité. Pour qu'il y ait retraite, chaque camp garde au moins un
+navire. D'où le nombre maximal de retraites, toutes piles de X confondues :
+
+    D = (P − 1) + (F − 1)
+
+- P = min(n + 4, 8) : les n flottes de p en jeu dans l'état après conquête, plus les 4 qu'il peut
+  recruter (8 en jeu au plus) ;
+- F = le total des flottes de X dans l'état après conquête. Une retraite sur une case où X a déjà des
+  flottes fusionne les piles, sans changer F.
+
+Avec un navire seul face à p (F = 1), D = n + 3 si n + 4 ≤ 8. S'il y a plusieurs tours de Poséidon
+avant X (impossible à 3 joueurs et plus, chaque dieu ne sort qu'une fois), on additionne leurs budgets.
+
+**Version 1.** Les piles se partagent le budget D comme la coalition le veut (une seule peut tout
+prendre). On surestime : **chaque** pile de X peut se trouver sur n'importe quelle case à au plus D
+pas de sa position (pas de case en case, sans tenir compte des blocages). La fermeture d'Arès se
+calcule avec une flotte de X sur chacune de ces cases. Les positions réelles sont toujours dans cet
+ensemble : pas de faux positif. Il y a des faux négatifs quand il faudrait avancer deux piles à la
+fois ; c'est accepté (cas très rare). La répartition exacte du budget est un raffinement (§9). On ignore
+aussi les navires perdus en route, qui ne font que réduire les chaînes.
+
+Si aucun tour de Poséidon d'un autre joueur ne précède X, ou si X n'a pas de flotte, rien ne change.
 
 ### 5.4 Recherche sur les Métropoles
 
@@ -185,6 +243,14 @@ Prise(X) ∩ {Métropoles qui ne sont pas à X} : chacune passe à X. À la fin 
 moins T Métropoles, la suite est « finie ».
 
 **Le certificat est valide si toutes les suites sont finies.**
+
+Au tour de X, la recherche accepte n'importe quel nombre de prises, sans compter les appels de
+créature qu'il faudrait. En vrai, un joueur appelle au plus **3 créatures par tour** : la piste a 3
+cases, rien ne la remplit pendant le cycle, et une case vide ne se fait pas tourner. Un Zeus peut donc
+appeler trois fois Pégase en faisant tourner toute la pioche ; un joueur qui suit un Zeus n'a que ce
+que le Zeus lui laisse sur la piste. La recherche couvre ces cas et au-delà : elle ne fait qu'ajouter
+des menaces, donc c'est prudent. Les faux négatifs qui en viennent (un joueur qui aurait besoin de
+plus d'appels qu'il n'en a) sont acceptés ; la limite de 3 appels est un raffinement (§9).
 
 Coût : au plus 10 Métropoles et 4 tours restants.
 En pratique, 2 à 6 Métropoles et 2^k parties par tour, avec une table des états déjà vus : quelques
@@ -243,34 +309,71 @@ dans le moteur, voir §12) :
 - La vue envoie `pending_clear_track` comme `pending_metropolis` : le champ est toujours présent, à 0
   par défaut. À ajouter des deux côtés, dans `docs/protocol.md` et dans un test (règle du dépôt).
 
-### 6.3 Achat sans effet
+### 6.3 Effets obligatoires (règle officielle)
 
-On achète ces créatures pour les retirer de la piste, pas pour s'en servir. Il faut qu'un effet
-« vide » soit accepté pour chaque créature. Je propose de l'accepter **toujours**, pas seulement dans
-l'état forcé : acheter une carte pour la refuser aux autres est un coup légitime. À vérifier une à
-une dans `engine.cpp` :
+Source : FAQ BoardGameGeek « Cyclades FAQ (reviewed by the designer) », copie française sur
+faqjeux.pbworks, relevée par la session « Iraklia-2 » : « Puis-je acheter une créature même si je ne
+suis pas en mesure d'en appliquer l'effet ? — Oui. Toutefois, si l'effet de la créature est possible,
+il est obligatoire. Exception : les effets du Sphinx et de la Sylphe sont optionnels. » Le livret
+ajoute que les pouvoirs s'utilisent immédiatement.
 
-| Créature | Effet vide |
-|---|---|
-| Pégase | 0 troupe déplacée |
-| Harpie, Géant, Pan, Dryade, Griffon, Sirène | pas de cible |
-| Zéphyr | 0 pas |
-| Sphinx | rien vendu |
-| Les Grées | rien à choisir (elle rapporte de l'or, ce qui ne gêne pas) |
-| Chimère | copier une carte de la défausse avec son effet vide, ou rien si la défausse est vide |
-| Cyclope | pas de bâtiment changé |
-| Kraken | posé sur une case de mer libre de flottes (il faut une case, pas de vide possible) |
-| Minotaure, Méduse, Chiron | posés sur une île au choix (l'effet est inoffensif) |
-| Polyphème | posé sur une île au choix ; les poussées restent celles du joueur |
+C'est une règle générale du jeu, pas seulement de l'état forcé. Le moteur refuse aujourd'hui l'achat
+quand l'effet n'a pas de cible : c'est une erreur à corriger (correction de règle de la 1.0.4, réglée
+par la version des règles, voir §12). L'achat **sans effet** n'est accepté que si aucun effet n'est
+possible ; sinon l'effet est obligatoire, même s'il nuit à l'acheteur.
 
-Le Kraken et Polyphème modifient le plateau. Leur coup est revérifié par l'invariant du §7 (une
-poussée de Polyphème qui ouvrirait un chemin à Arès serait refusée).
+| Créature | Effet | Sans effet seulement si… |
+|---|---|---|
+| Dryade | voler un Prêtre à un adversaire (pas à soi) | aucun adversaire n'a de Prêtre |
+| Pan (`satyr`, le voleur de Philosophes) | voler un Philosophe à un adversaire (pas à soi) | aucun adversaire n'a de Philosophe |
+| Griffon | prendre la moitié de l'or d'un adversaire, arrondie à l'inférieur | jamais : toujours applicable, éventuellement 0 PO |
+| Harpie | retirer une troupe, **y compris une des siennes** (décision de l'utilisateur ; le texte ne dit pas « adverse ») | aucune troupe ciblable (hors île de Chiron) |
+| Géant | détruire un bâtiment, **y compris un des siens** (FAQ), jamais une Métropole | aucun bâtiment ciblable (hors île de Chiron) |
+| Sirène | prendre une flotte adverse isolée | aucune flotte adverse isolée |
+| Sphinx | revendre des unités | **facultatif** : 0 unité permis |
+| Zéphyr | 10 pas de flottes | **facultatif** : 0 pas permis (FAQ) |
+| Chimère | prendre une carte de la défausse et l'utiliser | défausse vide. Sinon il faut en prendre une ; on peut choisir une carte dont l'effet est impossible même si une autre serait possible (décision de l'utilisateur), ou le Sphinx ou le Zéphyr pour ne rien faire. Le remélange a lieu dans tous les cas |
+| Pégase | déplacer au moins une troupe d'une île | aucun déplacement possible |
+| Cyclope | remplacer un de ses bâtiments (hors Métropole) | aucun bâtiment à soi |
+| Les Grées | nouveau revenu | jamais : toujours applicable, éventuellement 0 PO |
+| Minotaure, Méduse, Chiron, Polyphème | poser la figurine sur l'île de son choix, n'importe laquelle ; sur une île qui a déjà une figurine, les deux s'annulent | jamais : la pose est toujours possible |
+| Polyphème (poussées) | repousser **toutes** les flottes de la côte, ordre et direction au choix ; une flotte qui ne peut pas bouger est détruite | pas de flotte sur la côte, ou figurine annulée |
+| Kraken | pose sur la case de mer de son choix, même occupée (les flottes y sont détruites, les siennes comprises) ; le déplacement payant est **facultatif** | jamais : la pose est toujours possible |
+
+Interface : la Harpie ne propose une de ses propres troupes que si aucune troupe adverse n'est
+ciblable (décision de l'utilisateur). Le moteur, lui, accepte toute troupe ciblable.
+
+Conséquence pour l'obligation : l'attaquant doit appliquer chaque effet possible, même contre lui (le
+Géant ou le Cyclope sur ses bâtiments, ce qui peut lui faire perdre un Temple et donc une réduction ;
+Polyphème avec toutes ses poussées ; la Harpie sur ses troupes). Le coût du §6.1 est donc une
+condition nécessaire, pas suffisante : c'est le plan du §6.4 qui décide.
+
+### 6.4 Plan d'achats
+
+L'obligation n'est permise que s'il existe un **plan** : un ordre d'achat des créatures restantes et,
+pour chacune, un effet légal (§6.3), tels que après chaque achat P0 et le certificat tiennent encore,
+et que l'or suffise à chaque achat (les réductions de Temple recalculées par `creature_cost` après
+chaque effet, les gains du Griffon ou des Grées comptés).
+
+Recherche : on essaie les ordres d'achat (au plus 3 cartes, donc au plus 6 ordres), et pour chaque
+carte les effets légaux un par un (ceux que `legal_actions` énumère), en s'arrêtant au premier qui
+garde la preuve. En pratique, le premier effet essayé suffit presque toujours (un Polyphème qui ne casse
+pas la preuve, même s'il pousse des bateaux). On essaie de préférence la Chimère d'abord : une fois
+achetée, aucune figurine renvoyée à la défausse ne peut plus être copiée. La recherche peut rater un
+plan qui existe (elle s'arrête au premier effet valable de chaque carte) : faux négatif accepté. Si
+aucun plan n'est trouvé : refus, raison « impossible d'acheter les créatures restantes sans rouvrir
+la partie ».
+
+Dans l'état forcé, l'attaquant choisit librement ses achats et ses effets : un achat n'est accepté que
+s'il **reste un plan** pour les créatures suivantes (§7). Un choix qui le coincerait plus tard est
+refusé tout de suite, donc l'état forcé ne peut pas bloquer la partie.
 
 ## 7. Invariant pour le reste du tour de l'attaquant
 
 Après une conquête de dernière île, **chaque action suivante de l'attaquant dans ce tour** n'est
-acceptée que si P0 et le certificat (avec l'obligation éventuelle, toujours payable) tiennent encore
-dans l'état obtenu. C'est le moteur qui l'applique, pas un cas par cas. Ça couvre :
+acceptée que si P0 et le certificat tiennent encore dans l'état obtenu, avec l'obligation éventuelle,
+c'est-à-dire s'il reste un plan d'achats (§6.4) pour les créatures encore sur la piste. C'est le
+moteur qui l'applique, pas un cas par cas. Ça couvre :
 - **Zeus qui fait tourner la piste après la conquête** : il pourrait ramener Pégase. L'action est
   refusée si elle casse la preuve.
 - **Polyphème** : une poussée qui rapproche les flottes d'Arès de nos Métropoles est refusée.
@@ -290,7 +393,9 @@ prises trouvée par la recherche :
 - « il faut avoir 2 Métropoles après la conquête (tu en aurais 1) » ;
 - « Arès (bleu) peut reprendre ta Métropole de l'île 4 » / « Pégase reste accessible à vert, qui a des
   troupes » / « Zeus (rouge) peut faire tourner la piste » ;
-- « il faut pouvoir acheter les 2 créatures restantes (5 PO, tu en as 3) ».
+- « il faut pouvoir acheter les 2 créatures restantes (5 PO, tu en as 3) » ;
+- « impossible d'acheter les créatures restantes sans rouvrir la partie » (aucun plan, §6.4) ;
+- « la flotte de vert peut reculer jusqu'à … sous les attaques de Poséidon (rouge) » (§5.3.1).
 
 ## 9. Raffinements possibles (chacun ne fait qu'autoriser plus d'attaques)
 
@@ -308,6 +413,11 @@ prises trouvée par la recherche :
   ne soit accessible aux menaçants.
 - **Méduse** sur l'île de départ d'un menaçant, **Kraken** qui barre une mer d'une chaîne.
 - **Limite de 8 troupes** et 4 recrutements par tour d'Arès.
+- **Retraites navales** (§5.3.1) : répartir exactement le budget D entre les piles de X au lieu de
+  donner tout le budget à chacune.
+- **Appels de créature** (§5.4) : au plus 3 par tour, et ce que le Zeus laisse réellement sur la piste
+  pour les joueurs qui le suivent.
+- **Plan d'achats** (§6.4) : essayer plusieurs effets par carte au lieu du premier valable.
 
 ## 10. Joueur éliminé
 
@@ -359,6 +469,27 @@ Catch2, dans `core/tests` :
       lui annule le Polyphème). Le même Minotaure, avec la variante où les deux figurines restent :
       **permis**.
     - Monotonie : Polyphème sur la piste, Y sur Poséidon avant X : **refus**, par Acc(X) seul.
+13. **Retraites navales** (§5.3.1). À 3 joueurs, A a 2 Métropoles après la conquête ; R = [p Poséidon,
+    X Arès] ; piste sans créature de mouvement ; X a un navire à k pas d'une case qui relierait son
+    île à une Métropole de A ; p a n flottes.
+    - k ≤ n + 3 : **refus**. k = n + 4 : **permis**. Avec n + 4 > 8, P plafonne à 8.
+    - X a deux navires sur la même case : le budget passe à n + 4 (F − 1 = 1).
+    - R = [X Arès, p Poséidon] (p joue après) : **permis**, pas de retraite avant X.
+    - p éliminé, qui garde ses flottes : **refus** comme ci-dessus.
+14. **Ensemble fixe** (§5.3), test de la fonction : Prise(X) d'Arès contient les îles de X dans
+    l'état après conquête ; Prise(X) de Pégase contient toutes les îles.
+15. **Effets obligatoires** (§6.3), hors dernière île :
+    - Dryade sans adversaire qui a un Prêtre : achat sans effet accepté ; avec un adversaire qui en a
+      un : achat sans effet refusé.
+    - Harpie sans troupe adverse, avec une troupe à soi : elle doit retirer la sienne.
+    - Géant sur un de ses propres bâtiments : accepté.
+    - Sphinx à 0 unité et Zéphyr à 0 pas : acceptés.
+    - Chimère qui choisit une carte impossible alors qu'une autre serait possible : acceptée.
+    - Règles 1.0.3 : comportement d'avant (achat refusé sans cible), pour rejouer les anciennes parties.
+16. **Plan d'achats** (§6.4) : obligation avec un Polyphème qui doit pousser des flottes : permis s'il
+    existe une pose qui garde la preuve, refus sinon. Dans l'état forcé, un Géant obligatoire sur son
+    propre Temple qui rendrait le reste impayable : refusé tant qu'un autre ordre ou une autre cible
+    existe. Aucun état forcé sans plan restant.
 
 Côté bots (ma session), une **réfutation par recherche** : dans l'auto-jeu, chaque fois qu'une
 conquête de dernière île est permise, les bots cherchent pour les joueurs restants une suite qui
@@ -410,6 +541,11 @@ Les décisions finales sont celles de l'utilisateur, codées sur `dev`.
   être accepté par le nouveau format de `SylphEffect`.
 - **Mises sans plafond** (1.0.3) : sans effet sur la preuve, qui ne regarde que le cycle en cours,
   après les offrandes.
+- **Effets obligatoires et achat sans effet** (§6.3) : correction de règle de la 1.0.4, réglée par la
+  version des règles (préréglages 1.0.0 à 1.0.3 : comportement d'avant). Elle touche tous les achats,
+  pas seulement l'obligation. Elle comprend la Harpie sur ses propres troupes.
+- **Dernière île** (`Rules::last_island_proof`, déjà sur `dev`, commit `f98e0e2`) : P0 (§4) ; le
+  certificat, l'obligation et l'invariant viendront sous la même correction.
 
 La preuve ne dépend pas du préréglage, à une exception près : la vérification doit lire les règles
 de la partie (`Rules`), pas des constantes, pour les raffinements qui en dépendent (Polyphème,
@@ -420,5 +556,8 @@ figurines).
 - `docs/rules.md` §5 « Dernière île » : renvoyer à ce document, et §7 : remplacer le point ouvert
   par la décision (lecture « la partie se termine », pas de variante).
 - `docs/protocol.md` : `pending_clear_track` dans la vue.
-- Client : bandeau « achète les créatures restantes », affichage de la raison de refus.
+- Client : bandeau « achète les créatures restantes », affichage de la raison de refus ; achat sans
+  effet quand aucune cible n'existe ; Harpie : ses propres troupes proposées seulement si aucune
+  troupe adverse n'est ciblable.
+- `docs/rules.md` §6 (créatures) : effets obligatoires, achat sans effet, Harpie et Géant sur soi.
 - Bots : `state_from_view` lit `pending_clear_track` ; `legal_actions` filtre déjà les coups.
