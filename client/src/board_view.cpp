@@ -472,7 +472,7 @@ void label(sf::RenderTarget& t, const sf::Font& font, const std::string& text, s
            unsigned size, sf::Color color) {
     sf::Text txt(font, text, size);
     const bool number = !text.empty() && std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; });
-    if (!number) txt.setStyle(sf::Text::Bold);  // les nombres ont une police grasse (DejaVu Sans Bold)
+    if (!number) txt.setStyle(sf::Text::Bold);  // les nombres ont une police grasse (DejaVu Sans Mono Bold)
     txt.setFillColor(color);
     txt.setOutlineColor({0, 0, 0, 200});
     txt.setOutlineThickness(1.5f);

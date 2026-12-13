@@ -109,7 +109,7 @@ sf::Color vivid_god_color(const std::string& god) {
     if (h < 1.f) { rr = cc; gg = x; } else if (h < 2.f) { rr = x; gg = cc; } else if (h < 3.f) { gg = cc; bb = x; }
     else if (h < 4.f) { gg = x; bb = cc; } else if (h < 5.f) { rr = x; bb = cc; } else { rr = cc; bb = x; }
     const auto u8 = [](float f) { return static_cast<std::uint8_t>(std::clamp(f, 0.f, 1.f) * 255.f + 0.5f); };
-    return {u8(rr + m), u8(gg + m), u8(bb + m)};
+    return {u8(rr + m), u8(gg + m), u8(bb + m), 190};  // un peu transparent : la bordure ne crie pas
 }
 
 const char* god_name(const std::string& god) {

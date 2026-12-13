@@ -138,7 +138,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     // Police des nombres : celle du client (DejaVu Sans Bold), ou --font <ttf> pour en essayer une autre.
-    if (!g_digits.openFromFile("client/assets/fonts/DejaVuSans-Bold.ttf")) g_digits = g_label_font;
+    if (!g_digits.openFromFile("client/assets/fonts/DejaVuSansMono-Bold.ttf")) g_digits = g_label_font;
     for (int i = 3; i + 1 < argc; ++i)
         if (std::string(argv[i]) == "--font" && !g_digits.openFromFile(argv[++i])) { std::fprintf(stderr, "police illisible : %s\n", argv[i]); return 1; }
     // --nudge-x <px> : décale tous les nombres (avant l'arrondi au pixel), pour comparer des planches.
@@ -150,6 +150,8 @@ int main(int argc, char** argv) {
         if (std::string(argv[i]) == "--mass") g_number_edges = false;
         if (std::string(argv[i]) == "--round") g_number_subpixel = false;
         if (std::string(argv[i]) == "--font-only") g_number_font = true;
+        if (std::string(argv[i]) == "--multi-bonus" && i + 1 < argc) g_number_multi_bonus = static_cast<unsigned>(std::stoi(argv[i + 1]));
+        if (std::string(argv[i]) == "--spacing" && i + 1 < argc) g_number_spacing = std::stof(argv[i + 1]);
     }
     sf::Font text_font, title_font;  // comme main.cpp : Marcellus pour les mots, Cinzel pour les titres
     if (text_font.openFromFile("client/assets/fonts/Marcellus-Regular.ttf")) set_text_font(&text_font);

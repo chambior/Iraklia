@@ -24,7 +24,11 @@ namespace iraklia {
 
 // Resserrement des nombres de plusieurs chiffres (facteur d'espacement SFML : 1 = celui de la police) :
 // les chiffres à chasse fixe laissent un grand blanc autour du « 1 » (« 14 », « 24 »).
-constexpr float kNumberSpacing = 0.f;
+// Nombres de plusieurs chiffres (police à chasse fixe, DejaVu Sans Mono Bold) : 2 points de plus que la
+// taille donnée par l'appelant, et un espacement à mi-chemin entre serré (0) et celui de la police (1).
+// Choisi par l'utilisateur sur planches (13/12/2026) ; essais : number_sheet --multi-bonus, --spacing.
+inline float g_number_spacing = 0.5f;
+inline unsigned g_number_multi_bonus = 2;
 
 // Décalage commun à tous les nombres, ajouté avant l'arrondi au pixel (essais : number_sheet --nudge-x).
 // +0,5 en x : les nombres tombés entre deux pixels passent au pixel de droite, les autres restent ; +1 :
@@ -97,7 +101,9 @@ inline sf::Vector2f number_mid(const sf::Text& txt) {
 
 // Place `txt` (déjà muni de sa police, sa taille et ses couleurs) pour que le nombre soit centré sur `center`.
 inline void center_number(sf::Text& txt, sf::Vector2f center) {
-    txt.setLetterSpacing(txt.getString().getSize() > 1 ? kNumberSpacing : 1.f);
+    const bool multi = txt.getString().getSize() > 1;
+    if (multi && g_number_multi_bonus) txt.setCharacterSize(txt.getCharacterSize() + g_number_multi_bonus);
+    txt.setLetterSpacing(multi ? g_number_spacing : 1.f);
     const sf::Vector2f mid = number_mid(txt);
     txt.setOrigin({0.f, 0.f});
     const sf::Vector2f at{center.x - mid.x + g_number_nudge.x, center.y - mid.y + g_number_nudge.y};
