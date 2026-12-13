@@ -1003,8 +1003,9 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         } else {
             text(t, font, std::to_string(i + 1), c, 16, open_slot ? sf::Color(240, 210, 120) : sf::Color(85, 72, 58));
         }
-        if (i == 0 && art("icon_horn")) {  // la corne d'abondance (illustration)
-            icon_fit(t, "icon_horn", {c.x, c.y - apollo_r - 7.f}, 20.f);
+        const char* horn_id = prosperity_ingots() && art("icon_ingot") ? "icon_ingot" : "icon_horn";  // réglage du menu F1
+        if (i == 0 && art(horn_id)) {  // la corne d'abondance (illustration : corne ou lingots)
+            icon_fit(t, horn_id, {c.x, c.y - apollo_r - 7.f}, 20.f);
             hover_spots().explain(t, {{c.x - 10.f, c.y - apollo_r - 17.f}, {20.f, 20.f}}, "Corne d'abondance : le premier sur Apollon la pose sur une de ses îles\n(+1 prospérité, donc +1 PO de revenu à chaque cycle).");
         } else if (i == 0) {  // la corne d'abondance : même hexagone doré que sur le plateau
             sf::CircleShape horn(6.f, 6);

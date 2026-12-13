@@ -140,20 +140,27 @@ void save(const Saved& s) {
 
 // Réglages du joueur (à part de la session : une arrivée automatique ne doit pas les effacer).
 const char* kPrefsFile = "iraklia-prefs.json";
-struct Prefs { bool persistent_toasts = true; };  // toasts persistants (façon Civilization 5), par défaut
+struct Prefs {
+    bool persistent_toasts = true;  // toasts persistants (façon Civilization 5), par défaut
+    bool ingot_horns = false;       // cornes d'abondance dessinées en lingots d'or (menu F1)
+};
 
 Prefs load_prefs() {
     Prefs p;
     try {
         std::ifstream in(kPrefsFile);
-        if (in) p.persistent_toasts = json::parse(in).value("persistent_toasts", p.persistent_toasts);
+        if (in) {
+            const auto j = json::parse(in);
+            p.persistent_toasts = j.value("persistent_toasts", p.persistent_toasts);
+            p.ingot_horns = j.value("ingot_horns", p.ingot_horns);
+        }
     } catch (const std::exception&) {}
     return p;
 }
 
 void save_prefs(const Prefs& p) {
     std::ofstream out(kPrefsFile);
-    out << json{{"persistent_toasts", p.persistent_toasts}}.dump(1);
+    out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}}.dump(1);
 }
 
 const char* god_label(const std::string& g) {
@@ -483,6 +490,7 @@ int main(int argc, char** argv) {
     iraklia::Toasts toasts;  // annonces, refus du serveur, « à vous » : persistants ou qui s'effacent d'eux-mêmes
     Prefs prefs = load_prefs();
     toasts.set_persistent(prefs.persistent_toasts);
+    iraklia::set_prosperity_ingots(prefs.ingot_horns);
     bool was_my_turn = false;  // pour annoncer le début de notre tour une seule fois
     bool open_spawn = false, show_discard = false, open_creature_ctx = false;
     std::optional<iraklia::Toast> spotlight;  // toast (ou entrée d'historique) survolé à l'image précédente : illustré
@@ -1534,6 +1542,15 @@ int main(int argc, char** argv) {
                         try { send_action(json::parse(raw)); } catch (const std::exception& ex) { say(std::string("JSON invalide : ") + ex.what()); }
                     }
                 }
+            }
+            if (ImGui::CollapsingHeader("Affichage")) {
+                bool ingots = prefs.ingot_horns;
+                if (ImGui::Checkbox("Cornes d'abondance en lingots d'or", &ingots)) {
+                    prefs.ingot_horns = ingots;
+                    iraklia::set_prosperity_ingots(ingots);
+                    save_prefs(prefs);
+                }
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Sur le plateau et la case d'Apollon : des lingots d'or au lieu de la corne.");
             }
             if (ImGui::CollapsingHeader("Partie", ImGuiTreeNodeFlags_DefaultOpen)) {
                 ImGui::Text("Cycle %d - %s", v.cycle, v.phase == "offerings" ? "offrandes" : v.phase == "actions" ? "actions" : "terminée");
