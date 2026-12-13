@@ -37,6 +37,14 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 
 ## Client
 
+- [ ] **Focus d'ImGui sans sondage à chaque image** (demande de l'utilisateur, 14/12/2026) : depuis la
+      1.0.5, `main.cpp` compare `window.hasFocus()` à l'état d'ImGui-SFML à **chaque image** pour
+      corriger une fenêtre qui ne répondait plus jusqu'à un Alt+Tab (événement de focus perdu). Ça ne
+      coûte presque rien, mais c'est un sondage permanent, à remplacer par une solution qui ne travaille
+      que quand il le faut. Pistes : ne recaler que lorsqu'une entrée (clic, touche, mouvement de souris)
+      arrive alors qu'ImGui croit la fenêtre sans focus ; ou écouter `WM_ACTIVATE` / `WM_ACTIVATEAPP`
+      sous Windows ; trouver d'abord **pourquoi** l'événement se perd (fenêtre créée en arrière-plan ?).
+
 Décisions de l'utilisateur pour la 1.0.5 (13/12/2026), à coder **après l'annulation du tour**
 (faite : `docs/annulation.md`).
 
