@@ -978,7 +978,9 @@ int main(int argc, char** argv) {
 
     // Plein écran : une fenêtre sans bordure à la taille de l'écran choisi (menu F1 ; par défaut celui où
     // est la fenêtre), sans changer la résolution. F11 ou la case du menu le demandent ; la fenêtre est
-    // recréée en tête de la boucle suivante, hors de toute image ImGui, qui repart sur le nouveau contexte.
+    // recréée en tête de la boucle suivante, hors de toute image ImGui. Le contexte ImGui est gardé (sections
+    // ouvertes, fenêtres) : ImGui-SFML retrouve la fenêtre par l'objet `window`, le même, et les textures
+    // SFML (dont l'atlas des polices) survivent à la recréation, les contextes OpenGL étant partagés.
     bool fullscreen = false;
     std::optional<bool> want_fullscreen;
     if (prefs.fullscreen && !ui_shot_arg) want_fullscreen = true;  // pas pendant les captures automatiques
@@ -992,7 +994,6 @@ int main(int argc, char** argv) {
         if (!fullscreen) { windowed_pos = window.getPosition(); windowed_size = window.getSize(); }
         const std::string target = prefs.monitor.empty() ? iraklia::monitor_of(window.getNativeHandle()) : prefs.monitor;
         fullscreen = fs;
-        ImGui::SFML::Shutdown();
         if (fs) {
             const auto list = iraklia::monitors();
             const auto& m = iraklia::pick_monitor(list, target);
@@ -1005,9 +1006,6 @@ int main(int argc, char** argv) {
         window_title = "Iraklia";  // nouvelle fenêtre : titre à reposer si c'est notre tour
         apply_icon();
         window.setFramerateLimit(60);
-        (void)ImGui::SFML::Init(window);
-        imgui_focus = window.hasFocus();
-        apply_theme(); load_imgui_font();
         window.setView(sf::View(sf::FloatRect({0.f, 0.f}, sf::Vector2f(window.getSize()))));
         refit();
         if (!ui_shot_arg && prefs.fullscreen != fs) { prefs.fullscreen = fs; save_prefs(prefs); }
