@@ -492,7 +492,9 @@ sf::Color god_back(const std::string& god, sf::Color base) {
 }
 
 int apollo_slots(const GameView& v) { return std::max<int>(4, static_cast<int>(v.apollo_order.size())); }
-float apollo_radius(const Geo& g) { return std::min(g.cell_w, g.apollo.size.y) * 0.373f; }
+// Mêmes ronds que les cases d'offrande des autres dieux, et même pion (rayon x 1,3).
+float apollo_radius(const Geo& g) { return g.cell_r; }
+float apollo_pawn_radius(const Geo& g) { return g.cell_r * 1.3f; }
 // Disposition de la case d'Apollon (schéma de l'utilisateur, 13/12/2026) : un groupe centré dans la zone
 // des cases — la corne d'abondance, la case 1 (la seule qui gagne la corne), un séparateur, les autres
 // cases au pas des cases des autres dieux, un séparateur, puis « + » et le revenu (1 pièce, ou 4 pour un
@@ -507,21 +509,24 @@ struct ApolloLayout {
 };
 constexpr float kApolloCoinStep = 0.42f;  // pièces en rangée, comme celles des recrues (coin_row)
 // Taille des pièces dans les aides des recrues (recruit_hint, cases du carré de 4 sous les cases d'offrande).
-float recruit_coin_size(const Geo& g) {
+float recruit_icon_size(const Geo& g) {
     constexpr float kPlus = 14.f, kGap = 4.f, kCoin = 0.78f, kSpread = 1.f + 0.42f * 3.f;
     const float w = g.cell_w * (kTrackLevels + 1) * 2.f / 3.f / 2.f, h = g.hint_h / 2.f;
-    const float s = std::clamp(std::min(h * 0.86f, (w - kPlus - 2 * kGap) / (1.f + kCoin * kSpread)), 8.f, 44.f);
-    return s * kCoin;
+    return std::clamp(std::min(h * 0.86f, (w - kPlus - 2 * kGap) / (1.f + kCoin * kSpread)), 8.f, 44.f);
 }
+float recruit_coin_size(const Geo& g) { return recruit_icon_size(g) * 0.78f; }
+// Taille du « + » des aides des recrues (recruit_hint).
+unsigned recruit_plus_size(const Geo& g) { return static_cast<unsigned>(std::clamp(recruit_icon_size(g) * 0.55f, 10.f, 20.f)); }
 ApolloLayout apollo_layout(const Geo& g) {
     ApolloLayout l;
     l.r = apollo_radius(g);
     l.pitch = g.cell_w;
     l.cy = g.apollo.position.y + g.apollo.size.y / 2.f;
-    l.horn_size = std::min(l.pitch * 1.35f, g.apollo.size.y * 1.3f);  // corne grande (une fois et demie)
+    // corne grande, mais dans la case (ni le cadre ni la case 1 ne sont chevauchés)
+    l.horn_size = std::min(l.pitch * 1.35f, g.apollo.size.y - 6.f);
     l.coin_size = recruit_coin_size(g);  // même taille que les pièces des recrues (soldats, navires)
     // largeurs du groupe, de gauche à droite (en partant du bord gauche de la corne)
-    const float horn_to_first = l.pitch * 0.95f, first_to_sep = l.pitch * 0.85f, sep_to_slot = l.pitch * 0.9f;
+    const float horn_to_first = std::max(l.pitch * 0.95f, l.horn_size / 2.f + apollo_pawn_radius(g) + 6.f), first_to_sep = l.pitch * 0.85f, sep_to_slot = l.pitch * 0.9f;
     const float slots = l.pitch * 2.f, slot_to_sep = l.pitch * 0.9f, sep_to_plus = l.pitch * 0.6f, plus_to_coin = l.pitch * 0.55f;
     const float coins = l.coin_size * (1.f + kApolloCoinStep * 3.f);  // toujours la place de 4 pièces
     const float width = l.horn_size / 2.f + horn_to_first + first_to_sep + sep_to_slot + slots + slot_to_sep + sep_to_plus +
@@ -1087,10 +1092,10 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const bool hot = open_slot && can_bid && apollo_hover;
         // Pas de numéro : les joueurs se reconnaissent à leur couleur, comme leurs mises sur les dieux.
         disc(t, c, apollo_r, open_slot ? sf::Color(26, 20, 18, 190) : sf::Color(30, 26, 24, 150),
-             hot ? sf::Color::White : open_slot ? gold : sf::Color(70, 58, 46), open_slot ? 3.f : 1.5f);
+             hot ? sf::Color::White : open_slot ? gold : sf::Color(70, 58, 46), hot ? 3.f : 2.f);
         if (filled) {
             const int pl = v.apollo_order[static_cast<std::size_t>(i)];
-            column_pawn(t, c, apollo_r - 2.f, player_color(pl), sf::Color::White, 2.f);  // le pion « soleil » des mises
+            column_pawn(t, c, apollo_pawn_radius(g), player_color(pl), sf::Color::White, 2.f);  // le pion « soleil » des mises
             hover_spots().player_disc(t, c, apollo_r, pl);
         }
     }
@@ -1115,7 +1120,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const int my_islands = static_cast<int>(std::count_if(v.island_owner.begin(), v.island_owner.end(),
                                                                [&](const auto& io) { return io.second == seat; }));
         const int income = my_islands == 1 ? 4 : 1;
-        text(t, font, "+", {l.plus_x, l.cy - 1.f}, 16, {225, 210, 180});
+        text(t, font, "+", {l.plus_x, l.cy - 1.f}, recruit_plus_size(g), {225, 210, 180});
         for (int k = 0; k < income; ++k)
             coin(t, {l.coin_x0 + static_cast<float>(k) * l.coin_size * kApolloCoinStep, l.cy}, l.coin_size);
         const float coins_w = l.coin_size * (1.f + kApolloCoinStep * static_cast<float>(income - 1));

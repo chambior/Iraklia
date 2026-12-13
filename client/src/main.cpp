@@ -3285,9 +3285,11 @@ int main(int argc, char** argv) {
                 window.setTitle(sf::String::fromUtf8(want.begin(), want.end()));
             }
         }
-        // Assombrissement « c'est ton tour » : monte en 0,25 s, tient, puis s'efface vers 1,6 s.
+        // Assombrissement « c'est ton tour » : monte en 0,25 s, tient, puis s'efface vers 1,6 s. Délogé : une
+        // seconde de plus (tenu jusqu'à 1,9 s, effacé vers 2,6 s) et plus sombre.
         if (turn_dim.active && view) {
-            constexpr float kIn = 0.25f, kHold = 0.9f, kOut = 1.6f, kMax = 0.62f;
+            const bool outbid_dim = turn_dim.focus == TurnDim::Focus::outbid;
+            const float kIn = 0.25f, kHold = outbid_dim ? 1.9f : 0.9f, kOut = outbid_dim ? 2.6f : 1.6f, kMax = outbid_dim ? 0.74f : 0.62f;
             const float t = turn_dim.clock.getElapsedTime().asSeconds();
             if (t >= kOut) turn_dim.active = false;
             else {
@@ -3313,7 +3315,7 @@ int main(int argc, char** argv) {
                     case TurnDim::Focus::track: shade_around(screen, track, alpha); break;
                     case TurnDim::Focus::outbid:  // le dieu perdu ; le reste de la piste moins sombre que le plateau
                         shade_around(screen, track, alpha);
-                        shade_around(track, iraklia::god_row(*view, track, turn_dim.god), alpha * 0.45f);
+                        shade_around(track, iraklia::god_row(*view, track, turn_dim.god), alpha * 0.55f);
                         break;
                 }
             }
