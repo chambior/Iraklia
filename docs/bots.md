@@ -626,6 +626,21 @@ deux côtés (graine 9300) :
 Rien au-delà du bruit (écart type 1,8 à 2,2 points) : la profondeur avantage les réseaux autant l'un
 que l'autre. À 4 joueurs, la pente (20,4 → 25,5 %) reste sous deux écarts types.
 
+Réfléchir plus rend-il plus fort ? Même réseau, mêmes poids, un bot contre des `look` (ou des `beam`) :
+
+| bot testé | contre | 2 joueurs | 3 joueurs | 4 joueurs |
+|---|---|---|---|---|
+| `heuristic` | look | 26,2 % | | |
+| `beam:3:3:3` | look | 46,9 % | | |
+| `beam:12:10:6` | look | **56,0 %** | 32,5 % | 26,0 % |
+| `beam:12:10` | beam | | 33,4 % | |
+| `look` | beam | | **37,3 %** | |
+
+À 2 joueurs, chaque cran de recherche paie. À 3 et 4, chercher plus loin dans son propre tour ne paie
+plus (33,4 %), alors que simuler les tours adverses jusqu'au tour suivant paie encore (+4 points).
+L'évaluation ne distingue pas assez bien les fins de tour à plusieurs joueurs : à 4 et 5 joueurs le
+réseau valide à peine mieux que l'évaluation à la main (0,507 contre 0,513, 0,466 contre 0,468).
+
 ## Veto : bloquer le joueur en tête (`veto`)
 
 Partie à 3 joueurs (1.0.4, un humain contre deux bots) : le bot en tête ne bloquait pas par le prix
