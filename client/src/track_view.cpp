@@ -510,16 +510,17 @@ ApolloLayout apollo_layout(const Geo& g) {
     l.coin_size = std::min(l.r * 1.7f, g.apollo.size.y - 8.f);
     l.coin_x = x1 - l.coin_size / 2.f - 4.f;
     l.plus_x = l.coin_x - l.coin_size / 2.f - 9.f;
-    l.sep2 = l.plus_x - 12.f;
-    l.others_x0 = l.sep1;
-    l.others_x1 = l.sep2;
+    l.others_x0 = l.sep1 + 6.f;  // les autres cases, serrées comme les cases des autres dieux
+    l.others_x1 = l.others_x0 + g.cell_w * 3.f;
+    l.sep2 = l.others_x1 + 6.f;
     return l;
 }
 sf::Vector2f apollo_center(const Geo& g, const GameView& v, int i) {
     const ApolloLayout l = apollo_layout(g);
     if (i == 0) return {l.first_x, l.cy};
-    const int others = apollo_slots(v) - 1;  // les autres cases, réparties entre les deux séparateurs
-    const float step = (l.others_x1 - l.others_x0) / static_cast<float>(others);
+    // pas d'une case de dieu ; au-delà de 3 joueurs de plus (5 joueurs), les cases se resserrent
+    const int others = apollo_slots(v) - 1;
+    const float step = g.cell_w * std::min(1.f, 3.f / static_cast<float>(others));
     return {l.others_x0 + (static_cast<float>(i - 1) + 0.5f) * step, l.cy};
 }
 }  // namespace
@@ -1068,10 +1069,11 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             t.draw(horn);
         }
         hover_spots().explain(t, {{l.horn_x - l.horn_size / 2.f, l.cy - l.horn_size / 2.f}, {l.horn_size, l.horn_size}}, horn_help);
-        const sf::Color line(80, 60, 42);  // le séparateur des lignes de dieux, ici à la verticale
+        // Séparateurs : le même que entre deux lignes de dieux (une bande du fond de la piste, bordée d'un
+        // trait brun de chaque côté), ici à la verticale, sur toute la hauteur de la case.
         const float y0 = g.apollo.position.y, h = g.apollo.size.y;
-        rect(t, {{std::round(l.sep1), y0}, {1.f, h}}, line);
-        rect(t, {{std::round(l.sep2), y0}, {1.f, h}}, line);
+        for (const float sx : {l.sep1, l.sep2})
+            rect(t, {{std::round(sx) - 1.f, y0}, {3.f, h}}, wood, sf::Color(80, 60, 42));
         text(t, font, "+", {l.plus_x, l.cy - 1.f}, 16, {225, 210, 180});
         coin(t, {l.coin_x, l.cy}, l.coin_size);
         hover_spots().explain(t, {{l.plus_x - 8.f, l.cy - l.coin_size / 2.f}, {l.coin_x + l.coin_size / 2.f - l.plus_x + 8.f, l.coin_size}},

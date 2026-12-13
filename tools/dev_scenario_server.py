@@ -9,6 +9,9 @@ Scénarios :
   Griffon, Pégase ; défausse Parques et Sphinx. De quoi essayer Ctrl+Z et « Recommencer le tour » sur
   des coups annulables (recruter, construire, Chimère qui remélange, Sphinx) et les murs (Griffon, combat
   ouvert par Pégase).
+- victoire (1.0.5) : à un coup de la victoire. Vous jouez Athéna en premier avec une Métropole déjà
+  construite et 3 Philosophes : recruter le 4e (gratuit) fonde la seconde Métropole, la partie se
+  gagne à la fin du cycle (écran de victoire).
 - surenchere (1.0.5, à 3 joueurs) : offrandes du 1er cycle, vous misez en premier, deux dieux visibles.
   Misez 1 sur le premier dieu de la piste : le premier robot prend l'autre dieu, le second, sans dieu
   libre, vous déloge (toast « délogé par… », assombrissement sur le dieu perdu).
@@ -136,7 +139,43 @@ def surenchere(snap: dict[str, Any]) -> None:
     snap["players"] = [[10, 0, 0] for _ in range(count)]
 
 
-SCENARIOS = {"poseidon": poseidon, "riche": riche, "annulation": annulation, "surenchere": surenchere}
+def victoire(snap: dict[str, Any]) -> None:
+    """Vous (dernier joueur) jouez Athéna en premier : une Métropole, 3 Philosophes ; le 4e gagne."""
+    count = len(snap["players"])
+    me = count
+    buildings = dict((island, slots) for island, slots in snap["buildings"])
+    home = next(island for island, owner in snap["island_owner"] if owner == me)
+    buildings[home] = ["metropolis"] + [None] * (len(buildings[home]) - 1)
+    snap["buildings"] = [[island, slots] for island, slots in buildings.items()]
+    shown = len(snap["gods_visible"])
+    gods = ["athena", *[g for g in ["poseidon", "ares", "zeus"]]][:shown]
+    others = [p for p in range(1, count + 1) if p != me]
+    order: list[tuple[int, str]] = [(me, "athena")]
+    for player, god in zip(others, gods[1:], strict=False):
+        order.append((player, god))
+    for player in others[len(gods) - 1 :]:
+        order.append((player, "apollo"))
+    snap.update(
+        phase="actions",
+        players=[[20, 0, 3] if i == me - 1 else [10, 0, 0] for i in range(count)],
+        action_order=[list(entry) for entry in order],
+        action_cursor=0,
+        bids=sorted([god, player, 1] for player, god in order if god != "apollo"),
+        apollo_order=[p for p, g in order if g == "apollo"],
+        turn=[0, 0],
+        gods_visible=gods,
+        gods_hidden=_without(["poseidon", "zeus", "athena", "ares"], *gods),
+        displaced=None,
+    )
+
+
+SCENARIOS = {
+    "poseidon": poseidon,
+    "riche": riche,
+    "annulation": annulation,
+    "surenchere": surenchere,
+    "victoire": victoire,
+}
 
 
 def replay_log(path: str, upto: int) -> tuple[int, int, list[dict[str, Any]]]:
