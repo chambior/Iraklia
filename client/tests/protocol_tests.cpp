@@ -122,6 +122,14 @@ int main() {
         Lobby lobby_rules{"r", {"ana"}, false};
         lobby_rules.rules = {{"bid_cap", 25}};
         CHECK(std::get<Lobby>(roundtrip(lobby_rules)).rules.at("bid_cap") == 25);
+        // Qui est connecté (1.0.5) : facultatif, une liste de booléens par siège.
+        Lobby presence{"r", {"ana", "bob"}, true};
+        presence.online = {true, false};
+        CHECK((std::get<Lobby>(roundtrip(presence)).online == std::vector<bool>{true, false}));
+        CHECK(std::get<Lobby>(roundtrip(Lobby{"r", {"ana"}, true})).online.empty());
+        const auto bad_online = nlohmann::json::to_msgpack(
+            {{"v", 1}, {"type", "lobby"}, {"room", "r"}, {"seats", {"a"}}, {"started", true}, {"online", {1}}});
+        CHECK(!decode(bad_online.data(), bad_online.size()));
         const auto up = std::get<Update>(roundtrip(Update{{{{"_", "X"}}, {{"_", "Y"}}}, {{"cycle", 2}}}));
         CHECK(up.events.size() == 2 && up.events[1].at("_") == "Y" && up.state.at("cycle") == 2);
         CHECK(std::holds_alternative<GetState>(roundtrip(GetState{})));

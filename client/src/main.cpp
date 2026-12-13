@@ -363,6 +363,12 @@ int main(int argc, char** argv) {
 
     int seat = 0;
     iraklia::protocol::Seats seats;
+    std::vector<bool> online;      // qui est connecté, par siège (lobby du serveur 1.0.5 ; vide : inconnu)
+    bool connection_lost = false;  // notre connexion est tombée pendant la partie : reconnexion en cours
+    sf::Clock reconnect_clock;     // client navigateur : il retente lui-même (le natif se reconnecte seul)
+    auto offline = [&](int player) {
+        return player >= 1 && static_cast<std::size_t>(player) <= online.size() && !online[static_cast<std::size_t>(player) - 1];
+    };
     bool spot_last_frame = false;
     // Pseudo d'un joueur (place libre : son numéro et sa couleur).
     auto pseudo = [&](int pl) -> std::string {
@@ -1107,7 +1113,21 @@ int main(int argc, char** argv) {
         for (auto& e : net.poll()) {
             if (!e.msg) {
                 say(e.text);
-                if (e.text != "message reçu")
+                // Pendant la partie, une coupure s'annonce une fois (puis le logo de reconnexion) et le retour une
+                // fois : les tentatives ratées entre les deux ne font pas de toast.
+                if (in_room && e.text != "connecté" && e.text != "message reçu") {
+                    if (!connection_lost && e.text == "déconnecté")
+                        toasts.push(iraklia::Toast::Kind::announce, "Connexion perdue : reconnexion automatique en cours…");
+                    connection_lost = true;
+                    reconnect_clock.restart();
+                } else if (in_room && e.text == "connecté") {
+                    if (connection_lost) toasts.push(iraklia::Toast::Kind::info, "Reconnecté au serveur.");
+                    connection_lost = false;
+                    // Reconnexion automatique : on reprend sa place avec son jeton (sinon le serveur ne sait pas
+                    // à quel siège rattacher la nouvelle connexion, et on ne reçoit plus rien).
+                    if (!join_when_connected && !session_token.empty())
+                        net.send(proto::Join{room, name, players, session_token, std::nullopt});
+                } else if (e.text != "message reçu")
                     toasts.push(e.text == "connecté" ? iraklia::Toast::Kind::info : iraklia::Toast::Kind::error,
                                 e.text == "connecté" ? "Connecté au serveur." : e.text == "déconnecté" ? "Déconnecté du serveur." : e.text);
                 if (e.text == "connecté" && join_when_connected) {
@@ -1137,6 +1157,14 @@ int main(int argc, char** argv) {
                 net.send(proto::GetBoard{players});
             } else if (const auto* l = std::get_if<proto::Lobby>(&*e.msg)) {
                 seats = l->seats; started = l->started;
+                if (!l->online.empty()) {
+                    for (std::size_t i = 0; i < l->online.size() && i < online.size(); ++i)
+                        if (online[i] && !l->online[i] && static_cast<int>(i) + 1 != seat)
+                            toasts.push(iraklia::Toast::Kind::announce, Pseudo(static_cast<int>(i) + 1) + " est déconnecté.");
+                        else if (!online[i] && l->online[i] && static_cast<int>(i) + 1 != seat)
+                            toasts.push(iraklia::Toast::Kind::info, Pseudo(static_cast<int>(i) + 1) + " est de retour.");
+                    online = l->online;
+                }
                 room_rules = iraklia::RoomRules::from_json(l->rules);
                 if (view) view->rules = room_rules;
             } else if (const auto* b = std::get_if<proto::BoardMsg>(&*e.msg)) {
@@ -1515,7 +1543,19 @@ int main(int argc, char** argv) {
                     ImGui::TableHeadersRow();
                     for (const auto& p : v.players) {
                         ImGui::TableNextRow();
-                        ImGui::TableNextColumn(); ImGui::TextColored(imcolor(p.id), "%d %s", p.id, player_name(p.id));
+                        ImGui::TableNextColumn();
+                        if (offline(p.id)) {  // déconnecté : nom grisé et pastille rouge (infobulle)
+                            ImGui::TextDisabled("%d %s", p.id, player_name(p.id));
+                            ImGui::SameLine(0.f, 4.f);
+                            const ImVec2 at = ImGui::GetCursorScreenPos();
+                            const float h = ImGui::GetTextLineHeight();
+                            ImGui::GetWindowDrawList()->AddCircleFilled({at.x + h * 0.3f, at.y + h * 0.5f}, h * 0.28f,
+                                                                        ImGui::GetColorU32(ImVec4(0.95f, 0.32f, 0.28f, 1.f)));
+                            ImGui::Dummy({h * 0.6f, h});
+                            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s est déconnecté.", Pseudo(p.id).c_str());
+                        } else {
+                            ImGui::TextColored(imcolor(p.id), "%d %s", p.id, player_name(p.id));
+                        }
                         ImGui::TableNextColumn(); if (p.gold) ImGui::Text("%d", *p.gold); else ImGui::TextUnformatted("?");
                         ImGui::TableNextColumn(); ImGui::Text("%d", p.priests);
                         ImGui::TableNextColumn(); ImGui::Text("%d", p.philosophers);
@@ -3166,6 +3206,53 @@ int main(int argc, char** argv) {
             }
             spot_last_frame = spot.has_value();
         }
+        // Client navigateur : pas de reconnexion automatique dans la bibliothèque, on retente toutes les 3 s.
+#ifdef __EMSCRIPTEN__
+        if (in_room && connection_lost && !net.connected() && reconnect_clock.getElapsedTime().asSeconds() > 3.f) {
+            reconnect_clock.restart();
+            net.connect(net.url());
+        }
+#endif
+        // Déconnexion visible : petit logo sur chaque pièce d'un joueur déconnecté (piste, plateau), et grand
+        // logo chez nous tant que notre propre connexion est perdue (reconnexion automatique, pas de bouton).
+        {
+            // Logo : trois arcs de signal barrés d'un trait, dans un rond sombre.
+            const auto offline_logo = [](ImDrawList* dl, ImVec2 c, float r, float alpha) {
+                const ImU32 back = ImGui::GetColorU32(ImVec4(0.08f, 0.06f, 0.06f, 0.92f * alpha));
+                const ImU32 red = ImGui::GetColorU32(ImVec4(0.95f, 0.32f, 0.28f, alpha));
+                const ImU32 white = ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, alpha));
+                const float w = std::max(1.2f, r * 0.13f);
+                dl->AddCircleFilled(c, r, back, 24);
+                dl->AddCircle(c, r, red, 24, w);
+                const ImVec2 base{c.x, c.y + r * 0.42f};
+                for (int k = 1; k <= 3; ++k) {  // arcs du signal, de plus en plus grands
+                    const float rr = r * 0.22f * static_cast<float>(k);
+                    dl->PathArcTo(base, rr, -2.36f, -0.79f, 12);
+                    dl->PathStroke(white, ImDrawFlags_None, w);
+                }
+                dl->AddCircleFilled(base, w * 0.9f, white);
+                dl->AddLine({c.x - r * 0.62f, c.y + r * 0.62f}, {c.x + r * 0.62f, c.y - r * 0.62f}, red, w * 1.3f);  // barré
+            };
+            auto* bg = ImGui::GetBackgroundDrawList();  // sous les fenêtres ImGui, sur la piste et le plateau
+            for (const auto& m : iraklia::hover_spots().marks())
+                if (offline(m.player)) {
+                    const float r = std::max(6.f, m.radius * 0.5f);
+                    offline_logo(bg, {m.center.x + m.radius * 0.7f, m.center.y - m.radius * 0.7f}, r, 1.f);
+                }
+            if (in_room && connection_lost) {
+                auto* fg = ImGui::GetForegroundDrawList();
+                const sf::Vector2f W(window.getSize());
+                fg->AddRectFilled({0.f, 0.f}, {W.x, W.y}, ImGui::GetColorU32(ImVec4(0.f, 0.f, 0.f, 0.45f)));
+                const float pulse = 0.75f + 0.25f * std::sin(pulse_clock.getElapsedTime().asSeconds() * 3.f);
+                offline_logo(fg, {W.x / 2.f, W.y / 2.f - 30.f}, 54.f, pulse);
+                const char* text = "Connexion perdue : reconnexion en cours…";
+                const ImVec2 ts = ImGui::CalcTextSize(text);
+                const ImVec2 tp{W.x / 2.f - ts.x / 2.f, W.y / 2.f + 36.f};
+                fg->AddRectFilled({tp.x - 14.f, tp.y - 8.f}, {tp.x + ts.x + 14.f, tp.y + ts.y + 8.f},
+                                  ImGui::GetColorU32(ImVec4(0.06f, 0.05f, 0.05f, 0.9f)), 6.f);  // bandeau lisible
+                fg->AddText(tp, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 1.f)), text);
+            }
+        }
         // Titre de la fenêtre (et de l'onglet du navigateur) : « À toi » pendant notre tour.
         {
             const bool my_turn_now = view && ((view->phase == "offerings" && view->bidder() == seat) ||
@@ -3211,7 +3298,9 @@ int main(int argc, char** argv) {
         }
         ImGui::SFML::Render(window);
         if (ui_shot_arg && view) {
-            const bool mine = ui_shot_phase == "dim" ? turn_dim.active && turn_dim.clock.getElapsedTime().asSeconds() > 0.2f :
+            const bool mine = ui_shot_phase == "offline" ? in_room && connection_lost :
+                              ui_shot_phase == "badges" ? in_room && !connection_lost && std::ranges::any_of(online, [](bool o) { return !o; }) :
+                              ui_shot_phase == "dim" ? turn_dim.active && turn_dim.clock.getElapsedTime().asSeconds() > 0.2f :
                               ui_shot_phase == "toasts" ? toasts.items().size() >= 4 : ui_shot_phase == "history" ? show_history && toasts.history().size() >= 4 : ui_shot_phase == "victory" ? victory_open : (ui_shot_phase == "sphinx" || ui_shot_phase == "sylph") ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
                               ((view->phase == "offerings" && view->bidder() == seat) ||
                                (view->phase == "actions" && view->actor() == seat));

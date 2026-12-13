@@ -48,11 +48,15 @@ class Hub:
         self.lobby.in_use = lambda room: any(s.room is room for s in self._sessions.values())
         self._sessions: dict[Hashable, _Session] = {}
 
-    def disconnect(self, conn: Hashable) -> None:
-        """La place reste réservée : le joueur reviendra avec son jeton."""
+    def disconnect(self, conn: Hashable) -> list[Outgoing]:
+        """La place reste réservée : le joueur reviendra avec son jeton. Les autres joueurs du salon
+        reçoivent la liste à jour de qui est connecté."""
         session = self._sessions.pop(conn, None)
-        if session is not None:
-            session.room.note("disconnect", seat=session.seat)
+        if session is None:
+            return []
+        session.room.note("disconnect", seat=session.seat)
+        lobby = self._lobby(session.room)
+        return [Outgoing(c, lobby) for c in self._members(session.room)]
 
     def note(self, conn: Hashable, kind: str, **fields: object) -> None:
         """Journalise un événement de connexion dans le salon du joueur (s'il en a un)."""
@@ -127,15 +131,24 @@ class Hub:
         ]
         if msg.token is not None and room.started:
             out.append(Outgoing(conn, self._update(room, seat, [])))
-            return out
+            # tout le salon (le revenant compris) apprend qu'il est de nouveau là
+            lobby = self._lobby(room)
+            return out + [Outgoing(c, lobby) for c in self._members(room)]
         events: list[dict[str, object]] = []
         if room.full and not room.started:
             events = room.start()
-        lobby = LobbyMessage(room.id, tuple(room.names()), room.started, room.rules)
+        lobby = self._lobby(room)
         out += [Outgoing(c, lobby) for c in self._members(room) if c != conn]
+        out.append(Outgoing(conn, lobby))  # l'arrivant apprend qui est connecté
         if room.started:
             out += self._broadcast(room, events)
         return out
+
+    def _lobby(self, room: Room) -> LobbyMessage:
+        """Qui est assis, et qui est connecté en ce moment (une session par siège au plus)."""
+        here = {s.seat for s in self._sessions.values() if s.room is room}
+        online = tuple(seat in here for seat in range(1, room.players + 1))
+        return LobbyMessage(room.id, tuple(room.names()), room.started, room.rules, online)
 
     def _members(self, room: Room) -> list[Hashable]:
         return [c for c, s in self._sessions.items() if s.room is room]

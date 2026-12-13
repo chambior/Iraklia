@@ -1,4 +1,5 @@
 #include "board_view.hpp"
+#include "hover_info.hpp"
 #include "track_view.hpp"  // art_texture : illustrations des créatures
 #include "number_text.hpp"
 
@@ -542,6 +543,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         const auto it = board.islands.find(id);
         if (it == board.islands.end() || it->second.tiles.empty()) continue;
         const auto c = layout.to_screen(it->second.tiles.front()) + sf::Vector2f{-r * 0.2f, -r * 0.25f};  // petit, dans un coin : la place reste pour les bâtiments
+        hover_spots().mark(c, r * 0.36f, army.first);  // logo de déconnexion du joueur, s'il le faut (main.cpp)
         if (g_soldier_tex) {  // casque en niveaux de gris incrusté dans un rond de la couleur du joueur, effectif en pastille
             hexagon_disc(target, c, r * 0.36f, emblem_back(player_color(army.first)), player_color(army.first), std::max(2.f, r * 0.07f));  // fond sombre, anneau du joueur
             sf::RectangleShape icon({r * 0.75f, r * 0.75f});
@@ -571,6 +573,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
 
     for (const auto& [pos, fleet] : view.fleets) {
         const auto c = layout.to_screen(pos);
+        hover_spots().mark(c, r * 0.5f, fleet.first);
         if (g_ship_tex) {  // trirème dans un rond sombre à anneau du joueur, voile à sa couleur, effectif en pastille
             hexagon_disc(target, c, r * 0.5f, emblem_back(player_color(fleet.first)), player_color(fleet.first), std::max(2.f, r * 0.08f));
             sf::RectangleShape icon({r * 0.95f, r * 0.95f});

@@ -18,12 +18,24 @@ struct HoverSpot {
     std::string text;   // explication (vide pour une pastille)
 };
 
+// Pièce d'un joueur dessinée à sa couleur (piste, plateau) : main.cpp y ajoute le logo de déconnexion
+// quand ce joueur n'est plus connecté.
+struct PlayerMark {
+    sf::Vector2f center;
+    float radius = 0.f;
+    int player = 0;
+};
+
 class HoverSpots {
 public:
-    void clear() { spots_.clear(); }
+    void clear() { spots_.clear(); marks_.clear(); }
     void player_disc(const sf::RenderTarget& t, sf::Vector2f center, float radius, int player) {
         add(t, {{center.x - radius, center.y - radius}, {2 * radius, 2 * radius}}, true, player, {});
+        mark(center, radius, player);
     }
+    // Pièce à la couleur d'un joueur sans infobulle (unités du plateau, qui ont déjà la leur).
+    void mark(sf::Vector2f center, float radius, int player) { marks_.push_back({center, radius, player}); }
+    [[nodiscard]] const std::vector<PlayerMark>& marks() const { return marks_; }
     void explain(const sf::RenderTarget& t, sf::FloatRect box, std::string text) {
         add(t, box, false, 0, std::move(text));
     }
@@ -48,6 +60,7 @@ private:
         spots_.push_back({box, round, player, std::move(text)});
     }
     std::vector<HoverSpot> spots_;
+    std::vector<PlayerMark> marks_;
 };
 
 // Zones de l'image en cours (une seule fenêtre de jeu).

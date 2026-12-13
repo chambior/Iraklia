@@ -27,11 +27,15 @@ Un message mal formé ou de version inconnue reçoit un `error` ; la connexion r
 |------|------|--------|------|
 | `join` | client → serveur | `room: str`, `name: str`, `players: int` (défaut 5), `token?: str`, `rules?: map` | Rejoint (ou crée) le salon `room`, ou reprend sa place avec `token`. Une seule connexion par siège : la plus récente remplace l'ancienne. `rules` (variantes, `docs/rules.md` §8) ne sert qu'à la création du salon : un salon existant garde les siennes ; des règles invalides sont refusées (`error`). |
 | `joined` | serveur → client | `room`, `seat: int`, `token: str`, `seats: [str\|nil]`, `started: bool`, `rules: map` | Place attribuée. **Conservez `token`** pour vous reconnecter. `seat` est votre numéro de joueur (1..N). `rules` : les règles complètes du salon (`rules_to_json`). |
-| `lobby` | serveur → salon | `room`, `seats`, `started`, `rules` | Qui est assis ; envoyé aux autres joueurs à chaque arrivée. |
+| `lobby` | serveur → salon | `room`, `seats`, `started`, `rules`, `online?: [bool]` | Qui est assis, et (1.0.5) qui est connecté, par siège. Envoyé à tout le salon à chaque arrivée (l'arrivant compris), à chaque reconnexion avec un jeton et à chaque déconnexion. `online` absent : serveur d'avant la 1.0.5. |
 | `action` | client → serveur | `action: map` | Une action de jeu (voir plus bas). |
 | `undo` | client → serveur | `all?: bool` (défaut faux) | Annule son dernier coup du dieu en cours ; `all` : tous (« Recommencer le tour »). Voir plus bas, **Annulation du tour**. |
 | `get_state` | client → serveur | — | Redemande l'état (après une reconnexion). |
 | `update` | serveur → client | `events: [map]`, `state: map` | Ce qui vient de se passer et l'état **tel que ce joueur le voit**. |
+
+**Reconnexion** : après une coupure, le client renvoie `join` avec son `token` dès que la connexion
+revient (le client natif se reconnecte tout seul ; le client navigateur retente toutes les 3 s). Sans ce
+`join`, le serveur ne sait pas à quel siège rattacher la nouvelle connexion et n'envoie rien.
 
 La partie démarre toute seule quand toutes les places sont prises (`update` avec les événements de
 début de partie). Le salon est limité aux nombres de joueurs pour lesquels une carte existe (aujourd'hui : 5).

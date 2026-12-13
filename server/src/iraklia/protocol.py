@@ -78,6 +78,9 @@ class LobbyMessage:
     seats: tuple[str | None, ...]
     started: bool
     rules: dict[str, Any] | None = None
+    # Qui est connecté, par siège (1.0.5) ; None : inconnu (serveur plus ancien). Envoyé à tout le
+    # salon à chaque arrivée, reconnexion ou déconnexion.
+    online: tuple[bool, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -153,10 +156,12 @@ def encode(msg: Message) -> bytes:
             }
             if rules is not None:
                 body["rules"] = rules
-        case LobbyMessage(room, seats, started, rules):
+        case LobbyMessage(room, seats, started, rules, online):
             body = {"type": "lobby", "room": room, "seats": list(seats), "started": started}
             if rules is not None:
                 body["rules"] = rules
+            if online is not None:
+                body["online"] = list(online)
         case ActionMessage(action):
             body = {"type": "action", "action": action}
         case Undo(all_steps):
@@ -198,6 +203,15 @@ def _seats(data: dict[str, Any]) -> tuple[str | None, ...]:
     if not isinstance(seats, list) or not all(s is None or isinstance(s, str) for s in seats):
         raise ProtocolError("champ 'seats' liste de noms attendue")
     return tuple(seats)
+
+
+def _online(data: dict[str, Any]) -> tuple[bool, ...] | None:
+    if "online" not in data:
+        return None
+    online = data["online"]
+    if not isinstance(online, list) or not all(isinstance(o, bool) for o in online):
+        raise ProtocolError("champ 'online' liste de booléens attendue")
+    return tuple(online)
 
 
 def _bool(data: dict[str, Any], key: str) -> bool:
@@ -257,6 +271,7 @@ def decode(raw: bytes) -> Message:
                 _seats(data),
                 _bool(data, "started"),
                 _optional_map(data, "rules"),
+                _online(data),
             )
         case "action":
             return ActionMessage(_map(data, "action"))

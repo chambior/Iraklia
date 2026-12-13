@@ -54,16 +54,17 @@ Décisions de l'utilisateur pour la 1.0.5 (13/12/2026), à coder **après l'annu
       disparition au bout de quelques secondes) ; le survol montre sur le plateau ce qui est concerné
       (déjà le cas) ; **pas de clic gauche**. Activés par défaut, réglage oui/non dans le menu de
       l'historique.
-- [ ] **Déconnexion visible** (ajout 1.0.5, attendre le feu vert) :
+- [x] **Déconnexion visible** (ajout 1.0.5, attendre le feu vert) :
       - chez le joueur déconnecté : un logo de déconnexion à l'écran pendant la reconnexion automatique,
         sans bouton ;
       - chez les autres : le même logo en petit partout où sa couleur apparaît.
-      - À regarder d'abord : une déconnexion suivie d'une reconnexion a eu lieu pendant la dernière
-        partie (journal du serveur : lignes `connect` / `disconnect`).
+      - Cause trouvée : après une reconnexion automatique, le client ne renvoyait pas son jeton (le serveur
+        ne savait plus à quel siège le rattacher) ; le client navigateur ne se reconnectait pas du tout.
+        Corrigé (1.0.5).
 - [ ] **1.0.6 — Son « c'est ton tour »** (avec les bruitages ; sons, animations de pièces et citations
       vont dans la 1.0.6) : un signal discret au début du tour,
       un second plus insistant après 20 s d'inactivité, jamais plus de deux.
-- [ ] **Icône** de l'exécutable, de la fenêtre et de l'onglet web : en cours dans la session des
+- [x] **Icône** de l'exécutable, de la fenêtre et de l'onglet web : en cours dans la session des
       illustrations.
 
 - [ ] **Fenêtre de la Métropole, à refaire** (4e bâtiment, Cyclope, conquête) : d'abord on choisit
