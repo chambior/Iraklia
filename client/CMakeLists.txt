@@ -56,6 +56,9 @@ target_link_libraries(iraklia-client PRIVATE
 if(MSVC)
     target_compile_options(iraklia-client PRIVATE /W4 /utf-8)
 endif()
+if(WIN32)
+    target_sources(iraklia-client PRIVATE src/iraklia.rc)  # icône de l'exécutable (client/assets/icon)
+endif()
 
 # --- Tests ---
 enable_testing()

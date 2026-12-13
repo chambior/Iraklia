@@ -304,6 +304,17 @@ int main(int argc, char** argv) {
     };
     for (const char* dir : {"client/assets/art", "assets/art", "../client/assets/art", "../../client/assets/art", "../../../client/assets/art"})
         if (std::filesystem::exists(dir)) { iraklia::set_art_dir(dir); iraklia::set_terrain_dir(dir); break; }
+    // Icône de la fenêtre (client/assets/icon) ; l'exécutable Windows a la sienne (iraklia.rc), le navigateur
+    // son favicon (shell.html). Reposée à chaque nouvelle fenêtre (plein écran).
+    sf::Image window_icon;
+#ifndef __EMSCRIPTEN__
+    for (const char* dir : {"client/assets/icon/", "assets/icon/", "../client/assets/icon/", "../../client/assets/icon/", "../../../client/assets/icon/"})
+        if (std::filesystem::exists(std::string(dir) + "iraklia_64.png") && window_icon.loadFromFile(std::string(dir) + "iraklia_64.png")) break;
+#endif
+    auto apply_icon = [&] {
+        if (window_icon.getSize().x > 0) window.setIcon(window_icon);
+    };
+    apply_icon();
     sf::Font font, text_font, title_font;  // font : police système (chiffres lisibles) ; Marcellus : mots
     const bool have_font = font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
                            font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
@@ -969,6 +980,7 @@ int main(int argc, char** argv) {
                 if (fullscreen) window.create(sf::VideoMode::getDesktopMode(), "Iraklia", sf::Style::Default, sf::State::Fullscreen, ctx);
                 else window.create(sf::VideoMode({kWidth, kHeight}), "Iraklia", sf::Style::Default, sf::State::Windowed, ctx);
                 window_title = "Iraklia";  // nouvelle fenêtre : titre à reposer si c'est notre tour
+                apply_icon();
                 window.setFramerateLimit(60);
                 (void)ImGui::SFML::Init(window);
                 apply_theme(); load_imgui_font();
