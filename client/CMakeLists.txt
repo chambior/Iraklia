@@ -105,6 +105,10 @@ add_executable(creature_info_tests tests/creature_info_tests.cpp)
 target_link_libraries(creature_info_tests PRIVATE iraklia_core)
 add_test(NAME creature_info COMMAND creature_info_tests)
 
+# Planche de contrôle des nombres (outil de développement, pas un test) : voir tests/number_sheet.cpp
+add_executable(number_sheet tests/number_sheet.cpp src/board_view.cpp)
+target_link_libraries(number_sheet PRIVATE iraklia_core SFML::Graphics)
+
 # Sonde de rendu (comparée à la version navigateur : client/web/README.md)
 add_executable(render_probe tests/render_probe.cpp)
 target_link_libraries(render_probe PRIVATE SFML::Graphics)

@@ -325,6 +325,18 @@ void rect(sf::RenderTarget& t, sf::FloatRect r, sf::Color fill, sf::Color line =
     t.draw(s);
 }
 
+// Case numérotée de la piste, centrée en `c` : anneau, intérieur violet si nos Prêtres couvrent la mise,
+// puis le chiffre `number` (0 : aucun, la case est sous un pion).
+void bid_cell(sf::RenderTarget& t, const sf::Font* font, sf::Vector2f c, float cell_r, int number, bool usable, bool by_priests,
+              sf::Color ring, bool hot) {
+    disc(t, c, cell_r, usable ? sf::Color(26, 20, 18, 190) : sf::Color(36, 30, 27, 190), ring, hot ? 3.f : 2.f);
+    if (by_priests)  // intérieur teinté de violet, l'anneau garde sa couleur (le violet plein est celui d'un joueur)
+        disc(t, c, cell_r - 3.f, sf::Color(110, 60, 160, 150), sf::Color::Transparent, 0.f);
+    if (number > 0)
+        text(t, font, std::to_string(number), c, 14,
+             by_priests ? sf::Color(235, 215, 255) : usable ? sf::Color(210, 180, 110) : sf::Color(90, 76, 60));
+}
+
 // Centre de la case `col` (1..10 numérotées, 11 = « +10 ») de la ligne du dieu `god_index`.
 sf::Vector2f cell_center(const Geo& g, int god_index, int col) {
     return {g.cell_x0 + (static_cast<float>(col) - 0.5f) * g.cell_w,
@@ -1029,13 +1041,9 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 continue;
             }
             const bool by_priests = amount <= my_priests;  // offrande couverte par nos Prêtres (au moins 1 PO reste dû)
-            disc(t, c, cell_r, usable ? sf::Color(26, 20, 18, 190) : sf::Color(36, 30, 27, 190), ring, hot ? 3.f : 2.f);
-            if (by_priests)  // intérieur teinté de violet, l'anneau garde sa couleur (le violet plein est celui d'un joueur)
-                disc(t, c, cell_r - 3.f, sf::Color(110, 60, 160, 150), sf::Color::Transparent, 0.f);
-            // Le chiffre de la case : ce que la mise nous coûte, Prêtres déduits (jamais moins de 1 PO).
-            if (!(bid != v.bids.end() && col == std::clamp(bid->second.amount - 10 * bid_tens(bid->second.amount), 1, 10)))
-                text(t, font, std::to_string(std::max(1, amount - my_priests)), c, 14,
-                     by_priests ? sf::Color(235, 215, 255) : usable ? sf::Color(210, 180, 110) : sf::Color(90, 76, 60));
+            // Le chiffre de la case : ce que la mise nous coûte, Prêtres déduits (jamais moins de 1 PO) ; caché sous un pion.
+            const bool covered = bid != v.bids.end() && col == std::clamp(bid->second.amount - 10 * bid_tens(bid->second.amount), 1, 10);
+            bid_cell(t, font, c, cell_r, covered ? 0 : std::max(1, amount - my_priests), usable, by_priests, ring, hot);
         }
         // Le joueur délogé doit rejouer : son pion reste à sa place (fantôme) pour montrer le dieu
         // qu'il ne peut pas reprendre et la mise à battre pour y revenir.
