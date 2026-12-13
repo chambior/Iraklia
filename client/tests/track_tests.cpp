@@ -40,7 +40,10 @@ int main() {
         for (const auto& god : view.gods_visible) {
             const sf::FloatRect r = god_row(view, area, god);
             CHECK(r.size.x > 0.f && r.size.y > 0.f);
-            CHECK(gods.findIntersection(r) == r);  // entièrement dans la zone des dieux
+            constexpr float eps = 0.5f;  // entièrement dans la zone des dieux (au demi-pixel près : calculs en flottants)
+            CHECK(r.position.x >= gods.position.x - eps && r.position.y >= gods.position.y - eps &&
+                  r.position.x + r.size.x <= gods.position.x + gods.size.x + eps &&
+                  r.position.y + r.size.y <= gods.position.y + gods.size.y + eps);
             for (const auto& other : rows) CHECK(!other.findIntersection(r).has_value() || other.findIntersection(r)->size.y < 1.f);
             rows.push_back(r);
             bool hit = false;  // une case de la ligne, quelque part, tombe sur ce dieu

@@ -51,6 +51,12 @@ Geo geometry(sf::FloatRect a) {
     // Apollon : une ligne plus basse que les dieux (pas d'aides dessous), sous les quatre autres.
     constexpr float kApolloShare = 0.5f;
     g.row_h = std::min(300.f, (g.reserve_y - 8.f - 24.f - g.rows_y) / (4.f + kApolloShare));
+    // Chaque ligne de dieu cède 5 % de sa hauteur aux cartes des créatures, plus hautes d'autant.
+    constexpr float kGiveToCards = 0.05f;
+    const float given = g.row_h * kGiveToCards * (4.f + kApolloShare);
+    g.card_h += given;
+    g.rows_y += given;
+    g.row_h *= 1.f - kGiveToCards;
     g.apollo = {{a.position.x + 8.f, g.rows_y + 4.f * g.row_h + 2.f}, {a.size.x - 16.f, g.row_h * kApolloShare - 4.f}};
     // zone du portrait, à gauche : le dieu entier (portraits en 3:4 sur la hauteur de la ligne), sans manger les cases
     g.art_w = std::clamp((g.row_h - 4.f) * 0.75f, 0.16f * (a.size.x - 2 * pad), 0.26f * (a.size.x - 2 * pad));
