@@ -32,6 +32,27 @@ int main() {
         }
         CHECK(!gallery_hit(win, n, {2.f, 2.f}).has_value());  // un clic dans le vide : rien (ferme, ou annule la Chimère)
     }
+    // Ligne d'un dieu (assombrissement « c'est ton tour ») : dans la zone des dieux, sans chevauchement,
+    // et un clic au milieu d'une case de cette ligne tombe sur ce dieu.
+    {
+        const sf::FloatRect gods = gods_area(area);
+        std::vector<sf::FloatRect> rows;
+        for (const auto& god : view.gods_visible) {
+            const sf::FloatRect r = god_row(view, area, god);
+            CHECK(r.size.x > 0.f && r.size.y > 0.f);
+            CHECK(gods.findIntersection(r) == r);  // entièrement dans la zone des dieux
+            for (const auto& other : rows) CHECK(!other.findIntersection(r).has_value() || other.findIntersection(r)->size.y < 1.f);
+            rows.push_back(r);
+            bool hit = false;  // une case de la ligne, quelque part, tombe sur ce dieu
+            for (float x = r.position.x; x < r.position.x + r.size.x && !hit; x += 2.f)
+                for (float y = r.position.y; y < r.position.y + r.size.y && !hit; y += 2.f)
+                    if (const auto h = track_hit(view, area, {x, y}); h && h->god == god) hit = true;
+            CHECK(hit || !god_row(view, area, god).size.x);
+        }
+        const sf::FloatRect apollo = god_row(view, area, "apollo");
+        CHECK(apollo.size.y > 0.f && gods.findIntersection(apollo).has_value());
+        CHECK(god_row(view, area, "dragon").size.x == 0.f);
+    }
     // Réductions de Temple qui restent : Temples et Métropoles du joueur, moins celles du cycle
     // (players[].temples_used), ou du tour pour le joueur qui agit face à un serveur d'avant la 1.0.4.
     {

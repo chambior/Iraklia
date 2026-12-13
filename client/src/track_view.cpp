@@ -367,6 +367,15 @@ bool god_in_play(const GameView& v, const std::string& god) {
 
 }  // namespace
 
+sf::FloatRect god_row(const GameView& view, sf::FloatRect area, const std::string& god) {
+    const Geo g = geometry(area);
+    if (god == "apollo") return g.apollo;
+    const auto rows = row_gods(view);
+    for (std::size_t i = 0; i < rows.size(); ++i)
+        if (rows[i] == god) return {{area.position.x + 8.f, g.rows_y + static_cast<float>(i) * g.row_h}, {area.size.x - 16.f, g.row_h}};
+    return {};
+}
+
 Reserve reserve_of(const GameView& view, int player) {
     int fleets = 0, troops = 0;
     for (const auto& [pos, f] : view.fleets) if (f.first == player) fleets += f.second;

@@ -127,13 +127,21 @@ public:
             }
     }
 
+    /// Toasts persistants (façon Civilization 5, réglage du menu de l'historique) : une fois entrés, ils
+    /// restent jusqu'à ce qu'on les ferme (clic droit : `dismiss`). Sinon, ils s'effacent d'eux-mêmes.
+    void set_persistent(bool on) { persistent_ = on; }
+    bool persistent() const { return persistent_; }
+
     /// Avance le temps : vieillit les toasts non survolés, retire les finis, rapproche chacun de sa
     /// place dans la pile (les suivants remontent en douceur quand l'un part).
     void update(float dt) {
         for (Toast& t : items_)  // à sa première image, chaque toast (et son illustration) entre dans l'historique
             if (!t.logged) { t.logged = true; remember(t); }
-        for (Toast& t : items_)
-            if (!t.hovered || t.closing) t.age += dt;
+        for (Toast& t : items_) {
+            if (t.closing) t.age += dt;
+            else if (persistent_) t.age = std::max(t.age, std::min(t.age + dt, kEnter));  // entre, puis reste
+            else if (!t.hovered) t.age += dt;
+        }
         std::erase_if(items_, [](const Toast& t) { return t.age >= t.life; });
         float target = 0.f;
         const float k = 1.f - std::exp(-dt * 14.f);  // poursuite exponentielle, indépendante du rythme d'images
@@ -174,6 +182,7 @@ private:
     std::vector<Toast> items_;
     std::vector<Toast> history_;
     std::uint64_t next_id_ = 1;
+    bool persistent_ = false;
     std::vector<std::uint64_t> groups_;  // mises à jour du serveur reçues, la plus récente en dernier
     std::uint64_t current_group_ = 0;
     std::uint64_t next_group_ = 0;

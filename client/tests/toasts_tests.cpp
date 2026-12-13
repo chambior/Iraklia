@@ -146,6 +146,25 @@ int main() {
         toasts.end_group();
         CHECK(undone("coup 1") && !undone("début de tour"));
     }
+    // Toasts persistants (façon Civilization 5) : ils entrent, puis restent jusqu'à leur fermeture ;
+    // repassés en mode normal, ils reprennent leur vieillissement.
+    {
+        Toasts toasts;
+        toasts.set_persistent(true);
+        toasts.push(Toast::Kind::info, "reste");
+        run(toasts, 60.f);
+        CHECK(toasts.items().size() == 1);
+        CHECK(Toasts::slide(toasts.items()[0]) == 0.f && Toasts::alpha(toasts.items()[0]) == 1.f);  // bien entré
+        toasts.dismiss(toasts.items()[0].id);  // clic droit
+        run(toasts, Toasts::kExit + 0.1f);
+        CHECK(toasts.empty());
+        toasts.push(Toast::Kind::info, "puis s'efface");
+        run(toasts, 30.f);
+        toasts.set_persistent(false);
+        run(toasts, Toasts::default_life(Toast::Kind::info) + 0.1f);
+        CHECK(toasts.empty());
+        CHECK(toasts.history().size() == 2);  // les deux sont restés dans l'historique
+    }
     std::printf("toasts : OK\n");
     return 0;
 }

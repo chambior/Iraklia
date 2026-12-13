@@ -37,6 +37,28 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 
 ## Client
 
+Décisions de l'utilisateur pour la 1.0.5 (13/12/2026), à coder **après l'annulation du tour**
+(faite : `docs/annulation.md`).
+
+- [x] **Notification « c'est ton tour »** : clignotement de l'icône dans la barre des tâches Windows ;
+      titre d'onglet « À toi » dans le client web ; assombrissement de l'écran pendant 1 à 2 s, en
+      dégradé. Ce qui reste éclairé : la tuile du dieu joué (tour d'actions) ; toute la piste (enchères,
+      sans pari en cours) ; le dieu du conflit si on vient d'être surenchéri, le reste de la piste
+      moins assombri que le plateau.
+- [x] **Toast « délogé par X à N »** : aujourd'hui le toast dit seulement « Mise dépassée : misez sur
+      un autre dieu », sans qui ni combien. Fait : « Mise dépassée : X vous déloge de <dieu> avec N PO ».
+- [x] **Bouton « Historique »** : un vrai bouton bien visible, dans le style du panneau de victoire
+      (pas une icône) ; raccourci **H** ; annonces **regroupées par cycle**, le dernier cycle ouvert
+      par défaut ; **pas** de pastille de non-lus.
+- [x] **Toasts persistants, façon Civilization 5** : ils restent jusqu'au **clic droit** (plus de
+      disparition au bout de quelques secondes) ; le survol montre sur le plateau ce qui est concerné
+      (déjà le cas) ; **pas de clic gauche**. Activés par défaut, réglage oui/non dans le menu de
+      l'historique.
+- [ ] **Son « c'est ton tour »** (avec les bruitages, plus tard) : un signal discret au début du tour,
+      un second plus insistant après 20 s d'inactivité, jamais plus de deux.
+- [ ] **Icône** de l'exécutable, de la fenêtre et de l'onglet web : en cours dans la session des
+      illustrations.
+
 - [ ] **Fenêtre de la Métropole, à refaire** (4e bâtiment, Cyclope, conquête) : d'abord on choisit
       ses **quatre bâtiments** (un par type) **en cliquant dessus sur le plateau**, puis on
       sélectionne **l'île** de la Métropole à la fin. Aujourd'hui : boutons radio dans une fenêtre
