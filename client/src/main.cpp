@@ -143,6 +143,8 @@ const char* kPrefsFile = "iraklia-prefs.json";
 struct Prefs {
     bool persistent_toasts = true;  // toasts persistants (façon Civilization 5), par défaut
     bool ingot_horns = false;       // cornes d'abondance dessinées en lingots d'or (menu F1)
+    bool fullscreen = false;        // plein écran (F11 ou menu F1), repris au lancement
+    std::string monitor;            // écran du plein écran (iraklia::Monitor::id) ; vide : celui de la fenêtre
 };
 
 Prefs load_prefs() {
@@ -153,6 +155,8 @@ Prefs load_prefs() {
             const auto j = json::parse(in);
             p.persistent_toasts = j.value("persistent_toasts", p.persistent_toasts);
             p.ingot_horns = j.value("ingot_horns", p.ingot_horns);
+            p.fullscreen = j.value("fullscreen", p.fullscreen);
+            p.monitor = j.value("monitor", p.monitor);
         }
     } catch (const std::exception&) {}
     return p;
@@ -160,7 +164,8 @@ Prefs load_prefs() {
 
 void save_prefs(const Prefs& p) {
     std::ofstream out(kPrefsFile);
-    out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}}.dump(1);
+    out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}, {"fullscreen", p.fullscreen},
+                {"monitor", p.monitor}}.dump(1);
 }
 
 const char* god_label(const std::string& g) {
@@ -971,11 +976,52 @@ int main(int argc, char** argv) {
         return cards;
     };
 
+    // Plein écran : une fenêtre sans bordure à la taille de l'écran choisi (menu F1 ; par défaut celui où
+    // est la fenêtre), sans changer la résolution. F11 ou la case du menu le demandent ; la fenêtre est
+    // recréée en tête de la boucle suivante, hors de toute image ImGui, qui repart sur le nouveau contexte.
     bool fullscreen = false;
+    std::optional<bool> want_fullscreen;
+    if (prefs.fullscreen && !ui_shot_arg) want_fullscreen = true;  // pas pendant les captures automatiques
+    sf::Vector2i windowed_pos = window.getPosition();
+    sf::Vector2u windowed_size = window.getSize();
+    // Ce que croit ImGui-SFML : il ignore souris et clavier tant qu'il pense la fenêtre sans focus, et ne
+    // l'apprend que par les événements FocusGained / FocusLost. Un événement perdu laissait l'interface
+    // sourde jusqu'au prochain Alt+Tab ; on recale donc son état sur hasFocus() à chaque image.
+    bool imgui_focus = window.hasFocus();
+    auto set_window_mode = [&](bool fs) {
+        if (!fullscreen) { windowed_pos = window.getPosition(); windowed_size = window.getSize(); }
+        const std::string target = prefs.monitor.empty() ? iraklia::monitor_of(window.getNativeHandle()) : prefs.monitor;
+        fullscreen = fs;
+        ImGui::SFML::Shutdown();
+        if (fs) {
+            const auto list = iraklia::monitors();
+            const auto& m = iraklia::pick_monitor(list, target);
+            window.create(sf::VideoMode(m.size), "Iraklia", sf::Style::None, sf::State::Windowed, ctx);
+            window.setPosition(m.position);
+        } else {
+            window.create(sf::VideoMode(windowed_size), "Iraklia", sf::Style::Default, sf::State::Windowed, ctx);
+            window.setPosition(windowed_pos);
+        }
+        window_title = "Iraklia";  // nouvelle fenêtre : titre à reposer si c'est notre tour
+        apply_icon();
+        window.setFramerateLimit(60);
+        (void)ImGui::SFML::Init(window);
+        imgui_focus = window.hasFocus();
+        apply_theme(); load_imgui_font();
+        window.setView(sf::View(sf::FloatRect({0.f, 0.f}, sf::Vector2f(window.getSize()))));
+        refit();
+        if (!ui_shot_arg && prefs.fullscreen != fs) { prefs.fullscreen = fs; save_prefs(prefs); }
+    };
     sf::Clock clock;
     while (window.isOpen()) {
+        if (want_fullscreen) {
+            set_window_mode(*want_fullscreen);
+            want_fullscreen.reset();
+        }
         while (const auto event = window.pollEvent()) {
             ImGui::SFML::ProcessEvent(window, *event);
+            if (event->is<sf::Event::FocusGained>()) imgui_focus = true;
+            if (event->is<sf::Event::FocusLost>()) imgui_focus = false;
             if (event->is<sf::Event::Closed>()) window.close();
             if (const auto* key = event->getIf<sf::Event::KeyPressed>();
                 key && key->code == sf::Keyboard::Key::Z && key->control && !key->shift && !ImGui::GetIO().WantTextInput) {
@@ -991,17 +1037,7 @@ int main(int argc, char** argv) {
                 refit();
             }
             if (const auto* key = event->getIf<sf::Event::KeyPressed>(); key && key->code == sf::Keyboard::Key::F11) {
-                fullscreen = !fullscreen;  // plein écran bureau <-> fenêtre ; ImGui repart sur le nouveau contexte
-                ImGui::SFML::Shutdown();
-                if (fullscreen) window.create(sf::VideoMode::getDesktopMode(), "Iraklia", sf::Style::Default, sf::State::Fullscreen, ctx);
-                else window.create(sf::VideoMode({kWidth, kHeight}), "Iraklia", sf::Style::Default, sf::State::Windowed, ctx);
-                window_title = "Iraklia";  // nouvelle fenêtre : titre à reposer si c'est notre tour
-                apply_icon();
-                window.setFramerateLimit(60);
-                (void)ImGui::SFML::Init(window);
-                apply_theme(); load_imgui_font();
-                window.setView(sf::View(sf::FloatRect({0.f, 0.f}, sf::Vector2f(window.getSize()))));
-                refit();
+                want_fullscreen = !fullscreen;  // plein écran <-> fenêtre, au début de l'image suivante
                 break;
             }
             if (event->is<sf::Event::Resized>()) {
@@ -1113,6 +1149,10 @@ int main(int argc, char** argv) {
             std::set<iraklia::Hex> own;
             for (const auto& [pos, f] : view->fleets) if (f.first == seat) own.insert(pos);
             troop_reach = iraklia::army_destinations(*board, own, *troop_origin);
+        }
+        if (const bool focus = window.hasFocus(); focus != imgui_focus) {  // voir imgui_focus
+            ImGui::SFML::ProcessEvent(window, focus ? sf::Event(sf::Event::FocusGained{}) : sf::Event(sf::Event::FocusLost{}));
+            imgui_focus = focus;
         }
         const sf::Time frame_dt = clock.restart();
         ImGui::SFML::Update(window, frame_dt);
@@ -1553,6 +1593,26 @@ int main(int argc, char** argv) {
                     save_prefs(prefs);
                 }
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("Sur le plateau et la case d'Apollon : des lingots d'or au lieu de la corne.");
+#ifndef __EMSCRIPTEN__
+                // Réglages (en attendant un menu à part) : le plein écran et son écran.
+                bool fs = fullscreen;
+                if (ImGui::Checkbox("Plein écran (F11)", &fs)) want_fullscreen = fs;
+                const auto screens = iraklia::monitors();
+                const std::string shown = prefs.monitor.empty() ? "Celui de la fenêtre" : iraklia::pick_monitor(screens, prefs.monitor).label;
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                if (ImGui::BeginCombo("##ecran", shown.c_str())) {
+                    const auto choose = [&](const std::string& id) {
+                        prefs.monitor = id;
+                        save_prefs(prefs);
+                        if (fullscreen) want_fullscreen = true;  // déjà en plein écran : on change d'écran tout de suite
+                    };
+                    if (ImGui::Selectable("Celui de la fenêtre", prefs.monitor.empty())) choose("");
+                    for (const auto& m : screens)
+                        if (ImGui::Selectable(m.label.c_str(), m.id == prefs.monitor)) choose(m.id);
+                    ImGui::EndCombo();
+                }
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Écran du plein écran.");
+#endif
             }
             if (ImGui::CollapsingHeader("Partie", ImGuiTreeNodeFlags_DefaultOpen)) {
                 ImGui::Text("Cycle %d - %s", v.cycle, v.phase == "offerings" ? "offrandes" : v.phase == "actions" ? "actions" : "terminée");
