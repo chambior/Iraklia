@@ -82,6 +82,9 @@ dépôt) est encore lu, pour les traces figées, et récrit en pas d'une case.
 
 Événements : les types de `core/include/iraklia/events.hpp` (`BidPlaced`, `Recruited`, `FleetsMoved`,
 `AssaultResolved`, `CreatureBought`, `GameWon`…), chacune avec son nom dans `_`.
+`FigurinesCancelled` (règles 1.0.4) : `{"player": n, "island": île, "placed": créature, "removed": créature}`,
+quand la figurine que `player` vient de poser annule celle qui était sur l'île (les deux cartes vont à la
+défausse ; pas avec la variante `figurines_coexist`). Il précède le `CreatureEffect` de la figurine posée.
 
 État (`update.state`) : les champs de `GameState` sans la carte (demandez-la avec `get_board`).
 Masqué pour chaque joueur : `creature_draw` et `gods_hidden` deviennent des **nombres** de cartes, et

@@ -323,6 +323,7 @@ règles de ces versions ; champ inconnu ou valeur hors bornes : refusé).
 | Remélange par la Chimère | `chimera_reshuffle` | `true` | `false` : la carte copiée et la Chimère vont à la défausse ; la pioche n'est remélangée que vide |
 | Ramassage de navires | `fleet_pickup` | `true` | `false` : en route, une flotte peut laisser des navires, pas en ramasser |
 | Rivage d'un Polyphème | `polyphemus_blocks_passage` | `true` : infranchissable (Legendary Edition) | `false` : on le traverse sans s'y arrêter (lecture littérale de la base ; 1.0.2 et avant) |
+| Figurines sur une même île | `figurines_coexist` | `false` : elles s'annulent, les deux cartes vont à la défausse (livret) | `true` : les deux restent, chacune avec son effet (1.0.4) |
 
 Corrections de règle, pas des variantes : `figurines_until_first_turn` (figurines à 2 joueurs, §6) et
 `temple_once_per_cycle` (réduction de Temple par cycle et non plus par tour d'action, 1.0.4) et

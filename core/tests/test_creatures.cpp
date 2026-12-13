@@ -612,3 +612,38 @@ TEST_CASE("coups légaux : l'achat sans effet n'est proposé que s'il est permis
     CHECK(nothing[0] == 1);  // Dryade sans cible
     CHECK(nothing[1] == 0);  // Parques toujours applicables
 }
+
+TEST_CASE("figurines sur la même île : annulation annoncée (1.0.4), ou les deux restent (variante)") {
+    auto game = effects_game({Creature::minotaur, Creature::medusa, Creature::none});
+    const IslandId island = first_island_of(game, 2);
+    game.state.figurines.push_back(Figurine{Creature::chiron, 2, island});
+    {
+        auto old = game;
+        old.board.rules = kRules_1_0_3;
+        REQUIRE(buy(old, 0, Effect::make(FigurineEffect{Creature::minotaur, island})) == ErrorCode::ok);
+        CHECK(old.state.figurines.empty());
+        CHECK(old.find<FigurinesCancelled>() == std::nullopt);  // traces figées : pas de nouvel événement
+    }
+    {
+        auto now = game;
+        REQUIRE(buy(now, 0, Effect::make(FigurineEffect{Creature::minotaur, island})) == ErrorCode::ok);
+        CHECK(now.state.figurines.empty());
+        CHECK(now.state.creature_discard.contains(Creature::chiron));
+        CHECK(now.state.creature_discard.contains(Creature::minotaur));
+        const auto cancelled = now.find<FigurinesCancelled>();
+        REQUIRE(cancelled);
+        CHECK(cancelled->player == 1);
+        CHECK(cancelled->island == island);
+        CHECK(cancelled->placed == Creature::minotaur);
+        CHECK(cancelled->removed == Creature::chiron);
+        CHECK(event_to_json(now.board, Event::make(*cancelled)) ==
+              nlohmann::json{{"_", "FigurinesCancelled"}, {"player", 1}, {"island", island},
+                             {"placed", "minotaur"}, {"removed", "chiron"}});
+    }
+    game.board.rules.figurines_coexist = true;
+    REQUIRE(buy(game, 0, Effect::make(FigurineEffect{Creature::minotaur, island})) == ErrorCode::ok);
+    CHECK(game.state.figurines.size() == 2);
+    CHECK(game.find<FigurinesCancelled>() == std::nullopt);
+    CHECK(rules_from_json({{"figurines_coexist", true}}).value().figurines_coexist);
+    CHECK_FALSE(Rules{}.figurines_coexist);
+}

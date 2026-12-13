@@ -41,6 +41,7 @@ struct RoomRules {
     bool fleet_pickup = true;
     bool zephyr_jump = false;               // Zéphyr : un seul déplacement jusqu'à 10 cases
     bool polyphemus_blocks_passage = true;  // le rivage d'un Polyphème ne se traverse pas
+    bool figurines_coexist = false;         // variante : deux figurines sur une île restent toutes les deux
 
     static RoomRules from_json(const nlohmann::json& j) {
         RoomRules r;
@@ -56,6 +57,7 @@ struct RoomRules {
         r.fleet_pickup = j.value("fleet_pickup", r.fleet_pickup);
         r.zephyr_jump = j.value("zephyr_jump", r.zephyr_jump);
         r.polyphemus_blocks_passage = j.value("polyphemus_blocks_passage", r.polyphemus_blocks_passage);
+        r.figurines_coexist = j.value("figurines_coexist", r.figurines_coexist);
         return r;
     }
     // Variantes en vigueur, une ligne chacune (rien : règles officielles).
@@ -69,6 +71,7 @@ struct RoomRules {
         if (!chimera_reshuffle) out.push_back("Chimère sans remélange");
         if (!fleet_pickup) out.push_back("pas de ramassage de navires");
         if (!polyphemus_blocks_passage) out.push_back("rivage d'un Polyphème traversable");
+        if (figurines_coexist) out.push_back("figurines cumulables sur une île");
         return out;
     }
 };

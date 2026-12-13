@@ -189,7 +189,7 @@ std::vector<RemainingTurn> remaining_threats(const Board& board, const State& af
             return track | (chimera_on_track ? defausse : 0U);
         };
         turn.creatures = access();
-        if (!cancel && board_figurines != 0 && (turn.creatures & kFigurineCreatures) != 0) {
+        if (!cancel && !board.rules.figurines_coexist && board_figurines != 0 && (turn.creatures & kFigurineCreatures) != 0) {
             cancel = true;  // ce joueur peut annuler une figurine du plateau dès ce tour
             turn.creatures = access();
         }

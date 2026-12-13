@@ -188,6 +188,8 @@ TEST_CASE("dernière île : Polyphème du plateau qui revient dans la défausse 
     CHECK(placed.allowed());
     placed.track({Creature::chimera, Creature::minotaur});
     CHECK_FALSE(placed.allowed());  // X pose le Minotaure sur son île : les deux partent à la défausse
+    placed.board.rules.figurines_coexist = true;
+    CHECK(placed.allowed());  // variante : les deux figurines restent, le Polyphème ne revient pas
 
     auto own = setup({{1, God::athena}, {2, God::ares}, {3, God::apollo}});
     own.state.figurines.push_back(Figurine{Creature::polyphemus, 2, 5});

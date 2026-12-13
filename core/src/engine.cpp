@@ -1172,11 +1172,13 @@ ErrorCode pegasus(const Board& board, State& state, PlayerId player, const Pegas
     return ErrorCode::ok;
 }
 
-/// Pose la figurine ; deux figurines sur la même île s'annulent (les deux cartes sont défaussées).
-/// Retourne vrai si la figurine reste en jeu.
-bool place_figurine(State& state, PlayerId player, Creature creature, IslandId island) {
+/// Pose la figurine ; deux figurines sur la même île s'annulent (les deux cartes sont défaussées), sauf avec
+/// la variante `figurines_coexist`. Retourne la figurine annulée par celle-ci, ou `none` si elle reste en jeu.
+/// Règles 1.0.4 : l'annulation est annoncée par `FigurinesCancelled` (pas avant, pour les traces figées).
+template <EventSink S>
+Creature place_figurine(const Board& board, State& state, PlayerId player, Creature creature, IslandId island, S& sink) {
     for (const Figurine& clash : state.figurines) {
-        if (clash.island != island) continue;
+        if (clash.island != island || board.rules.figurines_coexist) continue;
         const Creature other = clash.creature;
         SmallVec<Figurine, 4> kept;
         for (const Figurine& f : state.figurines) {
@@ -1185,10 +1187,11 @@ bool place_figurine(State& state, PlayerId player, Creature creature, IslandId i
         state.figurines = kept;
         state.creature_discard.push_back(other);
         state.creature_discard.push_back(creature);
-        return false;
+        if (board.rules.mandatory_effects) emit(sink, FigurinesCancelled{player, island, creature, other});
+        return other;
     }
     state.figurines.push_back(Figurine{creature, player, island});
-    return true;
+    return Creature::none;
 }
 
 bool known_island(const Board& board, IslandId island) {
@@ -1201,7 +1204,7 @@ ErrorCode figurine(const Board& board, State& state, PlayerId player, const Figu
         return ErrorCode::bad_figurine;
     }
     if (!known_island(board, e.island)) return ErrorCode::unknown_island;
-    place_figurine(state, player, e.creature, e.island);
+    place_figurine(board, state, player, e.creature, e.island, sink);
     emit(sink, CreatureEffect{player, e.creature, {e.island, 0, 0}});
     return ErrorCode::ok;
 }
@@ -1217,7 +1220,7 @@ bool push_target_free(const Board& board, const State& state, const std::array<U
 template <EventSink S>
 ErrorCode polyphemus(const Board& board, State& state, PlayerId player, const PolyphemusEffect& e, S& sink) {
     if (!known_island(board, e.island)) return ErrorCode::unknown_island;
-    const bool stays = place_figurine(state, player, Creature::polyphemus, e.island);
+    const bool stays = place_figurine(board, state, player, Creature::polyphemus, e.island, sink) == Creature::none;
     if (!stays) {
         if (!e.pushes.empty()) return ErrorCode::pushes_without_figurine;
         emit(sink, CreatureEffect{player, Creature::polyphemus, {e.island, 0, 1}});

@@ -512,6 +512,11 @@ json event_to_json(const Board& board, const Event& event) {
             return {{"_", "TrackReplaced"}, {"player", e.player}, {"slot", e.slot},
                     {"discarded", std::string(to_string(e.discarded))}, {"drawn", name_or_null(e.drawn)}};
         }
+        case EventKind::figurines_cancelled: {
+            const auto e = event.get<FigurinesCancelled>();
+            return {{"_", "FigurinesCancelled"}, {"player", e.player}, {"island", e.island},
+                    {"placed", std::string(to_string(e.placed))}, {"removed", std::string(to_string(e.removed))}};
+        }
         case EventKind::turn_ended:
             return {{"_", "TurnEnded"}, {"player", event.get<TurnEnded>().player}};
         case EventKind::game_won:
@@ -1094,7 +1099,8 @@ json rules_to_json(const Rules& rules) {
             {"polyphemus_blocks_passage", rules.polyphemus_blocks_passage},
             {"temple_once_per_cycle", rules.temple_once_per_cycle},
             {"last_island_proof", rules.last_island_proof},
-            {"mandatory_effects", rules.mandatory_effects}};
+            {"mandatory_effects", rules.mandatory_effects},
+            {"figurines_coexist", rules.figurines_coexist}};
 }
 
 std::expected<Rules, std::string> rules_from_json(const json& data) {
@@ -1122,6 +1128,7 @@ std::expected<Rules, std::string> rules_from_json(const json& data) {
                      : key == "temple_once_per_cycle"      ? &rules.temple_once_per_cycle
                      : key == "last_island_proof"          ? &rules.last_island_proof
                      : key == "mandatory_effects"          ? &rules.mandatory_effects
+                     : key == "figurines_coexist"          ? &rules.figurines_coexist
                                                            : nullptr;
         if (number != nullptr) {
             if (!value.is_number_integer() || value.get<long long>() < 0 || value.get<long long>() > 255) {

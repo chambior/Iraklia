@@ -309,7 +309,7 @@ int main(int argc, char** argv) {
     // Variantes choisies pour un nouveau salon (ignorées si le salon existe déjà ; docs/rules.md §8).
     int pick_bid_cap = 0;  // 0 : aucun plafond, 1 : 20, 2 : 25, 3 : 10
     bool pick_old_material = false, pick_zephyr_jump = false, pick_no_reshuffle = false;
-    bool pick_no_pickup = false, pick_polyphemus_passage = false;
+    bool pick_no_pickup = false, pick_polyphemus_passage = false, pick_figurines_coexist = false;
     const auto chosen_rules = [&] {
         nlohmann::json r = nlohmann::json::object();
         static constexpr int kCaps[] = {0, 20, 25, 10};
@@ -319,6 +319,7 @@ int main(int argc, char** argv) {
         if (pick_no_reshuffle) r["chimera_reshuffle"] = false;
         if (pick_no_pickup) r["fleet_pickup"] = false;
         if (pick_polyphemus_passage) r["polyphemus_blocks_passage"] = false;
+        if (pick_figurines_coexist) r["figurines_coexist"] = true;
         return r;
     };
     iraklia::RoomRules room_rules;  // règles du salon rejoint (joined / lobby)
@@ -514,10 +515,38 @@ int main(int argc, char** argv) {
     std::optional<iraklia::TrackHit> track_hover;
     std::optional<std::string> plus10_god;  // dieu dont la case « +10 » est armée
     int plus_tens = 1;                      // nombre de dizaines armées (un clic de plus sur « +10 » : +10)
-    auto send_action = [&](const json& a) {
+    auto send_now = [&](const json& a) {
         say("-> " + a.dump());
         awaiting_reply = true;
         net.send(proto::ActionMsg{a});
+    };
+    // Attaque de la dernière île d'un adversaire (Arès, Pégase, Chimère en Pégase) : on demande confirmation
+    // avant d'envoyer (docs/derniere-ile.md : la partie se termine, des actions peuvent être imposées, plus
+    // aucun combat jusqu'à la fin du tour).
+    std::optional<json> last_island_attack;
+    bool open_last_island = false;
+    auto last_island_target = [&](const json& a) -> int {
+        if (!view) return 0;
+        int island = 0;
+        if (a.value("_", "") == "MoveTroops") island = a.value("destination", 0);
+        else if (a.value("_", "") == "BuyCreature" && a.contains("effect")) {
+            const json* e = &a.at("effect");
+            if (e->value("_", "") == "ChimeraEffect" && e->contains("effect")) e = &e->at("effect");
+            if (e->value("_", "") == "PegasusEffect") island = e->value("destination", 0);
+        }
+        const auto it = view->island_owner.find(island);
+        if (island == 0 || it == view->island_owner.end() || it->second == 0 || it->second == seat) return 0;
+        int owned = 0;
+        for (const auto& [isl, owner] : view->island_owner) owned += owner == it->second ? 1 : 0;
+        return owned == 1 ? island : 0;
+    };
+    auto send_action = [&](const json& a) {
+        if (last_island_target(a) != 0) {
+            last_island_attack = a;
+            open_last_island = true;
+            return;
+        }
+        send_now(a);
     };
     // Îles où la Métropole peut se poser : les nôtres sans Métropole, sinon n'importe laquelle des nôtres.
     auto metro_islands = [&]() {
@@ -591,6 +620,23 @@ int main(int argc, char** argv) {
         if (!pending.chimera_pick.empty()) effect_json = act::chimera_effect(pending.chimera_pick, std::move(effect_json));
         send_action(act::buy_creature(seat, pending.slot, std::move(effect_json)));
         pending = {};
+    };
+    // Figurine posée sur une île qui en porte déjà une : les deux s'annuleront (sauf variante). On prévient
+    // avant d'envoyer l'achat.
+    std::optional<json> figurine_confirm;
+    std::string figurine_confirm_text;
+    bool open_figurine_confirm = false;
+    auto buy_figurine = [&](int island, json effect_json) {
+        std::string other;
+        if (view && !view->rules.figurines_coexist)
+            for (const auto& f : view->figurines) if (f.island == island) { other = f.creature; break; }
+        if (other.empty()) { buy(std::move(effect_json)); return; }
+        const std::string mine = pending.chimera_pick.empty() ? pending.id : pending.chimera_pick;
+        if (!pending.chimera_pick.empty()) effect_json = act::chimera_effect(pending.chimera_pick, std::move(effect_json));
+        figurine_confirm = act::buy_creature(seat, pending.slot, std::move(effect_json));
+        figurine_confirm_text = iraklia::creature_name(mine) + " et " + iraklia::creature_name(other) + " s'annuleront sur l'île " +
+                                std::to_string(island) + " :\nles deux cartes iront à la défausse, sans effet.";
+        open_figurine_confirm = true;
     };
     static constexpr int kNx[6] = {1, -1, 0, 0, 1, -1}, kNy[6] = {0, 0, 1, -1, 1, -1};
     // Deux cases de mer voisines.
@@ -667,7 +713,7 @@ int main(int argc, char** argv) {
         pending.poly_pushes.clear(); pending.poly_sel.reset();
         if (!view || !board) return false;
         const auto clash = std::find_if(view->figurines.begin(), view->figurines.end(), [&](const auto& f) { return f.island == island; });
-        if (clash != view->figurines.end()) return false;  // deux figurines sur une île s'annulent
+        if (clash != view->figurines.end() && !view->rules.figurines_coexist) return false;  // deux figurines sur une île s'annulent
         std::set<int> poly_islands{island};
         for (const auto& f : view->figurines) if (f.creature == "polyphemus") poly_islands.insert(f.island);
         std::set<iraklia::Hex> shore, mine;
@@ -730,7 +776,7 @@ int main(int argc, char** argv) {
         } else if (id == "giant") {
             if (isl) { pending.island_a = isl; pending.step = 1; } else say("Géant : cliquez une île.");
         } else if (id == "minotaur" || id == "medusa" || id == "chiron") {
-            if (isl) buy(act::figurine_effect(id, isl)); else say("Cliquez l'île où poser la figurine.");
+            if (isl) buy_figurine(isl, act::figurine_effect(id, isl)); else say("Cliquez l'île où poser la figurine.");
         } else if (id == "pegasus") {
             const auto tr = view->troops.find(isl);
             if (pending.step == 0) {
@@ -770,7 +816,7 @@ int main(int argc, char** argv) {
         } else if (id == "polyphemus") {
             if (pending.step == 0) {
                 if (!isl) refuse(h, "Cliquez l'île où poser Polyphème.");
-                else if (!polyphemus_start(isl)) buy(act::polyphemus_effect(isl, {}));  // aucune flotte à repousser
+                else if (!polyphemus_start(isl)) buy_figurine(isl, act::polyphemus_effect(isl, {}));  // annulé, ou aucune flotte à repousser
                 else { pending.island_a = isl; pending.step = 1; }
             } else if (pending.poly_todo.count(h)) {  // une flotte du rivage : on la prend en main
                 if (poly_options(h).empty()) {
@@ -1031,6 +1077,7 @@ int main(int argc, char** argv) {
                         std::vector<std::string> lines;
                         std::vector<int> islands;
                         std::vector<std::array<int, 2>> cells;
+                        bool cancel_announced = false;  // FigurinesCancelled reçu (serveur 1.0.4)
                     };
                     std::optional<Story> story;
                     const auto number_after = [](const std::string& s, const std::string& key) -> std::optional<int> {
@@ -1077,7 +1124,13 @@ int main(int argc, char** argv) {
                         } else if (story) {
                             const std::string creature = ev.value("creature", "");
                             const auto infer = [&](const char* c) { if (story->creature == "chimera" && story->copied.empty()) story->copied = c; };
-                            if (type == "CreatureEffect") {
+                            if (type == "FigurinesCancelled") {  // deux figurines sur une île : les deux cartes à la défausse
+                                const int isl = ev.value("island", 0);
+                                if (isl && std::ranges::find(story->islands, isl) == story->islands.end()) story->islands.push_back(isl);
+                                story->lines.push_back(iraklia::creature_name(ev.value("placed", "")) + " et " + iraklia::creature_name(ev.value("removed", "")) +
+                                                       " s'annulent sur l'île " + std::to_string(isl) + " : les deux cartes vont à la défausse.");
+                                story->cancel_announced = true;
+                            } else if (type == "CreatureEffect") {
                                 if (story->creature == "chimera" && story->copied.empty() && creature != "chimera") story->copied = creature;
                                 const std::string detail = ev.value("detail", "");
                                 if (const auto isl = number_after(detail, "île ")) story->islands.push_back(*isl);
@@ -1086,7 +1139,9 @@ int main(int argc, char** argv) {
                                 // Deux figurines sur la même île s'annulent : celle posée ne reste pas, celle qui y était disparaît.
                                 std::optional<int> isl = number_after(detail, "île ");
                                 const bool stays = isl && std::ranges::any_of(view->figurines, [&](const iraklia::Figurine& f) { return f.creature == creature && f.island == *isl; });
-                                if (figurine && !stays) {
+                                if (figurine && story->cancel_announced) {
+                                    // déjà annoncé par FigurinesCancelled
+                                } else if (figurine && !stays) {  // serveur d'avant la 1.0.4 : on le déduit de l'état
                                     std::string other;
                                     for (const auto& f : was_figurines) {
                                         const bool gone = std::ranges::none_of(view->figurines, [&](const iraklia::Figurine& g) { return g.creature == f.creature && g.island == f.island; });
@@ -1225,6 +1280,8 @@ int main(int argc, char** argv) {
                 ImGui::Checkbox("Pas de ramassage de navires", &pick_no_pickup);
                 ImGui::Checkbox("Rivage d'un Polyphème traversable", &pick_polyphemus_passage);
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("On le traverse sans s'y arrêter (lecture littérale du livret de base).");
+                ImGui::Checkbox("Figurines cumulables sur une île", &pick_figurines_coexist);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Deux figurines posées sur la même île restent toutes les deux\n(règle officielle : elles s'annulent et partent à la défausse).");
                 ImGui::TreePop();
             }
             if (ImGui::Button("Rejoindre")) {
@@ -2729,6 +2786,53 @@ int main(int argc, char** argv) {
         spotlight = next_spotlight;
         if (ui_shot_arg && ui_shot_phase == "toasts" && !toasts.items().empty() && !toasts.items().back().islands.empty())
             spotlight = toasts.items().back();  // capture : comme si la souris survolait le récit
+        if (open_figurine_confirm) { ImGui::OpenPopup("Figurines annulées ?"); open_figurine_confirm = false; }
+        if (ImGui::BeginPopupModal("Figurines annulées ?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            if (!figurine_confirm) ImGui::CloseCurrentPopup();
+            else {
+                ImGui::TextUnformatted("Il y a déjà une figurine sur cette île.");
+                ImGui::TextUnformatted(figurine_confirm_text.c_str());
+                if (ImGui::Button("Poser quand même", {160.f, 0.f})) {
+                    send_action(*figurine_confirm);
+                    figurine_confirm.reset();
+                    pending = {};
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Annuler", {100.f, 0.f})) { figurine_confirm.reset(); ImGui::CloseCurrentPopup(); }
+            }
+            ImGui::EndPopup();
+        }
+        if (open_last_island) { ImGui::OpenPopup("Prendre sa dernière île ?"); open_last_island = false; }
+        if (ImGui::BeginPopupModal("Prendre sa dernière île ?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            if (!last_island_attack) ImGui::CloseCurrentPopup();
+            else {
+                const int island = last_island_target(*last_island_attack);
+                ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "L'île %d est la dernière de son propriétaire : la prendre l'élimine.", island);
+                ImGui::Spacing();
+                ImGui::TextUnformatted("La partie se terminera à la fin de ce cycle quoi qu'il arrive,\n"
+                                       "mais pas forcément en votre faveur : un autre joueur peut encore\n"
+                                       "vous prendre une Métropole et gagner à votre place.");
+                ImGui::Spacing();
+                ImGui::TextUnformatted("Certaines actions pourront vous être imposées (acheter les créatures\n"
+                                       "restantes de la piste). Jusqu'à la fin de votre tour, vous ne pourrez\n"
+                                       "plus engager de combat, contre une flotte ou une île : si vous comptiez\n"
+                                       "attaquer des navires, faites-le avant de prendre cette île.");
+                ImGui::Spacing();
+                ImGui::TextUnformatted("Êtes-vous sûr de vouloir prendre cette île ?");
+                if (ImGui::Button("Prendre l'île", {160.f, 0.f})) {
+                    send_now(*last_island_attack);
+                    last_island_attack.reset();
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Annuler", {100.f, 0.f})) {
+                    last_island_attack.reset();
+                    ImGui::CloseCurrentPopup();
+                }
+            }
+            ImGui::EndPopup();
+        }
         if (open_confirm_end) { ImGui::OpenPopup("Terminer le tour ?"); open_confirm_end = false; }
         if (ImGui::BeginPopupModal("Terminer le tour ?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             if (!can_end_turn) ImGui::CloseCurrentPopup();

@@ -432,7 +432,8 @@ private:
     /// (détruite s'il n'y en a pas). Rien n'est repoussé si une autre figurine annule celle-ci.
     [[nodiscard]] std::optional<PolyphemusEffect> polyphemus(IslandId island) const {
         PolyphemusEffect effect{island, {}};
-        if (std::ranges::any_of(state_.figurines, [&](const Figurine& f) { return f.island == island; })) {
+        if (!board_.rules.figurines_coexist &&
+            std::ranges::any_of(state_.figurines, [&](const Figurine& f) { return f.island == island; })) {
             return effect;
         }
         const std::uint64_t shore = board_.island_shore[island];

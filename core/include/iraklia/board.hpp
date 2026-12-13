@@ -70,17 +70,20 @@ struct Rules {
     // effet obligatoire ; Sphinx et Zéphyr facultatifs ; Harpie sur ses propres troupes. Avant la 1.0.4 : achat
     // refusé sans cible, Sphinx et Zéphyr à au moins un pion ou un pas, Harpie sur une troupe adverse.
     bool mandatory_effects = true;
+    // Variante (1.0.4) : deux figurines d'île sur la même île restent toutes les deux, au lieu de s'annuler
+    // (règle officielle : les deux cartes vont à la défausse).
+    bool figurines_coexist = false;
     friend bool operator==(const Rules&, const Rules&) = default;
 };
 /// Règles de la version 1.0.0 (traces de tests sans version) : 16 Prêtres, Philosophes sans limite,
 /// offrande plafonnée à 20, figurines retirées à chaque tour de leur propriétaire, rivage d'un
 /// Polyphème traversable. Le Zéphyr de ces versions (déplacements de flottes avec ramassage) est relu
 /// en pas d'une case.
-inline constexpr Rules kRules_1_0_0{16, 0, 20, true, true, false, false, false, false, false, false};
+inline constexpr Rules kRules_1_0_0{16, 0, 20, true, true, false, false, false, false, false, false, false};
 /// Règles des versions 1.0.1 et 1.0.2 (journaux de partie sans règles).
-inline constexpr Rules kRules_1_0_2{18, 17, 20, true, true, false, false, false, false, false, false};
+inline constexpr Rules kRules_1_0_2{18, 17, 20, true, true, false, false, false, false, false, false, false};
 /// Règles de la version 1.0.3 : réduction de Temple une fois par tour d'action.
-inline constexpr Rules kRules_1_0_3{18, 17, 0, true, true, false, true, true, false, false, false};
+inline constexpr Rules kRules_1_0_3{18, 17, 0, true, true, false, true, true, false, false, false, false};
 
 struct Board {
     std::uint8_t players = 0;
