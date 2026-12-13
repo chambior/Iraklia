@@ -84,7 +84,7 @@ sf::Color god_color(const std::string& god) {
     if (god == "zeus") return {150, 100, 215};
     if (god == "athena") return {225, 228, 240};
     if (god == "poseidon") return {60, 165, 205};
-    if (god == "ares") return {218, 98, 52};
+    if (god == "ares") return {196, 38, 36};  // rouge de sa cape
     return {236, 192, 70};  // Apollon
 }
 
