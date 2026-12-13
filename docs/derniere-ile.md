@@ -127,21 +127,31 @@ blocage dans la preuve (§5.3).
 
 #### 5.2.2 Monotonie le long de R
 
-Acc(X) est un accès **théorique** : les créatures que X pourrait appeler si les joueurs d'avant lui
-jouaient en sa faveur et avec des moyens infinis. Ce n'est pas ce que X pourra appeler dans la partie
-réelle : un joueur d'avant peut acheter une carte et la retirer de la piste.
+Acc(X) est l'ensemble des créatures que X peut appeler quand les joueurs d'avant lui jouent en sa
+faveur, avec des moyens infinis. Ce n'est pas une hypothèse d'école, c'est le **scénario réel** contre
+lequel la preuve protège :
+- l'attaquant ne connaît pas l'or que les autres gardent caché : il doit le supposer suffisant pour
+  tout ;
+- les joueurs qui jouent encore n'ont qu'un objectif, ne pas perdre. Des joueurs rationnels, et les
+  joueurs humains des vraies parties, **coopèrent au maximum** pour empêcher la fin de partie : un
+  Zeus fera tourner la piste pour amener Pégase ou Polyphème au joueur qui peut reprendre une
+  Métropole, plutôt que de les garder pour lui.
+
+La preuve doit donc tenir contre cette coalition, la plus forte possible. Tout coup qu'elle permet est
+un coup que les adversaires peuvent jouer, et une attaque n'est permise que si aucun ne l'empêche.
 
 Si le tour de Y précède celui de X dans R, alors Acc(Y) ⊆ Acc(X) :
 - la piste est prise dans l'état après conquête, la même pour tous ;
 - Déf ne fait que grossir le long de R (§5.2.1) ;
-- si Y est sur Zeus, ou suit un tour de Zeus, ce tour de Zeus précède aussi X. Or, en théorie, toutes
-  les créatures de la pioche sont accessibles à tous les joueurs qui jouent après un Zeus : il peut
-  les amener sur la piste pour eux. Acc(X) contient donc déjà tout ce que Y peut atteindre.
+- si Y est sur Zeus, ou suit un tour de Zeus, ce tour de Zeus précède aussi X. Toutes les créatures
+  de la pioche sont accessibles à tous les joueurs qui jouent après un Zeus : il les amène sur la piste
+  pour eux. Acc(X) contient donc déjà tout ce que Y peut atteindre.
 
-L'inclusion ne dit pas que X pourra refaire ce que Y a fait : elle dit que la preuve compte déjà, chez
-X, toute créature qu'un joueur d'avant pourrait atteindre. Elle ne fait qu'ajouter des menaces, donc
-elle ne peut jamais laisser passer une attaque à tort. C'est pour ça que le §5.3 ne regarde que
-Acc(X) :
+Dans une suite de coups donnée, Y peut acheter une carte et la retirer à X ; la coalition choisit alors
+la suite qui l'arrange, et la recherche du §5.4 les essaie toutes. L'inclusion garantit que la preuve
+compte déjà, chez X, toute créature qu'un joueur d'avant peut atteindre : elle ne fait qu'ajouter des
+menaces, donc elle ne peut jamais laisser passer une attaque à tort. C'est pour ça que le §5.3 ne
+regarde que Acc(X) :
 - un **Polyphème joué par Y** peut pousser les flottes de X, puisque le joueur qui le joue pousse les
   flottes de toutes les couleurs. Polyphème est dans Acc(Y), donc dans Acc(X), et X a déjà « toutes
   les îles » ;
