@@ -728,34 +728,48 @@ void recruit_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, 
 
 // Prêtre ou Philosophe en grand dans `box` : « + », buste (torse et tête, fondu vers le bas, toute la
 // hauteur de la case), puis son prix. Sans l'illustration, l'icône habituelle.
+// Ovale sombre dont l'opacité décroît du centre vers tous les bords (fond discret derrière un texte).
+void soft_oval(sf::RenderTarget& t, sf::Vector2f c, sf::Vector2f radius, std::uint8_t alpha) {
+    constexpr int kSteps = 40;
+    sf::VertexArray fan(sf::PrimitiveType::TriangleFan, kSteps + 2);
+    fan[0] = sf::Vertex{c, sf::Color(10, 7, 6, alpha)};
+    for (int i = 0; i <= kSteps; ++i) {
+        const float a = 6.2831853f * static_cast<float>(i) / kSteps;
+        fan[static_cast<std::size_t>(i) + 1] = sf::Vertex{{c.x + std::cos(a) * radius.x, c.y + std::sin(a) * radius.y}, sf::Color(10, 7, 6, 0)};
+    }
+    t.draw(fan);
+}
+
 void bust_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, const std::string& bust, const std::string& unit, int price, sf::Color player) {
     const auto* tex = art(bust);
     if (!tex) { recruit_hint(t, font, box, unit, price, player); return; }
-    // « + » au niveau des épaules, buste sur toute la hauteur, prix à sa droite en colonne : pièces empilées
-    // de haut en bas, ou « gratuit » écrit verticalement.
-    constexpr float kPlus = 14.f, kAspect = 400.f / 480.f, kStep = 0.42f;
-    const float cs = std::clamp(box.size.y * 0.3f, 10.f, 22.f);  // taille d'une pièce, largeur de la colonne du prix
-    const float bh = std::min(box.size.y, (box.size.x - kPlus - cs - 2.f) / kAspect);
+    // « + » au niveau des épaules, buste sur toute la hauteur ; le prix (« gratuit » ou les pièces) dans le
+    // buste, centré, un peu sous les épaules, sur un ovale sombre qui s'estompe de tous les côtés.
+    constexpr float kPlus = 14.f, kAspect = 400.f / 480.f, kStep = 0.55f;
+    const float cs = std::clamp(box.size.y * 0.3f, 10.f, 22.f);  // taille d'une pièce
+    const float bh = std::min(box.size.y, (box.size.x - kPlus) / kAspect);
     const float bw = bh * kAspect;
-    const float x = box.position.x + std::max(0.f, (box.size.x - kPlus - bw - cs - 2.f) / 2.f);
+    const float x = box.position.x + std::max(0.f, (box.size.x - kPlus - bw) / 2.f);
     const float top = box.position.y + box.size.y - bh;
     text(t, font, "+", {x + kPlus / 2.f, top + bh * 0.62f - 1.f}, static_cast<unsigned>(std::clamp(bh * 0.25f, 10.f, 20.f)), {225, 210, 180});
     draw_art(t, *tex, {{x + kPlus, top}, {bw, bh}}, false);
-    const float px = x + kPlus + bw + 2.f + cs / 2.f, pcy = top + bh / 2.f;
+    const sf::Vector2f mid{x + kPlus + bw / 2.f, top + bh * 0.74f};  // sous les épaules, au milieu
     if (price == 0) {
         const sf::Font* f = g_text_font ? g_text_font : font;
         if (!f) return;
         sf::Text txt(*f, "gratuit", static_cast<unsigned>(std::clamp(cs * 0.7f, 9.f, 15.f)));
         txt.setFillColor({150, 220, 130});
         const auto lb = txt.getLocalBounds();
+        soft_oval(t, mid, {lb.size.x * 0.5f + 12.f, lb.size.y * 0.5f + 9.f}, 200);
         txt.setOrigin({std::round(lb.position.x + lb.size.x / 2.f), std::round(lb.position.y + lb.size.y / 2.f)});  // pixels entiers : net
-        txt.setRotation(sf::degrees(90.f));  // se lit de haut en bas
-        txt.setPosition({std::round(px), std::round(pcy)});
+        txt.setPosition({std::round(mid.x), std::round(mid.y)});
         t.draw(txt);
     } else {
-        const float h = cs * (1.f + kStep * static_cast<float>(price - 1));
-        for (int k = 0; k < price; ++k)  // de haut en bas, chaque pièce posée sur la précédente
-            coin(t, {px, pcy - h / 2.f + cs / 2.f + static_cast<float>(k) * cs * kStep}, cs);
+        // pièces en rangée, chacune posée à demi sur la précédente, de gauche à droite
+        const float w = cs * (1.f + kStep * static_cast<float>(price - 1));
+        soft_oval(t, mid, {w * 0.5f + 10.f, cs * 0.5f + 8.f}, 200);
+        for (int k = 0; k < price; ++k)
+            coin(t, {mid.x - w / 2.f + cs / 2.f + static_cast<float>(k) * cs * kStep, mid.y}, cs);
     }
 }
 // Pouvoir du dieu dans `box` (Poséidon, Arès : déplacement ; Zeus : rotation des créatures).
