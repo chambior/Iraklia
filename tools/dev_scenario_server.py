@@ -100,7 +100,9 @@ def annulation(snap: dict[str, Any]) -> None:
     snap["creature_draw"] = _without(snap["creature_draw"], *track, *discard)
     for card in snap["creature_track"]:
         assert card not in snap["creature_draw"]
-    gods = ["ares", "poseidon", "athena", "zeus"][: max(2, count)]
+    # autant de dieux visibles que la partie en prévoit (2 à 3 joueurs : le cycle suivant montre les cachés)
+    shown = len(snap["gods_visible"])
+    gods = ["ares", *[g for g in ["poseidon", "athena", "zeus"]]][:shown]
     others = [p for p in range(1, count + 1) if p != me]
     order: list[tuple[int, str]] = [(me, "ares")]
     for player, god in zip(others, gods[1:], strict=False):

@@ -109,6 +109,7 @@ struct GameView {
     int turn_temple_used = 0;  // réductions de Temple déjà consommées ce tour
     int turn_recruited = 0;  // unités du dieu déjà recrutées ce tour (le prix monte à chaque unité)
     int undo = 0;  // coups que le joueur qui agit peut encore annuler (serveur 1.0.5 ; 0 avant)
+    std::string undo_after;  // ce qui a fermé l'annulation : griffin, dice, draw, decision, resume ; vide : début du dieu
 
     const PlayerInfo* player(int id) const {
         for (const auto& p : players) if (p.id == id) return &p;
@@ -228,6 +229,7 @@ inline GameView game_view_from_json(const nlohmann::json& j) {
     v.winners = detail::ints(j.at("winners"));
     v.pending_metropolis = j.value("pending_metropolis", 0);
     v.undo = j.value("undo", 0);
+    if (const auto u = j.find("undo_after"); u != j.end() && u->is_string()) v.undo_after = u->get<std::string>();
     v.pending_clear_track = j.value("pending_clear_track", 0);
     return v;
 }

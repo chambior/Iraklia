@@ -348,3 +348,44 @@ def test_random_games_with_random_undos(seed: int) -> None:
     assert undos > 0
     again = Room.restore(log, recorder=None)
     assert again is not None and snap(again) == snap(room)
+
+
+# --- « Revenir après … » : ce qui a fermé l'annulation -----------------------------------------
+
+
+def test_undo_after_names_the_wall_and_resets_at_the_next_god() -> None:
+    room, me = zeus_room()
+    assert room.view(me)["undo_after"] is None  # début du dieu : « Recommencer le tour »
+    room.act(me, legal(room, "ReplaceCreature"))
+    assert room.view(me)["undo_after"] == "draw"  # la carte retournée par Zeus
+    assert room.view(0)["undo_after"] == "draw"  # public
+    room.act(me, legal(room, "EndTurn"))
+    assert room.view(me)["undo_after"] is None
+
+
+def test_undo_after_the_griffin() -> None:
+    room, me = ares_room()
+    assert room.game is not None
+    data = json.loads(room.game.snapshot())
+    data["creature_track"] = ["griffin", None, None]
+    data["creature_draw"] = [c for c in data["creature_draw"] if c != "griffin"]
+    room.game = core.state_from_snapshot(load_board(2), json.dumps(data), 7)
+    room.act(
+        me,
+        {
+            "_": "BuyCreature",
+            "player": me,
+            "slot": 0,
+            "effect": {"_": "GriffinEffect", "target": 3 - me},
+        },
+    )
+    assert room.view(me)["undo_after"] == "griffin"
+
+
+def test_after_a_resume_in_the_middle_of_a_god_undo_stops_at_the_resume() -> None:
+    log: Log = []
+    room, me = ares_room(log)
+    room.act(me, legal(room, "RecruitTroops"))
+    again = Room.restore(log, recorder=None)
+    assert again is not None
+    assert again.view(me)["undo_after"] == "resume"

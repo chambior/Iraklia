@@ -81,6 +81,10 @@ class Room:
         # Annulation du tour : une sauvegarde par coup réversible du dieu en cours, la plus récente
         # en dernier. Vidée à chaque coup irréversible et au dieu suivant ; en mémoire seulement.
         self._undo: list[_Saved] = []
+        # Ce qui a fermé l'annulation pendant ce dieu (le « mur ») : "griffin", "dice", "draw"
+        # (carte retournée par Zeus), "decision" (un autre joueur a décidé), "resume" (reprise
+        # après un redémarrage), ou None (on remonte jusqu'au début du dieu).
+        self._undo_after: str | None = None
 
     @property
     def started(self) -> bool:
@@ -159,6 +163,7 @@ class Room:
         assert self.game is not None
         view: dict[str, Any] = json.loads(self.game.view(seat))
         view["undo"] = len(self._undo)  # coups que le joueur qui agit peut encore annuler
+        view["undo_after"] = self._undo_after  # jusqu'où « Revenir » ramène (None : début du dieu)
         return view
 
     @property
@@ -194,15 +199,23 @@ class Room:
             raise LobbyError(f"action invalide : {exc}") from exc
         events: list[dict[str, Any]] = json.loads(raw)
         self._record("action", player=player, action=action, events=events)
-        self._track_undo(before, action, step)
+        self._track_undo(before, action, step, events)
         return events
 
-    def _track_undo(self, before: core.State, action: dict[str, Any], step: str) -> None:
+    def _track_undo(
+        self,
+        before: core.State,
+        action: dict[str, Any],
+        step: str,
+        events: list[dict[str, Any]] | None = None,
+    ) -> None:
         """Tient la pile d'annulation à jour après un coup joué (classé par le cœur)."""
         if step == "reversible":
             self._undo.append(_Saved(before, action, self._seq))
-        else:  # irréversible, dieu suivant, ou hors d'un tour de dieu : on ne remonte plus avant
-            self._undo.clear()
+            return
+        # irréversible, dieu suivant, ou hors d'un tour de dieu : on ne remonte plus avant
+        self._undo.clear()
+        self._undo_after = _wall(events or []) if step == "irreversible" else None
 
     def undo(self, player: int, all_steps: bool = False) -> list[dict[str, Any]]:
         """Annule le dernier coup de `player`, ou tous ceux du dieu en cours (`all_steps`, bouton
@@ -303,7 +316,7 @@ class Room:
                         )
                         return None
                     room._seq = int(e.get("seq", 0))
-                    room._track_undo(before, e["action"], step)
+                    room._track_undo(before, e["action"], step, events)
                 elif e.get("kind") == "undo":
                     # Les coups annulés sont restés dans le journal (le hasard a avancé pendant
                     # eux) : on les a rejoués, on annule maintenant comme pendant la partie.
@@ -326,6 +339,8 @@ class Room:
                         )
                         return None
             room._undo.clear()  # la pile vit en mémoire : vide après une reprise
+            if game.phase == "actions":
+                room._undo_after = "resume"  # en plein dieu : on ne remontera pas avant la reprise
         room._seq = max((int(e.get("seq", 0)) for e in entries), default=0)
         room._recorder = recorder
         room.last_active = _timestamp(entries[-1])
@@ -415,6 +430,18 @@ def normalize_rules(rules: Any) -> dict[str, Any]:
     except (TypeError, ValueError) as exc:
         raise LobbyError(f"règles invalides : {exc}") from exc
     return complete
+
+
+def _wall(events: list[dict[str, Any]]) -> str:
+    """Ce qu'a révélé un coup irréversible, pour le bouton « Revenir après … » du client."""
+    kinds = {e.get("_") for e in events}
+    if kinds & {"BattleStarted", "AssaultResolved"}:
+        return "dice"
+    if any(e.get("_") == "CreatureEffect" and e.get("creature") == "griffin" for e in events):
+        return "griffin"
+    if any(e.get("_") == "TrackReplaced" and e.get("drawn") is not None for e in events):
+        return "draw"
+    return "decision"  # retraite, ou autre décision d'un autre joueur
 
 
 def _timestamp(entry: dict[str, Any]) -> float:

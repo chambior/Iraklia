@@ -88,6 +88,30 @@ sf::Color god_color(const std::string& god) {
     return {236, 192, 70};  // Apollon
 }
 
+// Couleur du dieu, plus saturée et plus lumineuse : le liseré du dieu qui joue (Athéna, presque blanche,
+// prend une teinte bleutée nette).
+sf::Color vivid_god_color(const std::string& god) {
+    const sf::Color c = god_color(god);
+    float r = c.r / 255.f, g = c.g / 255.f, b = c.b / 255.f;
+    const float mx = std::max({r, g, b}), mn = std::min({r, g, b});
+    float h = 0.f;
+    if (mx > mn) {
+        const float d = mx - mn;
+        if (mx == r) h = std::fmod((g - b) / d, 6.f);
+        else if (mx == g) h = (b - r) / d + 2.f;
+        else h = (r - g) / d + 4.f;
+        if (h < 0.f) h += 6.f;
+    }
+    const float s = std::min(1.f, (mx > 0.f ? (mx - mn) / mx : 0.f) * 1.6f + 0.35f);
+    const float v = std::max(mx, 0.95f);
+    const float cc = v * s, x = cc * (1.f - std::fabs(std::fmod(h, 2.f) - 1.f)), m = v - cc;
+    float rr = 0, gg = 0, bb = 0;
+    if (h < 1.f) { rr = cc; gg = x; } else if (h < 2.f) { rr = x; gg = cc; } else if (h < 3.f) { gg = cc; bb = x; }
+    else if (h < 4.f) { gg = x; bb = cc; } else if (h < 5.f) { rr = x; bb = cc; } else { rr = cc; bb = x; }
+    const auto u8 = [](float f) { return static_cast<std::uint8_t>(std::clamp(f, 0.f, 1.f) * 255.f + 0.5f); };
+    return {u8(rr + m), u8(gg + m), u8(bb + m)};
+}
+
 const char* god_name(const std::string& god) {
     if (god == "zeus") return "Zeus";
     if (god == "athena") return "Athéna";
@@ -947,13 +971,16 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     }
 
     const std::string acting = v.acting_god().value_or("");  // dieu en train de jouer (phase d'actions)
-    const sf::Color active(110, 255, 120);
 
     // --- Apollon (gratuit) et ordre du tour --------------------------------------------------
     const bool apollo_hover = hover && hover->god == "apollo";
-    rect(t, g.apollo, acting == "apollo" ? sf::Color(40, 80, 40) : god_back("apollo", wood2),
-         acting == "apollo" ? active : (apollo_hover && can_bid ? sf::Color::White : sf::Color(80, 60, 42)));
-    if (acting == "apollo") rect(t, {{g.apollo.position.x + 2.f, g.apollo.position.y + 2.f}, {g.apollo.size.x - 4.f, g.apollo.size.y - 4.f}}, sf::Color::Transparent, active);
+    // Dieu qui joue : liseré double à sa couleur saturée, à l'intérieur du séparateur sombre habituel.
+    rect(t, g.apollo, god_back("apollo", wood2), apollo_hover && can_bid && acting != "apollo" ? sf::Color::White : sf::Color(80, 60, 42));
+    if (acting == "apollo") {
+        const sf::Color live = vivid_god_color("apollo");
+        rect(t, {{g.apollo.position.x + 1.f, g.apollo.position.y + 1.f}, {g.apollo.size.x - 2.f, g.apollo.size.y - 2.f}}, sf::Color::Transparent, live);
+        rect(t, {{g.apollo.position.x + 3.f, g.apollo.position.y + 3.f}, {g.apollo.size.x - 6.f, g.apollo.size.y - 6.f}}, sf::Color::Transparent, live);
+    }
     {
         const sf::FloatRect ar({g.apollo.position.x + 2.f, g.apollo.position.y + 2.f}, {g.art_w, g.apollo.size.y - 4.f});
         if (const auto* tex = art("apollo")) draw_fade_art(t, *tex, ar, 1.f);
@@ -1019,9 +1046,12 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const bool is_acting = acting == god;
         const sf::FloatRect row({area.position.x + 8.f, cy - g.row_h / 2.f + 2.f}, {area.size.x - 16.f, g.row_h - 4.f});
         const bool selected = can_bid && hover && hover->god == god && in_play;  // dieu visé : même liseré fin, en blanc
-        rect(t, row, is_acting ? sf::Color(48, 70, 40) : god_back(god, sf::Color(52, 38, 30)), is_acting ? active : selected ? sf::Color::White : sf::Color(80, 60, 42));
-        if (is_acting)  // double contour : on voit tout de suite qui joue
-            rect(t, {{row.position.x + 2.f, row.position.y + 2.f}, {row.size.x - 4.f, row.size.y - 4.f}}, sf::Color::Transparent, active);
+        rect(t, row, god_back(god, sf::Color(52, 38, 30)), selected && !is_acting ? sf::Color::White : sf::Color(80, 60, 42));
+        if (is_acting) {  // double contour à la couleur saturée du dieu, dans le séparateur : on voit tout de suite qui joue
+            const sf::Color live = vivid_god_color(god);
+            rect(t, {{row.position.x + 1.f, row.position.y + 1.f}, {row.size.x - 2.f, row.size.y - 2.f}}, sf::Color::Transparent, live);
+            rect(t, {{row.position.x + 3.f, row.position.y + 3.f}, {row.size.x - 6.f, row.size.y - 6.f}}, sf::Color::Transparent, live);
+        }
         // Portrait pleine hauteur à gauche (fondu court sur son bord droit), nom aligné à droite de cette zone ;
         // les cases commencent après, sans rien recouvrir.
         const sf::FloatRect art_r({row.position.x + 2.f, row.position.y + 2.f}, {g.art_w, row.size.y - 4.f});

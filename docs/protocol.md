@@ -106,7 +106,9 @@ ses animations et ses aides calculées sur les coups annulés, et se réaffiche 
 
 État (`update.state`) : les champs de `GameState` sans la carte (demandez-la avec `get_board`), plus
 `undo` (1.0.5) : nombre de coups que le joueur qui agit peut encore annuler (public, 0 hors d'un tour
-de dieu).
+de dieu), et `undo_after` : ce qui a fermé l'annulation pendant ce dieu, jusqu'où « tout annuler » ramène
+— `"griffin"`, `"dice"` (un combat), `"draw"` (carte retournée par Zeus), `"decision"` (un autre joueur a
+décidé), `"resume"` (partie reprise après un redémarrage du serveur), ou `nil` (le début du dieu).
 Masqué pour chaque joueur : `creature_draw` et `gods_hidden` deviennent des **nombres** de cartes, et
 le champ `gold` des autres joueurs vaut `nil`. Les offrandes, la défausse et les figurines sont publiques.
 

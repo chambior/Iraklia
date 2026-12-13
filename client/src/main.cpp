@@ -42,6 +42,7 @@ bool building_icon(const std::string& kind, float size = 22.f, bool same_line = 
 }
 
 constexpr float kEndBar = 52.f;  // bandeau sous le plateau pour « Fin de tour » (px)
+constexpr float kTurnButtonW = 220.f, kTurnButtonH = 36.f;  // boutons du tour empilés, et « Historique »
 
 // Mode hors-ligne : charge une carte JSON et l'enregistre en PNG (vérification visuelle, CI).
 int screenshot(const std::string& board_path, const std::string& out_path,
@@ -1523,7 +1524,7 @@ int main(int argc, char** argv) {
                     if (god != "apollo" && !god.empty()) ImGui::TextDisabled("Construire : clic droit sur une de vos îles.");
                     ImGui::Separator();
                     if (god == "apollo") { ImGui::SetNextItemWidth(60); ImGui::InputInt("Île (1er Apollon)", &apollo_island); }
-                    ImGui::TextDisabled("Fin de tour : bouton sous le plateau, ou clic droit.");
+                    ImGui::TextDisabled("Fin de tour : bouton en bas à droite, ou clic droit.");
                     ImGui::TextDisabled("Ctrl+Z : annuler votre dernier coup (%d possible%s).", v.undo, v.undo > 1 ? "s" : "");
                 }
                 if (view) {
@@ -2744,67 +2745,68 @@ int main(int argc, char** argv) {
             if (first_apollo() && apollo_choice() <= 0) say("Sélectionnez d'abord une de vos îles (corne d'abondance d'Apollon), puis terminez le tour.");
             else open_confirm_end = true;
         };
-        if (can_end_turn && view && !metro.active) {  // bouton d'achat d'un prêtre / philosophe de plus, juste au-dessus de « Fin de tour »
+        // --- Boutons du tour, empilés en bas à droite, tous de la même taille : recruter un prêtre ou un
+        //     philosophe de plus, annuler le dernier coup, tout annuler (« Recommencer le tour », ou « Revenir
+        //     après … » quand un coup irréversible a fermé l'annulation), et « Fin de tour ». ----------------
+        if (can_end_turn && view) {
+            const float bottom = static_cast<float>(window.getSize().y) - log_h() - 8.f;
+            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, bottom}, ImGuiCond_Always, {1.f, 1.f});
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, {0.f, 0.f, 0.f, 0.f});
+            ImGui::PushStyleColor(ImGuiCol_Border, {0.f, 0.f, 0.f, 0.f});
+            ImGui::Begin("##boutons_du_tour", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize |
+                                                           ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
+            const ImVec2 button{kTurnButtonW, kTurnButtonH};
+            // Recruter un prêtre / un philosophe de plus (Zeus, Athéna), avec son icône.
             const std::string g = view->acting_god().value_or("");
-            if (g == "zeus" || g == "athena") {
+            if (!metro.active && (g == "zeus" || g == "athena")) {
                 const auto cost = g == "zeus" ? iraklia::prices::recruit_cost(iraklia::prices::kPriest, view->turn_recruited, 1)
                                               : iraklia::prices::recruit_cost(iraklia::prices::kPhilosopher, view->turn_recruited, 1);
                 const auto me = view->player(seat);
                 if (cost && *cost > 0 && (g != "zeus" || priests_left() > 0)) {
-                    const float by = static_cast<float>(window.getSize().y) - log_h() - kEndBar - 8.f;
-                    ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, by}, ImGuiCond_Always, {1.f, 1.f});
-                    ImGui::PushStyleColor(ImGuiCol_WindowBg, {0.f, 0.f, 0.f, 0.f});
-                    ImGui::PushStyleColor(ImGuiCol_Border, {0.f, 0.f, 0.f, 0.f});
-                    ImGui::Begin("##recruter_esprit", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
                     const std::string label = std::string(g == "zeus" ? "Recruter un prêtre" : "Recruter un philosophe") + " (" + std::to_string(*cost) + " PO)";
-                    constexpr float kH = 52.f;
-                    const float w = ImGui::CalcTextSize(label.c_str()).x + kH + 28.f;
                     const ImVec2 at = ImGui::GetCursorPos();
                     ImGui::BeginDisabled(!(me && me->gold && *cost <= *me->gold));
-                    if (ImGui::Button("##buy_mind", {w, kH})) recruit_mind(g);
+                    if (ImGui::Button("##buy_mind", button)) recruit_mind(g);
                     ImGui::EndDisabled();
+                    const ImVec2 after = ImGui::GetCursorPos();
+                    const float icon = kTurnButtonH - 8.f;
                     ImGui::SetCursorPos({at.x + 6.f, at.y + 4.f});
-                    if (const auto* icon = iraklia::art_texture(g == "zeus" ? "icon_priest" : "icon_philosopher")) {
-                        ImGui::Image(*icon, sf::Vector2f(kH - 8.f, kH - 8.f));
-                        ImGui::SameLine();
-                    }
-                    ImGui::SetCursorPos({at.x + kH + 12.f, at.y + (kH - ImGui::GetTextLineHeight()) / 2.f});
+                    if (const auto* tex = iraklia::art_texture(g == "zeus" ? "icon_priest" : "icon_philosopher"))
+                        ImGui::Image(*tex, sf::Vector2f(icon, icon));
+                    ImGui::SetCursorPos({at.x + icon + 12.f, at.y + (kTurnButtonH - ImGui::GetTextLineHeight()) / 2.f});
                     ImGui::TextUnformatted(label.c_str());
-                    ImGui::End();
-                    ImGui::PopStyleColor(2);
+                    ImGui::SetCursorPos(after);
                 }
             }
-        }
-        if (can_end_turn) {
-            const float strip_y = static_cast<float>(window.getSize().y) - log_h() - kEndBar;
-            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, strip_y + kEndBar / 2.f}, ImGuiCond_Always, {1.f, 0.5f});
-            ImGui::PushStyleColor(ImGuiCol_WindowBg, {0.f, 0.f, 0.f, 0.f});
-            ImGui::PushStyleColor(ImGuiCol_Border, {0.f, 0.f, 0.f, 0.f});
-            ImGui::Begin("##fin_de_tour", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
-            if (first_apollo()) {
-                const int isl = apollo_choice();
-                ImGui::AlignTextToFramePadding();
-                if (isl > 0) ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Corne d'abondance : île %d", isl);
-                else ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Sélectionnez votre île (corne d'abondance)");
-                ImGui::SameLine();
-            }
-            // Annulation du tour : le dernier coup (Ctrl+Z), ou tous ceux du dieu en cours. Grisés quand il n'y
-            // a rien à annuler (début du dieu, ou juste après un coup irréversible : dés, Griffon, carte de Zeus).
+            // Annulation du tour. Grisée quand il n'y a rien à annuler (début du dieu, ou juste après un coup
+            // irréversible : dés, Griffon, carte retournée par Zeus).
+            const std::string after = view->undo_after;
+            const std::string back_label = after == "griffin" ? "Revenir après le Griffon"
+                                         : after == "dice" ? "Revenir après les dés"
+                                         : after == "draw" ? "Revenir après la pioche"
+                                         : after == "decision" ? "Revenir après la décision"
+                                         : after == "resume" ? "Revenir après la reprise"
+                                                             : "Recommencer le tour";
             ImGui::BeginDisabled(!can_undo());
-            if (ImGui::Button("Annuler", {96.f, 36.f})) request_undo(false);
+            if (ImGui::Button("Annuler", button)) request_undo(false);
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip(view->undo > 0 ? "Annuler votre dernier coup (Ctrl+Z)."
                                                  : "Rien à annuler : début du tour, ou coup irréversible\n(dés, Griffon, carte retournée par Zeus).");
-            ImGui::SameLine();
-            if (ImGui::Button("Recommencer le tour", {170.f, 36.f})) request_undo(true);
+            if (ImGui::Button((back_label + "##revenir").c_str(), button)) request_undo(true);
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && view->undo > 0)
-                ImGui::SetTooltip("Annuler tous vos coups depuis le début du tour\n(ou depuis le dernier coup irréversible).");
+                ImGui::SetTooltip(after.empty() ? "Annuler tous vos coups depuis le début du tour."
+                                                : "Annuler tous vos coups depuis le dernier coup irréversible.");
             ImGui::EndDisabled();
-            ImGui::SameLine();
+            // Corne d'abondance du premier Apollon : l'île choisie, juste au-dessus de « Fin de tour ».
+            if (first_apollo()) {
+                const int isl = apollo_choice();
+                if (isl > 0) ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Corne d'abondance : île %d", isl);
+                else ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Sélectionnez votre île (corne d'abondance)");
+            }
             ImGui::PushStyleColor(ImGuiCol_Button, {0.15f, 0.55f, 0.2f, 1.f});
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, {0.2f, 0.7f, 0.28f, 1.f});
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, {0.1f, 0.4f, 0.15f, 1.f});
-            if (ImGui::Button("Fin de tour", {150.f, 36.f})) ask_end_turn();
+            if (ImGui::Button("Fin de tour", button)) ask_end_turn();
             ImGui::PopStyleColor(3);
             ImGui::End();
             ImGui::PopStyleColor(2);
@@ -2895,7 +2897,7 @@ int main(int argc, char** argv) {
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.62f, 0.50f, 0.28f, 1.f));
             ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.85f, 0.70f, 0.38f, 0.9f));
             ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
-            if (ImGui::Button("Historique", {130.f, 32.f})) show_history = !show_history;
+            if (ImGui::Button("Historique", {kTurnButtonW, kTurnButtonH})) show_history = !show_history;
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Annonces de la partie, par cycle (H).");
             ImGui::PopStyleVar();
             ImGui::PopStyleColor(4);
@@ -2970,7 +2972,7 @@ int main(int argc, char** argv) {
                                       : t.kind == K::announce ? ImVec4(1.f, 0.82f, 0.35f, 1.f)
                                       : t.kind == K::turn     ? ImVec4(0.45f, 0.95f, 0.5f, 1.f)
                                                               : ImVec4(0.6f, 0.75f, 0.95f, 1.f);
-                ImGui::SetNextWindowPos({right + iraklia::Toasts::slide(t) * (kToastW + 40.f), 52.f + t.y}, ImGuiCond_Always, {1.f, 0.f});
+                ImGui::SetNextWindowPos({right + iraklia::Toasts::slide(t) * (kToastW + 40.f), 60.f + t.y}, ImGuiCond_Always, {1.f, 0.f});  // sous le bouton Historique
                 ImGui::SetNextWindowSizeConstraints({kToastW, 0.f}, {kToastW, 400.f});
                 ImGui::SetNextWindowBgAlpha(0.93f);
                 ImGui::PushStyleVar(ImGuiStyleVar_Alpha, a);
@@ -2991,7 +2993,7 @@ int main(int argc, char** argv) {
                 auto* dl = ImGui::GetWindowDrawList();
                 const ImU32 bar = ImGui::GetColorU32(accent);
                 dl->AddRectFilled(p0, {p0.x + 4.f, p0.y + sz.y}, bar);  // liseré de couleur à gauche
-                if (!toasts.persistent() || t.closing)  // temps restant (un toast persistant n'en a pas)
+                if (!toasts.persistent())  // temps restant (un toast persistant n'en a pas, même en sortant)
                     dl->AddRectFilled({p0.x + 4.f, p0.y + sz.y - 3.f}, {p0.x + 4.f + (sz.x - 4.f) * iraklia::Toasts::remaining(t), p0.y + sz.y},
                                       ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.55f)));
                 t.hovered = ImGui::IsWindowHovered();
