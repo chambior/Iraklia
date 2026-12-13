@@ -245,3 +245,53 @@ TEST_CASE("FoundMetropolis : JSON de l'action, instantané et vue") {
     bad["pending_metropolis"] = 7;
     CHECK_FALSE(state_from_snapshot(c.board, bad).has_value());
 }
+
+// --- Temples perdus : réductions rendues (1.0.4, docs/rules.md §6) -------------------------------
+
+TEST_CASE("Temple perdu à la conquête : l'ancien propriétaire garde la réduction de ses autres Temples") {
+    Conquest c(God::ares);
+    c.state.buildings[3][0] = Building::temple;  // le joueur 2 a 2 Temples (îles 2 et 3) et en a utilisé un
+    c.state.player(2).temples_used = 1;
+    CHECK(creature_cost(c.board, c.state, 2, 0) == 3);
+    REQUIRE(c.apply(Action::make(MoveTroops{1, 1, 2, 1})) == ErrorCode::ok);
+    CHECK(c.state.island_owner[2] == 1);
+    CHECK(c.state.player(2).temples_used == 0);
+    CHECK(creature_cost(c.board, c.state, 2, 0) == 3);  // il lui reste le Temple de l'île 3, intact
+    CHECK(creature_cost(c.board, c.state, 1, 0) == 3);  // le Temple pris se recharge pour le joueur 1
+
+    // Conversion des 4 types en Métropole : le Temple retiré est remplacé, sans recharge.
+    c.state.player(1).temples_used = 1;
+    REQUIRE(c.apply(found(1, 1, {{1, 0}, {1, 1}, {2, 0}, {2, 1}})) == ErrorCode::ok);
+    CHECK(c.state.player(1).temples_used == 1);
+    CHECK(creature_cost(c.board, c.state, 1, 0) == 4);
+}
+
+TEST_CASE("Temple détruit par le Géant : comme une île prise") {
+    Conquest c(God::ares);
+    c.state.buildings[3][0] = Building::temple;
+    c.state.player(2).temples_used = 1;
+    c.state.creature_track = {Creature::giant, Creature::none, Creature::none};
+    REQUIRE(c.apply(Action::make(BuyCreature{1, 0, Effect::make(GiantEffect{3, 0})})) == ErrorCode::ok);
+    CHECK(c.state.buildings[3][0] == Building::none);
+    CHECK(c.state.player(2).temples_used == 0);
+    CHECK(creature_cost(c.board, c.state, 2, 0) == 3);  // le Temple de l'île 2 sert encore
+}
+
+TEST_CASE("Temple changé par le Cyclope : perdu ; un bâtiment changé en Temple : gagné") {
+    Conquest c(God::ares);
+    c.state.island_owner[3] = 1;
+    c.state.island_owner[4] = 1;
+    c.state.buildings[3][0] = Building::temple;
+    c.state.buildings[4][0] = Building::temple;
+    c.state.creature_track = {Creature::none, Creature::none, Creature::cyclops};  // case à 2 PO : 1 réduction suffit
+    REQUIRE(c.apply(Action::make(BuyCreature{1, 2, Effect::make(CyclopsEffect{3, 0, Building::port})})) == ErrorCode::ok);
+    CHECK(c.state.player(1).temples_used == 0);           // 1 réduction pour le Cyclope, rendue avec le Temple
+    CHECK(creature_cost(c.board, c.state, 1, 1) == 2);    // le Temple de l'île 4 sert encore
+
+    c.state.player(1).temples_used = 1;
+    c.state.creature_track = {Creature::none, Creature::none, Creature::cyclops};
+    REQUIRE(c.apply(Action::make(BuyCreature{1, 2, Effect::make(CyclopsEffect{3, 0, Building::temple})})) == ErrorCode::ok);
+    CHECK(c.find<CreatureBought>()->cost == 2);           // la réduction était déjà prise : prix plein
+    CHECK(c.state.player(1).temples_used == 1);
+    CHECK(creature_cost(c.board, c.state, 1, 1) == 2);    // le nouveau Temple donne la sienne
+}

@@ -49,7 +49,12 @@ Actions acceptées : `PlaceBid`, `EndTurn`, `RecruitFleets`, `RecruitTroops`, `R
 `Stand`, `BuyCreature` (avec un des paramètres d'effet : `SirenEffect`, `PegasusEffect`,
 `GiantEffect`, `CyclopsEffect`, `SphinxEffect`, `HarpyEffect`, `GriffinEffect`, `FatesEffect`,
 `SatyrEffect`, `DryadEffect`, `SylphEffect`, `ChimeraEffect`, `FigurineEffect`, `PolyphemusEffect`,
-`KrakenEffect`), `ReplaceCreature`, `FoundMetropolis`. Le champ `player` d'une action **doit être votre propre
+`KrakenEffect`, ou `NoEffect`), `ReplaceCreature`, `FoundMetropolis`. **Achat sans effet** (règles
+1.0.4, `mandatory_effects`) : `{"_": "NoEffect"}` vaut pour n'importe quelle carte, mais seulement si
+son effet est impossible ou facultatif (Sphinx, Zéphyr) ; sinon l'achat est refusé
+(`effect_required` : un effet possible est obligatoire). Dans une Chimère,
+`{"_": "ChimeraEffect", "pick": carte, "effect": {"_": "NoEffect"}}` copie une carte dont l'effet est
+impossible ; un `NoEffect` seul pour la Chimère n'est accepté que si la défausse est vide. Le champ `player` d'une action **doit être votre propre
 numéro** de joueur, sinon `error`. Les définitions sont dans `core/include/iraklia/action.hpp` (lecture et écriture JSON : `core/src/json_io.cpp`)
 et la règle dans `docs/rules.md`.
 
@@ -62,6 +67,15 @@ exactement 4 emplacements, un par type). Tant que ce n'est pas fait, toute autre
 refusée (« les 4 types de bâtiments sont réunis : il faut d'abord fonder la Métropole »). En retour :
 l'événement `MetropolisCreated` (`player`, `island`) et `pending_metropolis` revient à 0.
 
+**Dernière île : créatures à acheter** (règles 1.0.4, `docs/derniere-ile.md` §6) : quand un joueur prend
+la dernière île d'un adversaire et que la preuve de fin de partie ne tient qu'avec la piste des
+créatures vide, l'état porte `pending_clear_track` = son numéro (0 sinon ; champ toujours présent dans
+`update.state`). Il ne peut alors qu'acheter les créatures restantes (`BuyCreature`, effet obligatoire
+s'il est possible, sinon `NoEffect`), et fonder la Métropole due d'abord s'il en a une ; toute autre
+action est refusée (`clear_track_pending`). Le champ revient à 0 quand la piste est vide. Jusqu'à la fin
+de son tour, une action de ce joueur qui rouvrirait la partie, ou qui ouvrirait un combat, est refusée
+(`last_island`) ; l'état porte alors `last_island_attacker` = son numéro (0 sinon ; champ toujours présent).
+
 `SylphEffect` (Zéphyr) : `{"_": "SylphEffect", "moves": [{"from": [x, y], "to": [x, y], "count": n}, …]}`,
 au plus 10 pas d'une case, joués dans l'ordre ; chaque pas donne un événement `FleetsMoved` dont le
 chemin est la seule case d'arrivée. L'ancien format (des `MoveFleets` avec `FleetStep`, ramassage et
@@ -69,10 +83,18 @@ dépôt) est encore lu, pour les traces figées, et récrit en pas d'une case.
 
 Événements : les types de `core/include/iraklia/events.hpp` (`BidPlaced`, `Recruited`, `FleetsMoved`,
 `AssaultResolved`, `CreatureBought`, `GameWon`…), chacune avec son nom dans `_`.
+`FigurinesCancelled` (règles 1.0.4) : `{"player": n, "island": île, "placed": créature, "removed": créature}`,
+quand la figurine que `player` vient de poser annule celle qui était sur l'île (les deux cartes vont à la
+défausse ; pas avec la variante `figurines_coexist`). Il précède le `CreatureEffect` de la figurine posée.
 
 État (`update.state`) : les champs de `GameState` sans la carte (demandez-la avec `get_board`).
 Masqué pour chaque joueur : `creature_draw` et `gods_hidden` deviennent des **nombres** de cartes, et
 le champ `gold` des autres joueurs vaut `nil`. Les offrandes, la défausse et les figurines sont publiques.
+
+Chaque joueur de `players` porte aussi `temples_used` (1.0.4) : réductions de Temple qu'il a déjà
+utilisées ce cycle (public : il se déduit des achats et des Temples perdus ; `docs/rules.md` §5,
+Temple). Toujours 0 pour des règles d'avant la 1.0.4, où `turn.temple_discount_used` compte celles du
+tour en cours ; en 1.0.4, `turn.temple_discount_used` reprend la valeur du joueur qui agit.
 
 ## À venir
 

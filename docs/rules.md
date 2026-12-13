@@ -102,7 +102,16 @@ puis passe la main. Actions possibles : appeler des créatures, recruter, constr
 - **Port** : +1 au dé du défenseur dans les batailles navales sur les mers voisines de l'île, par Port.
 - **Forteresse** : +1 au dé du défenseur dans les batailles sur l'île, par Forteresse.
 - **Temple** : −1 PO sur l'achat de créatures, une fois par Temple et par cycle ; **minimum 1 PO** par
-  créature, quel que soit le nombre de Temples.
+  créature, quel que soit le nombre de Temples. Compte par joueur (1.0.4) : x réductions utilisées ce
+  cycle, y Temples possédés (Métropoles comprises), max(y − x, 0) réductions disponibles.
+  - x revient à 0 au début de chaque cycle. À 2 joueurs, un Temple ne sert donc pas pour les deux
+    dieux d'un même joueur.
+  - Gagner un Temple (île prise, construction, Cyclope) : y + 1. Un Temple pris se « recharge » pour
+    son nouveau propriétaire (FAQ relue par l'auteur).
+  - Perdre un Temple (île prise par un autre, Géant, Cyclope, Métropole posée par-dessus) : y − 1 et
+    x − 1 (jamais sous 0), pour garder la réduction de ses autres Temples.
+  - Seule exception : la conversion des 4 bâtiments en Métropole. La Métropole remplace le Temple,
+    x et y ne changent pas : pas de recharge (FAQ relue par l'auteur).
 - **Université** : aucun pouvoir, mais elle compte pour la Métropole.
 - **Prêtre** : voir §4. **Philosophe** : le 4e est défaussé immédiatement contre une Métropole.
 
@@ -117,8 +126,17 @@ puis passe la main. Actions possibles : appeler des créatures, recruter, constr
     Forteresse**.
   - Si on quitte entièrement l'île de départ, on y pose un marqueur territoire : elle reste à nous
     tant que personne n'y débarque (une île possédée ne redevient jamais neutre).
-  - **Dernière île** : on n'attaque pas la dernière île d'un joueur, sauf si la conquête fait gagner
-    l'attaquant (par exemple, il a déjà une Métropole et l'île visée en a une).
+  - **Dernière île** : on n'attaque pas la dernière île d'un joueur, sauf si l'attaquant a, juste après la
+    conquête, le nombre de Métropoles de la victoire (2, ou 3 à 2 joueurs) : les siennes, celle de l'île
+    visée, et celle qui lui est due si la conquête lui donne les 4 types de bâtiments, à condition qu'il ait
+    une île sans Métropole pour la recevoir (1.0.4 ; avant, cette dernière était oubliée). Depuis la
+    1.0.4, il faut aussi prouver que la partie se termine forcément à la fin du cycle, quoi que fassent
+    les joueurs qui jouent encore (certificat, `core/src/last_island.cpp`), vérifié au débarquement,
+    avant le combat. Si la preuve ne tient qu'avec la piste des créatures vide, la conquête est permise
+    à condition que l'attaquant puisse acheter toutes les créatures restantes (plan d'achats) : il ne
+    peut alors rien faire d'autre avant (`pending_clear_track`). Jusqu'à la fin de son tour, une action
+    de l'attaquant qui casserait la preuve est refusée, et toute action qui ouvrirait un nouveau combat
+    aussi (prudent). Spécification : `docs/derniere-ile.md`.
 
 ### Combat
 
@@ -179,6 +197,15 @@ carte et **appliquer l'effet immédiatement** ; elle va ensuite à la défausse 
 main). Le gagnant d'un dieu peut en appeler plusieurs ; les derniers joueurs du cycle risquent de
 n'en plus trouver. Apollon ne permet pas d'en appeler.
 
+**Effet obligatoire** (FAQ relue par l'auteur, règles 1.0.4, `mandatory_effects`) : on peut acheter une
+créature dont l'effet est impossible, elle ne fait alors rien (`NoEffect`) ; mais si l'effet est
+possible, il est **obligatoire**, même contre soi. Seuls le Sphinx et le Zéphyr sont facultatifs (0
+unité revendue, 0 pas), ainsi que le déplacement payant du Kraken. La Harpie peut retirer une de ses
+propres troupes, le Géant détruire un de ses propres bâtiments. La Chimère doit prendre une carte de la
+défausse si elle n'est pas vide, mais peut choisir une carte dont l'effet est impossible. Détail carte
+par carte : `docs/derniere-ile.md` §6.3. Avant la 1.0.4 : achat refusé sans cible, Sphinx et Zéphyr à au
+moins un pion ou un pas, Harpie sur une troupe adverse seulement.
+
 ### Effets instantanés
 
 | Créature | Effet |
@@ -198,7 +225,7 @@ n'en plus trouver. Apollon ne permet pas d'en appeler.
 
 Dans le moteur (`creatures.py`) : `BuyCreature(player, slot, effect)` où `effect` est la classe de
 paramètres propre à la créature (cible, île, emplacement...). La **réduction de Temple** (−1 PO par
-Temple, Métropole comprise) est répartie sur les achats du tour, jamais en dessous de 1 PO par
+Temple, Métropole comprise) est répartie sur les achats du cycle (§5, Temple), jamais en dessous de 1 PO par
 créature. Zeus peut aussi payer `ReplaceCreature` (1 PO). La Chimère remélange pioche et défausse,
 elle-même comprise. 
 ### Créatures à figurine (effet durable)
@@ -264,8 +291,8 @@ Confirmés sur le jeu physique :
 Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`, résumés des cartes) :
 - **Dernière île** : le livret dit « sauf si l'attaquant prouve qu'il peut gagner la partie en
   réussissant la conquête » ; la Métropole n'est qu'un exemple. Seul le nombre de Métropoles fait
-  gagner, donc la condition du moteur (`can_attack_last_island` : Métropoles du conquérant + celle de
-  l'île visée ≥ 2, ou 3 à 2 joueurs) couvre tous les cas.
+  gagner : le moteur (`check_last_island`) compte les Métropoles du conquérant juste après la conquête
+  (§5). La preuve que la partie se termine alors à la fin du cycle est décrite dans `docs/derniere-ile.md`.
 - **Méduse** : « les troupes de l'île ne peuvent pas être déplacées, mais on peut y en déplacer ».
   Une retraite est un déplacement : elle est donc interdite aux troupes de l'île (comportement actuel).
 - **Polyphème** : les flottes adjacentes sont repoussées d'une case, par le joueur qui joue la carte,
@@ -296,9 +323,13 @@ règles de ces versions ; champ inconnu ou valeur hors bornes : refusé).
 | Remélange par la Chimère | `chimera_reshuffle` | `true` | `false` : la carte copiée et la Chimère vont à la défausse ; la pioche n'est remélangée que vide |
 | Ramassage de navires | `fleet_pickup` | `true` | `false` : en route, une flotte peut laisser des navires, pas en ramasser |
 | Rivage d'un Polyphème | `polyphemus_blocks_passage` | `true` : infranchissable (Legendary Edition) | `false` : on le traverse sans s'y arrêter (lecture littérale de la base ; 1.0.2 et avant) |
+| Figurines sur une même île | `figurines_coexist` | `false` : elles s'annulent, les deux cartes vont à la défausse (livret) | `true` : les deux restent, chacune avec son effet (1.0.4) |
 
-Correction de règle, pas une variante : `figurines_until_first_turn` (figurines à 2 joueurs, §6),
-réglée seulement par la version des règles pour rejouer les anciennes parties.
+Corrections de règle, pas des variantes : `figurines_until_first_turn` (figurines à 2 joueurs, §6) et
+`temple_once_per_cycle` (réduction de Temple par cycle et non plus par tour d'action, 1.0.4) et
+`last_island_proof` (dernière île : Métropole due pour les 4 types comptée, 1.0.4) et
+`mandatory_effects` (effets de créature obligatoires, achat sans effet, §6 ; 1.0.4), réglées
+seulement par la version des règles pour rejouer les anciennes parties.
 
 Restent tranchés sans variante, faute de texte qui les remette en cause (§7) : le minimum de 1 PO par
 offrande à 2 joueurs avec les Prêtres, deux pions sur Apollon à 2 joueurs, la retraite interdite sous

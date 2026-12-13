@@ -18,6 +18,7 @@ struct PlayerInfo {
     std::optional<int> gold;  // nil pour les autres joueurs
     int priests = 0;
     int philosophers = 0;
+    int temples_used = 0;  // réductions de Temple utilisées ce cycle (1.0.4 ; absent avant : 0)
 };
 
 struct BidInfo { int player = 0; int amount = 0; };
@@ -40,6 +41,8 @@ struct RoomRules {
     bool fleet_pickup = true;
     bool zephyr_jump = false;               // Zéphyr : un seul déplacement jusqu'à 10 cases
     bool polyphemus_blocks_passage = true;  // le rivage d'un Polyphème ne se traverse pas
+    bool figurines_coexist = false;         // variante : deux figurines sur une île restent toutes les deux
+    bool last_island_proof = false;         // 1.0.4 : preuve de fin de partie pour prendre une dernière île
 
     static RoomRules from_json(const nlohmann::json& j) {
         RoomRules r;
@@ -55,6 +58,8 @@ struct RoomRules {
         r.fleet_pickup = j.value("fleet_pickup", r.fleet_pickup);
         r.zephyr_jump = j.value("zephyr_jump", r.zephyr_jump);
         r.polyphemus_blocks_passage = j.value("polyphemus_blocks_passage", r.polyphemus_blocks_passage);
+        r.figurines_coexist = j.value("figurines_coexist", r.figurines_coexist);
+        r.last_island_proof = j.value("last_island_proof", r.last_island_proof);  // absent avant la 1.0.4
         return r;
     }
     // Variantes en vigueur, une ligne chacune (rien : règles officielles).
@@ -68,6 +73,7 @@ struct RoomRules {
         if (!chimera_reshuffle) out.push_back("Chimère sans remélange");
         if (!fleet_pickup) out.push_back("pas de ramassage de navires");
         if (!polyphemus_blocks_passage) out.push_back("rivage d'un Polyphème traversable");
+        if (figurines_coexist) out.push_back("figurines cumulables sur une île");
         return out;
     }
 };
@@ -99,6 +105,7 @@ struct GameView {
     std::optional<Hex> kraken;
     std::vector<int> winners;
     int pending_metropolis = 0;  // joueur qui doit fonder une Métropole après une conquête (0 : personne)
+    int pending_clear_track = 0;  // dernière île prise : joueur qui doit acheter les créatures restantes (0 : personne)
     int turn_temple_used = 0;  // réductions de Temple déjà consommées ce tour
     int turn_recruited = 0;  // unités du dieu déjà recrutées ce tour (le prix monte à chaque unité)
 
@@ -127,6 +134,20 @@ struct GameView {
             action_cursor >= static_cast<int>(action_order.size()))
             return std::nullopt;
         return action_order[static_cast<std::size_t>(action_cursor)].second;
+    }
+    // Nombre d'îles du joueur.
+    int islands_of(int seat) const {
+        int n = 0;
+        for (const auto& [island, owner] : island_owner) n += owner == seat ? 1 : 0;
+        return n;
+    }
+    // Le joueur qui agit pose-t-il la corne d'abondance ? Seul le premier pion d'Apollon du cycle la
+    // pose, et seulement s'il a une île (sans île, il termine son tour sans en désigner : moteur, EndTurn).
+    bool places_cornucopia(int seat) const {
+        if (acting_god() != std::optional<std::string>("apollo") || actor() != seat) return false;
+        std::size_t first = 0;
+        while (first < action_order.size() && action_order[first].second != "apollo") ++first;
+        return static_cast<int>(first) == action_cursor && islands_of(seat) > 0;
     }
 };
 
@@ -158,6 +179,7 @@ inline GameView game_view_from_json(const nlohmann::json& j) {
         if (!p.at("gold").is_null()) info.gold = p.at("gold").get<int>();
         info.priests = p.at("priests").get<int>();
         info.philosophers = p.at("philosophers").get<int>();
+        info.temples_used = p.value("temples_used", 0);
         v.players.push_back(info);
     }
     each_pair(j.at("island_owner"), [&](const auto& k, const auto& x) { v.island_owner[k.template get<int>()] = x.template get<int>(); });
@@ -204,6 +226,7 @@ inline GameView game_view_from_json(const nlohmann::json& j) {
     if (!j.at("kraken").is_null()) v.kraken = hex_of(j.at("kraken"));
     v.winners = detail::ints(j.at("winners"));
     v.pending_metropolis = j.value("pending_metropolis", 0);
+    v.pending_clear_track = j.value("pending_clear_track", 0);
     return v;
 }
 

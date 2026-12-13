@@ -49,10 +49,10 @@ namespace iraklia {
 
 /// Règles d'une partie en JSON (docs/protocol.md) : tous les champs, plus `"version"`.
 [[nodiscard]] nlohmann::json rules_to_json(const Rules& rules);
-/// Lit des règles : `"version"` (facultatif : "1.0.0", "1.0.2", "1.0.3") choisit la base, les autres
+/// Lit des règles : `"version"` (facultatif : "1.0.0", "1.0.2", "1.0.3", "1.0.4") choisit la base, les autres
 /// champs la modifient. Refuse un champ inconnu ou une valeur hors limites.
 [[nodiscard]] std::expected<Rules, std::string> rules_from_json(const nlohmann::json& data);
 /// Version actuelle des règles (corrections comprises).
-inline constexpr const char* kRulesVersion = "1.0.3";
+inline constexpr const char* kRulesVersion = "1.0.4";
 
 }  // namespace iraklia

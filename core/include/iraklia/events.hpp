@@ -37,6 +37,7 @@ enum class EventKind : std::uint8_t {
     creature_bought,
     creature_effect,
     track_replaced,
+    figurines_cancelled,
 };
 
 struct CycleStarted {
@@ -215,6 +216,16 @@ struct TrackReplaced {
     std::uint8_t slot = 0;
     Creature discarded = Creature::none;
     Creature drawn = Creature::none;  // none : pioche et défausse vides
+};
+
+/// Deux figurines d'île sur la même île s'annulent : les deux cartes vont à la défausse (règles 1.0.4 ;
+/// avant, seul le détail de `CreatureEffect` le disait). `placed` : celle que `player` vient de poser.
+struct FigurinesCancelled {
+    static constexpr EventKind kind = EventKind::figurines_cancelled;
+    PlayerId player = 0;
+    IslandId island = 0;
+    Creature placed = Creature::none;
+    Creature removed = Creature::none;
 };
 
 using Event = Tagged<EventKind, 48, 16>;

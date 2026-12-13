@@ -257,6 +257,62 @@ TEST_CASE("déplacer des troupes : refus, prise d'île, dernière île") {
 
 }
 
+namespace {
+/// Îles 1 et 2 à 4 emplacements, île 3 à 1 emplacement ; le joueur 1 joue Arès, flottes sur toute la mer,
+/// 3 troupes sur l'île 1. L'île 2, sans troupes, est la dernière du joueur 2.
+Line last_island_line(Rules rules) {
+    Line line(God::ares);
+    line.board = make_board({{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}},
+                            {{1, {{0, 1}, {1, 1}, {0, 2}, {1, 2}}}, {2, {{3, 1}, {4, 1}, {3, 2}, {4, 2}}}, {3, {{2, 1}}}});
+    line.board.rules = rules;
+    for (const SeaIndex cell : std::array<SeaIndex, 5>{0, 1, 2, 3, 4}) line.state.fleets[cell] = UnitStack(1, 1);
+    line.state.troops[1] = UnitStack(1, 3);
+    return line;
+}
+}  // namespace
+
+TEST_CASE("dernière île : la Métropole due pour les 4 types compte (docs/derniere-ile.md §4)") {
+    for (const bool corrected : {true, false}) {
+        CAPTURE(corrected);
+        Rules rules{};
+        rules.last_island_proof = corrected;
+        auto line = last_island_line(rules);
+        line.state.player_count = 3;  // il faut 2 Métropoles
+        line.state.island_owner[3] = 1;
+        line.state.buildings[3][0] = Building::metropolis;
+        line.state.buildings[1][0] = Building::temple;
+        line.state.buildings[1][1] = Building::fortress;
+        line.state.buildings[2][0] = Building::port;
+        const auto go = [&] { return line.apply(Action::make(MoveTroops{1, 1, 2, 1})); };
+
+        CHECK(go() == ErrorCode::last_island);  // 3 types seulement : 1 Métropole
+        line.state.buildings[2][1] = Building::university;
+        if (!corrected) {
+            CHECK(go() == ErrorCode::last_island);  // 1.0.3 : la Métropole due était oubliée
+            continue;
+        }
+        CHECK(go() == ErrorCode::ok);
+        CHECK(line.state.island_owner[2] == 1);
+        CHECK(line.state.pending_metropolis == 1);
+    }
+}
+
+TEST_CASE("dernière île : la Métropole due ne compte que s'il reste une île pour la recevoir") {
+    auto line = last_island_line(Rules{});  // 2 joueurs : il faut 3 Métropoles
+    line.state.buildings[1][0] = Building::metropolis;
+    line.state.buildings[1][2] = Building::temple;
+    line.state.buildings[1][3] = Building::port;
+    line.state.buildings[2][0] = Building::metropolis;
+    line.state.buildings[2][2] = Building::fortress;
+    line.state.buildings[2][3] = Building::university;
+    const auto go = [&] { return line.apply(Action::make(MoveTroops{1, 1, 2, 1})); };
+
+    CHECK(go() == ErrorCode::last_island);  // 1 + 1 prise ; les 4 types, mais toutes ses îles ont une Métropole
+    line.state.island_owner[3] = 1;         // une île libre : 1 + 1 + 1 due
+    CHECK(go() == ErrorCode::ok);
+    CHECK(line.state.pending_metropolis == 1);
+}
+
 TEST_CASE("réserves de l'édition de l'auteur : 18 Prêtres et 17 Philosophes en tout") {
     auto zeus = acting(1, God::zeus);
     zeus.state.player(2).priests = 17;

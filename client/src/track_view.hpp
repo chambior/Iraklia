@@ -8,6 +8,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace iraklia {
 
@@ -36,6 +37,16 @@ struct CreatureHit {
 };
 std::optional<CreatureHit> creature_hit(sf::FloatRect area, sf::Vector2f p);
 
+// Galerie de cartes en surimpression (voile sombre sur toute la fenêtre) : la défausse, ou le choix
+// de la créature que copie la Chimère. `enabled` faux : carte grisée, pas cliquable.
+struct GalleryCard { std::string id; bool enabled = true; };
+// Rectangles des cartes, centrés dans une fenêtre de taille `window`, en lignes.
+std::vector<sf::FloatRect> gallery_layout(sf::Vector2f window, std::size_t count);
+std::optional<std::size_t> gallery_hit(sf::Vector2f window, std::size_t count, sf::Vector2f p);
+// Les infobulles (pouvoir de la carte survolée) passent par hover_spots().
+void draw_gallery(sf::RenderTarget& target, sf::Vector2f window, const std::vector<GalleryCard>& cards,
+                  std::optional<std::size_t> hover, const std::string& title, const std::string& hint, const sf::Font* font);
+
 // Zone des lignes de dieux (Zeus à Apollon) de la piste dessinée dans `area`.
 sf::FloatRect gods_area(sf::FloatRect area);
 
@@ -47,7 +58,8 @@ void draw_track(sf::RenderTarget& target, const GameView& view, int seat, sf::Fl
                 const std::optional<std::string>& plus10_god = std::nullopt,
                 const std::optional<CreatureHit>& creature_hover = std::nullopt,
                 std::optional<int> income = std::nullopt,  // revenu attendu au prochain cycle, affiché à droite des PO
-                int plus_tens = 1);
+                int plus_tens = 1,
+                float shuffle = -1.f);  // 0..1 : animation du remélange (défausse -> pioche) ; < 0 : aucune
 
 // Armer la case « +10 » d'un dieu pour la `tens`-ième fois (mises de 10 x tens + 1 à 10 x tens + 10)
 // n'a de sens que si c'est à nous de miser, que le plafond de la partie (view.rules.bid_cap)
@@ -65,6 +77,11 @@ inline int bid_amount(int n, int tens) { return 10 * tens + n; }
 // Dizaines d'une mise posée sur la piste : le pion va sur la case amount - 10 x dizaines (1..10),
 // le marqueur « +10 x dizaines » sur la case « +10 ».
 inline int bid_tens(int amount) { return amount > 0 ? (amount - 1) / 10 : 0; }
+
+// Réductions de Temple qui restent à `player` (docs/rules.md §5, Temple) : ses Temples et Métropoles,
+// moins celles déjà utilisées (ce cycle en 1.0.4 : players[].temples_used ; ce tour avant, quand il agit).
+// `owned` reçoit le nombre de Temples (Métropoles comprises).
+int temple_discounts_left(const GameView& view, int player, int* owned = nullptr);
 
 // Pièces et pions restants en réserve (hors plateau) : utilisé par l'affichage et testé.
 struct Reserve { int fleets = 0; int troops = 0; };

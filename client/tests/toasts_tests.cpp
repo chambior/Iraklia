@@ -98,6 +98,20 @@ int main() {
         CHECK(toasts.items().size() == Toasts::kMax && toasts.items().back().text == "7");
         CHECK(toasts.items().front().text == std::to_string(8 - Toasts::kMax));
     }
+    // Historique : chaque toast y entre une fois (illustration comprise), même chassé avant d'être affiché ;
+    // un message répété (x2) n'y entre pas deux fois.
+    {
+        Toasts toasts;
+        auto& g = toasts.push(Toast::Kind::announce, "Géant");
+        g.creature = "giant";
+        g.islands = {5};
+        toasts.push(Toast::Kind::announce, "Géant");
+        run(toasts, 0.1f);
+        CHECK(toasts.history().size() == 1 && toasts.history()[0].creature == "giant" && toasts.history()[0].islands == std::vector<int>{5});
+        for (int i = 0; i < 8; ++i) toasts.push(Toast::Kind::info, std::to_string(i));
+        run(toasts, 0.1f);
+        CHECK(toasts.history().size() == 9 && toasts.history().back().text == "7");
+    }
     std::printf("toasts : OK\n");
     return 0;
 }

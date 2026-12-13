@@ -123,6 +123,7 @@ std::expected<E, std::string> effect_from_json(const Board& board, PlayerId buye
     const auto optional_island = [&](const char* key) {
         return data.contains(key) && !data.at(key).is_null() ? data.at(key).get<IslandId>() : IslandId{0};
     };
+    if (name == "NoEffect") return E::make(NoEffect{});
     if (name == "FatesEffect") return E::make(FatesEffect{});
     if (name == "SirenEffect") {
         const bool takes = data.contains("take_from") && !data.at("take_from").is_null();
@@ -511,6 +512,11 @@ json event_to_json(const Board& board, const Event& event) {
             return {{"_", "TrackReplaced"}, {"player", e.player}, {"slot", e.slot},
                     {"discarded", std::string(to_string(e.discarded))}, {"drawn", name_or_null(e.drawn)}};
         }
+        case EventKind::figurines_cancelled: {
+            const auto e = event.get<FigurinesCancelled>();
+            return {{"_", "FigurinesCancelled"}, {"player", e.player}, {"island", e.island},
+                    {"placed", std::string(to_string(e.placed))}, {"removed", std::string(to_string(e.removed))}};
+        }
         case EventKind::turn_ended:
             return {{"_", "TurnEnded"}, {"player", event.get<TurnEnded>().player}};
         case EventKind::game_won:
@@ -562,6 +568,7 @@ json fleet_move_json(const Board& board, PlayerId player, SeaIndex origin, std::
 template <class E>
 json effect_to_json(const Board& board, PlayerId buyer, const E& effect) {
     switch (effect.kind()) {
+        case EffectKind::nothing: return {{"_", "NoEffect"}};
         case EffectKind::fates: return {{"_", "FatesEffect"}};
         case EffectKind::siren: {
             const auto e = effect.template get<SirenEffect>();
@@ -722,6 +729,14 @@ json snapshot(const Board& board, const State& state) {
         players.push_back(json::array({p.gold, p.priests, p.philosophers}));
     }
     out["players"] = players;
+    // absent tant qu'aucune réduction de Temple n'a servi ce cycle : les traces figées n'ont pas ce champ
+    json used = json::array();
+    bool any_used = false;
+    for (std::size_t i = 0; i < state.player_count; ++i) {
+        used.push_back(state.players[i].temples_used);
+        any_used = any_used || state.players[i].temples_used != 0;
+    }
+    if (any_used) out["temples_used"] = used;
 
     json owners = json::array(), buildings = json::array(), prosperity = json::array(),
          troops = json::array();
@@ -810,6 +825,9 @@ json snapshot(const Board& board, const State& state) {
     out["winners"] = winners;
     // absent quand personne n'a de Métropole à fonder : les traces figées n'ont pas ce champ
     if (state.pending_metropolis != 0) out["pending_metropolis"] = state.pending_metropolis;
+    // dernière île (1.0.4) : absents quand ils valent 0, comme ci-dessus
+    if (state.pending_clear_track != 0) out["pending_clear_track"] = state.pending_clear_track;
+    if (state.last_island_attacker != 0) out["last_island_attacker"] = state.last_island_attacker;
     return out;
 }
 
@@ -822,7 +840,7 @@ json state_view(const Board& board, const State& state, PlayerId player) {
     for (PlayerId id = 1; id <= state.player_count; ++id) {
         const PlayerState& p = state.player(id);
         players.push_back({{"_", "PlayerState"}, {"id", id}, {"gold", id == player ? json(p.gold) : json(nullptr)},
-                           {"priests", p.priests}, {"philosophers", p.philosophers}});
+                           {"priests", p.priests}, {"philosophers", p.philosophers}, {"temples_used", p.temples_used}});
     }
     out["players"] = players;
 
@@ -886,8 +904,13 @@ json state_view(const Board& board, const State& state, PlayerId player) {
     }
     out["action_order"] = order;
     out["action_cursor"] = state.action_cursor;
+    // Réductions de Temple déjà utilisées par le joueur qui agit (ce tour, ou ce cycle en 1.0.4).
+    std::uint8_t temples_used = state.turn.temple_discount_used;
+    if (board.rules.temple_once_per_cycle && state.phase == Phase::actions && state.action_cursor < state.action_order.size()) {
+        temples_used = state.player(state.action_order[state.action_cursor].player).temples_used;
+    }
     out["turn"] = {{"_", "TurnState"}, {"recruited", state.turn.recruited},
-                   {"temple_discount_used", state.turn.temple_discount_used}};
+                   {"temple_discount_used", temples_used}};
 
     const Battle& battle = state.battle;
     out["battle"] = battle.kind == BattleKind::none
@@ -910,6 +933,8 @@ json state_view(const Board& board, const State& state, PlayerId player) {
     }
     out["winners"] = winners;
     out["pending_metropolis"] = state.pending_metropolis;  // 0 : aucune Métropole à fonder
+    out["pending_clear_track"] = state.pending_clear_track;  // 0 : pas de créatures à acheter de force
+    out["last_island_attacker"] = state.last_island_attacker;  // 0 : pas de dernière île prise ce tour
     return out;
 }
 
@@ -967,6 +992,10 @@ std::expected<State, std::string> state_from_snapshot(const Board& board, const 
             s.players[i] = PlayerState{players[i].at(0).get<std::uint16_t>(),
                                        players[i].at(1).get<std::uint8_t>(),
                                        players[i].at(2).get<std::uint8_t>()};
+        }
+        if (const auto used = d.find("temples_used"); used != d.end()) {  // absent : aucune réduction utilisée
+            check(used->size() == board.players, "temples_used : un nombre par joueur");
+            for (std::size_t i = 0; i < used->size(); ++i) s.players[i].temples_used = (*used)[i].get<std::uint8_t>();
         }
         for (const json& e : d.at("island_owner")) s.island_owner[island_id(e.at(0))] = player_id(e.at(1));
         for (const json& e : d.at("buildings")) {
@@ -1045,6 +1074,12 @@ std::expected<State, std::string> state_from_snapshot(const Board& board, const 
         if (const auto pending = d.find("pending_metropolis"); pending != d.end()) {  // absent : personne
             s.pending_metropolis = player_id(*pending, static_cast<int>(board.players));
         }
+        if (const auto pending = d.find("pending_clear_track"); pending != d.end()) {
+            s.pending_clear_track = player_id(*pending, static_cast<int>(board.players));
+        }
+        if (const auto attacker = d.find("last_island_attacker"); attacker != d.end()) {
+            s.last_island_attacker = player_id(*attacker, static_cast<int>(board.players));
+        }
         return s;
     } catch (const BadSnapshot& error) {
         return std::unexpected(std::string("instantané invalide : ") + error.what());
@@ -1062,7 +1097,11 @@ json rules_to_json(const Rules& rules) {
             {"fleet_pickup", rules.fleet_pickup},
             {"zephyr_jump", rules.zephyr_jump},
             {"figurines_until_first_turn", rules.figurines_until_first_turn},
-            {"polyphemus_blocks_passage", rules.polyphemus_blocks_passage}};
+            {"polyphemus_blocks_passage", rules.polyphemus_blocks_passage},
+            {"temple_once_per_cycle", rules.temple_once_per_cycle},
+            {"last_island_proof", rules.last_island_proof},
+            {"mandatory_effects", rules.mandatory_effects},
+            {"figurines_coexist", rules.figurines_coexist}};
 }
 
 std::expected<Rules, std::string> rules_from_json(const json& data) {
@@ -1073,6 +1112,7 @@ std::expected<Rules, std::string> rules_from_json(const json& data) {
         const std::string version = v->get<std::string>();
         if (version == "1.0.0") rules = kRules_1_0_0;
         else if (version == "1.0.2") rules = kRules_1_0_2;
+        else if (version == "1.0.3") rules = kRules_1_0_3;
         else if (version != kRulesVersion) return std::unexpected("règles : version inconnue (" + version + ")");
     }
     for (const auto& [key, value] : data.items()) {
@@ -1086,6 +1126,10 @@ std::expected<Rules, std::string> rules_from_json(const json& data) {
                      : key == "zephyr_jump"                ? &rules.zephyr_jump
                      : key == "figurines_until_first_turn" ? &rules.figurines_until_first_turn
                      : key == "polyphemus_blocks_passage"  ? &rules.polyphemus_blocks_passage
+                     : key == "temple_once_per_cycle"      ? &rules.temple_once_per_cycle
+                     : key == "last_island_proof"          ? &rules.last_island_proof
+                     : key == "mandatory_effects"          ? &rules.mandatory_effects
+                     : key == "figurines_coexist"          ? &rules.figurines_coexist
                                                            : nullptr;
         if (number != nullptr) {
             if (!value.is_number_integer() || value.get<long long>() < 0 || value.get<long long>() > 255) {

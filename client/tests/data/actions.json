@@ -30,5 +30,7 @@
  {"name": "buy_sphinx", "action": {"_": "BuyCreature", "player": 2, "slot": 2, "effect": {"_": "SphinxEffect", "fleets": [[3, 4]], "troops": [5, 6], "priests": 1, "philosophers": 0}}},
  {"name": "buy_sylph", "action": {"_": "BuyCreature", "player": 2, "slot": 0, "effect": {"_": "SylphEffect", "moves": [{"from": [3, 4], "to": [4, 4], "count": 2}, {"from": [4, 4], "to": [5, 4], "count": 1}]}}},
  {"name": "buy_chimera", "action": {"_": "BuyCreature", "player": 2, "slot": 1, "effect": {"_": "ChimeraEffect", "pick": "harpy", "effect": {"_": "HarpyEffect", "island": 5}}}},
- {"name": "buy_polyphemus", "action": {"_": "BuyCreature", "player": 2, "slot": 2, "effect": {"_": "PolyphemusEffect", "island": 4, "pushes": [[[1, 2], [2, 2]], [[3, 3], null]]}}}
+ {"name": "buy_polyphemus", "action": {"_": "BuyCreature", "player": 2, "slot": 2, "effect": {"_": "PolyphemusEffect", "island": 4, "pushes": [[[1, 2], [2, 2]], [[3, 3], null]]}}},
+ {"name": "buy_no_effect", "action": {"_": "BuyCreature", "player": 2, "slot": 0, "effect": {"_": "NoEffect"}}},
+ {"name": "buy_chimera_no_effect", "action": {"_": "BuyCreature", "player": 2, "slot": 1, "effect": {"_": "ChimeraEffect", "pick": "dryad", "effect": {"_": "NoEffect"}}}}
 ]

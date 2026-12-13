@@ -4,6 +4,64 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
+## 1.0.4 — 13/12/2026
+
+### Règles
+- **Dernière île d'un joueur** (`docs/derniere-ile.md`) : on ne la prend que si, juste après la
+  conquête, on a le nombre de Métropoles de la victoire (la Métropole due pour les 4 types de
+  bâtiments compte désormais) **et** que la partie se termine forcément à la fin du cycle, quoi que
+  fassent les joueurs qui jouent encore, même avec des moyens infinis. La preuve est vérifiée au
+  débarquement, avant le combat : Pégase et la Chimère, la rotation de Zeus, les chaînes de flottes
+  d'Arès, les retraites navales sous un Poséidon qui joue avant, un Polyphème du plateau qui revient
+  dans la défausse. Si elle ne tient qu'avec la piste des créatures vide, l'attaque est permise à
+  condition de pouvoir acheter toutes les créatures restantes, et l'attaquant doit le faire avant
+  toute autre action. Jusqu'à la fin de son tour, une action qui rouvrirait la partie est refusée, et
+  il ne peut plus engager de combat. Le client demande confirmation avant l'attaque.
+- **Effets de créature obligatoires** (FAQ relue par l'auteur) : on peut acheter une créature dont
+  l'effet est impossible, elle ne fait alors rien (« Acheter sans effet ») ; mais un effet possible est
+  obligatoire, même contre soi. Le Sphinx et le Zéphyr sont facultatifs. La Harpie peut retirer une de
+  ses propres troupes (proposé seulement s'il n'y a aucune troupe adverse), le Géant détruire un de ses
+  propres bâtiments. La Chimère doit prendre une carte de la défausse, mais peut choisir une carte dont
+  l'effet est impossible.
+- **Temples** : une réduction par Temple et par cycle, et non plus par tour d'action. À 2 joueurs, un
+  Temple ne sert plus pour les deux dieux d'un même joueur. Un Temple pris à un adversaire se recharge
+  pour son nouveau propriétaire ; un Temple changé en Métropole avec les 4 bâtiments ne se recharge
+  pas ; un joueur qui perd un Temple (île prise, Géant, Cyclope, Métropole posée dessus) garde la
+  réduction de ses autres Temples.
+- **Nouvelle variante** : figurines cumulables, deux figurines posées sur une même île restent toutes
+  les deux (règle officielle : elles s'annulent). Quand elles s'annulent, un toast le dit à tous, et le
+  client prévient avant de poser une figurine sur une île qui en porte déjà une.
+
+### Interface
+- **Aides de jeu sous la piste des dieux** : ce que donne chaque dieu, avec infobulles. Zeus et Athéna :
+  bustes des Prêtres et Philosophes et leur prix ; Poséidon et Arès : navires et troupes par prix ;
+  pouvoir et bâtiment de chaque dieu. Portraits des dieux en entier, cases d'offrande payées par les
+  Prêtres teintées de violet, pions posés en colonne cannelée vue de haut.
+- **Récapitulatif du joueur** à sa couleur, avec les réductions de Temple qui restent.
+- **Créatures** : dos de cartes sur la pioche, défausse empilée avec la dernière carte visible, galerie
+  de la défausse (aussi pour choisir la carte de la Chimère, à la place de l'ancienne fenêtre),
+  remélange animé.
+- **Toasts** : revenus du cycle ; un toast de 10 s par créature achetée, qui dit ce qu'a pris la
+  Chimère, prévient d'un remélange et des figurines annulées, avec une illustration sur le plateau
+  (îles et cases concernées) et la carte au survol ; historique des annonces.
+
+### Corrections
+- **Apollon sans île** : un joueur qui n'a plus d'île et passe premier sur Apollon termine son tour
+  sans corne d'abondance. Le client lui demandait une île et envoyait celle d'un autre joueur, ce qui
+  bloquait la partie.
+
+### Protocole et serveur
+- Règles en version 1.0.4, avec trois corrections réglées par la version (`temple_once_per_cycle`,
+  `last_island_proof`, `mandatory_effects`) et une variante (`figurines_coexist`). Une partie commencée
+  en 1.0.3 reprend avec les règles d'alors.
+- Nouveaux champs et messages : effet `NoEffect` (achat sans effet), `pending_clear_track` dans l'état
+  (créatures à acheter après la prise d'une dernière île), `temples_used` par joueur, événement
+  `FigurinesCancelled`, refus `effect_required` et `clear_track_pending` (`docs/protocol.md`).
+- Cœur : la liste des coups légaux passe à 2048 places (une Chimère devant une grosse défausse
+  dépassait 1024) ; `Rng::clone` pour essayer une action sans toucher au hasard.
+- Limite connue : le robot du serveur (`server/src/iraklia/bot.py`) ne sait pas acheter les créatures
+  imposées après la prise d'une dernière île ; les bots de `bots/` passent par les coups légaux.
+
 ## 1.0.3 — 12/12/2026
 
 ### Règles

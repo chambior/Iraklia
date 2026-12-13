@@ -146,6 +146,39 @@ def rim_mask(img: "Image.Image", width: int = 9, feather: float = 3.0) -> "Image
     return out
 
 
+def make_busts(src: Path, dst: Path) -> None:
+    """Plans torse + tête des prêtres et philosophes (aides de jeu sous Zeus et Athéna) : `bust_<id>.png`.
+
+    Haut du personnage détouré, centré sur la tête, en 5:6 ; le bas s'efface (alpha dégressif sur les
+    42 % du bas) pour se fondre dans la piste.
+    """
+    import numpy as np
+
+    for name, out in (("pretre", "bust_priest"), ("philosophe", "bust_philosopher"), ("pretresse", "bust_priestess")):
+        fig = next((d / f"{name}_x2.png" for d in (src, src / "sans_fond", src.parent / "sans_fond", src.parent) if (d / f"{name}_x2.png").exists()), None)
+        if fig is None:
+            continue
+        with Image.open(fig) as im:
+            im = im.convert("RGBA")
+            w, h = im.size
+            alpha = np.asarray(im.getchannel("A"))
+            head = alpha[: int(h * 0.12)]
+            cols = np.nonzero(head.max(axis=0) > 40)[0]
+            cx = int((cols.min() + cols.max()) / 2) if cols.size else w // 2
+            rows = np.nonzero(alpha.max(axis=1) > 40)[0]
+            top = max(0, (int(rows.min()) if rows.size else 0) - int(h * 0.01))
+            bw, bh = int(h * 0.30), int(h * 0.36)  # tête et épaules : la moitié haute du buste
+            x0 = min(max(cx - bw // 2, 0), max(0, w - bw))
+            bust = im.crop((x0, top, x0 + bw, top + bh)).resize((400, 480), Image.LANCZOS)
+            a = np.asarray(bust.getchannel("A"), dtype=np.float32)
+            fade = np.ones(a.shape[0], dtype=np.float32)
+            start = int(a.shape[0] * 0.58)
+            ramp = np.linspace(1.0, 0.0, a.shape[0] - start)
+            fade[start:] = ramp * ramp * (3 - 2 * ramp)  # smoothstep : fondu doux vers le bas
+            bust.putalpha(Image.fromarray((a * fade[:, None]).astype(np.uint8)))
+            bust.save(dst / f"{out}.png", optimize=True)
+
+
 def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
     dst.mkdir(parents=True, exist_ok=True)
     # Icônes (ressources/icones) : soldat en niveaux de gris (teinté ensuite par le client), pièce en couleur.
@@ -176,6 +209,7 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
             side = int(h * 0.2)
             x0 = min(max(cx - side // 2, 0), w - side)
             im.crop((x0, top, x0 + side, top + side)).resize((192, 192), Image.LANCZOS).save(dst / f"{out}.png", optimize=True)
+    make_busts(src, dst)
     # Lingot d'or : cornes d'abondance (revenu) sur le plateau.
     if (icons / "lingot_or_zimage_seed0.png").exists():
         with Image.open(icons / "lingot_or_zimage_seed0.png") as im:
