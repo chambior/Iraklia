@@ -134,7 +134,7 @@ int main(int argc, char** argv) {
     // les poids dont l'échelle est fixée : la Métropole sert d'unité
     const auto fixed = [](std::size_t i) { return Weights::kNames[i] == "metropolis" || Weights::kNames[i] == "smart_bids" ||
                                          Weights::kNames[i] == "blocking" || Weights::kNames[i] == "reserve" ||
-                                         Weights::kNames[i] == "type_progress" || Weights::kNames[i] == "rotation"; };
+                                         Weights::kNames[i] == "type_progress" || Weights::kNames[i] == "rotation" || Weights::kNames[i] == "veto"; };
 
     const auto begin = std::chrono::steady_clock::now();
     for (unsigned generation = 1; generation <= o.generations; ++generation) {

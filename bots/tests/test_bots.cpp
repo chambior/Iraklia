@@ -370,6 +370,35 @@ TEST_CASE("rotation de la piste (Zeus) : coups légaux, rotations jouées, jamai
     CHECK(rotations > 0);
 }
 
+TEST_CASE("veto : coups légaux, surenchères de blocage jouées", "[bots][veto]") {
+    // Le bot `veto` surenchérit au minimum sur le dieu d'un adversaire quand le laisser jouer coûte plus
+    // que toutes ses PO : ses mises restent légales, et il en joue au moins une sur une partie.
+    Weights weights;
+    weights.veto = 1.0;
+    unsigned vetoes = 0;
+    for (const unsigned players : {2U, 3U}) {
+        const Board board = board_for(players);
+        std::vector<std::unique_ptr<Bot>> bots;
+        for (unsigned i = 0; i < players; ++i) bots.push_back(make_beam_bot(3, 3, weights, 0, nullptr));
+        Pcg32Rng rng(31 + players), thinking(7);
+        NullSink sink;
+        auto created = new_game(board, rng, sink);
+        REQUIRE(created.has_value());
+        State state = *created;
+        for (unsigned count = 0; state.phase != Phase::finished && count < 1500; ++count) {
+            const PlayerId player = current_player(state);
+            const Action action = bots[player - 1U]->choose(board, state, thinking);
+            if (action.kind() == ActionKind::place_bid) {
+                const PlaceBid bid = action.get<PlaceBid>();
+                const Bid& held = state.bids[static_cast<std::size_t>(bid.god)];
+                if (bid.god != God::apollo && held.player != 0 && held.player != player && bid.amount == held.amount + 1U) ++vetoes;
+            }
+            REQUIRE(apply(board, state, action, rng, sink) == ErrorCode::ok);
+        }
+    }
+    CHECK(vetoes > 0);
+}
+
 TEST_CASE("Polyphème : les poussées qui coincent les flottes adverses", "[bots][moves]") {
     // Le cœur repousse chaque flotte vers la première case libre ; les bots cherchent en plus l'ordre et
     // les cases qui détruisent le plus de flottes adverses. Sur des positions de parties au hasard, avec

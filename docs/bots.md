@@ -593,3 +593,28 @@ réseau en place, mêmes poids :
 Retenu à 2 joueurs seulement (`tuned-n2` + `value-v5.bin`) ; v3 reste à 3, 4 et 5 joueurs. Le
 facteur limitant est le nombre de parties différentes, pas de positions : il faudra des nuits
 entières d'auto-jeu, que l'élagage de la rotation rend deux fois plus productives.
+
+## Veto : bloquer le joueur en tête (`veto`)
+
+Partie à 3 joueurs (1.0.4, un humain contre deux bots) : le bot en tête ne bloquait pas par le prix
+(Apollon au lieu de surenchérir sur l'Arès de l'humain au cycle 9, avec 10 PO). Critère retenu, celui
+de l'utilisateur : bloquer seulement si laisser l'adversaire jouer son dieu est pire que perdre toutes
+nos PO pour l'en empêcher. Une mise de blocage est un bluff qui coûte cher si l'adversaire ne mord pas.
+
+Avec `veto` = 1, pour chaque dieu tenu par un adversaire (`veto_bid`, `veto_gap`, bots/src/bots.cpp) :
+- bloqué : nous à 0 PO, et lui joue le dieu qui nous fait le plus mal parmi les autres (ou rien) ;
+- laissé : il joue son tour avec ce dieu (payé), joué par la même recherche en faisceau, de son point
+  de vue ; elle voit les conquêtes, Pégase, les créatures ;
+- si bloqué vaut mieux que laissé, surenchère minimale sur ce dieu.
+
+Celui que le tour adverse vise le plus est celui pour qui bloquer vaut le plus : c'est lui qui bloque.
+
+| joueurs | parties | veto contre le même bot sans veto | égalité |
+|---|---|---|---|
+| 2 | 600 + 800 | **53,7 %, 53,4 %** | 50 % |
+| 3 | 600 + 900 | 37,1 %, 32,2 % (34,2 % en tout) | 33,3 % |
+| 4 | 400 | 24,8 % | 25 % |
+
+Sans le « meilleur autre dieu » dans le cas bloqué, le bot bloquait beaucoup trop (39,7 % à 2 joueurs).
+Activé dans tuned-n2 et tuned-n3 ; pas dans tuned-v3 (4 et 5 joueurs). Résumé de toutes les versions
+des bots : `docs/bots-versions.md`.

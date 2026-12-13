@@ -17,6 +17,7 @@
 #include "iraklia/bots/moves.hpp"
 #include "iraklia/bots/offerings.hpp"
 #include "iraklia/bots/value_net.hpp"
+#include "iraklia/cycle.hpp"
 #include "iraklia/engine.hpp"
 #include "iraklia/legal.hpp"
 #include "iraklia/queries.hpp"
@@ -116,6 +117,9 @@ protected:
     static constexpr std::array<IslandId, 15> kIslands{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 
     Action choose_bid(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
+        if (weights_.veto > 0.5) {
+            if (const auto bid = veto_bid(board, state, me, rng)) return Action::make(*bid);
+        }
         double best = -std::numeric_limits<double>::infinity();
         std::vector<const Action*> ties;
         for (const Action& action : *list_) {
@@ -131,6 +135,76 @@ protected:
         }
         return *ties[rng.below(static_cast<std::uint32_t>(ties.size()))];
     }
+
+    /// Veto (`veto`) : un adversaire tient un dieu. Si son tour avec ce dieu nous laisse dans une position
+    /// pire que si nous perdions toutes nos PO pour l'en empêcher, on surenchérit au minimum. Le critère
+    /// suppose le pire pour nous (toutes nos réserves perdues) : pas de bluff, un blocage seulement quand
+    /// le laisser faire coûte plus cher que tout ce qu'on a. Parmi plusieurs dieux, le plus grand écart.
+    std::optional<PlaceBid> veto_bid(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
+        double best_gap = 0.0;
+        std::optional<PlaceBid> best;
+        for (const Action& action : *list_) {
+            const PlaceBid bid = action.get<PlaceBid>();
+            if (bid.god == God::apollo) continue;
+            const Bid& holder = state.bids[static_cast<std::size_t>(bid.god)];
+            if (holder.player == 0 || holder.player == me || bid.amount != holder.amount + 1U) continue;
+            const double gap = veto_gap(board, state, me, holder.player, bid.god, holder.amount, rng);
+            if (gap > best_gap) {
+                best_gap = gap;
+                best = bid;
+            }
+        }
+        return best;
+    }
+
+    /// Ce que nous coûte de laisser `holder` jouer `god` (payé `amount`), comparé à perdre toutes nos PO :
+    /// > 0 quand le laisser faire est pire. Son tour est joué par l'heuristique, sans réseau (vitesse).
+    double veto_gap(const Board& board, const State& state, PlayerId me, PlayerId holder, God god, std::uint8_t amount,
+                    Pcg32Rng& rng) {
+        State base = state;
+        base.phase = Phase::actions;
+        base.action_order.clear();
+        base.action_order.push_back({holder, god});
+        base.action_cursor = 0;
+        base.turn = {};
+        base.displaced = {};
+        PlayerState& them = base.player(holder);
+        them.gold = static_cast<std::uint16_t>(them.gold - std::min<unsigned>(them.gold, offering_cost(them, amount)));
+
+        // Bloqué : nous avons tout dépensé, et il joue le dieu qui nous fait le plus mal parmi les autres
+        // (sans payer : on le suppose au mieux pour lui), ou Apollon (pas d'action).
+        const std::uint64_t seed = rng.next();
+        State idle = base;
+        idle.player(me).gold = 0;
+        double block_value = judge(board, idle, me);
+        for (const God other : state.gods_visible) {
+            if (other == god || other == God::apollo) continue;
+            State blocked = idle;
+            blocked.player(holder).gold = state.player(holder).gold;
+            blocked.action_order[0].god = other;
+            play_turn(board, blocked, holder, seed);
+            block_value = std::min(block_value, judge(board, blocked, me));
+        }
+
+        State let = base;  // il joue son tour avec ce dieu
+        play_turn(board, let, holder, seed);
+        return block_value - judge(board, let, me);
+    }
+    /// Joue le tour de `who` dans `state` (sans le terminer) : ici l'heuristique à un coup, dés fixés par
+    /// `seed` ; la recherche en faisceau le remplace par la sienne.
+    virtual void play_turn(const Board& board, State& state, PlayerId who, std::uint64_t seed) {
+        if (!sim_) sim_ = std::make_unique<HeuristicBot>(weights_);
+        Pcg32Rng rng(seed);
+        for (unsigned step = 0; step < 60 && state.phase == Phase::actions; ++step) {
+            const PlayerId current = current_player(state);
+            if (current != who && state.battle.kind == BattleKind::none && state.pending_metropolis == 0) break;
+            const Action move = sim_->choose(board, state, rng);
+            if (move.kind() == ActionKind::end_turn && current == who) break;
+            NullSink sink;
+            if (apply(board, state, move, rng, sink) != ErrorCode::ok) break;
+        }
+    }
+    std::unique_ptr<HeuristicBot> sim_;  // joue le tour adverse dans `play_turn`
 
     /// Tient bon quand on est au moins aussi nombreux que l'adversaire ; sinon bat en retraite si possible.
     Action choose_in_battle(const Board&, const State& state, PlayerId me) {
@@ -254,6 +328,29 @@ protected:
         }
         if (finalists_ == 0 || finals.empty()) return plan.first;
         return best_after_replies(board, me, seed, finals, rng);
+    }
+
+    /// Le tour adverse du veto, joué par la même recherche en faisceau (de son point de vue) : elle voit les
+    /// conquêtes, Pégase et les créatures, que l'heuristique à un coup rate. Combats : l'heuristique.
+    void play_turn(const Board& board, State& state, PlayerId who, std::uint64_t seed) override {
+        for (unsigned step = 0; step < 40 && state.phase == Phase::actions; ++step) {
+            const PlayerId current = current_player(state);
+            Action move = (*list_)[0];
+            if (state.battle.kind != BattleKind::none || state.pending_metropolis != 0 || current != who) {
+                if (current == who || state.battle.kind != BattleKind::none || state.pending_metropolis != 0) {
+                    Pcg32Rng rng(seed + step);
+                    move = opponents_.choose(board, state, rng);
+                } else {
+                    break;
+                }
+            } else {
+                move = search(board, state, who, seed + step, width_, depth_, true, nullptr).first;
+                if (move.kind() == ActionKind::end_turn) break;
+            }
+            Pcg32Rng dice(seed + step);
+            NullSink sink;
+            if (apply(board, state, move, dice, sink) != ErrorCode::ok) break;
+        }
     }
 
 private:
