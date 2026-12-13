@@ -132,8 +132,11 @@ puis passe la main. Actions possibles : appeler des créatures, recruter, constr
     une île sans Métropole pour la recevoir (1.0.4 ; avant, cette dernière était oubliée). Depuis la
     1.0.4, il faut aussi prouver que la partie se termine forcément à la fin du cycle, quoi que fassent
     les joueurs qui jouent encore (certificat, `core/src/last_island.cpp`), vérifié au débarquement,
-    avant le combat. Spécification : `docs/derniere-ile.md` (branche `spec-derniere-ile`) ; l'obligation
-    de vider la piste (§6) reste à faire : en attendant, ces attaques sont refusées.
+    avant le combat. Si la preuve ne tient qu'avec la piste des créatures vide, la conquête est permise
+    à condition que l'attaquant puisse acheter toutes les créatures restantes (plan d'achats) : il ne
+    peut alors rien faire d'autre avant (`pending_clear_track`). Jusqu'à la fin de son tour, une action
+    de l'attaquant qui casserait la preuve est refusée, et toute action qui ouvrirait un nouveau combat
+    aussi (prudent). Spécification : `docs/derniere-ile.md` (branche `spec-derniere-ile`).
 
 ### Combat
 

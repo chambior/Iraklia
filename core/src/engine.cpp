@@ -792,6 +792,7 @@ struct Landing {
     std::uint8_t count = 0;
     bool pegasus = false;  // par Pégase (ou la Chimère en Pégase) : la carte part à la défausse
     bool certificate = true;  // faux : seulement le compte de Métropoles (§4), pour `effect_possible`
+    std::uint8_t cost = 0;    // PO encore à payer pour ce débarquement (déplacement d'Arès)
 };
 
 /// On n'attaque pas la dernière île d'un joueur, sauf si l'attaquant a le compte de la victoire juste
@@ -821,9 +822,12 @@ ErrorCode check_last_island(const Board& board, const State& state, PlayerId pla
     if (landing.pegasus && !after.creature_discard.contains(Creature::pegasus)) {
         after.creature_discard.push_back(Creature::pegasus);
     }
+    PlayerState& me = after.player(player);
+    me.gold = static_cast<std::uint16_t>(me.gold > landing.cost ? me.gold - landing.cost : 0);
     if (metropolises_after_conquest(board, after, player) < target) return ErrorCode::last_island;
     if (!landing.certificate) return ErrorCode::ok;
-    return last_island_certificate(board, after, player).allowed ? ErrorCode::ok : ErrorCode::last_island;
+    // permise telle quelle, ou avec l'obligation de vider la piste (armée à la conquête, `apply`)
+    return last_island_verdict(board, after, player).allowed ? ErrorCode::ok : ErrorCode::last_island;
 }
 
 /// Débarque les troupes (validées) : prise d'une île vide, ou ouverture d'un combat. Le premier
@@ -863,7 +867,8 @@ ErrorCode move_troops(const Board& board, State& state, const MoveTroops& a, Rng
     if (((reachable_islands(board, state, a.player, a.origin) >> a.destination) & 1U) == 0) {
         return ErrorCode::no_fleet_chain;
     }
-    if (const ErrorCode error = check_last_island(board, state, a.player, a.destination, Landing{a.origin, a.count});
+    if (const ErrorCode error = check_last_island(board, state, a.player, a.destination,
+                                                       Landing{a.origin, a.count, false, true, kMoveCost});
         error != ErrorCode::ok) {
         return error;
     }
@@ -1614,6 +1619,32 @@ void arm_pending_metropolis(const Board& board, State& state,
     }
 }
 
+/// Après une action réussie (règles 1.0.4) : une conquête de dernière île (un joueur n'a plus d'île, prise
+/// par `taker`) marque l'attaquant pour le reste de son tour (§7) ; si la preuve ne tient qu'avec la piste
+/// vidée, il doit acheter les créatures restantes (§6.2, armé une fois le combat fini). La vérification au
+/// débarquement a déjà garanti qu'un plan d'achats existe. L'obligation tombe quand la piste est vide.
+void after_last_island(const Board& board, State& state, const std::array<PlayerId, kMaxIslands>& owners_before) {
+    if (!board.rules.last_island_proof || state.phase != Phase::actions) return;
+    for (const IslandId island : board.island_ids) {
+        const PlayerId was = owners_before[island];
+        const PlayerId now = state.island_owner[island];
+        if (was == 0 || now == 0 || now == was || owned_island_count(board, state, was) != 0) continue;
+        state.last_island_attacker = now;
+        break;
+    }
+    const auto track_empty = [&] {
+        return std::ranges::all_of(state.creature_track, [](Creature c) { return c == Creature::none; });
+    };
+    const PlayerId attacker = state.last_island_attacker;
+    if (attacker != 0 && state.pending_clear_track == 0 && state.battle.kind == BattleKind::none && !track_empty() &&
+        state.action_order[state.action_cursor].player == attacker) {
+        State probe = state;
+        probe.last_island_attacker = 0;
+        if (!last_island_certificate(board, probe, attacker).allowed) state.pending_clear_track = attacker;
+    }
+    if (state.pending_clear_track != 0 && track_empty()) state.pending_clear_track = 0;
+}
+
 /// Fonde la Métropole due après une conquête : mêmes choix et mêmes règles que `Build`.
 template <EventSink S>
 ErrorCode found_metropolis(const Board& board, State& state, const FoundMetropolis& a, S& sink) {
@@ -1706,6 +1737,7 @@ ErrorCode end_turn(const Board& board, State& state, const EndTurn& a, Rng& rng,
 
     ++state.action_cursor;
     state.turn = {};
+    state.last_island_attacker = 0;  // la preuve n'encadre que la fin du tour de l'attaquant (§7)
     if (state.action_cursor == state.action_order.size()) {
         end_cycle(board, state, rng, sink);
     } else {
@@ -1785,9 +1817,34 @@ ErrorCode apply(const Board& board, State& state, const Action& action, Rng& rng
     if (state.pending_metropolis != 0 && action.kind() != ActionKind::found_metropolis) {
         return ErrorCode::metropolis_pending;
     }
+    // Dernière île prise : l'attaquant achète d'abord les créatures restantes de la piste (§6.2).
+    if (state.pending_clear_track != 0 && action.kind() != ActionKind::buy_creature &&
+        action.kind() != ActionKind::found_metropolis) {
+        return ErrorCode::clear_track_pending;
+    }
+    // Après la prise d'une dernière île, chaque action de l'attaquant dans ce tour doit garder la preuve
+    // (§7). On la joue d'abord sur une copie, avec une copie du hasard : un refus ne change rien.
+    if (board.rules.last_island_proof && state.last_island_attacker != 0 && state.phase == Phase::actions &&
+        state.battle.kind == BattleKind::none && action.kind() != ActionKind::end_turn &&
+        state.action_order[state.action_cursor].player == state.last_island_attacker) {
+        const PlayerId attacker = state.last_island_attacker;
+        State probe = state;
+        const auto dice = rng.clone();
+        NullSink quiet;
+        const std::array<PlayerId, kMaxIslands> owners = probe.island_owner;
+        if (dispatch(board, probe, action, *dice, quiet) == ErrorCode::ok) {  // sinon : la vraie action renvoie l'erreur
+            arm_pending_metropolis(board, probe, owners);
+            if (probe.battle.kind != BattleKind::none) return ErrorCode::last_island;  // pas de nouveau combat (prudent)
+            probe.pending_clear_track = 0;
+            probe.last_island_attacker = 0;
+            if (!last_island_verdict(board, probe, attacker).allowed) return ErrorCode::last_island;
+        }
+    }
     const std::array<PlayerId, kMaxIslands> owners_before = state.island_owner;
     const ErrorCode code = dispatch(board, state, action, rng, sink);
-    if (code == ErrorCode::ok) arm_pending_metropolis(board, state, owners_before);
+    if (code != ErrorCode::ok) return code;
+    arm_pending_metropolis(board, state, owners_before);
+    after_last_island(board, state, owners_before);
     return code;
 }
 

@@ -14,8 +14,9 @@ namespace iraklia {
 
 /// Verdict sur une conquête de dernière île.
 struct LastIslandCheck {
-    bool allowed = false;  // la conquête est permise
-    std::string reason;    // pourquoi elle est refusée (français), vide si elle est permise
+    bool allowed = false;      // la conquête est permise
+    bool clear_track = false;  // permise seulement avec l'obligation d'acheter les créatures restantes (§6)
+    std::string reason;        // pourquoi elle est refusée (français), vide si elle est permise
 };
 
 /// Un tour restant du cycle, après celui de l'attaquant (ordre R, §2).
@@ -42,5 +43,17 @@ struct RemainingTurn {
 /// carte de l'attaque, l'île prise à l'attaquant). Prudent : refuse dès qu'une suite de prises par les
 /// joueurs qui jouent encore peut laisser tout le monde sous le nombre de Métropoles de la victoire.
 [[nodiscard]] LastIslandCheck last_island_certificate(const Board& board, const State& after, PlayerId attacker);
+
+/// L'état où les créatures restantes de la piste sont parties à la défausse (§6).
+[[nodiscard]] State with_empty_track(const State& state);
+
+/// Plan d'achats (§6.4) : `attacker`, dont c'est le tour, peut acheter les créatures restantes de la piste
+/// dans un ordre et avec des effets légaux tels que la preuve tienne après chaque achat (piste supposée
+/// vidée). La Métropole due, s'il y en a une, est fondée d'abord, avec une pose qui garde la preuve.
+[[nodiscard]] bool clear_plan_exists(const Board& board, const State& state, PlayerId attacker);
+
+/// Verdict complet (§5 et §6) : permis tel quel, permis avec l'obligation de vider la piste (s'il existe un
+/// plan d'achats), ou refusé avec sa raison.
+[[nodiscard]] LastIslandCheck last_island_verdict(const Board& board, const State& after, PlayerId attacker);
 
 }  // namespace iraklia

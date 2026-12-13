@@ -131,6 +131,12 @@ struct State {
     /// Joueur qui doit fonder une Métropole après une conquête (`FoundMetropolis`) ; 0 = personne.
     /// Tant qu'il est armé, aucune autre action n'est acceptée.
     PlayerId pending_metropolis = 0;
+    /// Joueur qui doit acheter toutes les créatures restantes de la piste après la prise d'une dernière île
+    /// (docs/derniere-ile.md §6.2) ; 0 = personne. Tant qu'il est armé, il ne peut qu'acheter.
+    PlayerId pending_clear_track = 0;
+    /// Joueur qui a pris une dernière île pendant ce tour : ses actions suivantes, jusqu'à la fin de son
+    /// tour, doivent garder la preuve que la partie se termine (§7) ; 0 = personne.
+    PlayerId last_island_attacker = 0;
     std::uint8_t reserved = 0;  // octet libre (toujours 0) : la taille reste paire, sans remplissage implicite
 
     friend constexpr bool operator==(const State&, const State&) = default;

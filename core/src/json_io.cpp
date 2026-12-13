@@ -820,6 +820,9 @@ json snapshot(const Board& board, const State& state) {
     out["winners"] = winners;
     // absent quand personne n'a de Métropole à fonder : les traces figées n'ont pas ce champ
     if (state.pending_metropolis != 0) out["pending_metropolis"] = state.pending_metropolis;
+    // dernière île (1.0.4) : absents quand ils valent 0, comme ci-dessus
+    if (state.pending_clear_track != 0) out["pending_clear_track"] = state.pending_clear_track;
+    if (state.last_island_attacker != 0) out["last_island_attacker"] = state.last_island_attacker;
     return out;
 }
 
@@ -925,6 +928,7 @@ json state_view(const Board& board, const State& state, PlayerId player) {
     }
     out["winners"] = winners;
     out["pending_metropolis"] = state.pending_metropolis;  // 0 : aucune Métropole à fonder
+    out["pending_clear_track"] = state.pending_clear_track;  // 0 : pas de créatures à acheter de force
     return out;
 }
 
@@ -1063,6 +1067,12 @@ std::expected<State, std::string> state_from_snapshot(const Board& board, const 
         }
         if (const auto pending = d.find("pending_metropolis"); pending != d.end()) {  // absent : personne
             s.pending_metropolis = player_id(*pending, static_cast<int>(board.players));
+        }
+        if (const auto pending = d.find("pending_clear_track"); pending != d.end()) {
+            s.pending_clear_track = player_id(*pending, static_cast<int>(board.players));
+        }
+        if (const auto attacker = d.find("last_island_attacker"); attacker != d.end()) {
+            s.last_island_attacker = player_id(*attacker, static_cast<int>(board.players));
         }
         return s;
     } catch (const BadSnapshot& error) {

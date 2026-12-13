@@ -4,6 +4,7 @@
 
 #include "helpers.hpp"
 #include "iraklia/last_island.hpp"
+#include "iraklia/legal.hpp"
 
 using namespace testing_helpers;
 
@@ -258,6 +259,7 @@ TEST_CASE("dernière île dans le moteur : vérifiée avant le combat, au débar
     Pcg32Rng rng(1);
     EventLog log;
     p.state.troops[5] = UnitStack(3, 1);  // C a des troupes : la rotation peut lui amener Pégase
+    p.state.player(1).gold = 2;  // 1 PO pour le déplacement, 1 restant : les Parques coûtent 2 (4 − 2 Métropoles)
     State state = p.state;
     CHECK(apply(p.board, state, Action::make(MoveTroops{1, 1, 2, 2}), rng, log) == ErrorCode::last_island);
     CHECK(state == p.state);
@@ -266,10 +268,88 @@ TEST_CASE("dernière île dans le moteur : vérifiée avant le combat, au débar
     state = p.state;
     REQUIRE(apply(p.board, state, Action::make(MoveTroops{1, 1, 2, 2}), rng, log) == ErrorCode::ok);
     CHECK(state.island_owner[2] == 1);
+    CHECK(state.pending_clear_track == 0);
+    CHECK(state.last_island_attacker == 1);
 
     // anciennes règles : seulement le compte de Métropoles
     p.state.troops[5] = UnitStack(3, 1);
-    p.board.rules = kRules_1_0_3;
-    state = p.state;
-    CHECK(apply(p.board, state, Action::make(MoveTroops{1, 1, 2, 2}), rng, log) == ErrorCode::ok);
+    auto old = p;
+    old.board.rules = kRules_1_0_3;
+    state = old.state;
+    CHECK(apply(old.board, state, Action::make(MoveTroops{1, 1, 2, 2}), rng, log) == ErrorCode::ok);
+}
+
+TEST_CASE("dernière île : l'obligation de vider la piste (§6)") {
+    // A (1) sur Arès prend la dernière île de B (2) ; C (3), avec des troupes, joue Zeus ensuite : la
+    // preuve ne tient que si la piste est vide. A a de quoi acheter les Parques (2 PO) après le déplacement.
+    Position p(3, kFive, {{1, God::ares}, {3, God::zeus}, {2, God::apollo}});
+    p.own(1, 1, true);
+    p.own(3, 1, true);
+    p.own(2, 2);
+    p.own(5, 3);
+    for (const SeaIndex cell : std::array<SeaIndex, 3>{0, 1, 2}) p.state.fleets[cell] = UnitStack(1, 1);
+    p.state.troops[1] = UnitStack(1, 3);
+    p.state.troops[5] = UnitStack(3, 1);
+    p.state.player(1).gold = 5;
+    p.track({Creature::fates});
+    Pcg32Rng rng(1);
+    EventLog log;
+    State state = p.state;
+    REQUIRE(apply(p.board, state, Action::make(MoveTroops{1, 1, 2, 2}), rng, log) == ErrorCode::ok);
+    CHECK(state.island_owner[2] == 1);
+    CHECK(state.pending_clear_track == 1);
+    CHECK(state.last_island_attacker == 1);
+    CHECK(state_view(p.board, state, 1).at("pending_clear_track") == 1);  // champ du protocole
+
+    // rien d'autre que les achats tant que la piste n'est pas vide
+    CHECK(apply(p.board, state, Action::make(EndTurn{1, 0}), rng, log) == ErrorCode::clear_track_pending);
+    CHECK(apply(p.board, state, Action::make(RecruitTroops{1, {1}}), rng, log) == ErrorCode::clear_track_pending);
+    auto list = std::make_unique<ActionList>();
+    legal_actions(p.board, state, *list);
+    REQUIRE_FALSE(list->empty());
+    for (const Action& action : *list) CHECK(action.is<BuyCreature>());
+
+    REQUIRE(apply(p.board, state, Action::make(BuyCreature{1, 0, Effect::make(FatesEffect{})}), rng, log) == ErrorCode::ok);
+    CHECK(state.pending_clear_track == 0);
+    REQUIRE(apply(p.board, state, Action::make(EndTurn{1, 0}), rng, log) == ErrorCode::ok);
+    CHECK(state.last_island_attacker == 0);
+}
+
+TEST_CASE("dernière île : après la conquête, une action qui rouvre la partie est refusée (§7)") {
+    // A (1) sur Zeus prend la dernière île de B (2) avec Pégase, en laissant une case de la piste vide ;
+    // C (3) joue Arès ensuite, avec des troupes. La piste ne contient rien de dangereux.
+    Position p(3, kFive, {{1, God::zeus}, {3, God::ares}, {2, God::apollo}});
+    p.own(1, 1, true);
+    p.own(3, 1, true);
+    p.own(2, 2);
+    p.own(5, 3);
+    p.state.troops[1] = UnitStack(1, 3);
+    p.state.troops[5] = UnitStack(3, 1);
+    p.state.player(1).gold = 5;  // Pégase 2 (4 − 2 Métropoles), rotation 1 : il resterait 2 PO, le Zéphyr en coûte 3
+    p.track({Creature::pegasus, Creature::fates});
+    p.state.creature_draw.push_back(Creature::sylph);  // la rotation tirerait le Zéphyr
+    Pcg32Rng rng(1);
+    EventLog log;
+    State state = p.state;
+    REQUIRE(apply(p.board, state, Action::make(BuyCreature{1, 0, Effect::make(PegasusEffect{1, 2, 1})}), rng, log) ==
+            ErrorCode::ok);
+    CHECK(state.island_owner[2] == 1);
+    CHECK(state.last_island_attacker == 1);
+    CHECK(state.pending_clear_track == 0);  // les Parques ne menacent rien
+
+    // Zeus ferait tourner les Parques et amènerait le Zéphyr à C, sur Arès, sans pouvoir le racheter :
+    // refusé, rien ne change
+    const State before = state;
+    CHECK(apply(p.board, state, Action::make(ReplaceCreature{1, 1}), rng, log) == ErrorCode::last_island);
+    CHECK(state == before);
+
+    // avec de quoi racheter le Zéphyr, la rotation est permise, mais l'oblige à vider la piste
+    auto rich = state;
+    rich.player(1).gold = 10;
+    REQUIRE(apply(p.board, rich, Action::make(ReplaceCreature{1, 1}), rng, log) == ErrorCode::ok);
+    CHECK(rich.creature_track[1] == Creature::sylph);
+    CHECK(rich.pending_clear_track == 1);
+    CHECK(apply(p.board, rich, Action::make(EndTurn{1, 0}), rng, log) == ErrorCode::clear_track_pending);
+
+    REQUIRE(apply(p.board, state, Action::make(EndTurn{1, 0}), rng, log) == ErrorCode::ok);
 }

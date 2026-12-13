@@ -1687,6 +1687,21 @@ int main(int argc, char** argv) {
             if (!open) { combat.show = false; combat.result.clear(); }
         }
 
+        // --- Dernière île prise : acheter les créatures restantes (docs/derniere-ile.md §6) ------------
+        if (view && view->pending_clear_track && view->phase == "actions" && !pending.active) {
+            ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Appearing);
+            ImGui::Begin("##vider_piste", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
+            if (view->pending_clear_track == seat) {
+                ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Dernière île prise : achetez toutes les créatures restantes de la piste.");
+                ImGui::TextUnformatted("Sinon un adversaire pourrait reprendre une Métropole et la partie continuerait.");
+                ImGui::TextDisabled("Cliquez une créature de la piste ; son effet est obligatoire s'il est possible.");
+            } else {
+                ImGui::Text("Le joueur %d (%s) a pris une dernière île : il achète les créatures restantes de la piste.",
+                            view->pending_clear_track, std::string(player_name(view->pending_clear_track)).c_str());
+            }
+            ImGui::End();
+        }
+
         // --- Guide d'appel d'une créature ---------------------------------------------------------------
         if (pending.active && view && !chimera_picking()) {  // Chimère : le choix se fait dans la galerie, sans panneau
             ImGui::SetNextWindowPos({panel_w() + track_w() + 20.f, 12.f}, ImGuiCond_Appearing);
@@ -2498,7 +2513,7 @@ int main(int argc, char** argv) {
             if (shuffling && shuffle_clock.getElapsedTime().asSeconds() > kShuffleSeconds) shuffling = false;
         }
         // --- Bouton « Fin de tour » : bandeau sous le plateau, avec confirmation ------------------------
-        const bool can_end_turn = view && view->phase == "actions" && view->actor() == seat && !view->pending_metropolis && !(view->battle && view->battle->deciding);
+        const bool can_end_turn = view && view->phase == "actions" && view->actor() == seat && !view->pending_metropolis && !view->pending_clear_track && !(view->battle && view->battle->deciding);
         auto first_apollo = [&] { return view && view->places_cornucopia(seat); };  // sans île : pas de corne à poser
         auto mine = [&](int isl) { return view && isl > 0 && view->island_owner.contains(isl) && view->island_owner.at(isl) == seat; };
         auto apollo_choice = [&] { return mine(apollo_island) ? apollo_island : mine(sel_island) ? sel_island : 0; };  // île choisie, sinon sélection (à soi)

@@ -9,9 +9,15 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <memory>
+#include <optional>
 #include <unordered_set>
 
+#include "iraklia/engine.hpp"
+#include "iraklia/legal.hpp"
 #include "iraklia/queries.hpp"
+#include "iraklia/rng.hpp"
+#include "iraklia/sink.hpp"
 
 namespace iraklia {
 
@@ -322,6 +328,90 @@ LastIslandCheck last_island_certificate(const Board& board, const State& after, 
         }
     }
     check.reason = first_reason;
+    return check;
+}
+
+State with_empty_track(const State& state) {
+    State out = state;
+    for (Creature& card : out.creature_track) {
+        if (card != Creature::none && !out.creature_discard.contains(card)) out.creature_discard.push_back(card);
+        card = Creature::none;
+    }
+    return out;
+}
+
+namespace {
+
+/// La preuve tient si la piste est vidée : condition à garder après chaque achat forcé (§6.4).
+bool holds_when_cleared(const Board& board, const State& state, PlayerId attacker) {
+    return last_island_certificate(board, with_empty_track(state), attacker).allowed;
+}
+
+/// Joue `action` sur une copie (hasard à part) : l'état obtenu, ou rien si l'action est refusée ou ouvre un
+/// combat (un achat forcé ne doit pas lancer de nouvelle attaque).
+std::optional<State> try_action(const Board& board, const State& state, const Action& action) {
+    State next = state;
+    Pcg32Rng rng(0x1A57);
+    NullSink sink;
+    if (apply(board, next, action, rng, sink) != ErrorCode::ok) return std::nullopt;
+    if (next.battle.kind != BattleKind::none) return std::nullopt;
+    return next;
+}
+
+bool plan_from(const Board& board, const State& state, PlayerId attacker) {
+    if (state.pending_metropolis == attacker) {  // la Métropole due d'abord, avec une pose qui garde la preuve
+        const auto list = std::make_unique<ActionList>();
+        legal_actions(board, state, *list);
+        for (const Action& action : *list) {
+            if (!action.is<FoundMetropolis>()) continue;
+            if (const auto next = try_action(board, state, action);
+                next && holds_when_cleared(board, *next, attacker) && plan_from(board, *next, attacker)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    std::vector<std::uint8_t> slots;  // la Chimère d'abord : ensuite plus rien ne copie la défausse
+    for (std::uint8_t slot = 0; slot < kTrackSlots; ++slot) {
+        if (state.creature_track[slot] == Creature::chimera) slots.insert(slots.begin(), slot);
+        else if (state.creature_track[slot] != Creature::none) slots.push_back(slot);
+    }
+    if (slots.empty()) return last_island_certificate(board, state, attacker).allowed;
+    const auto list = std::make_unique<ActionList>();
+    legal_actions(board, state, *list);
+    for (const std::uint8_t slot : slots) {  // la carte achetée en premier ; les autres suivent
+        for (const Action& action : *list) {
+            if (!action.is<BuyCreature>() || action.get<BuyCreature>().slot != slot) continue;
+            const auto next = try_action(board, state, action);
+            if (!next || !holds_when_cleared(board, *next, attacker)) continue;
+            if (plan_from(board, *next, attacker)) return true;
+            break;  // le premier effet valable de cette carte ; sinon, un autre ordre
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+bool clear_plan_exists(const Board& board, const State& state, PlayerId attacker) {
+    State start = state;
+    start.pending_clear_track = 0;  // la recherche vérifie la preuve elle-même, sans les verrous du moteur
+    start.last_island_attacker = 0;
+    return plan_from(board, start, attacker);
+}
+
+LastIslandCheck last_island_verdict(const Board& board, const State& after, PlayerId attacker) {
+    LastIslandCheck check = last_island_certificate(board, after, attacker);
+    if (check.allowed) return check;
+    if (std::ranges::all_of(after.creature_track, [](Creature c) { return c == Creature::none; })) return check;
+    if (!holds_when_cleared(board, after, attacker)) return check;  // même la piste vide ne suffit pas
+    if (!clear_plan_exists(board, after, attacker)) {
+        check.reason = "impossible d'acheter les créatures restantes de la piste sans rouvrir la partie";
+        return check;
+    }
+    check.allowed = true;
+    check.clear_track = true;
+    check.reason.clear();
     return check;
 }
 

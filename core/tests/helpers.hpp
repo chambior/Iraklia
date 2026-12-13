@@ -144,6 +144,7 @@ public:
         return faces_[next_++];
     }
     [[nodiscard]] bool exhausted() const { return next_ == faces_.size(); }
+    [[nodiscard]] std::unique_ptr<Rng> clone() const override { return std::make_unique<FixedDice>(*this); }
 
 private:
     std::vector<std::uint8_t> faces_;
