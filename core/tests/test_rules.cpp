@@ -22,6 +22,10 @@ TEST_CASE("règles : JSON, versions et refus") {
     CHECK(rules_from_json({{"version", "1.0.3"}}).value() == kRules_1_0_3);
     CHECK(official.temple_once_per_cycle);
     CHECK_FALSE(kRules_1_0_3.temple_once_per_cycle);
+    CHECK(official.last_island_proof);
+    CHECK_FALSE(kRules_1_0_3.last_island_proof);
+    CHECK_FALSE(kRules_1_0_0.last_island_proof);
+    CHECK(rules_from_json({{"last_island_proof", false}}).value().last_island_proof == false);
 
     const Rules variant = rules_from_json({{"bid_cap", 25}, {"chimera_reshuffle", false}, {"fleet_pickup", false}}).value();
     CHECK(variant.bid_cap == 25);

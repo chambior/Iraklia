@@ -126,8 +126,11 @@ puis passe la main. Actions possibles : appeler des créatures, recruter, constr
     Forteresse**.
   - Si on quitte entièrement l'île de départ, on y pose un marqueur territoire : elle reste à nous
     tant que personne n'y débarque (une île possédée ne redevient jamais neutre).
-  - **Dernière île** : on n'attaque pas la dernière île d'un joueur, sauf si la conquête fait gagner
-    l'attaquant (par exemple, il a déjà une Métropole et l'île visée en a une).
+  - **Dernière île** : on n'attaque pas la dernière île d'un joueur, sauf si l'attaquant a, juste après la
+    conquête, le nombre de Métropoles de la victoire (2, ou 3 à 2 joueurs) : les siennes, celle de l'île
+    visée, et celle qui lui est due si la conquête lui donne les 4 types de bâtiments, à condition qu'il ait
+    une île sans Métropole pour la recevoir (1.0.4 ; avant, cette dernière était oubliée). Spécification
+    complète, en cours d'implémentation : `docs/derniere-ile.md` (branche `spec-derniere-ile`).
 
 ### Combat
 
@@ -273,8 +276,8 @@ Confirmés sur le jeu physique :
 Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`, résumés des cartes) :
 - **Dernière île** : le livret dit « sauf si l'attaquant prouve qu'il peut gagner la partie en
   réussissant la conquête » ; la Métropole n'est qu'un exemple. Seul le nombre de Métropoles fait
-  gagner, donc la condition du moteur (`can_attack_last_island` : Métropoles du conquérant + celle de
-  l'île visée ≥ 2, ou 3 à 2 joueurs) couvre tous les cas.
+  gagner : le moteur (`check_last_island`) compte les Métropoles du conquérant juste après la conquête
+  (§5). La preuve que la partie se termine alors à la fin du cycle est décrite dans `docs/derniere-ile.md`.
 - **Méduse** : « les troupes de l'île ne peuvent pas être déplacées, mais on peut y en déplacer ».
   Une retraite est un déplacement : elle est donc interdite aux troupes de l'île (comportement actuel).
 - **Polyphème** : les flottes adjacentes sont repoussées d'une case, par le joueur qui joue la carte,
@@ -307,7 +310,8 @@ règles de ces versions ; champ inconnu ou valeur hors bornes : refusé).
 | Rivage d'un Polyphème | `polyphemus_blocks_passage` | `true` : infranchissable (Legendary Edition) | `false` : on le traverse sans s'y arrêter (lecture littérale de la base ; 1.0.2 et avant) |
 
 Corrections de règle, pas des variantes : `figurines_until_first_turn` (figurines à 2 joueurs, §6) et
-`temple_once_per_cycle` (réduction de Temple par cycle et non plus par tour d'action, 1.0.4), réglées
+`temple_once_per_cycle` (réduction de Temple par cycle et non plus par tour d'action, 1.0.4) et
+`last_island_proof` (dernière île : Métropole due pour les 4 types comptée, 1.0.4), réglées
 seulement par la version des règles pour rejouer les anciennes parties.
 
 Restent tranchés sans variante, faute de texte qui les remette en cause (§7) : le minimum de 1 PO par

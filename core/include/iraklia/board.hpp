@@ -63,17 +63,20 @@ struct Rules {
     // dieux du cycle) ; un Temple capturé se recharge, pas un Temple changé en Métropole. Avant la 1.0.4 :
     // une fois par tour d'action.
     bool temple_once_per_cycle = true;
+    // Dernière île d'un joueur (docs/derniere-ile.md) : l'attaquant doit avoir le compte de Métropoles juste après la
+    // conquête, Métropole due pour les 4 types comprise. Avant la 1.0.4 : celle-là était oubliée.
+    bool last_island_proof = true;
     friend bool operator==(const Rules&, const Rules&) = default;
 };
 /// Règles de la version 1.0.0 (traces de tests sans version) : 16 Prêtres, Philosophes sans limite,
 /// offrande plafonnée à 20, figurines retirées à chaque tour de leur propriétaire, rivage d'un
 /// Polyphème traversable. Le Zéphyr de ces versions (déplacements de flottes avec ramassage) est relu
 /// en pas d'une case.
-inline constexpr Rules kRules_1_0_0{16, 0, 20, true, true, false, false, false, false};
+inline constexpr Rules kRules_1_0_0{16, 0, 20, true, true, false, false, false, false, false};
 /// Règles des versions 1.0.1 et 1.0.2 (journaux de partie sans règles).
-inline constexpr Rules kRules_1_0_2{18, 17, 20, true, true, false, false, false, false};
+inline constexpr Rules kRules_1_0_2{18, 17, 20, true, true, false, false, false, false, false};
 /// Règles de la version 1.0.3 : réduction de Temple une fois par tour d'action.
-inline constexpr Rules kRules_1_0_3{18, 17, 0, true, true, false, true, true, false};
+inline constexpr Rules kRules_1_0_3{18, 17, 0, true, true, false, true, true, false, false};
 
 struct Board {
     std::uint8_t players = 0;

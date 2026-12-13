@@ -790,7 +790,21 @@ ErrorCode check_last_island(const Board& board, const State& state, PlayerId pla
     const PlayerId owner = state.island_owner[destination];
     if (owner != 0 && owner != player && owned_island_count(board, state, owner) <= 1) {
         const unsigned target = state.player_count == 2 ? 3 : 2;
-        const unsigned gain = has_metropolis(state.buildings[destination]) ? 1 : 0;
+        unsigned gain = has_metropolis(state.buildings[destination]) ? 1 : 0;
+        if (board.rules.last_island_proof) {
+            // Métropole due si la conquête réunit les 4 types, à condition d'avoir une île sans Métropole
+            // pour la recevoir (sinon elle « écrase » une Métropole existante, comme pour `Build`).
+            State after = state;
+            after.island_owner[destination] = player;
+            if (has_all_types(board, after, player, after.buildings)) {
+                for (const IslandId island : board.island_ids) {
+                    if (after.island_owner[island] == player && !has_metropolis(after.buildings[island])) {
+                        ++gain;
+                        break;
+                    }
+                }
+            }
+        }
         if (metropolis_count(board, state, player) + gain < target) return ErrorCode::last_island;
     }
     return ErrorCode::ok;
