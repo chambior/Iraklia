@@ -441,9 +441,31 @@ sf::Vector2f apollo_center(const Geo& g, const GameView& v, int i) {
 
 // --- Cartes créatures : dos, face, piles -----------------------------------------------------
 
+// Illustration d'une carte. Une carte couchée (pioche, défausse : plus larges que hautes) montre son
+// illustration en portrait tournée d'un quart de tour (haut de l'image à droite), au lieu d'en rogner le milieu.
+void draw_card_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r, float dim = 1.f) {
+    const auto ts = tex.getSize();
+    if (!(r.size.x > r.size.y && ts.y > ts.x)) { draw_art(t, tex, r, false, dim); return; }
+    // cadrage centré au rapport de la carte tournée : la hauteur de l'image court le long de la largeur
+    const float tw = std::min(static_cast<float>(ts.x), static_cast<float>(ts.y) * r.size.y / r.size.x);
+    const float th = std::min(static_cast<float>(ts.y), tw * r.size.x / r.size.y);
+    const float tx = (static_cast<float>(ts.x) - tw) / 2.f, ty = (static_cast<float>(ts.y) - th) / 2.f;
+    const float x0 = r.position.x, y0 = r.position.y, x1 = x0 + r.size.x, y1 = y0 + r.size.y;
+    const auto shade = static_cast<std::uint8_t>(255.f * dim);
+    const sf::Color c(shade, shade, shade);
+    sf::VertexArray va(sf::PrimitiveType::TriangleStrip, 4);
+    va[0] = {{x0, y0}, c, {tx, ty + th}};       // bas-gauche de l'image en haut à gauche
+    va[1] = {{x0, y1}, c, {tx + tw, ty + th}};  // bas-droite en bas à gauche
+    va[2] = {{x1, y0}, c, {tx, ty}};            // haut-gauche en haut à droite
+    va[3] = {{x1, y1}, c, {tx + tw, ty}};       // haut-droite en bas à droite
+    sf::RenderStates st;
+    st.texture = &tex;
+    t.draw(va, st);
+}
+
 // Dos d'une carte : l'illustration card_back si elle existe, sinon un motif (bordure dorée, médaillon).
 void card_back(sf::RenderTarget& t, sf::FloatRect r) {
-    if (const auto* tex = art("card_back")) { draw_art(t, *tex, r, false); rect(t, r, sf::Color::Transparent, {20, 14, 26}); return; }
+    if (const auto* tex = art("card_back")) { draw_card_art(t, *tex, r); rect(t, r, sf::Color::Transparent, {20, 14, 26}); return; }
     rect(t, r, {58, 34, 84}, {20, 14, 26});
     const float m = std::max(3.f, std::min(r.size.x, r.size.y) * 0.08f);
     rect(t, {{r.position.x + m, r.position.y + m}, {r.size.x - 2 * m, r.size.y - 2 * m}}, {74, 44, 104}, {200, 160, 80});
@@ -460,7 +482,7 @@ void card_back(sf::RenderTarget& t, sf::FloatRect r) {
 // Face d'une carte : illustration, nom et type sur un bandeau.
 void card_face(sf::RenderTarget& t, const std::string& id, sf::FloatRect r, const sf::Font* font, float dim = 1.f) {
     rect(t, r, {70, 54, 86}, {20, 14, 26});
-    if (const auto* tex = art(id)) draw_art(t, *tex, {{r.position.x + 2.f, r.position.y + 2.f}, {r.size.x - 4.f, r.size.y - 4.f}}, false, dim);
+    if (const auto* tex = art(id)) draw_card_art(t, *tex, {{r.position.x + 2.f, r.position.y + 2.f}, {r.size.x - 4.f, r.size.y - 4.f}}, dim);
     const float band = std::clamp(r.size.y * 0.22f, 16.f, 40.f);
     rect(t, {{r.position.x + 2.f, r.position.y + r.size.y - band - 2.f}, {r.size.x - 4.f, band}}, sf::Color(20, 14, 26, 205));
     const auto* info = creature_info(id);
@@ -972,11 +994,8 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const sf::FloatRect row({area.position.x + 8.f, cy - g.row_h / 2.f + 2.f}, {area.size.x - 16.f, g.row_h - 4.f});
         const bool selected = can_bid && hover && hover->god == god && in_play;  // dieu visé : même liseré fin, en blanc
         rect(t, row, is_acting ? sf::Color(48, 70, 40) : god_back(god, sf::Color(52, 38, 30)), is_acting ? active : selected ? sf::Color::White : sf::Color(80, 60, 42));
-        if (is_acting) {  // double contour + étiquette : on voit tout de suite qui joue
+        if (is_acting)  // double contour : on voit tout de suite qui joue
             rect(t, {{row.position.x + 2.f, row.position.y + 2.f}, {row.size.x - 4.f, row.size.y - 4.f}}, sf::Color::Transparent, active);
-            const auto who = v.actor();
-            text(t, font, who && *who == seat ? "À VOUS" : "joue", {row.position.x + row.size.x - 30.f, row.position.y + row.size.y - 10.f}, 12, active);
-        }
         // Portrait pleine hauteur à gauche (fondu court sur son bord droit), nom aligné à droite de cette zone ;
         // les cases commencent après, sans rien recouvrir.
         const sf::FloatRect art_r({row.position.x + 2.f, row.position.y + 2.f}, {g.art_w, row.size.y - 4.f});
@@ -990,7 +1009,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         draw_fade_band(t, {{art_r.position.x, art_r.position.y + art_r.size.y - 26.f}, {art_r.size.x, 26.f}}, 170);
         text_right(t, font, god_name(god), {art_r.position.x + art_r.size.x - 6.f, art_r.position.y + art_r.size.y - 12.f}, 14,
                    in_play ? sf::Color(240, 232, 214) : sf::Color(130, 130, 130), true);
-        draw_god_hints(t, v, seat, god, {{g.cell_x0, row.position.y + g.hint_dy - 2.f}, {g.cell_w * (kTrackLevels + 1) - (is_acting ? 54.f : 0.f), g.hint_h}}, font);
+        draw_god_hints(t, v, seat, god, {{g.cell_x0, row.position.y + g.hint_dy - 2.f}, {g.cell_w * (kTrackLevels + 1), g.hint_h}}, font);
         if (!in_play) continue;
         const auto bid = v.bids.find(god);
         const bool armed = plus10_god && *plus10_god == god;

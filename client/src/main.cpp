@@ -333,6 +333,13 @@ int main(int argc, char** argv) {
         if (pl >= 1 && i <= seats.size() && seats[i - 1]) return *seats[i - 1];
         return "joueur " + std::to_string(pl) + " (" + player_name(pl) + ")";
     };  // une infobulle de zone (pastille, icône) était affichée à l'image précédente
+    // Le même, en début de phrase (« Joueur 2 (jaune) » pour une place libre ; un pseudo reste tel quel).
+    auto Pseudo = [&](int pl) {
+        const auto i = static_cast<std::size_t>(pl);
+        std::string s = pseudo(pl);
+        if (!(pl >= 1 && i <= seats.size() && seats[i - 1])) s[0] = 'J';
+        return s;
+    };
     bool in_room = false, started = false, connexion_closed = false;
     std::string session_token;
     std::vector<std::string> log;
@@ -570,10 +577,12 @@ int main(int argc, char** argv) {
         if (!view || metro.philosopher) return cand;
         for (const auto& [i2, owner] : view->island_owner) {
             if (owner != seat) continue;
-            if (const auto bs = view->buildings.find(i2); bs != view->buildings.end())
-                for (std::size_t sl = 0; sl < bs->second.size(); ++sl)
-                    if (metro.cyclops && i2 == metro.island && static_cast<int>(sl) == metro.slot) continue;  // remplacé
-                    else if (bs->second[sl] && *bs->second[sl] != "metropolis") cand[*bs->second[sl]].emplace_back(i2, static_cast<int>(sl));
+            const auto bs = view->buildings.find(i2);
+            if (bs == view->buildings.end()) continue;
+            for (std::size_t sl = 0; sl < bs->second.size(); ++sl) {
+                if (metro.cyclops && i2 == metro.island && static_cast<int>(sl) == metro.slot) continue;  // remplacé
+                if (bs->second[sl] && *bs->second[sl] != "metropolis") cand[*bs->second[sl]].emplace_back(i2, static_cast<int>(sl));
+            }
         }
         if (!metro.conquest) cand[metro.kind].emplace_back(metro.island, metro.slot);  // le bâtiment qu'on pose
         return cand;
@@ -1384,7 +1393,7 @@ int main(int argc, char** argv) {
             }
             if (ImGui::CollapsingHeader("Partie", ImGuiTreeNodeFlags_DefaultOpen)) {
                 ImGui::Text("Cycle %d - %s", v.cycle, v.phase == "offerings" ? "offrandes" : v.phase == "actions" ? "actions" : "terminée");
-                for (const int w : v.winners) ImGui::TextColored(imcolor(w), "VICTOIRE du joueur %d !", w);
+                for (const int w : v.winners) ImGui::TextColored(imcolor(w), "VICTOIRE de %s !", pseudo(w).c_str());
                 if (ImGui::BeginTable("joueurs", 4)) {
                     ImGui::TableSetupColumn("Joueur"); ImGui::TableSetupColumn("PO");
                     ImGui::TableSetupColumn("Prêtres"); ImGui::TableSetupColumn("Philo.");
@@ -2678,7 +2687,7 @@ int main(int argc, char** argv) {
                 if (n >= target) {
                     ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) / 2.f + 150.f, 8.f}, ImGuiCond_Always, {0.5f, 0.f});
                     ImGui::Begin(("##annonce" + std::to_string(pl)).c_str(), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs);
-                    ImGui::TextColored(imcolor(pl), "%s %d Métropoles : victoire à la fin du cycle (le plus de PO départage)", pl == seat ? "Vous avez" : ("Le joueur " + std::to_string(pl) + " a").c_str(), n);
+                    ImGui::TextColored(imcolor(pl), "%s %d Métropoles : victoire à la fin du cycle (le plus de PO départage)", pl == seat ? "Vous avez" : (Pseudo(pl) + " a").c_str(), n);
                     ImGui::End();
                 }
         }
@@ -2898,7 +2907,7 @@ int main(int argc, char** argv) {
             float y = -2.f;
             for (const int w : view->winners) {
                 const auto c = iraklia::player_color(w);
-                const std::string who = w == seat ? "Vous avez gagné" : "Le joueur " + std::to_string(w) + " (" + player_name(w) + ") l'emporte";
+                const std::string who = w == seat ? "Vous avez gagné" : Pseudo(w) + " l'emporte";
                 centered(have_font ? font : tf, who, 30, sf::Color(std::max<int>(c.r, 90), std::max<int>(c.g, 90), std::max<int>(c.b, 90)), y, true);
                 y += 38.f;
             }
