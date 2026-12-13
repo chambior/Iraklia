@@ -45,7 +45,8 @@ Données : `iraklia-selfplay`, positions échantillonnées avec la part de victo
 | v2 | + 30 000 parties de look + v1 | 256-128 | historique |
 | v3 | + 30 000 parties de look + v2 | 256-128 | **3, 4 et 5 joueurs** |
 | v4 | réseau commun de la nuit 1.0.1 (~1,2 million de positions) | 256-128 | remplacé à 2 joueurs |
-| v5 | parties 1.0.4 avec rotation (~950 000 positions) + nuit 1.0.1 | **64**, dropout 0,5 | **2 joueurs** (58,6 % contre v4) |
+| v5 | parties 1.0.4 avec rotation (~950 000 positions) + nuit 1.0.1 | 64, dropout 0,5 | remplacé à 2 joueurs |
+| v6 | nuit du 13/12 (bots avec veto, 48 400 parties) + parties de v5 (~2,6 millions de positions) | 64, dropout 0,5 | **2 joueurs** (56,0 % contre v5 sur 1600 parties) |
 
 À savoir :
 - Les données de v1 à v3 ont été produites avec un cœur qui avait le bug capture/Métropole (corrigé
@@ -59,7 +60,7 @@ Données : `iraklia-selfplay`, positions échantillonnées avec la part de victo
 
 ## Bot par défaut sur le serveur (`bots/tools/netbot.py`)
 
-- 2 joueurs : `look@tuned-n2.json#value-v5.bin`
+- 2 joueurs : `look@tuned-n2.json#value-v6.bin`
 - 3 joueurs : `look@tuned-n3.json#value-v3.bin`
 - 4 et 5 joueurs : `look@tuned-v3.json#value-v3.bin`
 
@@ -153,9 +154,8 @@ interdit d'y remiser : le blocage se joue à la première mise.
 - **Difficulté par le compte de l'or** : un bot facile estimerait mal l'or adverse (erreur qui grandit
   depuis le dernier revenu), dans `state_from_view`. Un très bon humain compte tout.
 - Menace par conquête dans `threat_on` (le veto la voit par la recherche, `bid_score` non).
-- Réentraîner avec beaucoup plus de parties différentes (nuit d'auto-jeu prête :
-  `nn/data/night3/run.ps1`, 8 h, tranches de 400 parties, trois tailles de réseau, évaluation
-  automatique), avec les poids actuels (rotation élaguée, veto).
+- À 3, 4 et 5 joueurs, v3 tient toujours (la nuit du 13/12 n'a rien donné, voir docs/bots.md) :
+  essayer un réseau entraîné sur les seules parties à N joueurs, ou plus de parties à 4 et 5.
 - Règle de la dernière île (spec `docs/derniere-ile.md`, branche `spec-derniere-ile`) : quand elle
   arrive sur `dev`, lire `pending_clear_track` dans `state_from_view`, gérer l'achat forcé, et
   chercher des failles de la preuve par auto-jeu adverse.

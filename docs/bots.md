@@ -594,6 +594,26 @@ Retenu à 2 joueurs seulement (`tuned-n2` + `value-v5.bin`) ; v3 reste à 3, 4 e
 facteur limitant est le nombre de parties différentes, pas de positions : il faudra des nuits
 entières d'auto-jeu, que l'élagage de la rotation rend deux fois plus productives.
 
+## Réseau v6 (nuit du 13/12, bots avec veto)
+
+Sept heures d'auto-jeu avec les bots par défaut (rotation élaguée, veto, victoire en cours de cycle),
+règles 1.0.4, `--sample 0.05`, tranches de 400 parties : 22 000 parties à 2 joueurs, 14 800 à 3,
+7 600 à 4, 4 000 à 5. Avec les données de v5, 2,6 millions de positions. Trois tailles de réseau,
+dropout 0,5, weight decay 0,01, 10 époques (validation 0,522 pour 64, 0,523 pour 128, 0,524 pour
+256-128 ; plus haute que pour v5 car il y a plus de parties à 2 et 3 joueurs, plus dures à prédire).
+Contre le réseau en place, mêmes poids :
+
+| joueurs | parties | 64 | 128 | 256-128 | égalité |
+|---|---|---|---|---|---|
+| 2 (contre v5) | 800 | **58,2 %** | 52,4 % | 52,8 % | 50 % |
+| 3 (contre v3) | 600 | 32,5 % | 34,3 % | 33,8 % | 33,3 % |
+| 4 (contre v3) | 400 | 20,4 % | 19,8 % | 20,5 % | 25 % |
+| 5 (contre v3) | 400 | 13,9 % | 17,5 % | 15,8 % | 20 % |
+
+Contre-épreuves sur une autre graine : 64 à 2 joueurs, 53,7 % (800 parties, donc 56,0 % sur 1600) ;
+128 à 3 joueurs, 33,7 % (900 parties) : pas de gain. Le 64 devient `value-v6.bin` à 2 joueurs ; v3
+reste à 3, 4 et 5 joueurs, où aucun réseau commun récent ne le bat.
+
 ## Veto : bloquer le joueur en tête (`veto`)
 
 Partie à 3 joueurs (1.0.4, un humain contre deux bots) : le bot en tête ne bloquait pas par le prix
