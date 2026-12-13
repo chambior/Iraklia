@@ -228,7 +228,10 @@ void set_terrain_dir(const std::string& dir) {
     g_crest_tex = load_terrain(dir + "/icon_soldier_crest.png");
     g_ship_tex = load_terrain(dir + "/icon_ship_body.png");  // trirème : coque en couleurs, voile teintée au dessin
     g_sail_tex = load_terrain(dir + "/icon_ship_sail.png");
-    g_ingot_tex = load_terrain(dir + "/icon_ingot.png");  // cornes d'abondance
+    // Cornes d'abondance sur les îles et en mer : la corne (icon_horn.png), sinon les lingots d'avant
+    // (icon_ingot.png, gardés : retirer icon_horn.png du dossier pour y revenir).
+    g_ingot_tex = load_terrain(dir + "/icon_horn.png");
+    if (!g_ingot_tex) g_ingot_tex = load_terrain(dir + "/icon_ingot.png");
     for (auto* t : {g_soldier_tex.get(), g_crest_tex.get(), g_ship_tex.get(), g_sail_tex.get(), g_ingot_tex.get()})
         if (t) t->setRepeated(false);
 }

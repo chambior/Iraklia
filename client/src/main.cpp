@@ -3300,7 +3300,8 @@ int main(int argc, char** argv) {
         }
         ImGui::SFML::Render(window);
         if (ui_shot_arg && view) {
-            const bool mine = ui_shot_phase == "offline" ? in_room && connection_lost :
+            const bool mine = ui_shot_phase == "calm" ? view->phase == "actions" && view->actor() == seat && !turn_dim.active :
+                              ui_shot_phase == "offline" ? in_room && connection_lost :
                               ui_shot_phase == "badges" ? in_room && !connection_lost && std::ranges::any_of(online, [](bool o) { return !o; }) :
                               ui_shot_phase == "dim" ? turn_dim.active && turn_dim.clock.getElapsedTime().asSeconds() > 0.2f :
                               ui_shot_phase == "toasts" ? toasts.items().size() >= 4 : ui_shot_phase == "history" ? show_history && toasts.history().size() >= 4 : ui_shot_phase == "victory" ? victory_open : (ui_shot_phase == "sphinx" || ui_shot_phase == "sylph") ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
