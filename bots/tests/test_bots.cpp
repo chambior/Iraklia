@@ -575,8 +575,9 @@ TEST_CASE("le réseau de valeur : lecture du fichier et calcul", "[bots][nn]") {
 
 namespace {
 
-/// Un journal au format du serveur (docs/game-logs.md), écrit à partir d'une partie de bots.
-std::string record_game(const Board& board, std::uint64_t seed, State& final_state) {
+/// Un journal au format du serveur (docs/game-logs.md), écrit à partir d'une partie de bots. Les
+/// `undo_builds` premières constructions sont annulées aussitôt (ligne `undo`, hasard non remis).
+std::string record_game(const Board& board, std::uint64_t seed, State& final_state, unsigned undo_builds = 0) {
     auto bots = seats(board.players, "heuristic", "heuristic");
     Pcg32Rng rng(seed);
     Pcg32Rng thinking(seed + 1);
@@ -600,12 +601,22 @@ std::string record_game(const Board& board, std::uint64_t seed, State& final_sta
     for (unsigned count = 0; state.phase != Phase::finished && count < 3000; ++count) {
         const PlayerId player = current_player(state);
         const Action action = bots[player - 1U]->choose(board, state, thinking);
+        const State before = state;
         log.events.clear();
         REQUIRE(apply(board, state, action, rng, log) == ErrorCode::ok);
         text += nlohmann::json{{"seq", ++seq}, {"kind", "action"}, {"player", player},
                                {"action", action_to_json(board, action)}, {"events", events()}}
                     .dump() +
                 "\n";
+        if (action.kind() == ActionKind::build && undo_builds > 0) {
+            --undo_builds;
+            state = before;
+            text += nlohmann::json{{"seq", seq + 1}, {"kind", "undo"}, {"player", player}, {"all", false},
+                                   {"undone", nlohmann::json::array({{{"seq", seq}, {"action", action_to_json(board, action)}}})}}
+                        .dump() +
+                    "\n";
+            ++seq;
+        }
     }
     final_state = state;
     return text;
@@ -648,6 +659,48 @@ TEST_CASE("relecture d'un journal de partie : mêmes positions, mêmes événeme
     SECTION("la mauvaise carte est refusée") {
         CHECK_FALSE(replay_game(board_for(4), *game).has_value());
     }
+}
+
+TEST_CASE("relecture d'un journal avec annulations : l'état d'avant revient, pas le hasard", "[bots][replay]") {
+    const Board board = board_for(3);
+    State expected;
+    const std::string text = record_game(board, 42, expected, 3);
+    std::istringstream in(text);
+    auto game = parse_game_log(in);
+    REQUIRE(game.has_value());
+    REQUIRE(game->undos.size() == 3);
+    auto replay = replay_game(board, *game);
+    REQUIRE(replay.has_value());
+    CHECK(replay->undone == 3);
+    CHECK(replay->steps.size() == game->actions.size() - 3);
+    CHECK(std::memcmp(&replay->final_state, &expected, sizeof(State)) == 0);
+
+    SECTION("annuler un coup qui n'est pas le dernier est refusé") {
+        game->undos[0].undone = {1};
+        CHECK_FALSE(replay_game(board, *game).has_value());
+    }
+}
+
+TEST_CASE("suivi de l'or : une annulation remet l'or d'avant les coups annulés", "[bots][view]") {
+    GoldTracker gold;
+    const auto recruit = [](int player, int cost) {
+        return nlohmann::json::array({{{"_", "Recruited"}, {"player", player}, {"cost", cost}}});
+    };
+    const auto rewound = [](int undone) {
+        return nlohmann::json::array({{{"_", "TurnRewound"}, {"player", 2}, {"all", false}, {"undone", undone}}});
+    };
+    const std::uint16_t start = gold.gold(2);
+    gold.on_events(recruit(2, 1));
+    gold.on_events(recruit(2, 1));
+    gold.on_events(recruit(2, 2));
+    CHECK(gold.gold(2) == start - 4);
+    gold.on_events(rewound(2));
+    CHECK(gold.gold(2) == start - 1);
+    gold.on_events(recruit(2, 1));
+    gold.on_events(rewound(2));
+    CHECK(gold.gold(2) == start);
+    gold.on_events(rewound(5));  // plus que ce qui a été suivi : on ne touche à rien
+    CHECK(gold.gold(2) == start);
 }
 
 TEST_CASE("bot réseau : l'état reconstruit depuis la vue d'un joueur colle à l'état réel", "[bots][view]") {

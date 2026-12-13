@@ -41,6 +41,19 @@ const json& pairs(const json& j) {
 GoldTracker::GoldTracker() { gold_.fill(kStartingGold); }
 
 void GoldTracker::on_events(const json& events) {
+    if (!events.is_array() || events.empty()) return;
+    for (const json& e : events) {
+        if (e.value("_", "") != "TurnRewound") continue;
+        // Les coups annulés ont chacun eu leur update avec leurs événements : on revient avant eux.
+        const std::size_t undone = e.value("undone", 0U);
+        if (undone > 0 && undone <= before_.size()) {
+            gold_ = before_[before_.size() - undone];
+            before_.resize(before_.size() - undone);
+        }
+        return;
+    }
+    before_.push_back(gold_);
+    if (before_.size() > 256) before_.erase(before_.begin());
     const auto add = [&](int player, int amount) {
         if (player >= 1 && player <= static_cast<int>(kMaxPlayers)) gold_[player] = std::max(0, gold_[player] + amount);
     };

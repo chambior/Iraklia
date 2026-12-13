@@ -1,5 +1,7 @@
 #include "iraklia/bots/replay.hpp"
 
+#include <algorithm>
+
 #include "iraklia/engine.hpp"
 #include "iraklia/json_io.hpp"
 #include "iraklia/sink.hpp"
@@ -48,6 +50,11 @@ std::expected<LoggedGame, std::string> parse_game_log(std::istream& in) {
                 if (!started) return std::unexpected("action avant la ligne start");
                 game.actions.push_back({seq, entry.at("player").get<PlayerId>(), entry.at("action"),
                                         entry.value("events", nlohmann::json::array())});
+            } else if (kind == "undo") {
+                if (!started) return std::unexpected("undo avant la ligne start");
+                LoggedUndo undo{game.actions.size(), {}};
+                for (const nlohmann::json& u : entry.at("undone")) undo.undone.push_back(u.at("seq").get<std::uint32_t>());
+                game.undos.push_back(std::move(undo));
             } else if (kind == "rejected") {
                 if (!started) continue;
                 game.rejections.push_back({seq, entry.at("player").get<PlayerId>(), entry.at("action"),
@@ -84,20 +91,41 @@ std::expected<Replay, std::string> replay_game(const Board& map, const LoggedGam
     if (auto problem = compare_events(board, log.events, game.start_events); !problem.empty())
         return std::unexpected("début de partie : " + problem);
 
-    Replay replay{{}, *created};
+    Replay replay{.steps = {}, .final_state = *created};
     State& state = replay.final_state;
     replay.steps.reserve(game.actions.size());
-    for (const LoggedAction& logged : game.actions) {
+    std::vector<std::uint32_t> seqs;  // seq de chaque élément de replay.steps
+    std::size_t next_undo = 0;
+    for (std::size_t index = 0; index < game.actions.size(); ++index) {
+        const LoggedAction& logged = game.actions[index];
         const std::string where = "seq " + std::to_string(logged.seq) + " : ";
         auto action = action_from_json(board, logged.action);
         if (!action) return std::unexpected(where + action.error());
         replay.steps.push_back({state, rng, *action});
+        seqs.push_back(logged.seq);
         log.events.clear();
         if (const ErrorCode code = apply(board, state, *action, rng, log); code != ErrorCode::ok)
             return std::unexpected(where + "action refusée par le moteur (" + std::string(message(code)) + ")");
         if (auto problem = compare_events(board, log.events, logged.events); !problem.empty())
             return std::unexpected(where + problem);
+        // Annulations lues juste après cette action : les coups annulés sont les derniers rejoués ; on
+        // reprend l'état d'avant le premier, en gardant le hasard tel qu'il est.
+        for (; next_undo < game.undos.size() && game.undos[next_undo].after == index + 1; ++next_undo) {
+            const auto& undone = game.undos[next_undo].undone;
+            if (undone.empty()) continue;
+            if (undone.size() > seqs.size())
+                return std::unexpected(where + "annulation de coups qui n'ont pas été joués");
+            const std::size_t first = seqs.size() - undone.size();
+            for (std::size_t k = 0; k < undone.size(); ++k)
+                if (std::ranges::find(undone, seqs[first + k]) == undone.end())
+                    return std::unexpected(where + "les coups annulés ne sont pas les derniers joués");
+            state = replay.steps[first].state;
+            replay.steps.erase(replay.steps.begin() + static_cast<std::ptrdiff_t>(first), replay.steps.end());
+            seqs.resize(first);
+            replay.undone += undone.size();
+        }
     }
+    if (next_undo < game.undos.size()) return std::unexpected("annulation avant toute action");
     return replay;
 }
 

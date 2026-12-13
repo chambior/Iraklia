@@ -33,6 +33,13 @@ struct LoggedRejection {
     std::string reason;
 };
 
+/// Une annulation (ligne `undo`, 1.0.5) : les coups `undone` (par leur seq) sont repris. Ils restent dans
+/// `LoggedGame::actions` ; `after` est le nombre d'actions lues avant la ligne.
+struct LoggedUndo {
+    std::size_t after = 0;
+    std::vector<std::uint32_t> undone;
+};
+
 struct LoggedGame {
     std::string room;
     unsigned players = 0;
@@ -43,6 +50,7 @@ struct LoggedGame {
     nlohmann::json start_events;
     std::vector<LoggedAction> actions;
     std::vector<LoggedRejection> rejections;
+    std::vector<LoggedUndo> undos;
 };
 
 /// Lit un journal JSONL. Refuse un journal sans ligne `start`, ou dont le hasard n'est pas `pcg32`
@@ -66,12 +74,14 @@ struct ReplayStep {
 #endif
 
 struct Replay {
-    std::vector<ReplayStep> steps;  // une par action acceptée
+    std::vector<ReplayStep> steps;  // une par action acceptée et non annulée
+    std::size_t undone = 0;         // actions reprises par une annulation (absentes de `steps`)
     State final_state;
 };
 
 /// Rejoue la partie. Échoue si une action ne se décode pas, est refusée par le moteur, ou ne produit
-/// pas les événements enregistrés (journal d'une autre version des règles).
+/// pas les événements enregistrés (journal d'une autre version des règles). Une annulation reprend
+/// l'état d'avant les coups annulés sans remettre le hasard en arrière (docs/game-logs.md).
 [[nodiscard]] std::expected<Replay, std::string> replay_game(const Board& board, const LoggedGame& game);
 
 }  // namespace iraklia::bots

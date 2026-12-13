@@ -225,7 +225,9 @@ int main(int argc, char** argv) {
     for (unsigned seat = 1; seat <= game->players; ++seat)
         if ((replay->final_state.winners >> (seat - 1U)) & 1U) out << game->names[seat - 1U] << " ";
     out << "\n\nBot : `" << options.bot << "` ; réseau d'estimation : `" << options.net.generic_string()
-        << "`. " << steps.size() << " actions rejouées, événements identiques au journal.\n\n";
+        << "`. " << steps.size() << " actions rejouées, événements identiques au journal";
+    if (replay->undone > 0) out << " (" << replay->undone << " coups annulés en cours de tour, non comptés)";
+    out << ".\n\n";
 
     out << "## Part de victoire estimée au début de chaque cycle\n\n";
     out << "Estimation du réseau pour chaque joueur, ramenée à 100 % au total.\n\n| cycle |";

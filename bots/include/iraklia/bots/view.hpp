@@ -8,6 +8,7 @@
 #include <array>
 #include <expected>
 #include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -25,12 +26,15 @@ public:
     /// Les événements d'une action (un `update` du serveur), au format du protocole. Un déplacement payé
     /// (Poséidon, Arès : 1 PO) n'a pas son prix dans l'événement : il se reconnaît à ce qu'aucune créature
     /// n'a été achetée dans la même action. Seul le prix d'avance du Kraken reste inconnu.
+    /// `TurnRewound` (annulation, 1.0.5) remet l'or d'avant les `undone` dernières actions.
     void on_events(const nlohmann::json& events);
     [[nodiscard]] std::uint16_t gold(PlayerId player) const { return static_cast<std::uint16_t>(gold_[player]); }
     void set(PlayerId player, std::uint16_t gold) { gold_[player] = gold; }
 
 private:
-    std::array<int, kMaxPlayers + 1> gold_{};
+    using Golds = std::array<int, kMaxPlayers + 1>;
+    Golds gold_{};
+    std::vector<Golds> before_;  // l'or avant chacune des dernières actions (pour les annulations)
 };
 
 /// L'état tel que `seat` le voit, complété : or des autres pris dans `gold`, pioche et dieux cachés

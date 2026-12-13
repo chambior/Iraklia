@@ -641,6 +641,20 @@ plus (33,4 %), alors que simuler les tours adverses jusqu'au tour suivant paie e
 L'évaluation ne distingue pas assez bien les fins de tour à plusieurs joueurs : à 4 et 5 joueurs le
 réseau valide à peine mieux que l'évaluation à la main (0,507 contre 0,513, 0,466 contre 0,468).
 
+Réseau entraîné sur les seules parties à 3 joueurs (night3 + night2, contre v3, 900 parties) : 64,
+validation 0,557 (le réseau commun : 0,548), 22,9 % ; 128, validation 0,550, 33,2 %. Pas mieux que
+le réseau commun : à 3 joueurs les autres nombres de joueurs aident l'apprentissage.
+
+## Annulation du tour (1.0.5)
+
+Un joueur peut reprendre ses coups réversibles pendant son tour de dieu. Côté bots :
+- `GoldTracker` garde l'or d'avant chaque update porteur d'événements (le serveur envoie un update par
+  coup, jamais vide pour un coup annulable) ; sur `TurnRewound` il revient `undone` updates en
+  arrière, sans compter l'update de l'annulation elle-même.
+- `parse_game_log` lit les lignes `undo` ; `replay_game` reprend l'état d'avant le premier coup annulé
+  sans remettre le hasard en arrière, vérifie que ce sont les derniers coups joués et les retire des
+  positions (`Replay::undone` les compte). Les bots n'annulent jamais.
+
 ## Veto : bloquer le joueur en tête (`veto`)
 
 Partie à 3 joueurs (1.0.4, un humain contre deux bots) : le bot en tête ne bloquait pas par le prix
