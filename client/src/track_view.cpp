@@ -1075,7 +1075,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     if (acting == "apollo") rect(t, g.apollo, god_back("apollo", wood2), vivid_god_color("apollo"), 2.f);
     else rect(t, g.apollo, god_back("apollo", wood2), apollo_hover && can_bid ? sf::Color::White : sf::Color(80, 60, 42));
     {
-        const sf::FloatRect ar({g.apollo.position.x + 2.f, g.apollo.position.y + 2.f}, {g.art_w, g.apollo.size.y - 4.f});
+        const sf::FloatRect ar(g.apollo.position, {g.art_w, g.apollo.size.y});  // collé au bord : le contour de rect() est dessiné à l'extérieur
         if (const auto* tex = art("apollo")) draw_fade_art(t, *tex, ar, 1.f);
         draw_fade_band(t, {{ar.position.x, ar.position.y + ar.size.y - 38.f}, {ar.size.x, 38.f}}, 170);
         text_right(t, font, "Apollon", {ar.position.x + ar.size.x - 6.f, ar.position.y + ar.size.y - 26.f}, 14, gold, true);
@@ -1157,7 +1157,8 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         else rect(t, row, god_back(god, sf::Color(52, 38, 30)), selected ? sf::Color::White : sf::Color(80, 60, 42));
         // Portrait pleine hauteur à gauche (fondu court sur son bord droit), nom aligné à droite de cette zone ;
         // les cases commencent après, sans rien recouvrir.
-        const sf::FloatRect art_r({row.position.x + 2.f, row.position.y + 2.f}, {g.art_w, row.size.y - 4.f});
+        // collé au bord de la case : le contour de rect() est dessiné à l'extérieur, un retrait laisserait une bande vide
+        const sf::FloatRect art_r(row.position, {g.art_w, row.size.y});
         if (const auto* tex = art(god)) {
             const auto ts = tex->getSize();
             const float w = art_r.size.y * static_cast<float>(ts.x) / static_cast<float>(ts.y);
