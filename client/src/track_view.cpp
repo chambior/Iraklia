@@ -488,10 +488,39 @@ sf::Color god_back(const std::string& god, sf::Color base) {
 
 int apollo_slots(const GameView& v) { return std::max<int>(4, static_cast<int>(v.apollo_order.size())); }
 float apollo_radius(const Geo& g) { return std::min(g.cell_w, g.apollo.size.y) * 0.373f; }
+// Disposition de la case d'Apollon, de gauche à droite : la corne d'abondance, la case 1 (la seule qui
+// gagne la corne), un séparateur, les autres cases, un séparateur, puis « + pièce » (le revenu).
+struct ApolloLayout {
+    float cy = 0, r = 0;
+    float horn_x = 0, horn_size = 0;  // centre et taille de la corne
+    float first_x = 0;                // case 1
+    float sep1 = 0, sep2 = 0;         // séparateurs verticaux
+    float others_x0 = 0, others_x1 = 0;  // zone des autres cases
+    float plus_x = 0, coin_x = 0, coin_size = 0;
+};
+ApolloLayout apollo_layout(const Geo& g) {
+    ApolloLayout l;
+    l.r = apollo_radius(g);
+    l.cy = g.apollo.position.y + g.apollo.size.y / 2.f;
+    const float x0 = g.cell_x0, x1 = g.cell_x0 + g.cell_w * 11.f;
+    l.horn_size = std::min(l.r * 2.2f, g.apollo.size.y - 6.f);
+    l.horn_x = x0 + l.horn_size / 2.f;
+    l.first_x = x0 + l.horn_size + 6.f + l.r;  // à droite de la corne, sans la chevaucher
+    l.sep1 = l.first_x + l.r + 10.f;
+    l.coin_size = std::min(l.r * 1.7f, g.apollo.size.y - 8.f);
+    l.coin_x = x1 - l.coin_size / 2.f - 4.f;
+    l.plus_x = l.coin_x - l.coin_size / 2.f - 9.f;
+    l.sep2 = l.plus_x - 12.f;
+    l.others_x0 = l.sep1;
+    l.others_x1 = l.sep2;
+    return l;
+}
 sf::Vector2f apollo_center(const Geo& g, const GameView& v, int i) {
-    const float sw = g.cell_w * 11.f / static_cast<float>(std::max(apollo_slots(v), 6));
-    const float left = g.cell_x0 + (g.cell_w * 11.f - sw * static_cast<float>(apollo_slots(v))) / 2.f;  // centré dans la zone des cases
-    return {left + (static_cast<float>(i) + 0.5f) * sw, g.apollo.position.y + g.apollo.size.y / 2.f + 4.f};
+    const ApolloLayout l = apollo_layout(g);
+    if (i == 0) return {l.first_x, l.cy};
+    const int others = apollo_slots(v) - 1;  // les autres cases, réparties entre les deux séparateurs
+    const float step = (l.others_x1 - l.others_x0) / static_cast<float>(others);
+    return {l.others_x0 + (static_cast<float>(i - 1) + 0.5f) * step, l.cy};
 }
 }  // namespace
 
@@ -1023,20 +1052,30 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         } else {
             text(t, font, std::to_string(i + 1), c, 16, open_slot ? sf::Color(240, 210, 120) : sf::Color(85, 72, 58));
         }
+    }
+    {  // corne d'abondance à gauche de la case 1, séparateurs, et « + pièce » (le revenu) tout à droite
+        const ApolloLayout l = apollo_layout(g);
         const char* horn_id = prosperity_ingots() && art("icon_ingot") ? "icon_ingot" : "icon_horn";  // réglage du menu F1
-        if (i == 0 && art(horn_id)) {  // la corne d'abondance (illustration : corne ou lingots)
-            icon_fit(t, horn_id, {c.x, c.y - apollo_r - 7.f}, 20.f);
-            hover_spots().explain(t, {{c.x - 10.f, c.y - apollo_r - 17.f}, {20.f, 20.f}}, "Corne d'abondance : le premier sur Apollon la pose sur une de ses îles\n(+1 prospérité, donc +1 PO de revenu à chaque cycle).");
-        } else if (i == 0) {  // la corne d'abondance : même hexagone doré que sur le plateau
-            sf::CircleShape horn(6.f, 6);
-            horn.setOrigin({6.f, 6.f});
-            horn.setPosition({c.x, c.y - apollo_r - 6.f});
+        const char* horn_help = "Corne d'abondance : le premier sur Apollon la pose sur une de ses îles\n(+1 prospérité, donc +1 PO de revenu à chaque cycle).";
+        if (art(horn_id)) icon_fit(t, horn_id, {l.horn_x, l.cy}, l.horn_size);
+        else {  // même hexagone doré que sur le plateau
+            sf::CircleShape horn(l.horn_size * 0.3f, 6);
+            horn.setOrigin({l.horn_size * 0.3f, l.horn_size * 0.3f});
+            horn.setPosition({l.horn_x, l.cy});
             horn.setFillColor(gold);
             horn.setOutlineColor({150, 110, 30});
             horn.setOutlineThickness(1.5f);
             t.draw(horn);
-            hover_spots().explain(t, {{c.x - 8.f, c.y - apollo_r - 13.f}, {16.f, 14.f}}, "Corne d'abondance : le premier sur Apollon la pose sur une de ses îles\n(+1 prospérité, donc +1 PO de revenu à chaque cycle).");
         }
+        hover_spots().explain(t, {{l.horn_x - l.horn_size / 2.f, l.cy - l.horn_size / 2.f}, {l.horn_size, l.horn_size}}, horn_help);
+        const sf::Color line(80, 60, 42);  // le séparateur des lignes de dieux, ici à la verticale
+        const float y0 = g.apollo.position.y, h = g.apollo.size.y;
+        rect(t, {{std::round(l.sep1), y0}, {1.f, h}}, line);
+        rect(t, {{std::round(l.sep2), y0}, {1.f, h}}, line);
+        text(t, font, "+", {l.plus_x, l.cy - 1.f}, 16, {225, 210, 180});
+        coin(t, {l.coin_x, l.cy}, l.coin_size);
+        hover_spots().explain(t, {{l.plus_x - 8.f, l.cy - l.coin_size / 2.f}, {l.coin_x + l.coin_size / 2.f - l.plus_x + 8.f, l.coin_size}},
+                              "Revenu d'Apollon : 1 PO, ou 4 PO si vous n'avez qu'une île.");
     }
     // Ordre du tour : colonne de pastilles à gauche des cartes, de haut en bas.
     const auto bidder = v.bidder(), actor = v.actor();
