@@ -1,9 +1,15 @@
 # Attaquer la dernière île d'un joueur (spécification 1.0.4)
 
-Statut : décidé, à implémenter sur `dev` (cœur, protocole et client : session « iraklia client »),
-puis côté bots.
-Remplace la condition actuelle (`check_last_island`, `core/src/engine.cpp`) et le paragraphe
-« Dernière île » de `docs/rules.md` (§5 et §7).
+Statut : implémenté en 1.0.4 (`core/src/last_island.cpp`, `check_last_island` et `apply` dans
+`core/src/engine.cpp`, tests `core/tests/test_last_island.cpp`), sous la correction de règle
+`Rules::last_island_proof`. Écarts décidés par l'utilisateur à l'implémentation :
+- après la conquête, jusqu'à la fin de son tour, toute action de l'attaquant qui ouvrirait un nouveau
+  combat est refusée (prudent : un combat naval lui permettrait de faire reculer des flottes adverses,
+  ce que la preuve ne suit pas) ; ça remplace la « seconde conquête » du §7 ;
+- le client demande confirmation avant l'attaque : la partie se terminera, pas forcément en faveur de
+  l'attaquant, des achats peuvent lui être imposés, et il ne pourra plus combattre ce tour-ci.
+Pas encore fait : les raisons détaillées du §8 dans le protocole (le moteur les calcule ; le refus
+garde le message générique de `last_island`).
 
 ## 1. La règle
 
@@ -382,6 +388,7 @@ moteur qui l'applique, pas un cas par cas. Ça couvre :
   moins une pose valable. Le client n'affiche que les poses que le serveur accepte, comme il le fait
   pour les coups légaux.
 - **Une seconde conquête de dernière île dans le même tour** : même vérification, sur l'état courant.
+  Implémentation 1.0.4 : plus prudent, toute action qui ouvre un combat est refusée (voir le statut).
 
 `legal_actions` doit appliquer le même filtre, pour que les bots et le client ne proposent pas de coup
 refusé.

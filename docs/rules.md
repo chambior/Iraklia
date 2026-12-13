@@ -136,7 +136,7 @@ puis passe la main. Actions possibles : appeler des créatures, recruter, constr
     à condition que l'attaquant puisse acheter toutes les créatures restantes (plan d'achats) : il ne
     peut alors rien faire d'autre avant (`pending_clear_track`). Jusqu'à la fin de son tour, une action
     de l'attaquant qui casserait la preuve est refusée, et toute action qui ouvrirait un nouveau combat
-    aussi (prudent). Spécification : `docs/derniere-ile.md` (branche `spec-derniere-ile`).
+    aussi (prudent). Spécification : `docs/derniere-ile.md`.
 
 ### Combat
 
