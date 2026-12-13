@@ -289,6 +289,7 @@ private:
             const Creature creature = state_.creature_track[slot];
             if (creature == Creature::none || creature_cost(board_, state_, player_, slot) > gold) continue;
             effects(creature, [&](const auto& effect) { try_push(BuyCreature{player_, slot, Effect::make(effect)}); });
+            try_push(BuyCreature{player_, slot, Effect::make(NoEffect{})});  // sans effet : seulement si impossible
         }
     }
 
@@ -304,6 +305,7 @@ private:
             if (pick == Creature::chimera || ((picked >> static_cast<unsigned>(pick)) & 1U) != 0) continue;
             picked |= 1U << static_cast<unsigned>(pick);
             basic_effects(pick, [&](const auto& effect) { out(ChimeraEffect{pick, BasicEffect::make(effect)}); });
+            out(ChimeraEffect{pick, BasicEffect::make(NoEffect{})});  // carte copiée sans effet possible
         }
     }
 
@@ -354,7 +356,7 @@ private:
             case Creature::harpy:
                 for (const IslandId island : board_.island_ids) {
                     const UnitStack army = state_.troops[island];
-                    if (!army.empty() && army.owner() != player_) out(HarpyEffect{island});
+                    if (!army.empty()) out(HarpyEffect{island});  // 1.0.4 : les siennes aussi (le moteur tranche)
                 }
                 break;
             case Creature::griffin:

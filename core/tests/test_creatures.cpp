@@ -5,6 +5,7 @@
 
 #include "helpers.hpp"
 #include "iraklia/cycle.hpp"
+#include "iraklia/legal.hpp"
 #include "iraklia/queries.hpp"
 
 using namespace testing_helpers;
@@ -282,7 +283,14 @@ TEST_CASE("Zéphyr : dix pas au plus, un pas va d'une case à sa voisine avec de
     game.state.fleets[a] = UnitStack(1, 2);
     const State before = game.state;
 
-    CHECK(call_sylph(game, {}) == ErrorCode::bad_step_count);
+    {  // 0 pas : facultatif en 1.0.4 (FAQ), refusé avant
+        auto old = game;
+        old.board.rules.mandatory_effects = false;
+        CHECK(call_sylph(old, {}) == ErrorCode::bad_step_count);
+        auto now = game;
+        CHECK(call_sylph(now, {}) == ErrorCode::ok);
+        CHECK(now.state.fleets[a] == UnitStack(1, 2));
+    }
     CHECK(call_sylph(game, {{a, c, 1}}) == ErrorCode::not_adjacent);
     CHECK(call_sylph(game, {{a, b, 3}}) == ErrorCode::not_enough_units);
     CHECK(call_sylph(game, {{a, b, 0}}) == ErrorCode::not_enough_units);
@@ -465,4 +473,142 @@ TEST_CASE("requêtes sur les figurines et les mers interdites") {
     game.state.kraken = 5;
     CHECK(forbidden_seas(game.board, game.state) == (game.board.island_shore[6] | (std::uint64_t{1} << 5)));
     CHECK(polyphemus_shore(game.board, game.state) == game.board.island_shore[6]);  // le Kraken n'est pas un rivage
+}
+
+// --- effets obligatoires et achat sans effet (règles 1.0.4, docs/derniere-ile.md §6.3) ----------------
+
+namespace {
+
+Game effects_game(std::array<Creature, 3> track) {
+    auto game = start();
+    game.state.phase = Phase::actions;
+    game.state.turn_order.clear();
+    game.state.action_order.clear();
+    game.state.action_order.push_back({1, God::ares});
+    game.state.action_cursor = 0;
+    game.state.player(1).gold = 20;
+    game.state.creature_track = track;
+    game.state.creature_discard.clear();
+    game.state.figurines.clear();
+    return game;
+}
+
+IslandId first_island_of(const Game& game, PlayerId player) {
+    for (const IslandId island : game.board.island_ids) {
+        if (game.state.island_owner[island] == player) return island;
+    }
+    FAIL("le joueur n'a pas d'île");
+    return 0;
+}
+
+ErrorCode buy(Game& game, std::uint8_t slot, const Effect& effect) {
+    return game.apply(Action::make(BuyCreature{1, slot, effect}));
+}
+
+}  // namespace
+
+TEST_CASE("achat sans effet : JSON du protocole") {
+    const Board board = load_map(5);
+    const nlohmann::json data = {{"_", "BuyCreature"}, {"player", 1}, {"slot", 0}, {"effect", {{"_", "NoEffect"}}}};
+    const auto action = action_from_json(board, data);
+    REQUIRE(action.has_value());
+    CHECK(*action == Action::make(BuyCreature{1, 0, Effect::make(NoEffect{})}));
+    CHECK(action_to_json(board, *action) == data);
+    const nlohmann::json chimera = {{"_", "BuyCreature"}, {"player", 1}, {"slot", 0},
+                                    {"effect", {{"_", "ChimeraEffect"}, {"pick", "dryad"}, {"effect", {{"_", "NoEffect"}}}}}};
+    REQUIRE(action_from_json(board, chimera).has_value());
+    CHECK(action_to_json(board, action_from_json(board, chimera).value()) == chimera);
+}
+
+TEST_CASE("achat sans effet seulement si l'effet est impossible (Dryade, Pégase)") {
+    auto game = effects_game({Creature::dryad, Creature::pegasus, Creature::none});
+    for (PlayerId id = 1; id <= game.state.player_count; ++id) game.state.player(id).priests = 0;
+
+    game.state.player(2).priests = 1;
+    CHECK(buy(game, 0, Effect::make(NoEffect{})) == ErrorCode::effect_required);  // un adversaire a un Prêtre
+    {
+        auto old = game;
+        old.board.rules = kRules_1_0_3;
+        old.state.player(2).priests = 0;
+        CHECK(buy(old, 0, Effect::make(NoEffect{})) == ErrorCode::effect_mismatch);  // 1.0.3 : pas d'achat sans effet
+    }
+    game.state.player(2).priests = 0;
+    REQUIRE(buy(game, 0, Effect::make(NoEffect{})) == ErrorCode::ok);
+    CHECK(game.state.creature_track[0] == Creature::none);
+    CHECK(game.state.creature_discard.contains(Creature::dryad));
+    CHECK(game.find<CreatureEffect>() == std::nullopt);
+
+    // Pégase : le joueur a des troupes et une destination, l'effet est obligatoire
+    game.state.troops[first_island_of(game, 1)] = UnitStack(1, 2);
+    CHECK(buy(game, 1, Effect::make(NoEffect{})) == ErrorCode::effect_required);
+}
+
+TEST_CASE("Harpie sur ses propres troupes, Géant sur ses propres bâtiments (1.0.4)") {
+    auto game = effects_game({Creature::harpy, Creature::giant, Creature::none});
+    game.state.troops = {};
+    const IslandId mine = first_island_of(game, 1);
+    game.state.troops[mine] = UnitStack(1, 2);
+    {
+        auto old = game;
+        old.board.rules = kRules_1_0_3;
+        CHECK(buy(old, 0, Effect::make(HarpyEffect{mine})) == ErrorCode::no_enemy_troop);
+    }
+    CHECK(buy(game, 0, Effect::make(NoEffect{})) == ErrorCode::effect_required);  // une troupe ciblable : la sienne
+    REQUIRE(buy(game, 0, Effect::make(HarpyEffect{mine})) == ErrorCode::ok);
+    CHECK(game.state.troops[mine] == UnitStack(1, 1));
+
+    game.state.buildings = {};
+    game.state.buildings[mine][0] = Building::temple;
+    CHECK(buy(game, 1, Effect::make(NoEffect{})) == ErrorCode::effect_required);
+    REQUIRE(buy(game, 1, Effect::make(GiantEffect{mine, 0})) == ErrorCode::ok);
+    CHECK(game.state.buildings[mine][0] == Building::none);
+}
+
+TEST_CASE("Sphinx et Zéphyr facultatifs, Griffon toujours applicable (1.0.4)") {
+    auto game = effects_game({Creature::sphinx, Creature::griffin, Creature::sylph});
+    {
+        auto old = game;
+        old.board.rules = kRules_1_0_3;
+        CHECK(buy(old, 0, Effect::make(SphinxEffect{})) == ErrorCode::nothing_sold);
+    }
+    const auto gold = game.state.player(1).gold;
+    REQUIRE(buy(game, 0, Effect::make(SphinxEffect{})) == ErrorCode::ok);
+    CHECK(game.state.player(1).gold == gold - game.find<CreatureBought>()->cost);
+    CHECK(buy(game, 1, Effect::make(NoEffect{})) == ErrorCode::effect_required);
+    CHECK(buy(game, 2, Effect::make(NoEffect{})) == ErrorCode::ok);  // le Zéphyr aussi par `NoEffect`
+}
+
+TEST_CASE("Chimère : sans effet si la défausse est vide, carte impossible au choix sinon (1.0.4)") {
+    auto game = effects_game({Creature::chimera, Creature::none, Creature::none});
+    for (PlayerId id = 1; id <= game.state.player_count; ++id) game.state.player(id).priests = 0;
+    game.state.creature_draw.clear();
+    game.state.creature_draw.push_back(Creature::kraken);
+    {
+        auto empty = game;
+        REQUIRE(buy(empty, 0, Effect::make(NoEffect{})) == ErrorCode::ok);  // défausse vide
+        CHECK(empty.state.creature_draw.size() == 2);                        // remélangée avec la pioche
+        CHECK(empty.state.creature_discard.empty());
+    }
+    game.state.creature_discard.push_back(Creature::dryad);
+    game.state.creature_discard.push_back(Creature::fates);
+    CHECK(buy(game, 0, Effect::make(NoEffect{})) == ErrorCode::effect_required);  // il faut prendre une carte
+    CHECK(buy(game, 0, Effect::make(ChimeraEffect{Creature::fates, BasicEffect::make(NoEffect{})})) ==
+          ErrorCode::effect_required);  // les Parques sont toujours applicables
+    // la Dryade est impossible (personne n'a de Prêtre) : on peut la choisir même si les Parques seraient possibles
+    REQUIRE(buy(game, 0, Effect::make(ChimeraEffect{Creature::dryad, BasicEffect::make(NoEffect{})})) == ErrorCode::ok);
+}
+
+TEST_CASE("coups légaux : l'achat sans effet n'est proposé que s'il est permis") {
+    auto game = effects_game({Creature::dryad, Creature::fates, Creature::none});
+    for (PlayerId id = 1; id <= game.state.player_count; ++id) game.state.player(id).priests = 0;
+    auto list = std::make_unique<ActionList>();
+    legal_actions(game.board, game.state, *list);
+    std::array<int, 3> nothing{};
+    for (const Action& action : *list) {
+        if (action.is<BuyCreature>() && action.get<BuyCreature>().effect.is<NoEffect>()) {
+            ++nothing[action.get<BuyCreature>().slot];
+        }
+    }
+    CHECK(nothing[0] == 1);  // Dryade sans cible
+    CHECK(nothing[1] == 0);  // Parques toujours applicables
 }

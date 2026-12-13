@@ -123,6 +123,7 @@ std::expected<E, std::string> effect_from_json(const Board& board, PlayerId buye
     const auto optional_island = [&](const char* key) {
         return data.contains(key) && !data.at(key).is_null() ? data.at(key).get<IslandId>() : IslandId{0};
     };
+    if (name == "NoEffect") return E::make(NoEffect{});
     if (name == "FatesEffect") return E::make(FatesEffect{});
     if (name == "SirenEffect") {
         const bool takes = data.contains("take_from") && !data.at("take_from").is_null();
@@ -562,6 +563,7 @@ json fleet_move_json(const Board& board, PlayerId player, SeaIndex origin, std::
 template <class E>
 json effect_to_json(const Board& board, PlayerId buyer, const E& effect) {
     switch (effect.kind()) {
+        case EffectKind::nothing: return {{"_", "NoEffect"}};
         case EffectKind::fates: return {{"_", "FatesEffect"}};
         case EffectKind::siren: {
             const auto e = effect.template get<SirenEffect>();
@@ -1081,7 +1083,8 @@ json rules_to_json(const Rules& rules) {
             {"figurines_until_first_turn", rules.figurines_until_first_turn},
             {"polyphemus_blocks_passage", rules.polyphemus_blocks_passage},
             {"temple_once_per_cycle", rules.temple_once_per_cycle},
-            {"last_island_proof", rules.last_island_proof}};
+            {"last_island_proof", rules.last_island_proof},
+            {"mandatory_effects", rules.mandatory_effects}};
 }
 
 std::expected<Rules, std::string> rules_from_json(const json& data) {
@@ -1108,6 +1111,7 @@ std::expected<Rules, std::string> rules_from_json(const json& data) {
                      : key == "polyphemus_blocks_passage"  ? &rules.polyphemus_blocks_passage
                      : key == "temple_once_per_cycle"      ? &rules.temple_once_per_cycle
                      : key == "last_island_proof"          ? &rules.last_island_proof
+                     : key == "mandatory_effects"          ? &rules.mandatory_effects
                                                            : nullptr;
         if (number != nullptr) {
             if (!value.is_number_integer() || value.get<long long>() < 0 || value.get<long long>() > 255) {

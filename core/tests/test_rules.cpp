@@ -137,14 +137,20 @@ TEST_CASE("variante du Zéphyr en un seul déplacement : jusqu'à 10 cases, chem
     auto list = std::make_unique<ActionList>();  // grande : pas sur la pile
     legal_actions(line.board, line.state, *list);
     std::size_t jumps = 0;
+    std::size_t nothing = 0;
     for (const Action& action : *list) {
         if (!action.is<BuyCreature>()) continue;
         const auto& effect = action.get<BuyCreature>().effect;
+        if (effect.is<NoEffect>()) {  // le Zéphyr est facultatif (1.0.4)
+            ++nothing;
+            continue;
+        }
         REQUIRE(effect.is<SylphEffect>());
         CHECK(effect.get<SylphEffect>().moves.size() == 1);
         ++jumps;
     }
     CHECK(jumps == 10 * 3);  // cases 1 à 10, avec 1, 2 ou 3 navires
+    CHECK(nothing == 1);
 }
 
 TEST_CASE("le rivage d'un Polyphème ne se traverse pas (anciennes règles : sans s'y arrêter)") {

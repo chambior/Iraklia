@@ -49,7 +49,12 @@ Actions acceptées : `PlaceBid`, `EndTurn`, `RecruitFleets`, `RecruitTroops`, `R
 `Stand`, `BuyCreature` (avec un des paramètres d'effet : `SirenEffect`, `PegasusEffect`,
 `GiantEffect`, `CyclopsEffect`, `SphinxEffect`, `HarpyEffect`, `GriffinEffect`, `FatesEffect`,
 `SatyrEffect`, `DryadEffect`, `SylphEffect`, `ChimeraEffect`, `FigurineEffect`, `PolyphemusEffect`,
-`KrakenEffect`), `ReplaceCreature`, `FoundMetropolis`. Le champ `player` d'une action **doit être votre propre
+`KrakenEffect`, ou `NoEffect`), `ReplaceCreature`, `FoundMetropolis`. **Achat sans effet** (règles
+1.0.4, `mandatory_effects`) : `{"_": "NoEffect"}` vaut pour n'importe quelle carte, mais seulement si
+son effet est impossible ou facultatif (Sphinx, Zéphyr) ; sinon l'achat est refusé
+(`effect_required` : un effet possible est obligatoire). Dans une Chimère,
+`{"_": "ChimeraEffect", "pick": carte, "effect": {"_": "NoEffect"}}` copie une carte dont l'effet est
+impossible ; un `NoEffect` seul pour la Chimère n'est accepté que si la défausse est vide. Le champ `player` d'une action **doit être votre propre
 numéro** de joueur, sinon `error`. Les définitions sont dans `core/include/iraklia/action.hpp` (lecture et écriture JSON : `core/src/json_io.cpp`)
 et la règle dans `docs/rules.md`.
 

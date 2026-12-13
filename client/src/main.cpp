@@ -716,9 +716,17 @@ int main(int argc, char** argv) {
                 n = n >= tr->second.second ? 0 : n + 1;
             } else say("Sphinx : cliquez une de vos flottes ou armées pour la revendre (ou saisissez les nombres).");
         } else if (id == "harpy") {
+            // Une de vos troupes seulement s'il n'y a aucune troupe adverse ciblable (hors île de Chiron).
+            const auto protected_island = [&](int i) {
+                for (const auto& f : view->figurines) if (f.creature == "chiron" && f.island == i) return true;
+                return false;
+            };
+            bool enemy = false;
+            for (const auto& [i, stack] : view->troops) enemy = enemy || (stack.first != seat && stack.second > 0 && !protected_island(i));
             const auto tr = view->troops.find(isl);
-            if (isl && tr != view->troops.end() && tr->second.first != seat) buy(act::harpy_effect(isl));
-            else say("Harpie : cliquez une île où un adversaire a des troupes.");
+            if (isl && tr != view->troops.end() && tr->second.second > 0 && (tr->second.first != seat || !enemy)) buy(act::harpy_effect(isl));
+            else say(enemy ? "Harpie : cliquez une île où un adversaire a des troupes."
+                           : "Harpie : aucune troupe adverse, cliquez une de vos îles (l'effet est obligatoire).");
         } else if (id == "giant") {
             if (isl) { pending.island_a = isl; pending.step = 1; } else say("Géant : cliquez une île.");
         } else if (id == "minotaur" || id == "medusa" || id == "chiron") {
@@ -815,7 +823,10 @@ int main(int argc, char** argv) {
     auto clear_selection = [&] { sel_hex.reset(); sel_island = 0; fleet_origin.reset(); troop_origin.reset(); };
 
     // Galerie en surimpression : la défausse (clic sur sa pile), ou le choix de la Chimère.
-    auto chimera_picking = [&] { return view && pending.active && pending.id == "chimera" && pending.chimera_pick.empty(); };
+    // Défausse vide : pas de galerie, le panneau d'appel propose l'achat sans effet.
+    auto chimera_picking = [&] {
+        return view && pending.active && pending.id == "chimera" && pending.chimera_pick.empty() && !view->creature_discard.empty();
+    };
     auto gallery_open = [&] { return view && (show_discard || chimera_picking()); };
     auto gallery_cards = [&] {
         std::vector<iraklia::GalleryCard> cards;
@@ -1707,7 +1718,7 @@ int main(int argc, char** argv) {
                         else buy(act::satyr_effect(pl));
                     });
                 } else ImGui::TextUnformatted("Ce philosophe devient une Métropole : cliquez l'île où la bâtir.");
-            } else if (id == "harpy") ImGui::TextUnformatted("Cliquez une île où un adversaire a des troupes.");
+            } else if (id == "harpy") ImGui::TextUnformatted("Cliquez une île où un adversaire a des troupes (une des vôtres s'il n'y en a aucune).");
             else if (id == "giant") {
                 if (pending.step == 0) ImGui::TextUnformatted("Cliquez l'île du bâtiment à détruire.");
                 else {
@@ -1877,6 +1888,14 @@ int main(int argc, char** argv) {
                 }
                 if (!pending.zep_hops.empty() && ImGui::Button("Appeler le Zéphyr")) buy(act::sylph_effect(pending.zep_hops));
             }
+            if (id == "chimera" && view->creature_discard.empty())
+                ImGui::TextUnformatted("La défausse est vide : la Chimère n'a rien à copier.");
+            ImGui::Separator();
+            // Règle officielle (FAQ) : un effet possible est obligatoire ; sans cible, on achète la carte sans effet.
+            if (ImGui::Button("Acheter sans effet")) buy(act::no_effect());
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Seulement si l'effet est impossible (aucune cible), ou pour le Sphinx et le Zéphyr :\n"
+                                  "un effet possible est obligatoire, même contre vous.");
             if (ImGui::Button("Annuler")) pending = {};
             ImGui::End();
         }

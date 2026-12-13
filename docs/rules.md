@@ -191,6 +191,15 @@ carte et **appliquer l'effet immédiatement** ; elle va ensuite à la défausse 
 main). Le gagnant d'un dieu peut en appeler plusieurs ; les derniers joueurs du cycle risquent de
 n'en plus trouver. Apollon ne permet pas d'en appeler.
 
+**Effet obligatoire** (FAQ relue par l'auteur, règles 1.0.4, `mandatory_effects`) : on peut acheter une
+créature dont l'effet est impossible, elle ne fait alors rien (`NoEffect`) ; mais si l'effet est
+possible, il est **obligatoire**, même contre soi. Seuls le Sphinx et le Zéphyr sont facultatifs (0
+unité revendue, 0 pas), ainsi que le déplacement payant du Kraken. La Harpie peut retirer une de ses
+propres troupes, le Géant détruire un de ses propres bâtiments. La Chimère doit prendre une carte de la
+défausse si elle n'est pas vide, mais peut choisir une carte dont l'effet est impossible. Détail carte
+par carte : `docs/derniere-ile.md` §6.3. Avant la 1.0.4 : achat refusé sans cible, Sphinx et Zéphyr à au
+moins un pion ou un pas, Harpie sur une troupe adverse seulement.
+
 ### Effets instantanés
 
 | Créature | Effet |
@@ -311,7 +320,8 @@ règles de ces versions ; champ inconnu ou valeur hors bornes : refusé).
 
 Corrections de règle, pas des variantes : `figurines_until_first_turn` (figurines à 2 joueurs, §6) et
 `temple_once_per_cycle` (réduction de Temple par cycle et non plus par tour d'action, 1.0.4) et
-`last_island_proof` (dernière île : Métropole due pour les 4 types comptée, 1.0.4), réglées
+`last_island_proof` (dernière île : Métropole due pour les 4 types comptée, 1.0.4) et
+`mandatory_effects` (effets de créature obligatoires, achat sans effet, §6 ; 1.0.4), réglées
 seulement par la version des règles pour rejouer les anciennes parties.
 
 Restent tranchés sans variante, faute de texte qui les remette en cause (§7) : le minimum de 1 PO par
