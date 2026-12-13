@@ -183,6 +183,9 @@ protected:
             if (bid.god == God::apollo) continue;
             const Bid& holder = state.bids[static_cast<std::size_t>(bid.god)];
             if (holder.player == 0 || holder.player == me || bid.amount != holder.amount + 1U) continue;
+            // Hors leader, seul un joueur à une Métropole de la victoire peut gagner avec son tour.
+            const unsigned target = state.player_count == 2 ? 3U : 2U;
+            if (holder.player != leader && metropolis_count(board, state, holder.player) + 1U < target) continue;
             double let_value = 0.0;
             const double gap = veto_gap(board, state, me, holder.player, bid.god, holder.amount, rng, let_value);
             if (holder.player != leader && let_value > -kWinScore / 4.0) continue;
@@ -210,11 +213,18 @@ protected:
 
         // Bloqué : nous avons tout dépensé, et il joue le dieu qui nous fait le plus mal parmi les autres
         // (sans payer : on le suppose au mieux pour lui), ou Apollon (pas d'action).
+        // Le tour avec ce dieu d'abord : si même « bloqué sans qu'il joue » ne vaut pas mieux, inutile de
+        // simuler ses autres dieux (le cas bloqué ne peut que baisser).
         const std::uint64_t seed = rng.next();
+        State let = base;  // il joue son tour avec ce dieu
+        play_turn(board, let, holder, seed);
+        let_value = judge(board, let, me);
+
         State idle = base;
         idle.player(me).gold = 0;
         double block_value = judge(board, idle, me);
         for (const God other : state.gods_visible) {
+            if (block_value <= let_value) break;
             if (other == god || other == God::apollo) continue;
             State blocked = idle;
             blocked.player(holder).gold = state.player(holder).gold;
@@ -222,10 +232,6 @@ protected:
             play_turn(board, blocked, holder, seed);
             block_value = std::min(block_value, judge(board, blocked, me));
         }
-
-        State let = base;  // il joue son tour avec ce dieu
-        play_turn(board, let, holder, seed);
-        let_value = judge(board, let, me);
         return block_value - let_value;
     }
     /// Joue le tour de `who` dans `state` (sans le terminer) : ici l'heuristique à un coup, dés fixés par
