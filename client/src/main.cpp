@@ -575,7 +575,8 @@ int main(int argc, char** argv) {
     bool panel_open = !hide_panels, log_open = !hide_panels;  // panneau de gauche et journal repliables ensemble (F1)
     auto panel_w = [&] { return panel_open ? kPanelW : 0.f; };
     auto log_h = [&] { return log_open ? kLogH : 0.f; };
-    auto track_w = [&] { return std::clamp(static_cast<float>(window.getSize().x) * 0.30f, kTrackMin, 680.f); };
+    // +16 px depuis que les cartes des créatures ont grandi : la pioche s'élargit pour garder le format du dos de carte
+    auto track_w = [&] { return std::clamp(static_cast<float>(window.getSize().x) * 0.30f + 16.f, kTrackMin, 696.f); };
     auto refit = [&] {
         if (!board) return;
         const auto size = sf::Vector2f(window.getSize());
@@ -1167,7 +1168,8 @@ int main(int argc, char** argv) {
             } else if (const auto* l = std::get_if<proto::Lobby>(&*e.msg)) {
                 seats = l->seats; started = l->started;
                 if (!l->online.empty()) {
-                    for (std::size_t i = 0; i < l->online.size() && i < online.size(); ++i)
+                    const bool game_over = view && view->phase == "finished";
+                    for (std::size_t i = 0; i < l->online.size() && i < online.size() && !game_over; ++i)
                         if (online[i] && !l->online[i] && static_cast<int>(i) + 1 != seat)
                             toasts.push(iraklia::Toast::Kind::announce, Pseudo(static_cast<int>(i) + 1) + " est déconnecté.");
                         else if (!online[i] && l->online[i] && static_cast<int>(i) + 1 != seat)
@@ -3253,8 +3255,9 @@ int main(int argc, char** argv) {
                 dl->AddLine({c.x - r * 0.62f, c.y + r * 0.62f}, {c.x + r * 0.62f, c.y - r * 0.62f}, red, w * 1.3f);  // barré
             };
             auto* bg = ImGui::GetBackgroundDrawList();  // sous les fenêtres ImGui, sur la piste et le plateau
+            const bool game_over = view && view->phase == "finished";  // partie finie : partir n'a plus d'importance
             for (const auto& m : iraklia::hover_spots().marks())
-                if (offline(m.player)) {
+                if (offline(m.player) && !game_over) {
                     const float r = std::max(6.f, m.radius * 0.5f);
                     offline_logo(bg, {m.center.x + m.radius * 0.7f, m.center.y - m.radius * 0.7f}, r, 1.f);
                 }

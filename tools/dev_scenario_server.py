@@ -12,6 +12,8 @@ Scénarios :
 - victoire (1.0.5) : à un coup de la victoire. Vous jouez Athéna en premier avec une Métropole déjà
   construite et 3 Philosophes : recruter le 4e (gratuit) fonde la seconde Métropole, la partie se
   gagne à la fin du cycle (écran de victoire).
+- defaite (1.0.5) : un robot (joueur 1) a déjà deux Métropoles ; il gagne à la fin du cycle (écran de
+  victoire d'un autre joueur, avec son pseudo). Vous jouez le premier dieu.
 - surenchere (1.0.5, à 3 joueurs) : offrandes du 1er cycle, vous misez en premier, deux dieux visibles.
   Misez 1 sur le premier dieu de la piste : le premier robot prend l'autre dieu, le second, sans dieu
   libre, vous déloge (toast « délogé par… », assombrissement sur le dieu perdu).
@@ -169,7 +171,36 @@ def victoire(snap: dict[str, Any]) -> None:
     )
 
 
+def defaite(snap: dict[str, Any]) -> None:
+    """Le joueur 1 (un robot) a deux Métropoles : la partie se termine à la fin du cycle, à son profit."""
+    count = len(snap["players"])
+    me = count
+    buildings = dict((island, slots) for island, slots in snap["buildings"])
+    theirs = [island for island, owner in snap["island_owner"] if owner == 1][:2]
+    for island in theirs:
+        buildings[island] = ["metropolis"] + [None] * (len(buildings[island]) - 1)
+    snap["buildings"] = [[island, slots] for island, slots in buildings.items()]
+    gods = snap["gods_visible"]
+    others = [p for p in range(1, count + 1) if p != me]
+    order: list[tuple[int, str]] = [(me, gods[0])]
+    for player, god in zip(others, gods[1:], strict=False):
+        order.append((player, god))
+    for player in others[len(gods) - 1 :]:
+        order.append((player, "apollo"))
+    snap.update(
+        phase="actions",
+        players=[[10, 0, 0] for _ in range(count)],
+        action_order=[list(entry) for entry in order],
+        action_cursor=0,
+        bids=sorted([god, player, 1] for player, god in order if god != "apollo"),
+        apollo_order=[p for p, g in order if g == "apollo"],
+        turn=[0, 0],
+        displaced=None,
+    )
+
+
 SCENARIOS = {
+    "defaite": defaite,
     "poseidon": poseidon,
     "riche": riche,
     "annulation": annulation,

@@ -34,6 +34,7 @@ struct Geo {
     float portrait_x = 0;                    // bord droit du portrait du dieu
     float art_w = 0;                         // largeur de la zone du portrait
     float reserve_y = 0;                     // haut de la zone de réserve
+    float pile_w = 84.f;                     // largeur de la pioche et de la défausse
 };
 
 Geo geometry(sf::FloatRect a) {
@@ -42,10 +43,8 @@ Geo geometry(sf::FloatRect a) {
     g.reserve_y = a.position.y + a.size.y - 60.f;
     g.cards_y = a.position.y + 8.f;
     g.card_h = 132.f;
-    g.piles_x = a.position.x + a.size.x - pad - 84.f;
     g.order_x = a.position.x + pad + 12.f;
     g.cards_x = a.position.x + pad + 32.f;
-    g.card_w = (g.piles_x - 8.f - g.cards_x - 12.f) / 3.f;
     g.order_y = g.cards_y;
     g.rows_y = g.cards_y + g.card_h + 10.f;  // les créatures, puis l'ordre du tour, puis les dieux
     // Apollon : une ligne plus basse que les dieux (pas d'aides dessous), sous les quatre autres.
@@ -57,6 +56,12 @@ Geo geometry(sf::FloatRect a) {
     g.card_h += given;
     g.rows_y += given;
     g.row_h *= 1.f - kGiveToCards;
+    // Pioche et défausse : la carte du dessus garde le format du dos de carte couché (512 × 360), quelle
+    // que soit la hauteur des cartes ; les créatures prennent le reste de la largeur.
+    const float pile_h = (g.card_h - 8.f) / 2.f;
+    g.pile_w = (pile_h - 7.5f) * 512.f / 360.f + 7.5f;  // 7,5 : décalage des cartes empilées (pile)
+    g.piles_x = a.position.x + a.size.x - pad - g.pile_w;
+    g.card_w = (g.piles_x - 8.f - g.cards_x - 12.f) / 3.f;
     g.apollo = {{a.position.x + 8.f, g.rows_y + 4.f * g.row_h + 2.f}, {a.size.x - 16.f, g.row_h * kApolloShare - 4.f}};
     // zone du portrait, à gauche : le dieu entier (portraits en 3:4 sur la hauteur de la ligne), sans manger les cases
     g.art_w = std::clamp((g.row_h - 4.f) * 0.75f, 0.16f * (a.size.x - 2 * pad), 0.26f * (a.size.x - 2 * pad));
@@ -83,8 +88,8 @@ namespace {
 sf::FloatRect card_rect(const Geo& g, sf::FloatRect /*a*/, int slot) {
     return {{g.cards_x + static_cast<float>(slot) * (g.card_w + 6.f), g.cards_y}, {g.card_w, g.card_h}};
 }
-sf::FloatRect draw_pile_rect(const Geo& g) { return {{g.piles_x, g.cards_y}, {84.f, (g.card_h - 8.f) / 2.f}}; }
-sf::FloatRect discard_pile_rect(const Geo& g) { return {{g.piles_x, g.cards_y + (g.card_h + 8.f) / 2.f}, {84.f, (g.card_h - 8.f) / 2.f}}; }
+sf::FloatRect draw_pile_rect(const Geo& g) { return {{g.piles_x, g.cards_y}, {g.pile_w, (g.card_h - 8.f) / 2.f}}; }
+sf::FloatRect discard_pile_rect(const Geo& g) { return {{g.piles_x, g.cards_y + (g.card_h + 8.f) / 2.f}, {g.pile_w, (g.card_h - 8.f) / 2.f}}; }
 
 sf::Color god_color(const std::string& god) {
     if (god == "zeus") return {150, 100, 215};
@@ -488,40 +493,70 @@ sf::Color god_back(const std::string& god, sf::Color base) {
 
 int apollo_slots(const GameView& v) { return std::max<int>(4, static_cast<int>(v.apollo_order.size())); }
 float apollo_radius(const Geo& g) { return std::min(g.cell_w, g.apollo.size.y) * 0.373f; }
-// Disposition de la case d'Apollon, de gauche à droite : la corne d'abondance, la case 1 (la seule qui
-// gagne la corne), un séparateur, les autres cases, un séparateur, puis « + pièce » (le revenu).
+// Disposition de la case d'Apollon (schéma de l'utilisateur, 13/12/2026) : un groupe centré dans la zone
+// des cases — la corne d'abondance, la case 1 (la seule qui gagne la corne), un séparateur, les autres
+// cases au pas des cases des autres dieux, un séparateur, puis « + » et le revenu (1 pièce, ou 4 pour un
+// joueur qui n'a qu'une île). La place des 4 pièces est toujours réservée : le groupe ne bouge pas.
 struct ApolloLayout {
-    float cy = 0, r = 0;
+    float cy = 0, r = 0, pitch = 0;
     float horn_x = 0, horn_size = 0;  // centre et taille de la corne
     float first_x = 0;                // case 1
     float sep1 = 0, sep2 = 0;         // séparateurs verticaux
-    float others_x0 = 0, others_x1 = 0;  // zone des autres cases
-    float plus_x = 0, coin_x = 0, coin_size = 0;
+    float others_x0 = 0;              // centre de la case 2
+    float plus_x = 0, coin_x0 = 0, coin_size = 0;  // « + », centre de la première pièce
 };
+constexpr float kApolloCoinStep = 0.55f;  // pièces en rangée, chacune à demi sur la précédente
 ApolloLayout apollo_layout(const Geo& g) {
     ApolloLayout l;
     l.r = apollo_radius(g);
+    l.pitch = g.cell_w;
     l.cy = g.apollo.position.y + g.apollo.size.y / 2.f;
-    const float x0 = g.cell_x0, x1 = g.cell_x0 + g.cell_w * 11.f;
-    l.horn_size = std::min(l.r * 2.2f, g.apollo.size.y - 6.f);
-    l.horn_x = x0 + l.horn_size / 2.f;
-    l.first_x = x0 + l.horn_size + 6.f + l.r;  // à droite de la corne, sans la chevaucher
-    l.sep1 = l.first_x + l.r + 10.f;
+    l.horn_size = std::min(l.pitch * 0.9f, g.apollo.size.y - 6.f);
     l.coin_size = std::min(l.r * 1.7f, g.apollo.size.y - 8.f);
-    l.coin_x = x1 - l.coin_size / 2.f - 4.f;
-    l.plus_x = l.coin_x - l.coin_size / 2.f - 9.f;
-    l.others_x0 = l.sep1 + 6.f;  // les autres cases, serrées comme les cases des autres dieux
-    l.others_x1 = l.others_x0 + g.cell_w * 3.f;
-    l.sep2 = l.others_x1 + 6.f;
+    // largeurs du groupe, de gauche à droite (en partant du bord gauche de la corne)
+    const float horn_to_first = l.pitch * 0.95f, first_to_sep = l.pitch * 0.85f, sep_to_slot = l.pitch * 0.9f;
+    const float slots = l.pitch * 2.f, slot_to_sep = l.pitch * 0.9f, sep_to_plus = l.pitch * 0.6f, plus_to_coin = l.pitch * 0.55f;
+    const float coins = l.coin_size * (1.f + kApolloCoinStep * 3.f);  // toujours la place de 4 pièces
+    const float width = l.horn_size / 2.f + horn_to_first + first_to_sep + sep_to_slot + slots + slot_to_sep + sep_to_plus +
+                        plus_to_coin + coins - l.coin_size / 2.f;
+    const float zone0 = g.cell_x0, zone1 = g.cell_x0 + g.cell_w * 11.f;
+    const float x = zone0 + std::max(0.f, (zone1 - zone0 - width) / 2.f);
+    l.horn_x = x + l.horn_size / 2.f;
+    l.first_x = l.horn_x + horn_to_first;
+    l.sep1 = l.first_x + first_to_sep;
+    l.others_x0 = l.sep1 + sep_to_slot;
+    l.sep2 = l.others_x0 + slots + slot_to_sep;
+    l.plus_x = l.sep2 + sep_to_plus;
+    l.coin_x0 = l.plus_x + plus_to_coin;
     return l;
 }
 sf::Vector2f apollo_center(const Geo& g, const GameView& v, int i) {
     const ApolloLayout l = apollo_layout(g);
     if (i == 0) return {l.first_x, l.cy};
-    // pas d'une case de dieu ; au-delà de 3 joueurs de plus (5 joueurs), les cases se resserrent
+    // au pas des cases des autres dieux ; au-delà de 3 cases de plus (5 joueurs), elles se resserrent
     const int others = apollo_slots(v) - 1;
-    const float step = g.cell_w * std::min(1.f, 3.f / static_cast<float>(others));
-    return {l.others_x0 + (static_cast<float>(i - 1) + 0.5f) * step, l.cy};
+    const float step = l.pitch * std::min(1.f, 3.f / static_cast<float>(others));
+    return {l.others_x0 + static_cast<float>(i - 1) * step, l.cy};
+}
+// Séparateur fin et doré, plus clair au centre, qui s'estompe vers le haut et le bas.
+void apollo_separator(sf::RenderTarget& t, float x, float y0, float h) {
+    const auto column = [&](float cx, sf::Color c) {
+        const float top = y0 + h * 0.1f, mid = y0 + h * 0.5f, bottom = y0 + h * 0.9f;
+        sf::Color clear = c;
+        clear.a = 0;
+        sf::VertexArray va(sf::PrimitiveType::TriangleStrip, 6);
+        va[0] = sf::Vertex{{cx, top}, clear};
+        va[1] = sf::Vertex{{cx + 1.f, top}, clear};
+        va[2] = sf::Vertex{{cx, mid}, c};
+        va[3] = sf::Vertex{{cx + 1.f, mid}, c};
+        va[4] = sf::Vertex{{cx, bottom}, clear};
+        va[5] = sf::Vertex{{cx + 1.f, bottom}, clear};
+        t.draw(va);
+    };
+    const float cx = std::round(x);
+    column(cx - 1.f, {205, 165, 90, 90});
+    column(cx, {225, 185, 105, 170});
+    column(cx + 1.f, {205, 165, 90, 90});
 }
 }  // namespace
 
@@ -1054,7 +1089,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             text(t, font, std::to_string(i + 1), c, 16, open_slot ? sf::Color(240, 210, 120) : sf::Color(85, 72, 58));
         }
     }
-    {  // corne d'abondance à gauche de la case 1, séparateurs, et « + pièce » (le revenu) tout à droite
+    {  // corne d'abondance à gauche de la case 1, séparateurs, et « + » le revenu (1 pièce, 4 pour une seule île)
         const ApolloLayout l = apollo_layout(g);
         const char* horn_id = prosperity_ingots() && art("icon_ingot") ? "icon_ingot" : "icon_horn";  // réglage du menu F1
         const char* horn_help = "Corne d'abondance : le premier sur Apollon la pose sur une de ses îles\n(+1 prospérité, donc +1 PO de revenu à chaque cycle).";
@@ -1069,14 +1104,17 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             t.draw(horn);
         }
         hover_spots().explain(t, {{l.horn_x - l.horn_size / 2.f, l.cy - l.horn_size / 2.f}, {l.horn_size, l.horn_size}}, horn_help);
-        // Séparateurs : le même que entre deux lignes de dieux (une bande du fond de la piste, bordée d'un
-        // trait brun de chaque côté), ici à la verticale, sur toute la hauteur de la case.
-        const float y0 = g.apollo.position.y, h = g.apollo.size.y;
-        for (const float sx : {l.sep1, l.sep2})
-            rect(t, {{std::round(sx) - 1.f, y0}, {3.f, h}}, wood, sf::Color(80, 60, 42));
+        apollo_separator(t, l.sep1, g.apollo.position.y, g.apollo.size.y);
+        apollo_separator(t, l.sep2, g.apollo.position.y, g.apollo.size.y);
+        // revenu : 4 PO si le joueur n'a qu'une île, sinon 1 PO
+        const int my_islands = static_cast<int>(std::count_if(v.island_owner.begin(), v.island_owner.end(),
+                                                               [&](const auto& io) { return io.second == seat; }));
+        const int income = my_islands == 1 ? 4 : 1;
         text(t, font, "+", {l.plus_x, l.cy - 1.f}, 16, {225, 210, 180});
-        coin(t, {l.coin_x, l.cy}, l.coin_size);
-        hover_spots().explain(t, {{l.plus_x - 8.f, l.cy - l.coin_size / 2.f}, {l.coin_x + l.coin_size / 2.f - l.plus_x + 8.f, l.coin_size}},
+        for (int k = 0; k < income; ++k)
+            coin(t, {l.coin_x0 + static_cast<float>(k) * l.coin_size * kApolloCoinStep, l.cy}, l.coin_size);
+        const float coins_w = l.coin_size * (1.f + kApolloCoinStep * static_cast<float>(income - 1));
+        hover_spots().explain(t, {{l.plus_x - 8.f, l.cy - l.coin_size / 2.f}, {l.coin_x0 - l.plus_x + 8.f + coins_w, l.coin_size}},
                               "Revenu d'Apollon : 1 PO, ou 4 PO si vous n'avez qu'une île.");
     }
     // Ordre du tour : colonne de pastilles à gauche des cartes, de haut en bas.
