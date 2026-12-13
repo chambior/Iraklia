@@ -223,8 +223,13 @@ TEST_CASE("dernière île : retraites navales sous les attaques de Poséidon (§
     CHECK_FALSE(two.allowed());
 
     auto many = setup(6, {{1, God::athena}, {3, God::poseidon}, {2, God::ares}});
-    many.state.fleets[10] = UnitStack(3, 3);  // p a 4 flottes : P = min(8, 8) = 8, D = 7
+    many.state.fleets[10] = UnitStack(3, 3);  // p a 4 flottes : P = 4 + 4, D = 7
     CHECK_FALSE(many.allowed());
+
+    // pas de plafond à 8 flottes : des pertes en cours de tour libèrent des places pour les 4 recrues
+    auto six = setup(10, {{1, God::athena}, {3, God::poseidon}, {2, God::ares}});
+    six.state.fleets[7] = UnitStack(3, 5);  // p a 6 flottes : 6 + 4 − 1 = 9 pas ; l'île 10 borde la case 9
+    CHECK_FALSE(six.allowed());
 
     auto out = setup(5, {{1, God::athena}, {3, God::poseidon}, {2, God::ares}});
     out.state.island_owner[3] = 0;  // p éliminé, mais il garde sa flotte
@@ -354,4 +359,30 @@ TEST_CASE("dernière île : après la conquête, une action qui rouvre la partie
     CHECK(apply(p.board, rich, Action::make(EndTurn{1, 0}), rng, log) == ErrorCode::clear_track_pending);
 
     REQUIRE(apply(p.board, state, Action::make(EndTurn{1, 0}), rng, log) == ErrorCode::ok);
+}
+
+TEST_CASE("dernière île : l'obligation tombe dès que la preuve tient avec ce qui reste sur la piste") {
+    // C (3) sur Poséidon a des troupes ; la Chimère pourrait copier Pégase dans la défausse. Une fois la
+    // Chimère achetée, la Dryade qui reste ne menace rien : A peut finir son tour sans l'acheter.
+    Position p(3, kFive, {{1, God::ares}, {3, God::poseidon}, {2, God::apollo}});
+    p.own(1, 1, true);
+    p.own(3, 1, true);
+    p.own(2, 2);
+    p.own(5, 3);
+    for (const SeaIndex cell : std::array<SeaIndex, 3>{0, 1, 2}) p.state.fleets[cell] = UnitStack(1, 1);
+    p.state.troops[1] = UnitStack(1, 3);
+    p.state.troops[5] = UnitStack(3, 1);
+    p.state.player(1).gold = 6;  // déplacement 1, Chimère 2, Dryade 3 : le plan existe
+    p.track({Creature::chimera, Creature::dryad});
+    p.state.creature_discard.push_back(Creature::pegasus);
+    Pcg32Rng rng(1);
+    EventLog log;
+    State state = p.state;
+    REQUIRE(apply(p.board, state, Action::make(MoveTroops{1, 1, 2, 2}), rng, log) == ErrorCode::ok);
+    REQUIRE(state.pending_clear_track == 1);
+    const auto copy = ChimeraEffect{Creature::pegasus, BasicEffect::make(PegasusEffect{1, 3, 1})};
+    REQUIRE(apply(p.board, state, Action::make(BuyCreature{1, 0, Effect::make(copy)}), rng, log) == ErrorCode::ok);
+    CHECK(state.creature_track[1] == Creature::dryad);
+    CHECK(state.pending_clear_track == 0);
+    CHECK(apply(p.board, state, Action::make(EndTurn{1, 0}), rng, log) == ErrorCode::ok);
 }

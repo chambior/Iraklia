@@ -223,12 +223,13 @@ navire. D'où le nombre maximal de retraites, toutes piles de X confondues :
 
     D = (P − 1) + (F − 1)
 
-- P = min(n + 4, 8) : les n flottes de p en jeu dans l'état après conquête, plus les 4 qu'il peut
-  recruter (8 en jeu au plus) ;
+- P = n + 4 : les n flottes de p en jeu dans l'état après conquête, plus les 4 qu'il peut recruter dans
+  son tour. Pas de plafond à 8 : la limite vaut pour les flottes en jeu à un moment donné, et des pertes
+  en cours de tour libèrent des places pour les recrues (relevé par la relecture de la 1.0.4) ;
 - F = le total des flottes de X dans l'état après conquête. Une retraite sur une case où X a déjà des
   flottes fusionne les piles, sans changer F.
 
-Avec un navire seul face à p (F = 1), D = n + 3 si n + 4 ≤ 8. S'il y a plusieurs tours de Poséidon
+Avec un navire seul face à p (F = 1), D = n + 3. S'il y a plusieurs tours de Poséidon
 avant X (impossible à 3 joueurs et plus, chaque dieu ne sort qu'une fois), on additionne leurs budgets.
 
 **Version 1.** Les piles se partagent le budget D comme la coalition le veut (une seule peut tout
@@ -479,7 +480,7 @@ Catch2, dans `core/tests` :
 13. **Retraites navales** (§5.3.1). À 3 joueurs, A a 2 Métropoles après la conquête ; R = [p Poséidon,
     X Arès] ; piste sans créature de mouvement ; X a un navire à k pas d'une case qui relierait son
     île à une Métropole de A ; p a n flottes.
-    - k ≤ n + 3 : **refus**. k = n + 4 : **permis**. Avec n + 4 > 8, P plafonne à 8.
+    - k ≤ n + 3 : **refus**. k = n + 4 : **permis**. Pas de plafond : p à 6 flottes donne 9 pas.
     - X a deux navires sur la même case : le budget passe à n + 4 (F − 1 = 1).
     - R = [X Arès, p Poséidon] (p joue après) : **permis**, pas de retraite avant X.
     - p éliminé, qui garde ses flottes : **refus** comme ci-dessus.

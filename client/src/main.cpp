@@ -526,7 +526,7 @@ int main(int argc, char** argv) {
     std::optional<json> last_island_attack;
     bool open_last_island = false;
     auto last_island_target = [&](const json& a) -> int {
-        if (!view) return 0;
+        if (!view || !view->rules.last_island_proof) return 0;  // règles d'avant la 1.0.4 : pas de preuve
         int island = 0;
         if (a.value("_", "") == "MoveTroops") island = a.value("destination", 0);
         else if (a.value("_", "") == "BuyCreature" && a.contains("effect")) {
@@ -540,13 +540,15 @@ int main(int argc, char** argv) {
         for (const auto& [isl, owner] : view->island_owner) owned += owner == it->second ? 1 : 0;
         return owned == 1 ? island : 0;
     };
+    // Vrai si l'action est partie ; faux si elle attend la confirmation de la dernière île.
     auto send_action = [&](const json& a) {
         if (last_island_target(a) != 0) {
             last_island_attack = a;
             open_last_island = true;
-            return;
+            return false;
         }
         send_now(a);
+        return true;
     };
     // Îles où la Métropole peut se poser : les nôtres sans Métropole, sinon n'importe laquelle des nôtres.
     auto metro_islands = [&]() {
@@ -618,8 +620,8 @@ int main(int argc, char** argv) {
     };
     auto buy = [&](json effect_json) {
         if (!pending.chimera_pick.empty()) effect_json = act::chimera_effect(pending.chimera_pick, std::move(effect_json));
-        send_action(act::buy_creature(seat, pending.slot, std::move(effect_json)));
-        pending = {};
+        // en attente de confirmation (dernière île) : on garde la sélection, au cas où le joueur annule
+        if (send_action(act::buy_creature(seat, pending.slot, std::move(effect_json)))) pending = {};
     };
     // Figurine posée sur une île qui en porte déjà une : les deux s'annuleront (sauf variante). On prévient
     // avant d'envoyer l'achat.
@@ -2823,6 +2825,7 @@ int main(int argc, char** argv) {
                 if (ImGui::Button("Prendre l'île", {160.f, 0.f})) {
                     send_now(*last_island_attack);
                     last_island_attack.reset();
+                    pending = {};
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::SameLine();

@@ -24,7 +24,6 @@ namespace iraklia {
 namespace {
 
 constexpr std::array<Building, 4> kBasic{Building::port, Building::fortress, Building::temple, Building::university};
-constexpr unsigned kMaxFleetsInPlay = 8;  // flottes en jeu par joueur
 constexpr unsigned kFleetRecruits = 4;    // flottes recrutées au plus par tour de Poséidon
 
 constexpr std::uint32_t kAllCreatures = (1U << kCreatureCount) - 1U;
@@ -215,7 +214,9 @@ std::vector<RemainingTurn> remaining_threats(const Board& board, const State& af
             if (other.god != God::poseidon || other.player == player) continue;
             const unsigned theirs = units(after.fleets, other.player);
             if (theirs == 0 && !in_play(other.player)) continue;  // ni flotte ni île pour en recruter
-            budget += std::min(theirs + kFleetRecruits, kMaxFleetsInPlay) - 1U;
+            // pas de plafond à 8 : la limite vaut pour les flottes en jeu à un moment donné, et des pertes
+            // en cours de tour libèrent des places pour les 4 recrues
+            budget += theirs + kFleetRecruits - 1U;
         }
         if (budget != 0 && ships != 0) fleets = dilate(board, fleets, budget + ships - 1U);
         turn.takes = ares_closure(board, fleets, own);

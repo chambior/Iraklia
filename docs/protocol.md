@@ -73,7 +73,8 @@ créatures vide, l'état porte `pending_clear_track` = son numéro (0 sinon ; ch
 `update.state`). Il ne peut alors qu'acheter les créatures restantes (`BuyCreature`, effet obligatoire
 s'il est possible, sinon `NoEffect`), et fonder la Métropole due d'abord s'il en a une ; toute autre
 action est refusée (`clear_track_pending`). Le champ revient à 0 quand la piste est vide. Jusqu'à la fin
-de son tour, une action de ce joueur qui rouvrirait la partie est refusée (`last_island`).
+de son tour, une action de ce joueur qui rouvrirait la partie, ou qui ouvrirait un combat, est refusée
+(`last_island`) ; l'état porte alors `last_island_attacker` = son numéro (0 sinon ; champ toujours présent).
 
 `SylphEffect` (Zéphyr) : `{"_": "SylphEffect", "moves": [{"from": [x, y], "to": [x, y], "count": n}, …]}`,
 au plus 10 pas d'une case, joués dans l'ordre ; chaque pas donne un événement `FleetsMoved` dont le

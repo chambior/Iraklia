@@ -975,7 +975,9 @@ bool effect_possible(const Board& board, const State& state, PlayerId player, Cr
                 if (figurine_on(state, Creature::medusa, origin) != nullptr) continue;
                 for (const IslandId destination : board.island_ids) {
                     if (destination == origin || check_protected(state, destination) != ErrorCode::ok) continue;
-                    if (check_last_island(board, state, player, destination, Landing{0, 0, true, false}) == ErrorCode::ok) {
+                    // la même vérification que le déplacement lui-même : sinon un Pégase dont tous les
+                    // déplacements sont refusés ne pourrait jamais être acheté
+                    if (check_last_island(board, state, player, destination, Landing{origin, 1, true}) == ErrorCode::ok) {
                         return true;
                     }
                 }
@@ -1639,11 +1641,20 @@ void after_last_island(const Board& board, State& state, const std::array<Player
         return std::ranges::all_of(state.creature_track, [](Creature c) { return c == Creature::none; });
     };
     const PlayerId attacker = state.last_island_attacker;
-    if (attacker != 0 && state.pending_clear_track == 0 && state.battle.kind == BattleKind::none && !track_empty() &&
+    if (attacker != 0 && state.battle.kind == BattleKind::none && !track_empty() &&
         state.action_order[state.action_cursor].player == attacker) {
         State probe = state;
         probe.last_island_attacker = 0;
-        if (!last_island_certificate(board, probe, attacker).allowed) state.pending_clear_track = attacker;
+        probe.pending_clear_track = 0;
+        if (last_island_certificate(board, probe, attacker).allowed) {
+            // la preuve tient avec ce qui reste sur la piste : plus rien n'est imposé (sinon une carte
+            // impayable mais inoffensive bloquerait la fin du tour)
+            state.pending_clear_track = 0;
+        } else if (state.pending_clear_track == 0 && clear_plan_exists(board, probe, attacker)) {
+            // armé seulement s'il existe un plan dans l'état réel (vérifié avant le combat sur l'état
+            // supposé) : une obligation impossible bloquerait la partie
+            state.pending_clear_track = attacker;
+        }
     }
     if (state.pending_clear_track != 0 && track_empty()) state.pending_clear_track = 0;
 }

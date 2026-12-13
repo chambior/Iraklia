@@ -934,6 +934,7 @@ json state_view(const Board& board, const State& state, PlayerId player) {
     out["winners"] = winners;
     out["pending_metropolis"] = state.pending_metropolis;  // 0 : aucune Métropole à fonder
     out["pending_clear_track"] = state.pending_clear_track;  // 0 : pas de créatures à acheter de force
+    out["last_island_attacker"] = state.last_island_attacker;  // 0 : pas de dernière île prise ce tour
     return out;
 }
 
