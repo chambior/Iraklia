@@ -62,7 +62,7 @@ int screenshot(const std::string& board_path, const std::string& out_path,
             if (!sin) { std::fprintf(stderr, "état introuvable : %s\n", state_path->c_str()); return 1; }
             const auto view = iraklia::game_view_from_json(nlohmann::json::parse(sin));
             sf::Font font;
-            const bool have_font = font.openFromFile("client/assets/fonts/DejaVuSansMono-Bold.ttf") ||  // police des nombres du client
+            const bool have_font = font.openFromFile("client/assets/fonts/CourierPrime-Bold.ttf") ||  // police des nombres du client
                                    font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
                                    font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
             iraklia::draw_game(rt, board, view, layout, have_font ? &font : nullptr);
@@ -72,7 +72,7 @@ int screenshot(const std::string& board_path, const std::string& out_path,
             for (const auto& arm : board.armies) view.troops[arm.island] = {arm.player, 1};
             for (const auto& f : board.fleets) ++view.fleets[f.pos].second, view.fleets[f.pos].first = f.player;
             sf::Font font;
-            const bool have_font = font.openFromFile("client/assets/fonts/DejaVuSansMono-Bold.ttf") ||  // police des nombres du client
+            const bool have_font = font.openFromFile("client/assets/fonts/CourierPrime-Bold.ttf") ||  // police des nombres du client
                                    font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
                                    font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
             iraklia::draw_game(rt, board, view, layout, have_font ? &font : nullptr);
@@ -328,11 +328,11 @@ int main(int argc, char** argv) {
                            font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
     if (const auto t = find_asset("Marcellus-Regular.ttf"); t && text_font.openFromFile(*t)) iraklia::set_text_font(&text_font);
     if (const auto t = find_asset("Cinzel.ttf"); t && title_font.openFromFile(*t)) iraklia::set_title_font(&title_font);
-    // Nombres de la piste et du plateau : DejaVu Sans Mono Bold, embarquée (même rendu en natif et dans le navigateur ;
+    // Nombres de la piste et du plateau : Courier Prime Bold, embarquée (même rendu en natif et dans le navigateur ;
     // client/assets/fonts/README.md). Sans elle, la police système.
     sf::Font digit_font;
     const sf::Font* digits = have_font ? &font : nullptr;
-    if (const auto t = find_asset("DejaVuSansMono-Bold.ttf"); t && digit_font.openFromFile(*t)) digits = &digit_font;
+    if (const auto t = find_asset("CourierPrime-Bold.ttf"); t && digit_font.openFromFile(*t)) digits = &digit_font;
 
     iraklia::Net net;
     Saved saved = load_saved();

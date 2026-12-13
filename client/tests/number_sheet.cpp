@@ -138,7 +138,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     // Police des nombres : celle du client (DejaVu Sans Bold), ou --font <ttf> pour en essayer une autre.
-    if (!g_digits.openFromFile("client/assets/fonts/DejaVuSansMono-Bold.ttf")) g_digits = g_label_font;
+    if (!g_digits.openFromFile("client/assets/fonts/CourierPrime-Bold.ttf")) g_digits = g_label_font;
     for (int i = 3; i + 1 < argc; ++i)
         if (std::string(argv[i]) == "--font" && !g_digits.openFromFile(argv[++i])) { std::fprintf(stderr, "police illisible : %s\n", argv[i]); return 1; }
     // --nudge-x <px> : décale tous les nombres (avant l'arrondi au pixel), pour comparer des planches.

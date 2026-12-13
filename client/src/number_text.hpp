@@ -24,7 +24,7 @@ namespace iraklia {
 
 // Resserrement des nombres de plusieurs chiffres (facteur d'espacement SFML : 1 = celui de la police) :
 // les chiffres à chasse fixe laissent un grand blanc autour du « 1 » (« 14 », « 24 »).
-// Nombres de plusieurs chiffres (police à chasse fixe, DejaVu Sans Mono Bold) : 2 points de plus que la
+// Nombres de plusieurs chiffres (police à chasse fixe, Courier Prime Bold) : 2 points de plus que la
 // taille donnée par l'appelant, et un espacement à mi-chemin entre serré (0) et celui de la police (1).
 // Choisi par l'utilisateur sur planches (13/12/2026) ; essais : number_sheet --multi-bonus, --spacing.
 inline float g_number_spacing = 0.5f;
