@@ -60,7 +60,8 @@ int screenshot(const std::string& board_path, const std::string& out_path,
             if (!sin) { std::fprintf(stderr, "état introuvable : %s\n", state_path->c_str()); return 1; }
             const auto view = iraklia::game_view_from_json(nlohmann::json::parse(sin));
             sf::Font font;
-            const bool have_font = font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
+            const bool have_font = font.openFromFile("client/assets/fonts/DejaVuSans-Bold.ttf") ||  // police des nombres du client
+                                   font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
                                    font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
             iraklia::draw_game(rt, board, view, layout, have_font ? &font : nullptr);
         } else {  // configuration de départ de la carte, dessinée comme en partie
@@ -69,7 +70,8 @@ int screenshot(const std::string& board_path, const std::string& out_path,
             for (const auto& arm : board.armies) view.troops[arm.island] = {arm.player, 1};
             for (const auto& f : board.fleets) ++view.fleets[f.pos].second, view.fleets[f.pos].first = f.player;
             sf::Font font;
-            const bool have_font = font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
+            const bool have_font = font.openFromFile("client/assets/fonts/DejaVuSans-Bold.ttf") ||  // police des nombres du client
+                                   font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
                                    font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
             iraklia::draw_game(rt, board, view, layout, have_font ? &font : nullptr);
         }
@@ -288,6 +290,11 @@ int main(int argc, char** argv) {
                            font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
     if (const auto t = find_asset("Marcellus-Regular.ttf"); t && text_font.openFromFile(*t)) iraklia::set_text_font(&text_font);
     if (const auto t = find_asset("Cinzel.ttf"); t && title_font.openFromFile(*t)) iraklia::set_title_font(&title_font);
+    // Nombres de la piste et du plateau : DejaVu Sans Bold, embarquée (même rendu en natif et dans le navigateur ;
+    // client/assets/fonts/README.md). Sans elle, la police système.
+    sf::Font digit_font;
+    const sf::Font* digits = have_font ? &font : nullptr;
+    if (const auto t = find_asset("DejaVuSans-Bold.ttf"); t && digit_font.openFromFile(*t)) digits = &digit_font;
 
     iraklia::Net net;
     Saved saved = load_saved();
@@ -2286,7 +2293,7 @@ int main(int argc, char** argv) {
         window.clear(sf::Color(18, 52, 86));  // mer
         iraklia::hover_spots().clear();
         if (board) {
-            if (view) iraklia::draw_game(window, *board, *view, layout, have_font ? &font : nullptr, sel_hex);
+            if (view) iraklia::draw_game(window, *board, *view, layout, digits, sel_hex);
             else iraklia::draw_board(window, *board, layout, hovered);
             auto glow = [&](iraklia::Hex h, sf::Color c, float r) {
                 sf::CircleShape dot(layout.size * r, 48);
@@ -2575,7 +2582,7 @@ int main(int argc, char** argv) {
             for (const auto& h : lit_buildings) window.draw(hex_at(h, sf::Color::Transparent, sf::Color(255, 255, 255, 255), 4.f));
         }
         if (view) {
-            iraklia::draw_track(window, *view, seat, track_area(), have_font ? &font : nullptr, my_bid(), track_hover, plus10_god, creature_hover,
+            iraklia::draw_track(window, *view, seat, track_area(), digits, my_bid(), track_hover, plus10_god, creature_hover,
                                 board ? std::optional<int>(iraklia::income(*board, *view, seat)) : std::nullopt, plus_tens,
                                 shuffling ? shuffle_clock.getElapsedTime().asSeconds() / kShuffleSeconds : -1.f);
             if (shuffling && shuffle_clock.getElapsedTime().asSeconds() > kShuffleSeconds) shuffling = false;

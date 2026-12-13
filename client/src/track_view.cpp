@@ -3,6 +3,7 @@
 #include "board_view.hpp"
 #include "creature_info.hpp"
 #include "hover_info.hpp"
+#include "number_text.hpp"
 
 #include <iraklia/prices.hpp>
 
@@ -244,7 +245,7 @@ const sf::Font* g_title_font = nullptr;  // police des titres (Cinzel), si charg
 const sf::Font* g_text_font = nullptr;   // police des mots (Marcellus), si chargée
 
 // Marcellus et Cinzel ont des chiffres elzéviriens (le 1 ressemble à un I, le 0 à un O) : les nombres
-// restent dans la police système, plus lisible.
+// gardent la police passée à draw_track (DejaVu Sans Bold, voir main.cpp), centrés par number_text.hpp.
 bool numeric(const std::string& s) {
     for (const char c : s) if (!(c >= '0' && c <= '9') && c != '+' && c != '/' && c != ' ') return false;
     return !s.empty();
@@ -255,8 +256,12 @@ void text(sf::RenderTarget& t, const sf::Font* body, const std::string& s, sf::V
     const sf::Font* font = numeric(s) ? body : title && g_title_font ? g_title_font : g_text_font ? g_text_font : body;
     if (!font) return;
     sf::Text txt(*font, sf::String::fromUtf8(s.begin(), s.end()), size);
-    if (numeric(s)) txt.setStyle(sf::Text::Bold);  // nombres en gras partout
     txt.setFillColor(color);
+    if (numeric(s) && !left) {  // nombre centré (cases, pions, pastilles) : sur les dimensions de la police
+        center_number(txt, center);
+        t.draw(txt);
+        return;
+    }
     const auto b = txt.getLocalBounds();
     txt.setOrigin({std::round(b.position.x + (left ? 0.f : b.size.x / 2.f)), std::round(b.position.y + b.size.y / 2.f)});
     txt.setPosition({std::round(center.x), std::round(center.y)});  // pixels entiers : texte net
@@ -333,7 +338,7 @@ void bid_cell(sf::RenderTarget& t, const sf::Font* font, sf::Vector2f c, float c
     if (by_priests)  // intérieur teinté de violet, l'anneau garde sa couleur (le violet plein est celui d'un joueur)
         disc(t, c, cell_r - 3.f, sf::Color(110, 60, 160, 150), sf::Color::Transparent, 0.f);
     if (number > 0)
-        text(t, font, std::to_string(number), c, 14,
+        text(t, font, std::to_string(number), c, number < 10 ? 14 : 12,
              by_priests ? sf::Color(235, 215, 255) : usable ? sf::Color(210, 180, 110) : sf::Color(90, 76, 60));
 }
 
@@ -911,8 +916,8 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         if (hot && !draw_pile) rect(t, top, sf::Color::Transparent, sf::Color::White);
         // libellé et nombre : pastille sombre en haut, lisible sur l'illustration
         rect(t, {{top.position.x + 3.f, top.position.y + 3.f}, {top.size.x - 6.f, 17.f}}, sf::Color(14, 10, 18, 200));
-        text(t, font, std::string(label) + "  ", {top.position.x + 6.f, top.position.y + 11.f}, 11, {225, 215, 235}, true, true);
-        text(t, font, std::to_string(n), {top.position.x + top.size.x - 14.f, top.position.y + 11.f}, 13);
+        text(t, font, std::string(label) + "  ", {top.position.x + 5.f, top.position.y + 11.f}, 10, {225, 215, 235}, true, true);
+        text(t, font, std::to_string(n), {top.position.x + top.size.x - (n < 10 ? 11.f : 14.f), top.position.y + 11.f}, 12);
         hover_spots().explain(t, rc, draw_pile
             ? std::to_string(n) + " carte(s) dans la pioche. Quand une case de la piste se vide, elle se remplit depuis la pioche."
             : std::to_string(n) + " carte(s) dans la défausse, la dernière face visible.\nClic : voir toute la défausse.");
@@ -990,7 +995,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const sf::Vector2f c{g.order_x, g.cards_y + margin + static_cast<float>(i) * step};
         disc(t, c, 13.f, player_color(pl), now ? sf::Color(120, 255, 120) : sf::Color(30, 30, 30), now ? 3.f : 1.5f);
         hover_spots().player_disc(t, c, 13.f, pl);
-        text(t, font, std::to_string(pl), {c.x, c.y - 1.f}, 14);
+        text(t, font, std::to_string(pl), c, 14);
     }
 
     // --- Une ligne par dieu : portrait, cases 1..10, case « +10 » --------------------------------
@@ -1037,7 +1042,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 rect(t, {{c.x - cell_r - 1.f, c.y - cell_r - 1.f}, {2 * cell_r + 2.f, 2 * cell_r + 2.f}},
                      armed ? sf::Color(120, 90, 30) : plus_ok ? sf::Color(40, 30, 22) : sf::Color(30, 25, 22),
                      plus_ok || armed ? ring : sf::Color(70, 56, 42));
-                text(t, font, "+" + std::to_string(armed ? 10 * plus_tens : 10), c, 11, plus_ok || armed ? gold : sf::Color(90, 76, 60));
+                text(t, font, "+" + std::to_string(armed ? 10 * plus_tens : 10), c, 10, plus_ok || armed ? gold : sf::Color(90, 76, 60));
                 continue;
             }
             const bool by_priests = amount <= my_priests;  // offrande couverte par nos Prêtres (au moins 1 PO reste dû)
@@ -1055,7 +1060,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             ghost.a = 110;
             column_pawn(t, c, r, ghost, player_color(v.displaced->first), 2.5f);
             hover_spots().player_disc(t, c, r, v.displaced->first);
-            text(t, font, std::to_string(amount), c, 17, {255, 255, 255, 190});
+            text(t, font, std::to_string(amount), c, amount < 10 ? 15 : 12, {255, 255, 255, 190});
             if (amount > 10) {
                 const auto pc = cell_center(g, i, kTrackLevels + 1);
                 rect(t, {{pc.x - r * 0.8f, pc.y - r * 0.8f}, {r * 1.6f, r * 1.6f}}, ghost, player_color(v.displaced->first));
@@ -1069,11 +1074,11 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             const float r = cell_r * 1.3f;
             column_pawn(t, c, r, player_color(bid->second.player), sf::Color::White, 2.f);
             hover_spots().player_disc(t, c, r, bid->second.player);
-            text(t, font, std::to_string(amount), c, 17);
+            text(t, font, std::to_string(amount), c, amount < 10 ? 15 : 12);
             if (amount > 10) {
                 const auto pc = cell_center(g, i, kTrackLevels + 1);
                 rect(t, {{pc.x - r * 0.8f, pc.y - r * 0.8f}, {r * 1.6f, r * 1.6f}}, player_color(bid->second.player), sf::Color::White);
-                text(t, font, "+" + std::to_string(10 * bid_tens(amount)), pc, 14);
+                text(t, font, "+" + std::to_string(10 * bid_tens(amount)), pc, 11);
             }
         }
     }

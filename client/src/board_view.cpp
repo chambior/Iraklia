@@ -1,5 +1,6 @@
 #include "board_view.hpp"
 #include "track_view.hpp"  // art_texture : illustrations des créatures
+#include "number_text.hpp"
 
 #include <algorithm>
 #include <array>
@@ -305,11 +306,8 @@ void draw_island_horns(sf::RenderTarget& target, const Board& board, const HexLa
     for (int i = shown - 1; i >= 0; --i) horn_marker(target, c - sf::Vector2f{step * static_cast<float>(i), 0.f}, rad);
     if (count > 3 && font) {
         sf::Text txt(*font, std::to_string(count), static_cast<unsigned>(std::max(9.f, r * 0.42f)));
-        txt.setStyle(sf::Text::Bold);
         txt.setFillColor({40, 28, 6});
-        const auto b = txt.getLocalBounds();
-        txt.setOrigin({std::round(b.position.x + b.size.x / 2.f), std::round(b.position.y + b.size.y / 2.f)});
-        txt.setPosition({std::round(c.x), std::round(c.y)});
+        center_number(txt, c);
         target.draw(txt);
     }
 }
@@ -469,10 +467,16 @@ namespace {
 void label(sf::RenderTarget& t, const sf::Font& font, const std::string& text, sf::Vector2f center,
            unsigned size, sf::Color color) {
     sf::Text txt(font, text, size);
-    txt.setStyle(sf::Text::Bold);
+    const bool number = !text.empty() && std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; });
+    if (!number) txt.setStyle(sf::Text::Bold);  // les nombres ont une police grasse (DejaVu Sans Bold)
     txt.setFillColor(color);
     txt.setOutlineColor({0, 0, 0, 200});
     txt.setOutlineThickness(1.5f);
+    if (number) {  // effectifs : centrés sur les dimensions de la police (number_text.hpp)
+        center_number(txt, center);
+        t.draw(txt);
+        return;
+    }
     const auto b = txt.getLocalBounds();
     txt.setOrigin({std::round(b.position.x + b.size.x / 2.f), std::round(b.position.y + b.size.y / 2.f)});
     txt.setPosition({std::round(center.x), std::round(center.y)});
@@ -552,7 +556,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
             }
             const sf::Vector2f badge = c + sf::Vector2f{r * 0.3f, r * 0.3f};
             hexagon_disc(target, badge, r * 0.17f, {20, 16, 14});
-            if (font) label(target, *font, std::to_string(army.second), badge, static_cast<unsigned>(std::max(8.f, r * 0.3f)), sf::Color::White);
+            if (font) label(target, *font, std::to_string(army.second), badge, static_cast<unsigned>(std::max(8.f, r * 0.25f)), sf::Color::White);
         } else {
             sf::RectangleShape sq({r * 0.7f, r * 0.7f});
             sq.setOrigin({r * 0.35f, r * 0.35f});
@@ -581,7 +585,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
             }
             const sf::Vector2f badge = c + sf::Vector2f{r * 0.38f, r * 0.38f};
             hexagon_disc(target, badge, r * 0.2f, {20, 16, 14});
-            if (font) label(target, *font, std::to_string(fleet.second), badge, static_cast<unsigned>(std::max(8.f, r * 0.34f)), sf::Color::White);
+            if (font) label(target, *font, std::to_string(fleet.second), badge, static_cast<unsigned>(std::max(8.f, r * 0.29f)), sf::Color::White);
         } else {
             sf::CircleShape d(r * 0.42f, 48);
             d.setOrigin({r * 0.42f, r * 0.42f});

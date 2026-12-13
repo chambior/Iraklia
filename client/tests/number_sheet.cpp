@@ -132,16 +132,58 @@ int main(int argc, char** argv) {
     std::ifstream in(argv[1]);
     if (!in) { std::fprintf(stderr, "carte introuvable : %s\n", argv[1]); return 1; }
     const Board board = board_from_json(nlohmann::json::parse(in));
-    if (!g_digits.openFromFile("C:/Windows/Fonts/segoeui.ttf") && !g_digits.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
+    if (!g_label_font.openFromFile("C:/Windows/Fonts/segoeui.ttf") && !g_label_font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
         std::fprintf(stderr, "police système introuvable\n");
         return 1;
     }
-    g_label_font = g_digits;
+    // Police des nombres : celle du client (DejaVu Sans Bold), ou --font <ttf> pour en essayer une autre.
+    if (!g_digits.openFromFile("client/assets/fonts/DejaVuSans-Bold.ttf")) g_digits = g_label_font;
+    for (int i = 3; i + 1 < argc; ++i)
+        if (std::string(argv[i]) == "--font" && !g_digits.openFromFile(argv[++i])) { std::fprintf(stderr, "police illisible : %s\n", argv[i]); return 1; }
     sf::Font text_font, title_font;  // comme main.cpp : Marcellus pour les mots, Cinzel pour les titres
     if (text_font.openFromFile("client/assets/fonts/Marcellus-Regular.ttf")) set_text_font(&text_font);
     if (title_font.openFromFile("client/assets/fonts/Cinzel.ttf")) set_title_font(&title_font);
     set_art_dir("client/assets/art");
     set_terrain_dir("client/assets/art");
+
+    // --measure : au lieu de la planche, l'écart (en pixels) entre le centre de chaque case d'enchère et
+    // le nombre qui y est écrit (boîte de l'encre, puis centre de masse de l'encre), pour 1 à 29.
+    for (int i = 3; i < argc; ++i)
+        if (std::string(argv[i]) == "--measure") {
+            const Geo g = geometry(kArea);
+            double sum_box = 0, sum_mass = 0, worst = 0;
+            for (int n = 1; n <= 29; ++n) {
+                const int col = n - 10 * bid_tens(n);
+                const sf::Vector2f c = cell_center(g, 0, col);
+                // L'anneau de la case (rouge pur, intérieur vide) et le nombre (vert pur) dans la même image :
+                // le centre de référence est celui de l'anneau tel qu'il est tramé, pas son centre théorique.
+                sf::RenderTexture rt({kW, kH});
+                rt.clear(sf::Color::Transparent);
+                disc(rt, c, g.cell_r, sf::Color::Transparent, sf::Color::Red, 2.f);
+                text(rt, &g_digits, std::to_string(n), c, 14, sf::Color::Green);
+                rt.display();
+                const sf::Image img = rt.getTexture().copyToImage();
+                double mx = 0, my = 0, m = 0, rx = 0, ry = 0, rm = 0;
+                int x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1;
+                for (unsigned y = static_cast<unsigned>(c.y - 20); y < static_cast<unsigned>(c.y + 20); ++y)
+                    for (unsigned x = static_cast<unsigned>(c.x - 20); x < static_cast<unsigned>(c.x + 20); ++x) {
+                        const auto p = img.getPixel({x, y});
+                        if (p.r) { rx += (x + 0.5) * p.r; ry += (y + 0.5) * p.r; rm += p.r; }  // anneau : centre de masse
+                        const auto a = p.g;
+                        if (a == 0) continue;
+                        mx += (x + 0.5) * a; my += (y + 0.5) * a; m += a;
+                        if (a > 96) { x0 = std::min<int>(x0, x); x1 = std::max<int>(x1, x); y0 = std::min<int>(y0, y); y1 = std::max<int>(y1, y); }
+                    }
+                const double ox = rx / rm, oy = ry / rm;  // centre de l'anneau tramé
+                if (n == 1) std::printf("anneau tramé : (%+5.2f, %+5.2f) du centre théorique\n", ox - c.x, oy - c.y);
+                const double bx = (x0 + x1 + 1) / 2.0 - ox, by = (y0 + y1 + 1) / 2.0 - oy;
+                const double cx = mx / m - ox, cy = my / m - oy;
+                std::printf("%2d  boite (%+5.2f, %+5.2f)  masse (%+5.2f, %+5.2f)\n", n, bx, by, cx, cy);
+                sum_box += std::hypot(bx, by); sum_mass += std::hypot(cx, cy); worst = std::max(worst, std::hypot(cx, cy));
+            }
+            std::printf("moyenne : boite %.2f px, masse %.2f px ; pire masse %.2f px\n", sum_box / 29, sum_mass / 29, worst);
+            return 0;
+        }
 
     HexLayout layout = HexLayout::fit(board, {kW - kTrackW, kH - kEndBar}, 64.f);  // main.cpp : refit()
     layout.origin.x += kTrackW;
