@@ -13,6 +13,7 @@
 
 #include <cstdio>
 #include <fstream>
+#include <map>
 #include <functional>
 #include <string>
 #include <vector>
@@ -140,6 +141,16 @@ int main(int argc, char** argv) {
     if (!g_digits.openFromFile("client/assets/fonts/DejaVuSans-Bold.ttf")) g_digits = g_label_font;
     for (int i = 3; i + 1 < argc; ++i)
         if (std::string(argv[i]) == "--font" && !g_digits.openFromFile(argv[++i])) { std::fprintf(stderr, "police illisible : %s\n", argv[i]); return 1; }
+    // --nudge-x <px> : décale tous les nombres (avant l'arrondi au pixel), pour comparer des planches.
+    for (int i = 3; i + 1 < argc; ++i)
+        if (std::string(argv[i]) == "--nudge-x") g_number_nudge.x = std::stof(argv[++i]);
+    // Autres méthodes, pour comparer : --mass (centre de masse de l'encre), --round (arrondi au pixel),
+    // --font-only (la chasse de la police, rien de mesuré).
+    for (int i = 3; i < argc; ++i) {
+        if (std::string(argv[i]) == "--mass") g_number_edges = false;
+        if (std::string(argv[i]) == "--round") g_number_subpixel = false;
+        if (std::string(argv[i]) == "--font-only") g_number_font = true;
+    }
     sf::Font text_font, title_font;  // comme main.cpp : Marcellus pour les mots, Cinzel pour les titres
     if (text_font.openFromFile("client/assets/fonts/Marcellus-Regular.ttf")) set_text_font(&text_font);
     if (title_font.openFromFile("client/assets/fonts/Cinzel.ttf")) set_title_font(&title_font);
@@ -164,7 +175,8 @@ int main(int argc, char** argv) {
                 rt.display();
                 const sf::Image img = rt.getTexture().copyToImage();
                 double mx = 0, my = 0, m = 0, rx = 0, ry = 0, rm = 0;
-                int x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1;
+                int y0 = 1 << 30, y1 = -1;
+                std::map<unsigned, double> column;  // encre la plus forte de chaque colonne (bords au sous-pixel)
                 for (unsigned y = static_cast<unsigned>(c.y - 20); y < static_cast<unsigned>(c.y + 20); ++y)
                     for (unsigned x = static_cast<unsigned>(c.x - 20); x < static_cast<unsigned>(c.x + 20); ++x) {
                         const auto p = img.getPixel({x, y});
@@ -172,11 +184,15 @@ int main(int argc, char** argv) {
                         const auto a = p.g;
                         if (a == 0) continue;
                         mx += (x + 0.5) * a; my += (y + 0.5) * a; m += a;
-                        if (a > 96) { x0 = std::min<int>(x0, x); x1 = std::max<int>(x1, x); y0 = std::min<int>(y0, y); y1 = std::max<int>(y1, y); }
+                        column[x] = std::max(column[x], static_cast<double>(a));
+                        if (a > 96) { y0 = std::min<int>(y0, y); y1 = std::max<int>(y1, y); }
                     }
                 const double ox = rx / rm, oy = ry / rm;  // centre de l'anneau tramé
                 if (n == 1) std::printf("anneau tramé : (%+5.2f, %+5.2f) du centre théorique\n", ox - c.x, oy - c.y);
-                const double bx = (x0 + x1 + 1) / 2.0 - ox, by = (y0 + y1 + 1) / 2.0 - oy;
+                // bords : la colonne extrême comptée pour la part de pixel qu'elle couvre (comme number_text.hpp)
+                const double left = column.begin()->first + 1.0 - column.begin()->second / 255.0;
+                const double right = column.rbegin()->first + column.rbegin()->second / 255.0;
+                const double bx = (left + right) / 2.0 - ox, by = (y0 + y1 + 1) / 2.0 - oy;
                 const double cx = mx / m - ox, cy = my / m - oy;
                 std::printf("%2d  boite (%+5.2f, %+5.2f)  masse (%+5.2f, %+5.2f)\n", n, bx, by, cx, cy);
                 sum_box += std::hypot(bx, by); sum_mass += std::hypot(cx, cy); worst = std::max(worst, std::hypot(cx, cy));
