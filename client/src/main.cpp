@@ -343,8 +343,27 @@ int main(int argc, char** argv) {
             if (std::filesystem::exists(std::string(dir) + file)) return std::string(dir) + file;
         return std::nullopt;
     };
+    std::string art_dir;
     for (const char* dir : {"client/assets/art", "assets/art", "../client/assets/art", "../../client/assets/art", "../../../client/assets/art"})
-        if (std::filesystem::exists(dir)) { iraklia::set_art_dir(dir); iraklia::set_terrain_dir(dir); break; }
+        if (std::filesystem::exists(dir)) { iraklia::set_art_dir(dir); iraklia::set_terrain_dir(dir); art_dir = dir; break; }
+    // Écran d'attente (avant le début d'une partie) : les dieux et les créatures en plein écran, en grand
+    // (art/full/*.jpg, tools/prepare_art.py), en fondu enchaîné, dans un ordre tiré au hasard.
+    struct Showcase {
+        std::vector<std::filesystem::path> files;
+        std::size_t index = 0;
+        float t = 0.f;
+        std::optional<sf::Texture> current, next;
+        bool scanned = false;
+    } showcase;
+    constexpr float kShowcaseSlide = 6.f, kShowcaseFade = 1.2f;
+    constexpr sf::Color kShowcaseBg(16, 12, 10);  // le fond des images (FULL_BG dans prepare_art.py)
+    const auto load_slide = [&](std::size_t i) -> std::optional<sf::Texture> {
+        if (showcase.files.empty()) return std::nullopt;
+        sf::Texture tex;
+        if (!tex.loadFromFile(showcase.files[i % showcase.files.size()])) return std::nullopt;
+        tex.setSmooth(true);
+        return tex;
+    };
     // Icône de la fenêtre (client/assets/icon) ; l'exécutable Windows a la sienne (iraklia.rc), le navigateur
     // son favicon (shell.html). Reposée à chaque nouvelle fenêtre (plein écran).
     sf::Image window_icon;
@@ -2978,7 +2997,66 @@ int main(int argc, char** argv) {
         if (holding) std::swap(view, held_view);
         window.clear(sf::Color(18, 52, 86));  // mer
         iraklia::hover_spots().clear();
-        if (board) {
+        const bool waiting_screen = !view && !art_dir.empty();
+        if (waiting_screen) {  // en attendant la partie : le défilé des illustrations, en plein écran
+            if (!showcase.scanned) {
+                showcase.scanned = true;
+                std::error_code ec;
+                for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(art_dir) / "full", ec))
+                    if (e.path().extension() == ".jpg") showcase.files.push_back(e.path());
+                std::shuffle(showcase.files.begin(), showcase.files.end(), sound_rng);
+                showcase.current = load_slide(0);
+            }
+            showcase.t += frame_dt.asSeconds();
+            if (showcase.t > kShowcaseSlide - kShowcaseFade && !showcase.next) showcase.next = load_slide(showcase.index + 1);
+            if (showcase.t >= kShowcaseSlide && showcase.next) {  // la suivante continue son zoom : son âge = durée du fondu
+                showcase.current = std::move(showcase.next);
+                showcase.next.reset();
+                ++showcase.index;
+                showcase.t -= kShowcaseSlide - kShowcaseFade;
+            }
+            window.clear(kShowcaseBg);
+            // la place que laissent le panneau de gauche et le journal (tout l'écran s'ils sont fermés, F1)
+            const sf::Vector2f full(window.getSize());
+            const sf::FloatRect free_area({panel_w(), 0.f}, {full.x - panel_w(), full.y - log_h()});
+            const sf::Vector2f ws = free_area.size, origin = free_area.position;
+            const auto draw_slide = [&](const sf::Texture& tex, float alpha, float age) {
+                sf::Sprite sprite(tex);
+                const sf::Vector2f ts(tex.getSize());
+                const float scale = std::min(ws.x / ts.x, ws.y / ts.y) * (1.f + 0.04f * age / kShowcaseSlide);  // léger zoom
+                sprite.setOrigin(ts / 2.f);
+                sprite.setScale({scale, scale});
+                sprite.setPosition(origin + ws / 2.f);
+                sprite.setColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * std::clamp(alpha, 0.f, 1.f))));
+                window.draw(sprite);
+            };
+            const float fade = std::clamp((showcase.t - (kShowcaseSlide - kShowcaseFade)) / kShowcaseFade, 0.f, 1.f);
+            const float fade_in = std::clamp(showcase.t / kShowcaseFade, 0.f, 1.f);
+            if (showcase.current) draw_slide(*showcase.current, showcase.index == 0 ? fade_in : 1.f, showcase.t);
+            if (showcase.next) draw_slide(*showcase.next, fade, showcase.t - (kShowcaseSlide - kShowcaseFade));  // par-dessus, en fondu
+            // le nom, en bas (dieu ou créature)
+            if (!showcase.files.empty()) {
+                const auto name_of = [&](std::size_t i) {
+                    const std::string id = showcase.files[i % showcase.files.size()].stem().string();
+                    if (id == "zeus" || id == "poseidon" || id == "ares" || id == "athena" || id == "apollo") return std::string(god_label(id));
+                    if (id == "hades") return std::string("Hadès");
+                    return iraklia::creature_name(id);
+                };
+                if (ImFont* f = g_big_font ? g_big_font : ImGui::GetFont()) {
+                    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+                    const auto caption = [&](const std::string& name, float alpha) {
+                        const ImVec2 sz = f->CalcTextSizeA(f->FontSize, FLT_MAX, 0.f, name.c_str());
+                        const ImVec2 at{std::round(origin.x + ws.x / 2.f - sz.x / 2.f), std::round(origin.y + ws.y - sz.y - 28.f)};
+                        const int a = static_cast<int>(255.f * alpha);
+                        dl->AddRectFilled({at.x - 16.f, at.y - 6.f}, {at.x + sz.x + 16.f, at.y + sz.y + 6.f}, IM_COL32(16, 12, 10, a * 190 / 255), 8.f);
+                        dl->AddText(f, f->FontSize, at, IM_COL32(240, 226, 190, a), name.c_str());
+                    };
+                    caption(name_of(showcase.index), showcase.next ? 1.f - fade : (showcase.index == 0 ? fade_in : 1.f));
+                    if (showcase.next) caption(name_of(showcase.index + 1), fade);
+                }
+            }
+        }
+        if (board && !waiting_screen) {
             if (view) iraklia::draw_game(window, *board, *view, layout, digits, sel_hex);
             else iraklia::draw_board(window, *board, layout, hovered);
             auto glow = [&](iraklia::Hex h, sf::Color c, float r) {
@@ -4002,6 +4080,12 @@ int main(int argc, char** argv) {
             last_hovered = hovered;
         }
         ImGui::SFML::Render(window);
+        if (ui_shot_arg && ui_shot_phase == "attente" && !view && showcase.t > 2.5f) {  // capture : l'écran d'attente
+            sf::Texture shot(window.getSize());
+            shot.update(window);
+            (void)shot.copyToImage().saveToFile(*ui_shot_arg);
+            window.close();
+        }
         if (ui_shot_arg && view) {
             const bool mine = ui_shot_phase == "calm" ? view->phase == "actions" && view->actor() == seat && !turn_dim.active :
                               ui_shot_phase == "offline" ? in_room && connection_lost :
