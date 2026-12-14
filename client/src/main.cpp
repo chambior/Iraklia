@@ -1039,7 +1039,9 @@ int main(int argc, char** argv) {
     // SFML (dont l'atlas des polices) survivent à la recréation, les contextes OpenGL étant partagés.
     bool fullscreen = false;
     std::optional<bool> want_fullscreen;
+#ifndef __EMSCRIPTEN__  // navigateur : la fenêtre est le canvas de la page, son plein écran est celui du navigateur
     if (prefs.fullscreen && !ui_shot_arg) want_fullscreen = true;  // pas pendant les captures automatiques
+#endif
     sf::Vector2i windowed_pos = window.getPosition();
     sf::Vector2u windowed_size = window.getSize();
     // Ce que croit ImGui-SFML : il ignore souris et clavier tant qu'il pense la fenêtre sans focus, et ne
