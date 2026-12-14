@@ -3203,7 +3203,15 @@ int main(int argc, char** argv) {
                                               : iraklia::prices::recruit_cost(iraklia::prices::kPhilosopher, view->turn_recruited, 1);
                 const auto me = view->player(seat);
                 if (cost && *cost > 0 && (g != "zeus" || priests_left() > 0)) {
-                    const std::string label = std::string(g == "zeus" ? "Recruter un prêtre" : "Recruter un philosophe") + " (" + std::to_string(*cost) + " PO)";
+                    // Le libellé le plus complet qui tient à droite de l'icône (« Recruter un philosophe (4 PO) » débordait).
+                    const std::string price = " (" + std::to_string(*cost) + " PO)";
+                    const float room = kTurnButtonW - (kTurnButtonH - 8.f) - 12.f - 8.f;  // icône, marges
+                    std::string label;
+                    for (const char* text : g == "zeus" ? std::initializer_list<const char*>{"Recruter un prêtre", "Un prêtre", "Prêtre"}
+                                                        : std::initializer_list<const char*>{"Recruter un philosophe", "Un philosophe", "Philosophe"}) {
+                        label = text + price;
+                        if (ImGui::CalcTextSize(label.c_str()).x <= room) break;
+                    }
                     const ImVec2 at = ImGui::GetCursorPos();
                     ImGui::BeginDisabled(!(me && me->gold && *cost <= *me->gold));
                     if (ImGui::Button("##buy_mind", button)) recruit_mind(g);
@@ -3213,7 +3221,8 @@ int main(int argc, char** argv) {
                     ImGui::SetCursorPos({at.x + 6.f, at.y + 4.f});
                     if (const auto* tex = iraklia::art_texture(g == "zeus" ? "icon_priest" : "icon_philosopher"))
                         ImGui::Image(*tex, sf::Vector2f(icon, icon));
-                    ImGui::SetCursorPos({at.x + icon + 12.f, at.y + (kTurnButtonH - ImGui::GetTextLineHeight()) / 2.f});
+                    const float text_w = ImGui::CalcTextSize(label.c_str()).x;  // centré dans la place laissée par l'icône
+                    ImGui::SetCursorPos({at.x + icon + 12.f + std::max(0.f, (room - text_w) / 2.f), at.y + (kTurnButtonH - ImGui::GetTextLineHeight()) / 2.f});
                     ImGui::TextUnformatted(label.c_str());
                     ImGui::SetCursorPos(after);
                 }
