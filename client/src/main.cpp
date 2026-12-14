@@ -1817,6 +1817,32 @@ int main(int argc, char** argv) {
                             }
                             text += "\n" + (annihilated ? std::string("Les deux camps sont anéantis.")
                                                          : "Victoire de " + Pseudo(ev.at("winner").get<int>()) + ".");
+                            // Île prise par le combat : le serveur n'envoie pas d'événement de prise (seulement pour une île
+                            // vide) ; on le dit ici, avec ce qu'il y a dessus et les Métropoles du vainqueur.
+                            if (!sea && !annihilated && combat.where.is_number() && ev.at("winner").get<int>() == combat.attacker) {
+                                const int isl = combat.where.get<int>(), w = combat.attacker;
+                                int metros = 0;
+                                std::vector<std::string> on_island;
+                                for (const auto& [i2, slots] : view->buildings) {
+                                    const auto o = view->island_owner.find(i2);
+                                    for (const auto& bld : slots) {
+                                        if (!bld) continue;
+                                        if (o != view->island_owner.end() && o->second == w && *bld == "metropolis") ++metros;
+                                        if (i2 == isl) {
+                                            const std::string& n = *bld;
+                                            on_island.push_back(n == "metropolis" ? "sa Métropole" : n == "temple" ? "un Temple" : n == "port" ? "un Port"
+                                                                : n == "fortress" ? "une Forteresse" : n == "university" ? "une Université" : n);
+                                        }
+                                    }
+                                }
+                                text += "\n" + Pseudo(w) + " prend l'île " + std::to_string(isl);
+                                for (std::size_t b2 = 0; b2 < on_island.size(); ++b2)
+                                    text += (b2 == 0 ? " avec " : b2 + 1 == on_island.size() ? " et " : ", ") + on_island[b2];
+                                text += ".";
+                                if (std::ranges::find(on_island, std::string("sa Métropole")) != on_island.end())
+                                    text += "\n" + (w == seat ? std::string("Vous tenez") : Pseudo(w) + " tient") + " maintenant " +
+                                            std::to_string(metros) + (metros > 1 ? " Métropoles." : " Métropole.");
+                            }
                             const bool concerned = combat.attacker == seat || combat.defender == seat;
                             auto& t = toasts.push(concerned ? iraklia::Toast::Kind::announce : iraklia::Toast::Kind::info, text, 10.f);
                             t.islands = t_islands;
