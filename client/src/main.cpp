@@ -3020,20 +3020,30 @@ int main(int argc, char** argv) {
             const sf::Vector2f full(window.getSize());
             const sf::FloatRect free_area({panel_w(), 0.f}, {full.x - panel_w(), full.y - log_h()});
             const sf::Vector2f ws = free_area.size, origin = free_area.position;
-            const auto draw_slide = [&](const sf::Texture& tex, float alpha, float age) {
+            // `backing` : un rectangle du fond brun des images sous celle-ci, au même fondu (l'image qui arrive cache
+            // l'ancienne ; là où l'ancienne dépasse, elle s'efface en douceur).
+            const auto draw_slide = [&](const sf::Texture& tex, float alpha, float age, bool backing) {
                 sf::Sprite sprite(tex);
                 const sf::Vector2f ts(tex.getSize());
                 const float scale = std::min(ws.x / ts.x, ws.y / ts.y) * (1.f + 0.04f * age / kShowcaseSlide);  // léger zoom
+                const auto a = static_cast<std::uint8_t>(255.f * std::clamp(alpha, 0.f, 1.f));
                 sprite.setOrigin(ts / 2.f);
                 sprite.setScale({scale, scale});
                 sprite.setPosition(origin + ws / 2.f);
-                sprite.setColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * std::clamp(alpha, 0.f, 1.f))));
+                if (backing) {
+                    sf::RectangleShape back(ts * scale);
+                    back.setOrigin(ts * scale / 2.f);
+                    back.setPosition(origin + ws / 2.f);
+                    back.setFillColor(sf::Color(kShowcaseBg.r, kShowcaseBg.g, kShowcaseBg.b, a));
+                    window.draw(back);
+                }
+                sprite.setColor(sf::Color(255, 255, 255, a));
                 window.draw(sprite);
             };
             const float fade = std::clamp((showcase.t - (kShowcaseSlide - kShowcaseFade)) / kShowcaseFade, 0.f, 1.f);
             const float fade_in = std::clamp(showcase.t / kShowcaseFade, 0.f, 1.f);
-            if (showcase.current) draw_slide(*showcase.current, showcase.index == 0 ? fade_in : 1.f, showcase.t);
-            if (showcase.next) draw_slide(*showcase.next, fade, showcase.t - (kShowcaseSlide - kShowcaseFade));  // par-dessus, en fondu
+            if (showcase.current) draw_slide(*showcase.current, (showcase.index == 0 ? fade_in : 1.f) * (showcase.next ? 1.f - fade : 1.f), showcase.t, false);
+            if (showcase.next) draw_slide(*showcase.next, fade, showcase.t - (kShowcaseSlide - kShowcaseFade), true);  // par-dessus, en fondu
             // le nom, en bas (dieu ou créature)
             if (!showcase.files.empty()) {
                 const auto name_of = [&](std::size_t i) {
