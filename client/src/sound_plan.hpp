@@ -97,6 +97,8 @@ inline constexpr SoundDef kSounds[] = {
 inline constexpr std::array<std::string_view, 7> kOffByDefault = {"god_zeus", "god_poseidon", "god_ares", "god_athena",
                                                                    "god_apollo", "priest", "philosopher"};
 inline bool on_by_default(std::string_view id) { return std::ranges::find(kOffByDefault, id) == kOffByDefault.end(); }
+// Volume propre de départ d'un son (curseur du menu F1 › Son) : le survol des boutons, très discret, à 5 %.
+inline float default_sound_volume(std::string_view id) { return id == "ui_hover" ? 0.05f : 1.f; }
 
 inline const SoundDef* find_sound(std::string_view id) {
     for (const auto& s : kSounds)

@@ -150,8 +150,7 @@ struct Prefs {
     std::string monitor;            // écran du plein écran (iraklia::Monitor::id) ; vide : celui de la fenêtre
     float master_volume = 0.8f;     // sons (1.0.6) : volume général et par catégorie (menu F1)
     bool gameboy_sounds = false;    // jeu de sons « Gameboy » (les premiers sons, synthétiques) au lieu des vrais
-    bool hover_sound = true;        // son au survol des boutons
-    std::map<std::string, float> sound_volumes;  // volume propre de chaque son (identifiant), 1 si absent
+    std::map<std::string, float> sound_volumes;  // volume propre de chaque son, s'il diffère du défaut (snd::default_sound_volume)
     std::map<std::string, bool> sound_enabled;   // son actif ou coupé, s'il diffère du défaut (snd::on_by_default)
     std::array<float, iraklia::snd::kCategories> volumes = iraklia::snd::kCategoryDefaults;
 };
@@ -168,7 +167,6 @@ Prefs load_prefs() {
             p.monitor = j.value("monitor", p.monitor);
             p.master_volume = j.value("master_volume", p.master_volume);
             p.gameboy_sounds = j.value("gameboy_sounds", p.gameboy_sounds);
-            p.hover_sound = j.value("hover_sound", p.hover_sound);
             if (j.contains("sound_volumes") && j["sound_volumes"].is_object())
                 for (const auto& [id, v] : j["sound_volumes"].items()) if (v.is_number()) p.sound_volumes[id] = v.get<float>();
             if (j.contains("sound_enabled") && j["sound_enabled"].is_object())
@@ -184,14 +182,14 @@ Prefs load_prefs() {
 void save_prefs(const Prefs& p) {
     std::ofstream out(kPrefsFile);
     json volumes = json::object(), sound_volumes = json::object();
-    for (const auto& [id, v] : p.sound_volumes) if (v != 1.f) sound_volumes[id] = v;
+    for (const auto& [id, v] : p.sound_volumes) if (v != iraklia::snd::default_sound_volume(id)) sound_volumes[id] = v;
     json sound_enabled = json::object();
     for (const auto& [id, on] : p.sound_enabled) if (on != iraklia::snd::on_by_default(id)) sound_enabled[id] = on;
     for (int c = 0; c < iraklia::snd::kCategories; ++c)
         volumes[iraklia::snd::kCategoryNames[static_cast<std::size_t>(c)]] = p.volumes[static_cast<std::size_t>(c)];
     out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}, {"fullscreen", p.fullscreen},
                 {"monitor", p.monitor}, {"master_volume", p.master_volume}, {"volumes", volumes},
-                {"gameboy_sounds", p.gameboy_sounds}, {"hover_sound", p.hover_sound}, {"sound_volumes", sound_volumes},
+                {"gameboy_sounds", p.gameboy_sounds}, {"sound_volumes", sound_volumes},
                 {"sound_enabled", sound_enabled}}.dump(1);
 }
 
@@ -1868,7 +1866,7 @@ int main(int argc, char** argv) {
                                 if (ImGui::SmallButton(">")) audio.play(id);
                                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("Écouter");
                                 ImGui::SameLine();
-                                float v = prefs.sound_volumes.contains(id) ? prefs.sound_volumes[id] : 1.f;
+                                float v = audio.sound_volume(id);
                                 int pct = static_cast<int>(v * 100.f + 0.5f);
                                 ImGui::SetNextItemWidth(-140.f);
                                 if (ImGui::SliderInt(std::string(d.label).c_str(), &pct, 0, 100, "%d %%")) {
@@ -1886,11 +1884,24 @@ int main(int argc, char** argv) {
                     }
                     ImGui::PopID();
                 }
-                if (ImGui::Checkbox("Son au survol des boutons", &prefs.hover_sound)) save_prefs(prefs);
                 if (ImGui::Checkbox("Sons Gameboy", &prefs.gameboy_sounds)) { load_sounds(); save_prefs(prefs); }
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Les premiers sons du jeu, synthétiques, à la place des vrais.\nSans la case, ils remplacent seulement les vrais sons qui manquent encore.");
                 if (!audio.has("coin")) ImGui::TextDisabled("Aucun son trouvé (client/assets/sounds).");
+                if (ImGui::Button("Rétablir les réglages par défaut")) {
+                    const Prefs defaults;
+                    prefs.master_volume = defaults.master_volume;
+                    prefs.volumes = defaults.volumes;
+                    prefs.sound_volumes.clear();
+                    prefs.sound_enabled.clear();
+                    const bool reload = prefs.gameboy_sounds != defaults.gameboy_sounds;
+                    prefs.gameboy_sounds = defaults.gameboy_sounds;
+                    audio.reset_sounds();
+                    apply_volumes();
+                    if (reload) load_sounds();
+                    save_prefs(prefs);
+                }
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Volumes, sons actifs ou coupés et sons Gameboy : comme au premier lancement.");
             }
             if (ImGui::CollapsingHeader("Partie", ImGuiTreeNodeFlags_DefaultOpen)) {
                 ImGui::Text("Cycle %d - %s", v.cycle, v.phase == "offerings" ? "offrandes" : v.phase == "actions" ? "actions" : "terminée");
@@ -3696,7 +3707,7 @@ int main(int argc, char** argv) {
         }
         {  // sons des boutons : survol d'un nouvel élément (pas trop souvent), clic
             const ImGuiID hovered = GImGui->HoveredId;
-            if (prefs.hover_sound && hovered && hovered != last_hovered && hover_cooldown <= 0.f) { audio.play("ui_hover"); hover_cooldown = 0.08f; }
+            if (hovered && hovered != last_hovered && hover_cooldown <= 0.f) { audio.play("ui_hover"); hover_cooldown = 0.08f; }
             if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) audio.play("ui_click");
             last_hovered = hovered;
         }

@@ -17,7 +17,9 @@
   (`tools/make_placeholder_sounds.py`, qui lit le catalogue), gardés à long terme dans
   `client/assets/sounds/gameboy/`. Case « Sons Gameboy » du menu F1 › Son pour tout le jeu ; sans elle, ils
   remplacent les vrais sons qui manquent.
-- **Survol** : le son du survol des boutons se coupe (case du menu F1 › Son).
+- **Survol** : le son du survol des boutons démarre à 5 % de volume (son curseur et sa case dans F1 › Son).
+- **Rétablir les réglages par défaut** (bouton en bas de F1 › Son) : volumes, sons actifs ou coupés et sons
+  Gameboy comme au premier lancement.
 - **Réglages par son** (F1 › Son) : chaque son a sa case (actif ou coupé), son volume et un bouton d'écoute,
   rangés par catégorie et sous-catégorie. **Coupés par défaut** (retour de l'utilisateur après une partie,
   « trop de sons ») : les signatures des dieux, le prêtre et le philosophe ; à l'achat, seulement les pièces.

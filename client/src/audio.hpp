@@ -41,15 +41,17 @@ public:
     float master() const { return master_; }
     // Son actif ou coupé (par défaut : snd::on_by_default).
     void set_sound_enabled(std::string_view id, bool on) { enabled_[std::string(id)] = on; }
+    // Volumes et cases de chaque son revenus aux défauts.
+    void reset_sounds() { sound_volumes_.clear(); enabled_.clear(); }
     bool sound_enabled(std::string_view id) const {
         const auto it = enabled_.find(std::string(id));
         return it == enabled_.end() ? snd::on_by_default(id) : it->second;
     }
-    // Volume propre d'un son (1 par défaut), qui multiplie celui de sa catégorie.
+    // Volume propre d'un son (snd::default_sound_volume par défaut), qui multiplie celui de sa catégorie.
     void set_sound_volume(std::string_view id, float v) { sound_volumes_[std::string(id)] = v; }
     float sound_volume(std::string_view id) const {
         const auto it = sound_volumes_.find(std::string(id));
-        return it == sound_volumes_.end() ? 1.f : it->second;
+        return it == sound_volumes_.end() ? snd::default_sound_volume(id) : it->second;
     }
 
 private:

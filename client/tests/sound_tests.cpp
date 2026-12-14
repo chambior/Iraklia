@@ -47,6 +47,7 @@ int main() {
             CHECK(find_sound(id));  // gardés dans le catalogue
         }
         CHECK(on_by_default("coin") && on_by_default("troop_recruit") && on_by_default("ui_click"));
+        CHECK(near(default_sound_volume("ui_hover"), 0.05f) && default_sound_volume("ui_click") == 1.f);  // survol à 5 %
     }
     // Rafale : 100 ms jusqu'à 10 sons, puis vers 66 ms à 30 sons (30 sons en 2 s), 66 ms au-delà.
     {
