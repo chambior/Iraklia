@@ -504,6 +504,49 @@ char building_letter(const std::string& b) {
 
 }  // namespace
 
+// Le Kraken sur sa case, centré en `c` (aussi pendant son animation, main.cpp) ; `scale` et `alpha` pour le
+// faire surgir de la mer.
+void draw_kraken(sf::RenderTarget& target, const HexLayout& layout, sf::Vector2f c, const sf::Font* font, float scale, float alpha) {
+    const float r = layout.size * scale;
+    const auto text_size = static_cast<unsigned>(std::max(9.f, layout.size * 0.55f));
+    const auto a = static_cast<std::uint8_t>(255.f * std::clamp(alpha, 0.f, 1.f));
+    if (const sf::Texture* src = art_texture("kraken")) {
+        // Les yeux sont tout en haut de l'illustration, là où l'hexagone n'est qu'une pointe : on
+        // recompose une fois l'image aux proportions de l'hexagone (√3:2), décalée vers le bas juste
+        // assez pour que les yeux tombent dans la partie large, sur un fond de la couleur de la tête.
+        static std::optional<sf::RenderTexture> composed;
+        static const sf::Texture* composed_from = nullptr;
+        if (composed_from != src) {
+            composed_from = src;  // une seule tentative par illustration
+            const auto ts = sf::Vector2f(src->getSize());
+            const sf::Vector2u size{src->getSize().x, static_cast<unsigned>(ts.x * 2.f / std::sqrt(3.f))};
+            try {
+                composed.emplace(size);
+                composed->clear(sf::Color(59, 28, 78));
+                sf::Sprite sprite(*src);
+                sprite.setPosition({0.f, static_cast<float>(size.y) * 0.075f});
+                composed->draw(sprite);
+                composed->display();
+                composed->setSmooth(true);
+            } catch (const std::exception&) {  // pas de rendu hors écran : l'illustration telle quelle
+                composed.reset();
+            }
+        }
+        sf::CircleShape shape(r, 6);
+        shape.setOrigin({r, r});
+        shape.setPosition(c);
+        shape.setTexture(composed ? &composed->getTexture() : src);
+        shape.setOutlineColor({220, 40, 60, a});
+        shape.setFillColor({255, 255, 255, a});
+        shape.setOutlineThickness(-2.f);
+        target.draw(shape);
+    } else {
+        hexagon(target, c, r, {160, 20, 40, 120}, {220, 40, 60}, -2.f);
+        if (font) label(target, *font, "K", c, text_size, {255, 220, 220});
+    }
+
+}
+
 // Médaillons d'une troupe et d'une flotte (aussi pour les unités en mouvement, main.cpp).
 void draw_army(sf::RenderTarget& target, sf::Vector2f c, float r, int player, int count, const sf::Font* font) {
     const auto text_size = static_cast<unsigned>(std::max(9.f, r * 0.55f));
@@ -623,42 +666,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         draw_fleet(target, c, r, fleet.first, fleet.second, font);
     }
 
-    if (view.kraken) {  // case interdite : l'illustration du Kraken couvre tout l'hexagone (sinon croix rouge)
-        const auto c = layout.to_screen(*view.kraken);
-        if (const sf::Texture* src = art_texture("kraken")) {
-            // Les yeux sont tout en haut de l'illustration, là où l'hexagone n'est qu'une pointe : on
-            // recompose une fois l'image aux proportions de l'hexagone (√3:2), décalée vers le bas juste
-            // assez pour que les yeux tombent dans la partie large, sur un fond de la couleur de la tête.
-            static std::optional<sf::RenderTexture> composed;
-            static const sf::Texture* composed_from = nullptr;
-            if (composed_from != src) {
-                composed_from = src;  // une seule tentative par illustration
-                const auto ts = sf::Vector2f(src->getSize());
-                const sf::Vector2u size{src->getSize().x, static_cast<unsigned>(ts.x * 2.f / std::sqrt(3.f))};
-                try {
-                    composed.emplace(size);
-                    composed->clear(sf::Color(59, 28, 78));
-                    sf::Sprite sprite(*src);
-                    sprite.setPosition({0.f, static_cast<float>(size.y) * 0.075f});
-                    composed->draw(sprite);
-                    composed->display();
-                    composed->setSmooth(true);
-                } catch (const std::exception&) {  // pas de rendu hors écran : l'illustration telle quelle
-                    composed.reset();
-                }
-            }
-            sf::CircleShape shape(r, 6);
-            shape.setOrigin({r, r});
-            shape.setPosition(c);
-            shape.setTexture(composed ? &composed->getTexture() : src);
-            shape.setOutlineColor({220, 40, 60});
-            shape.setOutlineThickness(-2.f);
-            target.draw(shape);
-        } else {
-            hexagon(target, c, r, {160, 20, 40, 120}, {220, 40, 60}, -2.f);
-            if (font) label(target, *font, "K", c, text_size, {255, 220, 220});
-        }
-    }
+    if (view.kraken) draw_kraken(target, layout, layout.to_screen(*view.kraken), font, 1.f, 1.f);  // case interdite
     for (const auto& f : view.figurines) {  // figurine d'île : rond avec le visage de la créature, anneau du joueur
         const auto it = board.islands.find(f.island);
         if (it == board.islands.end() || it->second.tiles.empty()) continue;

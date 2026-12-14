@@ -190,6 +190,9 @@ inline std::vector<int> split_payment(const std::vector<int>& amounts, int paid)
     return out;
 }
 
+// Le Kraken glisse de sa case à la nouvelle (ou surgit de la mer) en kKrakenGlide secondes.
+inline constexpr float kKrakenGlide = 0.9f;
+
 // Ce qu'il faut savoir en plus de l'événement.
 struct Context {
     int seat = 0;                         // notre place
@@ -259,7 +262,10 @@ inline std::vector<Cue> event_sounds(const nlohmann::json& ev, const Context& ct
         else if (c == "kraken") {
             const auto comma = detail.rfind(", ");
             const int eaten = comma == std::string::npos ? 0 : leading_number(detail.substr(comma));
-            out.push_back(revealing(eaten > 0 ? "kraken_eat" : "kraken_move"));
+            // Le Kraken glisse (ou surgit) sur les vagues, puis, s'il dévore des flottes, le monstre à l'arrivée.
+            out.push_back({"kraken_move"});
+            if (eaten > 0) out.push_back(revealing("kraken_eat", From::prev_start, kKrakenGlide));
+            else out.push_back({"", kKrakenGlide, From::prev_start, 1.f, true});  // arrivée : le plateau suit
         } else if (c == "polyphemus" && detail.find("repoussées") != std::string::npos) out.push_back(revealing("polyphemus_push"));
     } else if (type == "TrackReplaced") out.push_back(revealing("card_flip"));
     else if (type == "FigurinesCancelled") out.push_back(revealing("figurines_cancel"));

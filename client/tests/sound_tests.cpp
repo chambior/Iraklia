@@ -130,10 +130,11 @@ int main() {
         CHECK(count(event_sounds({{"_", "CreatureEffect"}, {"creature", "griffin"}, {"detail", "7 PO volés au joueur 3 (fortune : 14 PO)"}}, me), "coin") == 7);
         CHECK(count(event_sounds({{"_", "CreatureEffect"}, {"creature", "fates"}, {"detail", "revenus : 5 PO"}}, me), "coin") == 5);
         CHECK(event_sounds({{"_", "IncomeReceived"}, {"player", 2}, {"amount", 5}}, Context{2, "fates", {}}).empty());  // pas deux fois
-        CHECK(ids(event_sounds({{"_", "CreatureEffect"}, {"creature", "kraken"}, {"detail", "Kraken en Hex(x=1, y=2), 2 flotte(s) détruite(s)"}}, me)) ==
-              std::vector<std::string>{"kraken_eat"});
-        CHECK(ids(event_sounds({{"_", "CreatureEffect"}, {"creature", "kraken"}, {"detail", "Kraken en Hex(x=1, y=2), 0 flotte(s) détruite(s)"}}, me)) ==
-              std::vector<std::string>{"kraken_move"});
+        const auto eats = event_sounds({{"_", "CreatureEffect"}, {"creature", "kraken"}, {"detail", "Kraken en Hex(x=1, y=2), 2 flotte(s) détruite(s)"}}, me);
+        CHECK(ids(eats) == (std::vector<std::string>{"kraken_move", "kraken_eat"}));  // les vagues, puis le monstre à l'arrivée
+        CHECK(eats[1].reveal && eats[1].from == From::prev_start && near(eats[1].at, kKrakenGlide));
+        const auto moves = event_sounds({{"_", "CreatureEffect"}, {"creature", "kraken"}, {"detail", "Kraken en Hex(x=1, y=2), 0 flotte(s) détruite(s)"}}, me);
+        CHECK(moves[0].id == "kraken_move" && moves.back().reveal && near(moves.back().at, kKrakenGlide));
         CHECK(ids(event_sounds({{"_", "CreatureEffect"}, {"creature", "polyphemus"}, {"detail", "flottes repoussées de l'île 3, 1 détruite(s)"}}, me)) ==
               std::vector<std::string>{"polyphemus_push"});
         CHECK(event_sounds({{"_", "CreatureEffect"}, {"creature", "polyphemus"}, {"detail", "annulé par une autre figurine"}}, me).empty());

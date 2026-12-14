@@ -48,6 +48,8 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
 // Médaillon d'une armée ou d'une flotte de `count` unités de `player`, centré en `c` (`r` : taille d'une case).
 void draw_army(sf::RenderTarget& target, sf::Vector2f c, float r, int player, int count, const sf::Font* font);
 void draw_fleet(sf::RenderTarget& target, sf::Vector2f c, float r, int player, int count, const sf::Font* font);
+// Le Kraken centré en `c` (l'illustration dans l'hexagone) ; `scale` et `alpha` pour son animation.
+void draw_kraken(sf::RenderTarget& target, const HexLayout& layout, sf::Vector2f c, const sf::Font* font, float scale = 1.f, float alpha = 1.f);
 // Où se dessine l'armée d'une île (coin de sa première case).
 inline sf::Vector2f army_spot(const Board& board, const HexLayout& layout, int island) {
     const auto it = board.islands.find(island);
