@@ -517,6 +517,7 @@ int main(int argc, char** argv) {
         std::string chimera;           // Chimère copiant le Cyclope
         std::map<std::string, int> pick;  // type -> candidat à retirer quand plusieurs exemplaires existent
     } metro;
+    bool undo_key_held = false;  // Ctrl+Z enfoncé : pas de répétition automatique
     int auto_recruit_key = -1;  // (cycle, rang d'action) du dernier recrutement offert déjà envoyé
     bool open_part = false;
     bool open_tpart = false;  // même fenêtre pour les troupes : combien en emmener, les autres restent
@@ -1126,9 +1127,11 @@ int main(int argc, char** argv) {
             if (event->is<sf::Event::FocusLost>()) imgui_focus = false;
             if (event->is<sf::Event::Closed>()) window.close();
             if (const auto* key = event->getIf<sf::Event::KeyPressed>();
-                key && key->code == sf::Keyboard::Key::Z && key->control && !key->shift && !ImGui::GetIO().WantTextInput) {
+                key && key->code == sf::Keyboard::Key::Z && key->control && !key->shift && !ImGui::GetIO().WantTextInput && !undo_key_held) {
+                undo_key_held = true;  // une touche maintenue ne répète pas l'annulation
                 request_undo(false);  // Ctrl+Z : le dernier coup (tout le tour : bouton « Recommencer le tour »)
             }
+            if (const auto* up = event->getIf<sf::Event::KeyReleased>(); up && up->code == sf::Keyboard::Key::Z) undo_key_held = false;
             if (const auto* key = event->getIf<sf::Event::KeyPressed>();
                 key && key->code == sf::Keyboard::Key::H && !key->control && !key->alt && !key->system &&
                 !ImGui::GetIO().WantTextInput && view) {
@@ -1575,6 +1578,9 @@ int main(int argc, char** argv) {
                             // ce qui dépendait d'eux (sélection, saisie, animations, combat affiché) et on le dit.
                             flush_story();
                             const int pl = ev.value("player", 0), n = ev.value("undone", 0);
+                            // Le pion gratuit de Zeus ou d'Athéna, recruté tout seul au début du tour : s'il vient d'être
+                            // annulé, il revient aussitôt (il fait partie du tour, on ne le perd pas avec un Ctrl+Z de trop).
+                            if (pl == seat) auto_recruit_key = -1;
                             toasts.mark_undone(static_cast<std::size_t>(std::max(n, 0)));
                             clear_selection();
                             reset_input();
