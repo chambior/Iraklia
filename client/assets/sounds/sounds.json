@@ -66,14 +66,12 @@
  "bid_place": {
   "files": [
    "pion_pose"
-  ],
-  "_": "pas encore validé"
+  ]
  },
  "bid_outbid": {
   "files": [
    "pion_deloge"
-  ],
-  "_": "pas encore validé"
+  ]
  },
  "card": {
   "files": [
