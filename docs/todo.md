@@ -77,7 +77,11 @@ Décisions de l'utilisateur pour la 1.0.5 (13/12/2026), à coder **après l'annu
       sont tranchés. L'OGG est lu dans le navigateur aussi.
 - [x] **1.0.6 — Sons dans le navigateur** : partie audio du portage SFML de `client/web` (branche
       `web-audio`). Reste à vérifier le préchargement de `client/assets/sounds` dans le build web.
-- [ ] **1.0.6 — Citations** lues à l'achat d'un prêtre ou d'un philosophe (`docs/sons.md`).
+- [x] **1.0.6 — Citations** à l'achat d'un prêtre ou d'un philosophe : texte seul dans un toast, avec sa
+      source (`client/assets/quotes.json` : 24 extraits d'Homère et d'Hésiode, 20 citations de philosophes,
+      traductions du domaine public recopiées de Wikisource et revérifiées mot pour mot). Case dans F1 › Affichage.
+- [ ] **Plus tard — Citations lues à voix haute** (avis de la session des sons : enregistrement de l'auteur
+      plutôt qu'une synthèse ; seulement pour ses propres achats, jamais deux à la fois ; case à part).
 - [x] **Icône** de l'exécutable, de la fenêtre et de l'onglet web : en cours dans la session des
       illustrations.
 
