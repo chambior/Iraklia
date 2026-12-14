@@ -3388,14 +3388,14 @@ int main(int argc, char** argv) {
             }
             // nom de la créature sous la carte
             const std::string name = iraklia::creature_name(tear && t > iraklia::snd::kChimeraTear ? show.under : show.creature);
-            if (ImFont* f = ImGui::GetFont()) {
-                const float size = 26.f;
+            // police nette à sa taille (28 px, celle des titres des bandeaux), sur un fond sombre arrondi
+            if (ImFont* f = g_big_font ? g_big_font : ImGui::GetFont()) {
+                const float size = f->FontSize;
                 const ImVec2 ts = f->CalcTextSizeA(size, FLT_MAX, 0.f, name.c_str());
                 const auto alpha = static_cast<int>(255.f * in * out);
-                const ImVec2 at{mid.x - ts.x / 2.f, mid.y + ch / 2.f + 14.f};
+                const ImVec2 at{std::round(mid.x - ts.x / 2.f), std::round(mid.y + ch / 2.f + 16.f)};
                 ImDrawList* dl = ImGui::GetForegroundDrawList();
-                for (const auto& [dx, dy] : std::array<std::pair<float, float>, 4>{{{-2.f, 0.f}, {2.f, 0.f}, {0.f, -2.f}, {0.f, 2.f}}})
-                    dl->AddText(f, size, {at.x + dx, at.y + dy}, IM_COL32(10, 7, 6, alpha), name.c_str());  // contour sombre
+                dl->AddRectFilled({at.x - 14.f, at.y - 5.f}, {at.x + ts.x + 14.f, at.y + ts.y + 5.f}, IM_COL32(18, 13, 11, alpha * 200 / 255), 8.f);
                 dl->AddText(f, size, at, IM_COL32(245, 230, 190, alpha), name.c_str());
             }
         }
