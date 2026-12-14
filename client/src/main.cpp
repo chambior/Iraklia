@@ -597,6 +597,10 @@ int main(int argc, char** argv) {
         std::vector<iraklia::Hex> path;  // flotte : départ puis chaque case
         int from_island = 0, to_island = 0;  // troupe
         float start = 0.f, duration = 0.f, until = 0.f;
+        // Pas enchaînés (Zéphyr, chaînes de flottes : un événement par pas) : la même flotte passe de l'un à l'autre
+        // sans s'arrêter ni laisser de fantôme ; seuls le premier départ et la dernière arrivée sont adoucis.
+        bool ease_in = true, ease_out = true;
+        int successor = -1;  // indice, dans le lot, du pas qui reprend cette flotte
     };
     std::vector<Mover> movers;
     constexpr float kFleetStep = 0.3f, kTroopMove = 0.8f;
@@ -1573,6 +1577,20 @@ int main(int argc, char** argv) {
                                 mv.duration = kTroopMove;
                             }
                             if ((mv.fleet && mv.path.size() >= 2) || (!mv.fleet && mv.from_island && mv.to_island)) {
+                                // Ce pas reprend-il la flotte que le pas précédent vient d'amener ici ? Alors même flotte
+                                // (même nombre de navires), sans pause ni fantôme à la jonction.
+                                if (mv.fleet)
+                                    for (std::size_t k = lot_movers.size(); k-- > 0;) {
+                                        auto& prev = lot_movers[k].second;
+                                        if (!prev.fleet || prev.player != mv.player || prev.successor >= 0) continue;
+                                        if (prev.path.back() == mv.path.front()) {
+                                            prev.successor = static_cast<int>(lot_movers.size());
+                                            prev.ease_out = false;
+                                            mv.ease_in = false;
+                                            mv.count = prev.count;
+                                        }
+                                        break;
+                                    }
                                 if (lot.size() == before_sounds) lot.push_back({"", 0.f, lot.empty() ? iraklia::snd::From::list : iraklia::snd::From::prev_end});
                                 lot_movers.push_back({lot.size() - 1, mv});
                                 lot.push_back({"", mv.duration, iraklia::snd::From::prev_start, 1.f, true});  // arrivée : le plateau suit
@@ -1805,6 +1823,7 @@ int main(int argc, char** argv) {
                             // les unités qui partent quittent leur case de départ pendant le trajet
                             if (fresh)
                                 for (const auto& [k, mv] : lot_movers) {
+                                    if (!mv.ease_in) continue;  // pas enchaîné : sa flotte est déjà partie au pas d'avant
                                     if (mv.fleet) {
                                         if (const auto f = held_view->fleets.find(mv.path.front()); f != held_view->fleets.end() && f->second.first == mv.player) {
                                             f->second.second -= mv.count;
@@ -1816,9 +1835,12 @@ int main(int argc, char** argv) {
                                     }
                                 }
                         }
-                        for (auto [k, mv] : lot_movers) {
-                            mv.start = anim_now + times[k];
+                        for (std::size_t j = 0; j < lot_movers.size(); ++j) {
+                            auto mv = lot_movers[j].second;
+                            mv.start = anim_now + times[lot_movers[j].first];
                             mv.until = std::max(mv.start + mv.duration, hold_until);
+                            if (mv.successor >= 0)  // la flotte passe au pas suivant : celui-ci s'efface à son départ
+                                mv.until = anim_now + times[lot_movers[static_cast<std::size_t>(mv.successor)].first];
                             movers.push_back(mv);
                         }
                         const float at = reveal > 0.f ? anim_now + reveal : 0.f;
@@ -3522,12 +3544,14 @@ int main(int argc, char** argv) {
                 if (anim_now < mv.start) continue;
                 sf::Vector2f at;
                 if (mv.fleet) {
-                    const float f = u * static_cast<float>(mv.path.size() - 1);
+                    // tout le trajet d'un seul mouvement, adouci au départ et à l'arrivée seulement (pas aux jonctions
+                    // entre pas enchaînés)
+                    const float w = mv.ease_in && mv.ease_out ? u * u * (3.f - 2.f * u) : mv.ease_in ? u * u : mv.ease_out ? 1.f - (1.f - u) * (1.f - u) : u;
+                    const float f = w * static_cast<float>(mv.path.size() - 1);
                     const std::size_t i = std::min(static_cast<std::size_t>(f), mv.path.size() - 2);
                     const float k = f - static_cast<float>(i);
-                    const float e = k * k * (3.f - 2.f * k);  // chaque case : départ et arrivée en douceur
                     const auto a = layout.to_screen(mv.path[i]), b = layout.to_screen(mv.path[i + 1]);
-                    at = a + (b - a) * e;
+                    at = a + (b - a) * k;
                     iraklia::draw_fleet(window, at, layout.size, mv.player, mv.count, digits);
                 } else {
                     const auto a = iraklia::army_spot(*board, layout, mv.from_island), b = iraklia::army_spot(*board, layout, mv.to_island);
