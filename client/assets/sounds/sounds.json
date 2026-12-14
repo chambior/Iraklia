@@ -296,5 +296,11 @@
  "polyphemus_push": {
   "files": [],
   "_": "le rocher est déjà dans le cri de Polyphème"
+ },
+ "turn_reminder_special": {
+  "files": [
+   "rappel_special"
+  ],
+  "_": "1 rappel sur 100 : l'enregistrement de l'auteur"
  }
 }

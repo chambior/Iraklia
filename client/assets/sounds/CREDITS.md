@@ -58,3 +58,4 @@ Fichiers de ce dossier (copiés de la session « Sons dans Iraklia », `Cyclades
 - `sirene_vagues.ogg` : « Girl sings "Laa" » par maurolupo, Freesound 213259 (https://freesound.org/people/maurolupo/sounds/213259/), CC0 ; « Crashing Waves into Rocks 1 » par amholma, Freesound 376799 (https://freesound.org/people/amholma/sounds/376799/), CC0
 - `sphinx.ogg` : « whisper trail 2.ogg » par sleepCircle, Freesound 22329 (https://freesound.org/people/sleepCircle/sounds/22329/), CC0
 - `zephyr.ogg` : « Wind Gust » par crashoverride6, Freesound 146932 (https://freesound.org/people/crashoverride6/sounds/146932/), CC0
+- `rappel_special.wav` : enregistrement de l'auteur du jeu (« À toi de jouer, bouge tes fesses ! », Audacity, 14/12/2026), joué une fois sur 100 à la place du rappel après 20 s
