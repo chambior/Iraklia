@@ -51,6 +51,8 @@ void draw_gallery(sf::RenderTarget& target, sf::Vector2f window, const std::vect
 sf::FloatRect gods_area(sf::FloatRect area);
 // Ligne d'un dieu (portrait, cases et aides ; Apollon : sa case) ; vide si le dieu n'a pas de ligne.
 sf::FloatRect god_row(const GameView& view, sf::FloatRect area, const std::string& god);
+// Centre du pion d'offrande posé sur `god` (sa case numérotée), s'il y en a un ; jamais pour Apollon.
+std::optional<sf::Vector2f> bid_pawn_center(const GameView& view, sf::FloatRect area, const std::string& god);
 
 // `seat` : notre joueur (sa réserve s'affiche en bas). `hover` : case survolée. `can_bid` : c'est
 // à nous de miser (les cases impossibles sont alors grisées). `plus10_god` : dieu dont on a armé

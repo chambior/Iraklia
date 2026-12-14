@@ -69,9 +69,15 @@ Décisions de l'utilisateur pour la 1.0.5 (13/12/2026), à coder **après l'annu
       - Cause trouvée : après une reconnexion automatique, le client ne renvoyait pas son jeton (le serveur
         ne savait plus à quel siège le rattacher) ; le client navigateur ne se reconnectait pas du tout.
         Corrigé (1.0.5).
-- [ ] **1.0.6 — Son « c'est ton tour »** (avec les bruitages ; sons, animations de pièces et citations
-      vont dans la 1.0.6) : un signal discret au début du tour,
-      un second plus insistant après 20 s d'inactivité, jamais plus de deux.
+- [x] **1.0.6 — Son « c'est ton tour »** : un signal discret au début du tour, un second plus insistant
+      après 20 s d'inactivité, jamais plus de deux (fait avec le moteur des sons, `docs/sons.md`).
+- [x] **1.0.6 — Moteur des sons** sur des fichiers factices : catégories et volumes (menu F1), sons des
+      événements, rafales de pièces, animation des pièces de fin d'enchères (`docs/sons.md`).
+- [ ] **1.0.6 — Vrais sons** : présélection CC0, écoute et choix par l'utilisateur, puis remplacement des
+      factices (`client/assets/sounds`, provenance dans son README) ; enregistrement « rappel spécial ».
+- [ ] **1.0.6 — Sons dans le navigateur** : partie audio du portage SFML de `client/web` (moteur muet
+      d'ici là).
+- [ ] **1.0.6 — Citations** lues à l'achat d'un prêtre ou d'un philosophe (`docs/sons.md`).
 - [x] **Icône** de l'exécutable, de la fenêtre et de l'onglet web : en cours dans la session des
       illustrations.
 

@@ -411,6 +411,17 @@ sf::FloatRect god_row(const GameView& view, sf::FloatRect area, const std::strin
     return {};
 }
 
+std::optional<sf::Vector2f> bid_pawn_center(const GameView& view, sf::FloatRect area, const std::string& god) {
+    const auto bid = view.bids.find(god);
+    if (bid == view.bids.end() || god == "apollo") return std::nullopt;
+    const Geo g = geometry(area);
+    const auto rows = row_gods(view);
+    for (std::size_t i = 0; i < rows.size(); ++i)
+        if (rows[i] == god)
+            return cell_center(g, static_cast<int>(i), std::clamp(bid->second.amount - 10 * bid_tens(bid->second.amount), 1, kTrackLevels));
+    return std::nullopt;
+}
+
 Reserve reserve_of(const GameView& view, int player) {
     int fleets = 0, troops = 0;
     for (const auto& [pos, f] : view.fleets) if (f.first == player) fleets += f.second;

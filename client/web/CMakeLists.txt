@@ -116,7 +116,7 @@ set_target_properties(imgui_web PROPERTIES CXX_STANDARD 20)
 set(CLIENT_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 add_executable(iraklia-client
     ${CLIENT_SRC}/main.cpp ${CLIENT_SRC}/board_view.cpp ${CLIENT_SRC}/track_view.cpp ${CLIENT_SRC}/console.cpp
-    net_web.cpp)
+    ${CLIENT_SRC}/audio.cpp net_web.cpp)  # audio.cpp : muet dans le navigateur pour l'instant
 target_include_directories(iraklia-client PRIVATE ${CLIENT_SRC} ${CMAKE_CURRENT_SOURCE_DIR}/../../core/include)
 target_link_libraries(iraklia-client PRIVATE imgui_web nlohmann_json::nlohmann_json)
 set_target_properties(iraklia-client PROPERTIES SUFFIX ".html" CXX_STANDARD 20)

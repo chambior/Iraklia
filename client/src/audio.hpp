@@ -1,0 +1,47 @@
+// Lecture des sons (1.0.6) : fichiers de client/assets/sounds, variantes tirées au hasard, hauteur, volume par
+// catégorie, et sons programmés (rafales, enchaînements). Ce qu'il faut jouer est décidé par sound_plan.hpp.
+// Navigateur : moteur muet en attendant la partie audio du portage SFML (client/web, voir docs/sons.md).
+#pragma once
+
+#include "sound_plan.hpp"
+
+#include <array>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace iraklia {
+
+class Audio {
+public:
+    Audio();
+    ~Audio();
+    Audio(const Audio&) = delete;
+    Audio& operator=(const Audio&) = delete;
+
+    // Charge tous les sons du catalogue trouvés dans `dir` ; renvoie le nombre de fichiers chargés.
+    int load(const std::string& dir);
+    // Programme une liste de sons à partir de maintenant ; renvoie l'instant de départ de chacun (secondes),
+    // pour caler une animation dessus.
+    std::vector<float> play(const std::vector<snd::Cue>& cues);
+    void play(std::string_view id) { play(std::vector<snd::Cue>{{std::string(id)}}); }
+    // Fait avancer l'horloge : lance les sons arrivés à échéance.
+    void update(float dt);
+    // Oublie les sons programmés pas encore partis (retour en arrière, nouvelle partie).
+    void cancel_pending();
+    bool has(std::string_view id) const;
+
+    void set_volume(snd::Category c, float v) { volumes_[static_cast<std::size_t>(c)] = v; }
+    float volume(snd::Category c) const { return volumes_[static_cast<std::size_t>(c)]; }
+    void set_master(float v) { master_ = v; }
+    float master() const { return master_; }
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+    std::array<float, snd::kCategories> volumes_ = snd::kCategoryDefaults;
+    float master_ = 0.8f;
+};
+
+}  // namespace iraklia
