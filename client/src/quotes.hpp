@@ -45,7 +45,9 @@ public:
         std::vector<std::size_t> left;
         for (std::size_t i = 0; i < all.size(); ++i)
             if (std::ranges::find(used, i) == used.end()) left.push_back(i);
-        const std::size_t pick = left[std::uniform_int_distribution<std::size_t>(0, left.size() - 1)(rng)];
+        // rng() % n plutôt qu'une distribution de la bibliothèque standard, qui diffère d'une plateforme à l'autre :
+        // le même tirage partout (captures comparables entre le natif et le navigateur).
+        const std::size_t pick = left[static_cast<std::size_t>(rng() % left.size())];
         used.push_back(pick);
         return &all[pick];
     }

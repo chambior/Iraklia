@@ -3458,7 +3458,7 @@ int main(int argc, char** argv) {
         if (ui_shot_arg && ui_shot_phase == "quotes" && view && !toast_demo_done) {  // capture : deux toasts de citation
             toast_demo_done = true;
             toasts = {};
-            toasts.set_persistent(prefs.persistent_toasts);
+            toasts.set_persistent(false);  // un toast persistant plafonne son âge : la capture l'attendrait sans fin
             std::mt19937 demo_rng(3);  // toujours les mêmes citations
             if (const auto* q = quotes.draw("priest", demo_rng)) toasts.push(iraklia::Toast::Kind::info, iraklia::quote_toast("priest", 1, *q), 600.f);
             if (const auto* q = quotes.draw("philosopher", demo_rng)) toasts.push(iraklia::Toast::Kind::info, iraklia::quote_toast("philosopher", 1, *q), 600.f);
