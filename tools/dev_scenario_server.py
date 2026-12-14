@@ -199,8 +199,16 @@ def defaite(snap: dict[str, Any]) -> None:
     )
 
 
+def dryade(snap: dict[str, Any]) -> None:
+    """Comme « annulation », avec la Dryade sur le dessus de la défausse (son illustration)."""
+    annulation(snap)
+    snap["creature_draw"] = _without(snap["creature_draw"], "dryad")
+    snap["creature_discard"] = ["fates", "sphinx", "dryad"]  # la dernière est celle qu'on voit
+
+
 SCENARIOS = {
     "defaite": defaite,
+    "dryade": dryade,
     "poseidon": poseidon,
     "riche": riche,
     "annulation": annulation,
