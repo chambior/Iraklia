@@ -31,3 +31,4 @@ client/assets/art/
 build-*/
 client/assets/art
 dist/
+iraklia-session.json.*
