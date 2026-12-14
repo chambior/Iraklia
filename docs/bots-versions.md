@@ -118,6 +118,15 @@ Il lit les règles du salon (`joined.rules`) et le compteur de Temples 1.0.4 (`t
   bloquer. L'humain juge sa cité indéfendable dès le cycle 9. Les enchères à trois sur Athéna au
   cycle 11 (jusqu'à 14) ont vidé tout le monde.
 
+- **Parties test 1.0.6 (14/12, un humain contre 1 à 4 bots, 2 à 5 joueurs)** : l'humain gagne les quatre.
+  Il ne joue le coup du bot que dans 21 à 31 % des cas (les bots entre eux : 55 à 84 %, bruit compris).
+  Ce qui le fait gagner, d'après la relecture : des dieux pris à 1 ou 2 PO pendant que les bots filent sur
+  Apollon ; Pégase (souvent par la Chimère) acheté dès qu'il sort, avec une grosse armée ; des attaques en
+  chaîne (5 troupes, deux îles dans le tour) là où le bot recrute et bâtit ; une mise de 44 sur Arès pour
+  finir à 3 joueurs. Les bots laissent leurs Métropoles sans garnison face à Pégase (3 et 5 joueurs), font
+  Arès en boucle sans flottes (2 joueurs), jouent mal Kraken et Minotaure (4 joueurs). Le réseau juge
+  parfois mal les grosses attaques de l'humain (−22 points au tour même, +11 au suivant).
+
 ## Veto (activé partout)
 
 Critère de l'utilisateur : bloquer seulement si « laisser le joueur en tête sur son dieu » est pire
