@@ -33,30 +33,26 @@ int main() {
         CHECK(kCategoryDefaults[static_cast<int>(Category::toasts)] == 0.f);
         CHECK(find_sound("toast_open")->category == Category::toasts && find_sound("toast_close")->category == Category::toasts);
         CHECK(find_sound("coin")->variants == 3 && find_sound("dice")->variants == 2 && find_sound("card")->variants == 4);
-        CHECK(find_sound("coin")->pitch_jitter > 0.f);
+        CHECK(find_sound("coin")->pitch_jitter > 0.f && find_sound("kraken_move") && find_sound("kraken_eat"));
         CHECK(find_sound("absent") == nullptr);
         for (const char* c : {"griffin", "kraken", "minotaur", "chiron", "medusa", "polyphemus", "siren", "pegasus", "giant", "chimera",
                               "cyclops", "sphinx", "sylph", "harpy", "fates", "satyr", "dryad"})
             CHECK(find_sound(std::string("creature_") + c));  // les 17 créatures ont un cri
         for (const char* g : {"zeus", "poseidon", "ares", "athena", "apollo"}) CHECK(find_sound(god_signature(g)));
     }
-    // Rafale : un tintement par pièce, au pas normal pour peu de pièces, resserrée pour tenir en 2 s.
+    // Rafale : 100 ms jusqu'à 10 sons, puis vers 66 ms à 30 sons (30 sons en 2 s), 66 ms au-delà.
     {
         CHECK(burst_times(0).empty());
         CHECK(burst_times(1) == std::vector<float>{0.f});
-        const auto three = burst_times(3);
-        CHECK(three.size() == 3 && near(three[1], kCoinStep) && near(three[2], 2 * kCoinStep));
-        for (const int n : {10, 25, 60}) {
-            const auto t = burst_times(n);
-            CHECK(static_cast<int>(t.size()) == n);
-            CHECK(t.back() <= 2.f - kCoinTail + 1e-4f);
-            for (std::size_t i = 1; i < t.size(); ++i) CHECK(t[i] > t[i - 1]);
-        }
-        CHECK(burst_times(25)[1] < kCoinStep);  // 25 pièces : plus serrées
-        std::vector<Cue> few, many;
+        CHECK(near(burst_interval(1), 0.1f) && near(burst_interval(10), 0.1f));
+        CHECK(near(burst_interval(20), 0.083f) && near(burst_interval(30), 0.066f) && near(burst_interval(60), 0.066f));
+        for (int n = 11; n <= 30; ++n) CHECK(burst_interval(n) < burst_interval(n - 1));
+        const auto thirty = burst_times(30);
+        CHECK(thirty.size() == 30 && near(thirty.back(), 29 * 0.066f) && thirty.back() < 2.f);
+        CHECK(burst_times(40).back() > 2.f);  // au-delà de 30, la rafale dépasse 2 s
+        std::vector<Cue> few;
         append_coins(few, 3);
-        append_coins(many, 25);
-        CHECK(near(few[0].pitch, 1.f) && many[0].pitch > 1.f && many[0].pitch <= 1.08f + 1e-4f);  // accélérée : un peu plus aiguë
+        CHECK(few.size() == 3 && near(few[0].pitch, 1.f) && near(few[1].at, 0.1f) && few[1].from == From::prev_start);
     }
     // Instants : rafale au pas depuis le début du son précédent, puis le son suivant après la fin de toute la rafale.
     {
@@ -64,20 +60,20 @@ int main() {
         append_coins(cues, 3);
         cues.push_back({"troop_recruit", 0.f, From::prev_end});
         const auto t = cue_times(cues, [](std::size_t) { return 0.5f; });  // chaque son dure 0,5 s
-        CHECK(near(t[0], 0.f) && near(t[1], kCoinStep) && near(t[2], 2 * kCoinStep));
-        CHECK(near(t[3], 2 * kCoinStep + 0.5f));
+        CHECK(near(t[0], 0.f) && near(t[1], 0.1f) && near(t[2], 0.2f));
+        CHECK(near(t[3], 0.2f + 0.5f));
         const auto silent = cue_times(cues, [](std::size_t) { return 0.f; });  // sans fichiers : rien ne bloque
-        CHECK(near(silent[3], 2 * kCoinStep));
+        CHECK(near(silent[3], 0.2f));
     }
-    // Remélange : une carte par carte, en moins d'une seconde ; défausse : une par carte.
+    // Remélange : une carte par carte, au pas des rafales ; défausse : une par carte, toutes les 180 ms.
     {
         std::vector<Cue> s;
         append_shuffle(s, 14);
         CHECK(count(s, "card") == 14);
-        CHECK(cue_times(s, [](std::size_t) { return 0.f; }).back() < 1.f);
+        CHECK(near(cue_times(s, [](std::size_t) { return 0.f; }).back(), 13 * burst_interval(14)));
         std::vector<Cue> d;
-        append_discard(d, 2);
-        CHECK(count(d, "card_discard") == 2);
+        append_discard(d, 3);
+        CHECK(count(d, "card_discard") == 3 && near(cue_times(d, [](std::size_t) { return 0.f; }).back(), 2 * kDiscardStep));
     }
     // Événements.
     {
@@ -120,7 +116,7 @@ int main() {
         CHECK(ids(event_sounds({{"_", "CreatureEffect"}, {"creature", "kraken"}, {"detail", "Kraken en Hex(x=1, y=2), 2 flotte(s) détruite(s)"}}, me)) ==
               std::vector<std::string>{"kraken_eat"});
         CHECK(ids(event_sounds({{"_", "CreatureEffect"}, {"creature", "kraken"}, {"detail", "Kraken en Hex(x=1, y=2), 0 flotte(s) détruite(s)"}}, me)) ==
-              std::vector<std::string>{"fleet_sail"});
+              std::vector<std::string>{"kraken_move"});
         CHECK(ids(event_sounds({{"_", "CreatureEffect"}, {"creature", "polyphemus"}, {"detail", "flottes repoussées de l'île 3, 1 détruite(s)"}}, me)) ==
               std::vector<std::string>{"polyphemus_push"});
         CHECK(event_sounds({{"_", "CreatureEffect"}, {"creature", "polyphemus"}, {"detail", "annulé par une autre figurine"}}, me).empty());

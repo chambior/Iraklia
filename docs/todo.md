@@ -73,8 +73,8 @@ Décisions de l'utilisateur pour la 1.0.5 (13/12/2026), à coder **après l'annu
       après 20 s d'inactivité, jamais plus de deux (fait avec le moteur des sons, `docs/sons.md`).
 - [x] **1.0.6 — Moteur des sons** sur des fichiers factices : catégories et volumes (menu F1), sons des
       événements, rafales de pièces, animation des pièces de fin d'enchères (`docs/sons.md`).
-- [ ] **1.0.6 — Vrais sons** : présélection CC0, écoute et choix par l'utilisateur, puis remplacement des
-      factices (`client/assets/sounds`, provenance dans son README) ; enregistrement « rappel spécial ».
+- [x] **1.0.6 — Vrais sons** intégrés (`client/assets/sounds`, `sounds.json`, `CREDITS.md`). Restent : pion
+      posé et délogé à valider à l'écoute, l'enregistrement « rappel spécial », l'OGG dans le navigateur.
 - [x] **1.0.6 — Sons dans le navigateur** : partie audio du portage SFML de `client/web` (branche
       `web-audio`). Reste à vérifier le préchargement de `client/assets/sounds` dans le build web.
 - [ ] **1.0.6 — Citations** lues à l'achat d'un prêtre ou d'un philosophe (`docs/sons.md`).

@@ -1,0 +1,302 @@
+{
+ "_": "Vrais sons (1.0.6) : identifiant du catalogue (client/src/sound_plan.hpp) -> fichiers de ce dossier, sans extension. files vide : muet. pitch : hauteur aléatoire en ± demi-tons ; gain_db : volume aléatoire entre gain_db et 0 dB ; no_repeat : jamais deux fois la même variante d'affilée ; volume : multiplie la catégorie. Sans entrée, ou si aucun fichier ne se lit, le son Gameboy (gameboy/) prend le relais. Choix : session « Sons dans Iraklia » (Cyclades-sounds/choix.md), provenance dans CREDITS.md.",
+ "ui_hover": {
+  "files": [
+   "ui_survol"
+  ]
+ },
+ "ui_click": {
+  "files": [
+   "ui_clic"
+  ]
+ },
+ "ui_refuse": {
+  "files": [
+   "refus_1_tierce"
+  ]
+ },
+ "toast_open": {
+  "files": [
+   "toast_ouvre"
+  ]
+ },
+ "toast_close": {
+  "files": [
+   "ui_clic"
+  ]
+ },
+ "turn_start": {
+  "files": [
+   "tour_a_vous"
+  ]
+ },
+ "turn_reminder": {
+  "files": [
+   "tour_rappel"
+  ]
+ },
+ "player_join": {
+  "files": [
+   "joueur_arrive"
+  ]
+ },
+ "player_leave": {
+  "files": [
+   "joueur_part"
+  ]
+ },
+ "game_start": {
+  "files": [
+   "debut_partie"
+  ]
+ },
+ "victory": {
+  "files": [
+   "victoire"
+  ]
+ },
+ "coin": {
+  "files": [
+   "piece_1"
+  ],
+  "pitch": 1.0,
+  "gain_db": -2.5,
+  "_": "pour l'instant (choix.md)"
+ },
+ "bid_place": {
+  "files": [
+   "pion_pose"
+  ],
+  "_": "pas encore validé"
+ },
+ "bid_outbid": {
+  "files": [
+   "pion_deloge"
+  ],
+  "_": "pas encore validé"
+ },
+ "card": {
+  "files": [
+   "carte_slide_1",
+   "carte_slide_2",
+   "carte_slide_3",
+   "carte_slide_6",
+   "carte_slide_7",
+   "carte_slide_8"
+  ],
+  "pitch": 0.7,
+  "gain_db": -2.5,
+  "no_repeat": true
+ },
+ "card_discard": {
+  "files": [
+   "carte_place_1"
+  ],
+  "pitch": 1.5,
+  "gain_db": -2.5
+ },
+ "card_flip": {
+  "files": [
+   "carte_place_1"
+  ],
+  "pitch": 1.5,
+  "gain_db": -2.5
+ },
+ "undo": {
+  "files": [
+   "ui_clic"
+  ]
+ },
+ "god_zeus": {
+  "files": [
+   "dieu_zeus"
+  ]
+ },
+ "god_poseidon": {
+  "files": [
+   "dieu_poseidon"
+  ]
+ },
+ "god_ares": {
+  "files": [
+   "dieu_ares_choeur_musescore"
+  ]
+ },
+ "god_athena": {
+  "files": [
+   "dieu_athena_chouette_1"
+  ]
+ },
+ "god_apollo": {
+  "files": [
+   "dieu_apollon"
+  ]
+ },
+ "troop_recruit": {
+  "files": [
+   "troupe_apparition"
+  ]
+ },
+ "troop_march": {
+  "files": [
+   "troupe_marche"
+  ]
+ },
+ "troop_battle": {
+  "files": [
+   "troupe_combat"
+  ]
+ },
+ "fleet_recruit": {
+  "files": [
+   "bateau_apparition"
+  ]
+ },
+ "fleet_sail": {
+  "files": [
+   "bateau_deplacement"
+  ]
+ },
+ "fleet_battle": {
+  "files": [
+   "bateau_combat"
+  ]
+ },
+ "dice": {
+  "files": [
+   "des_1",
+   "des_2"
+  ]
+ },
+ "retreat": {
+  "files": [
+   "retraite_trombone"
+  ]
+ },
+ "build": {
+  "files": [
+   "batiment"
+  ]
+ },
+ "metropolis": {
+  "files": [
+   "metropole"
+  ]
+ },
+ "priest": {
+  "files": [
+   "pretre"
+  ]
+ },
+ "philosopher": {
+  "files": [
+   "philosophe"
+  ]
+ },
+ "figurines_cancel": {
+  "files": [
+   "figurines_annulees"
+  ]
+ },
+ "creature_griffin": {
+  "files": [],
+  "_": "pas de cri : les pièces volées suffisent"
+ },
+ "creature_kraken": {
+  "files": [],
+  "_": "le son de son arrivée (déplacement ou repas) suit"
+ },
+ "creature_minotaur": {
+  "files": [
+   "minotaure"
+  ]
+ },
+ "creature_chiron": {
+  "files": [
+   "chiron"
+  ]
+ },
+ "creature_medusa": {
+  "files": [
+   "meduse"
+  ]
+ },
+ "creature_polyphemus": {
+  "files": [
+   "polypheme"
+  ]
+ },
+ "creature_siren": {
+  "files": [
+   "sirene_vagues"
+  ]
+ },
+ "creature_pegasus": {
+  "files": [
+   "pegase"
+  ]
+ },
+ "creature_giant": {
+  "files": [
+   "geant"
+  ]
+ },
+ "creature_chimera": {
+  "files": [
+   "chimere"
+  ]
+ },
+ "creature_cyclops": {
+  "files": [
+   "cyclope"
+  ]
+ },
+ "creature_sphinx": {
+  "files": [
+   "sphinx"
+  ]
+ },
+ "creature_sylph": {
+  "files": [
+   "zephyr"
+  ]
+ },
+ "creature_harpy": {
+  "files": [
+   "harpie"
+  ]
+ },
+ "creature_fates": {
+  "files": [
+   "grees"
+  ]
+ },
+ "creature_satyr": {
+  "files": [
+   "pan"
+  ]
+ },
+ "creature_dryad": {
+  "files": [
+   "dryade"
+  ]
+ },
+ "kraken_move": {
+  "files": [
+   "kraken_deplacement"
+  ]
+ },
+ "kraken_eat": {
+  "files": [
+   "kraken_mange"
+  ]
+ },
+ "minotaur_death": {
+  "files": [],
+  "_": "rien pour la mort du Minotaure"
+ },
+ "polyphemus_push": {
+  "files": [],
+  "_": "le rocher est déjà dans le cri de Polyphème"
+ }
+}

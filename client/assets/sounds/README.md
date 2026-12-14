@@ -7,8 +7,10 @@
   aucune source extérieure). Gardés à long terme comme jeu de sons à part (menu F1 › Son, « Sons
   Gameboy ») ; sans la case, ils remplacent les vrais sons qui manquent encore.
 
-Noter ici la provenance et la licence de chaque vrai son ajouté.
+Les vrais sons portent les noms de la session « Sons dans Iraklia » (`Cyclades-sounds/montage`) :
+`sounds.json` dit quels fichiers joue chaque identifiant du catalogue, avec leurs règles d'aléatoire
+(hauteur en demi-tons, volume, pas deux fois la même variante). Une entrée `"files": []` rend un son muet ;
+sans entrée, c'est le son Gameboy. Provenance et licence de chaque fichier : `CREDITS.md` (CC0, et MIT
+pour les rendus MuseScore_General, dont les mentions de copyright sont à garder).
 
-| Fichier | Provenance | Licence |
-|---|---|---|
-| (aucun vrai son pour l'instant) | | |
+Le client navigateur ne décode pas encore l'OGG : il y joue les sons Gameboy.

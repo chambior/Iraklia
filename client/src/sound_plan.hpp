@@ -90,6 +90,7 @@ inline constexpr SoundDef kSounds[] = {
     {"creature_fates", Category::game},
     {"creature_satyr", Category::game},
     {"creature_dryad", Category::game},
+    {"kraken_move", Category::game},
     {"kraken_eat", Category::game},
     {"minotaur_death", Category::game},
     {"polyphemus_push", Category::game},
@@ -128,36 +129,37 @@ std::vector<float> cue_times(const std::vector<Cue>& cues, Duration duration) {
     return t;
 }
 
-// Rafale de pièces : un tintement par pièce, au pas de `step`, resserré pour que tout tienne en `max_total`
-// secondes (le dernier tintement part au plus tard à max_total - kCoinTail). Instants depuis le premier.
-inline constexpr float kCoinStep = 0.11f, kCoinTail = 0.25f;
-inline std::vector<float> burst_times(int n, float max_total = 2.f, float step = kCoinStep, float tail = kCoinTail) {
+// Rafales (pièces, remélange ; règle de l'utilisateur, 14/12/2026) : un son tous les 100 ms jusqu'à 10 sons,
+// puis un écart qui diminue linéairement jusqu'à 66 ms à 30 sons (30 sons en 2 s), et 66 ms au-delà (la
+// rafale dépasse alors 2 s). Les fichiers des vrais sons ont leur pic recalé (pièces à 50 ms, cartes à 68 ms) :
+// les « tacs » tombent pile au rythme.
+inline float burst_interval(int n) {
+    if (n <= 10) return 0.1f;
+    if (n >= 30) return 0.066f;
+    return 0.1f - (0.1f - 0.066f) * static_cast<float>(n - 10) / 20.f;
+}
+inline std::vector<float> burst_times(int n) {
     std::vector<float> t;
-    if (n <= 0) return t;
-    const float span = std::max(0.f, max_total - tail);
-    const float dt = n > 1 ? std::min(step, span / static_cast<float>(n - 1)) : 0.f;
+    const float dt = burst_interval(n);
     for (int i = 0; i < n; ++i) t.push_back(static_cast<float>(i) * dt);
     return t;
 }
 
-// `n` fois le son `id` en rafale ; la première commence `gap` après la fin de ce qui précède si `after`.
-// Plus la rafale est serrée, plus elle monte un peu (accélérée, jusqu'à +8 %).
-inline void append_burst(std::vector<Cue>& out, const std::string& id, int n, float max_total, float step, bool after, float gap = 0.f) {
-    const auto times = burst_times(n, max_total, step);
-    if (times.empty()) return;
-    const float dt = times.size() > 1 ? times[1] - times[0] : step;
-    const float pitch = 1.f + 0.08f * std::clamp((step - dt) / step, 0.f, 1.f);
-    out.push_back({id, gap, after ? From::prev_end : From::list, pitch});
-    for (std::size_t i = 1; i < times.size(); ++i) out.push_back({id, dt, From::prev_start, pitch});
+// `n` fois le son `id` en rafale, au pas `dt` ; la première commence `gap` après la fin de ce qui précède si `after`.
+inline void append_repeat(std::vector<Cue>& out, const std::string& id, int n, float dt, bool after, float gap = 0.f) {
+    if (n <= 0) return;
+    out.push_back({id, gap, after ? From::prev_end : From::list});
+    for (int i = 1; i < n; ++i) out.push_back({id, dt, From::prev_start});
 }
 
 inline void append_coins(std::vector<Cue>& out, int n, bool after = false, float gap = 0.f) {
-    append_burst(out, "coin", n, 2.f, kCoinStep, after, gap);
+    append_repeat(out, "coin", n, burst_interval(n), after, gap);
 }
-// Remélange : le son d'une carte, une fois par carte, en moins d'une seconde.
-inline void append_shuffle(std::vector<Cue>& out, int cards) { append_burst(out, "card", cards, 0.95f, 0.07f, false); }
-// Cartes de créatures achetées au tour d'avant qui partent à la défausse : une par carte, enchaînées vite.
-inline void append_discard(std::vector<Cue>& out, int cards) { append_burst(out, "card_discard", cards, 0.8f, 0.12f, false); }
+// Remélange : le son d'une carte, une fois par carte (17 au plus), même règle que les pièces.
+inline void append_shuffle(std::vector<Cue>& out, int cards) { append_repeat(out, "card", cards, burst_interval(cards), false); }
+// Cartes de créatures achetées au tour d'avant qui partent à la défausse : une par carte, toutes les 180 ms.
+inline constexpr float kDiscardStep = 0.18f;
+inline void append_discard(std::vector<Cue>& out, int cards) { append_repeat(out, "card_discard", cards, kDiscardStep, false); }
 
 // Ce qu'il faut savoir en plus de l'événement.
 struct Context {
@@ -223,7 +225,7 @@ inline std::vector<Cue> event_sounds(const nlohmann::json& ev, const Context& ct
         else if (c == "kraken") {
             const auto comma = detail.rfind(", ");
             const int eaten = comma == std::string::npos ? 0 : leading_number(detail.substr(comma));
-            out.push_back({eaten > 0 ? "kraken_eat" : "fleet_sail"});
+            out.push_back({eaten > 0 ? "kraken_eat" : "kraken_move"});
         } else if (c == "polyphemus" && detail.find("repoussées") != std::string::npos) out.push_back({"polyphemus_push"});
     } else if (type == "TrackReplaced") out.push_back({"card_flip"});
     else if (type == "FigurinesCancelled") out.push_back({"figurines_cancel"});

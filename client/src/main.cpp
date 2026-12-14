@@ -1406,6 +1406,8 @@ int main(int argc, char** argv) {
                                 lot_pawns.emplace_back(lot.size() - 1, FadingPawn{*pawn, bid->second.player, 0.f});
                             }
                         }
+                        if (type == "CreatureEffect" && sound_ctx.creature == "chimera" && ev.value("creature", "") != "chimera")
+                            add_sounds({{"creature_" + ev.value("creature", std::string())}});  // la Chimère, puis la créature rejouée
                         add_sounds(iraklia::snd::event_sounds(ev, sound_ctx));
                         if (type == "CreatureBought") sound_ctx.creature = ev.value("creature", "");
                         else if (type == "CreatureEffect" && sound_ctx.creature == "chimera" && ev.value("creature", "") != "chimera")

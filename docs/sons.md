@@ -8,8 +8,11 @@
   événement du serveur.
 - **Lecture** : `client/src/audio.cpp` (module audio de SFML). Les sons d'un même lot d'événements
   s'enchaînent : chacun après la fin du précédent (« les pièces, puis la troupe »), les rafales au pas.
-- **Fichiers** : `client/assets/sounds/<id>.wav` (ou `.ogg`, `.flac`), `<id>_1`, `<id>_2`... pour les
-  variantes ; provenance notée dans `client/assets/sounds/README.md`.
+- **Vrais sons** (session « Sons dans Iraklia », 14/12/2026) : `client/assets/sounds/*.ogg`, sous leurs
+  noms d'origine ; `client/assets/sounds/sounds.json` dit quels fichiers joue chaque identifiant et avec
+  quel aléatoire (hauteur en ± demi-tons, volume de 0 à −2,5 dB, pas deux fois la même variante) ;
+  `"files": []` rend un son muet (cri du Griffon et du Kraken, mort du Minotaure, rocher de Polyphème).
+  Provenance et licences : `client/assets/sounds/CREDITS.md` (CC0, MIT pour MuseScore_General).
 - **Sons Gameboy** (décision de l'utilisateur, 14/12/2026) : les premiers sons, synthétiques
   (`tools/make_placeholder_sounds.py`, qui lit le catalogue), gardés à long terme dans
   `client/assets/sounds/gameboy/`. Case « Sons Gameboy » du menu F1 › Son pour tout le jeu ; sans elle, ils
@@ -17,10 +20,12 @@
 - **Survol** : le son du survol des boutons se coupe (case du menu F1 › Son).
 - **Catégories et volumes** (menu F1 › Son, gardés dans les préférences) : général, Interface,
   Notifications, Jeu, Toasts (coupés par défaut).
-- **Pièces** : un tintement par pièce, un des 3 échantillons au hasard, hauteur légèrement variée ; la
-  rafale se resserre (et monte un peu) pour tenir en 2 s au plus.
+- **Pièces** : un tintement par pièce (`piece_1`, ±1 demi-ton). **Rafales** (pièces et remélange) : un son
+  tous les 100 ms jusqu'à 10, puis un écart qui descend linéairement à 66 ms à 30 sons, 66 ms au-delà (la
+  rafale dépasse alors 2 s) ; les pics des fichiers sont recalés (pièce à 50 ms, cartes à 68 ms).
 - **Achats** : les pièces (1 à 4), puis le son de ce qui apparaît. **Remélange** : le son d'une carte
-  une fois par carte, en moins d'une seconde.
+  (6 glissements, jamais deux fois le même d'affilée) une fois par carte. **Défausse** : une carte posée
+  par carte, toutes les 180 ms. **Chimère** : son cri, puis celui de la créature rejouée.
 - **Fin des enchères** : dieu par dieu, dans l'ordre de la piste, les pièces de chaque offrande sautent
   du pion, montent en ralentissant, grossissent et s'effacent, chacune avec son tintement (2 s au plus
   par joueur). Affichage seulement : le serveur a déjà retiré l'or. Le voile et le son « c'est à vous »
@@ -30,7 +35,8 @@
   `turn_reminder_special` (l'enregistrement de l'utilisateur).
 - **Qui entend quoi** : tout le monde entend tout, sauf les revenus du début de cycle (les siens).
 - **Navigateur** : le même `audio.cpp`, sur `client/web/sfml/Audio.cpp` (sf::SoundBuffer et sf::Sound
-  au-dessus de Web Audio, WAV seulement) ; aucun son avant le premier clic ou la première touche.
+  au-dessus de Web Audio, WAV seulement pour l'instant : les vrais sons en OGG y retombent sur les sons
+  Gameboy) ; aucun son avant le premier clic ou la première touche.
 
 ## Décisions (document de travail de la session des sons)
 
