@@ -32,8 +32,9 @@ def catalog() -> list[tuple[str, int]]:
     text = CATALOG.read_text(encoding="utf-8")
     body = text[text.index("kSounds[] = {"):text.index("};", text.index("kSounds[] = {"))]
     sounds = []
-    for m in re.finditer(r'\{"([a-z_]+)",\s*Category::\w+(?:,\s*([0-9.]+)f)?(?:,\s*([0-9.]+)f)?(?:,\s*(\d+))?\}', body):
-        sounds.append((m.group(1), int(m.group(4) or 1)))
+    for m in re.finditer(r'\{"([a-z_]+)",\s*Category::\w+,\s*"[^"]*",\s*"[^"]*"((?:,\s*[0-9.]+f?)*)\}', body):
+        tail = re.search(r',\s*(\d+)$', m.group(2))  # dernier nombre sans « f » : les variantes
+        sounds.append((m.group(1), int(tail.group(1)) if tail else 1))
     return sounds
 
 

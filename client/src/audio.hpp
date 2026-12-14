@@ -9,6 +9,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace iraklia {
@@ -37,12 +38,19 @@ public:
     float volume(snd::Category c) const { return volumes_[static_cast<std::size_t>(c)]; }
     void set_master(float v) { master_ = v; }
     float master() const { return master_; }
+    // Volume propre d'un son (1 par défaut), qui multiplie celui de sa catégorie.
+    void set_sound_volume(std::string_view id, float v) { sound_volumes_[std::string(id)] = v; }
+    float sound_volume(std::string_view id) const {
+        const auto it = sound_volumes_.find(std::string(id));
+        return it == sound_volumes_.end() ? 1.f : it->second;
+    }
 
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
     std::array<float, snd::kCategories> volumes_ = snd::kCategoryDefaults;
     float master_ = 0.8f;
+    std::unordered_map<std::string, float> sound_volumes_;
 };
 
 }  // namespace iraklia

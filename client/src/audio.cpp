@@ -154,7 +154,7 @@ void Audio::update(float dt) {
     auto& p = impl_->pending;
     for (auto it = p.begin(); it != p.end();) {
         if (it->at > impl_->now) { ++it; continue; }
-        const float v = master_ * (it->def ? volume(it->def->category) : 1.f) * it->gain;
+        const float v = master_ * (it->def ? volume(it->def->category) * sound_volume(it->def->id) : 1.f) * it->gain;
         if (v > 0.001f && impl_->voices.size() < 48) {
             auto& s = impl_->voices.emplace_back(*it->buffer);
             s.setVolume(std::min(100.f, v * 100.f));

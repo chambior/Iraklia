@@ -151,6 +151,7 @@ struct Prefs {
     float master_volume = 0.8f;     // sons (1.0.6) : volume général et par catégorie (menu F1)
     bool gameboy_sounds = false;    // jeu de sons « Gameboy » (les premiers sons, synthétiques) au lieu des vrais
     bool hover_sound = true;        // son au survol des boutons
+    std::map<std::string, float> sound_volumes;  // volume propre de chaque son (identifiant), 1 si absent
     std::array<float, iraklia::snd::kCategories> volumes = iraklia::snd::kCategoryDefaults;
 };
 
@@ -167,6 +168,8 @@ Prefs load_prefs() {
             p.master_volume = j.value("master_volume", p.master_volume);
             p.gameboy_sounds = j.value("gameboy_sounds", p.gameboy_sounds);
             p.hover_sound = j.value("hover_sound", p.hover_sound);
+            if (j.contains("sound_volumes") && j["sound_volumes"].is_object())
+                for (const auto& [id, v] : j["sound_volumes"].items()) if (v.is_number()) p.sound_volumes[id] = v.get<float>();
             if (j.contains("volumes") && j["volumes"].is_object())
                 for (int c = 0; c < iraklia::snd::kCategories; ++c)
                     p.volumes[static_cast<std::size_t>(c)] = j["volumes"].value(iraklia::snd::kCategoryNames[static_cast<std::size_t>(c)], p.volumes[static_cast<std::size_t>(c)]);
@@ -177,12 +180,13 @@ Prefs load_prefs() {
 
 void save_prefs(const Prefs& p) {
     std::ofstream out(kPrefsFile);
-    json volumes = json::object();
+    json volumes = json::object(), sound_volumes = json::object();
+    for (const auto& [id, v] : p.sound_volumes) if (v != 1.f) sound_volumes[id] = v;
     for (int c = 0; c < iraklia::snd::kCategories; ++c)
         volumes[iraklia::snd::kCategoryNames[static_cast<std::size_t>(c)]] = p.volumes[static_cast<std::size_t>(c)];
     out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}, {"fullscreen", p.fullscreen},
                 {"monitor", p.monitor}, {"master_volume", p.master_volume}, {"volumes", volumes},
-                {"gameboy_sounds", p.gameboy_sounds}, {"hover_sound", p.hover_sound}}.dump(1);
+                {"gameboy_sounds", p.gameboy_sounds}, {"hover_sound", p.hover_sound}, {"sound_volumes", sound_volumes}}.dump(1);
 }
 
 const char* god_label(const std::string& g) {
@@ -531,6 +535,7 @@ int main(int argc, char** argv) {
         audio.set_master(ui_shot_arg ? 0.f : prefs.master_volume);
         for (int c = 0; c < iraklia::snd::kCategories; ++c)
             audio.set_volume(static_cast<iraklia::snd::Category>(c), prefs.volumes[static_cast<std::size_t>(c)]);
+        for (const auto& [id, v] : prefs.sound_volumes) audio.set_sound_volume(id, v);
     };
     apply_volumes();
     std::mt19937 sound_rng{std::random_device{}()};
@@ -1807,8 +1812,45 @@ int main(int argc, char** argv) {
                     "« C'est à vous », rappel après 20 s, arrivées et départs des joueurs, début et fin de partie.",
                     "Pièces, pions, cartes, dieux, troupes, flottes, combats, bâtiments, créatures.",
                     "Apparition et fermeture des toasts (coupés par défaut : chaque toast suit un événement qui a déjà son son)."};
-                for (int c = 0; c < iraklia::snd::kCategories; ++c)
+                // Chaque catégorie : son curseur, puis ses sous-catégories, et dans chacune un curseur par son (avec
+                // un bouton pour l'écouter).
+                for (int c = 0; c < iraklia::snd::kCategories; ++c) {
+                    const auto cat = static_cast<iraklia::snd::Category>(c);
+                    ImGui::PushID(c);
+                    const bool open = ImGui::TreeNodeEx("##cat", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap, "%s", "");
+                    ImGui::SameLine();
                     slider(iraklia::snd::kCategoryNames[static_cast<std::size_t>(c)], prefs.volumes[static_cast<std::size_t>(c)], kHelp[static_cast<std::size_t>(c)]);
+                    if (open) {
+                        std::vector<std::string_view> groups;
+                        for (const auto& d : iraklia::snd::kSounds)
+                            if (d.category == cat && std::ranges::find(groups, d.group) == groups.end()) groups.push_back(d.group);
+                        for (const auto group : groups) {
+                            const bool single = groups.size() == 1;  // une seule sous-catégorie : les sons directement
+                            if (!single && !ImGui::TreeNode(std::string(group).c_str())) continue;
+                            for (const auto& d : iraklia::snd::kSounds) {
+                                if (d.category != cat || d.group != group) continue;
+                                const std::string id(d.id);
+                                ImGui::PushID(id.c_str());
+                                if (ImGui::SmallButton(">")) audio.play(id);
+                                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Écouter");
+                                ImGui::SameLine();
+                                float v = prefs.sound_volumes.contains(id) ? prefs.sound_volumes[id] : 1.f;
+                                int pct = static_cast<int>(v * 100.f + 0.5f);
+                                ImGui::SetNextItemWidth(-140.f);
+                                if (ImGui::SliderInt(std::string(d.label).c_str(), &pct, 0, 100, "%d %%")) {
+                                    prefs.sound_volumes[id] = static_cast<float>(pct) / 100.f;
+                                    audio.set_sound_volume(id, prefs.sound_volumes[id]);
+                                }
+                                if (ImGui::IsItemDeactivatedAfterEdit()) save_prefs(prefs);
+                                if (!audio.has(id) && ImGui::IsItemHovered()) ImGui::SetTooltip("Muet dans ce jeu de sons.");
+                                ImGui::PopID();
+                            }
+                            if (!single) ImGui::TreePop();
+                        }
+                        ImGui::TreePop();
+                    }
+                    ImGui::PopID();
+                }
                 if (ImGui::Checkbox("Son au survol des boutons", &prefs.hover_sound)) save_prefs(prefs);
                 if (ImGui::Checkbox("Sons Gameboy", &prefs.gameboy_sounds)) { load_sounds(); save_prefs(prefs); }
                 if (ImGui::IsItemHovered())
