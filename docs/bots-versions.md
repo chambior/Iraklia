@@ -160,6 +160,12 @@ interdit d'y remiser : le blocage se joue à la première mise.
   d'un cran sur un dieu tenu. À 2 joueurs, chercher le couple de mises qui rend la victoire inabordable
   (or adverse compté, créatures de la piste comprises) et le jouer dès la première mise ; abandonner s'il
   n'existe pas (ici le Cyclope rendait le blocage impossible : 29 PO contre 30).
+- **Ne pas lâcher la protection de la dernière île** (partie test 1.0.6 à 3 joueurs, 14/12) : un bot réduit à
+  une île (1 troupe) prend une île adverse vide avec Pégase, puis fonde une Métropole (Satyre) sur l'île
+  qu'il vient de vider. Deux îles : plus de protection ; l'humain (31 PO) la prend un cycle plus tard avec
+  1 troupe dès que Pégase ressort. La recherche ne voyait pas de menace jusqu'à son tour suivant (piste
+  vide) ; l'évaluation ne compte ni la protection de la dernière île ni une Métropole sans garnison face à
+  un adversaire riche qui peut snipper Pégase.
 - **Difficulté par le compte de l'or** : un bot facile estimerait mal l'or adverse (erreur qui grandit
   depuis le dernier revenu), dans `state_from_view`. Un très bon humain compte tout.
 - Menace par conquête dans `threat_on` (le veto la voit par la recherche, `bid_score` non).
