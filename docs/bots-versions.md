@@ -151,6 +151,15 @@ interdit d'y remiser : le blocage se joue à la première mise.
 
 ## Idées notées pour plus tard
 
+- **Valeur d'un dieu par le tour qu'il permet** (partie test 1.0.6 à 2 joueurs, 14/12) : le bot reprend
+  Arès à 1 en boucle sans flottes (aucune île adverse atteignable) pendant que l'humain prend six îles.
+  Estimer chaque dieu aux offrandes par la recherche du tour joué avec lui (comme `play_turn` du veto),
+  jugée par le réseau, au lieu de `bid_score` seul.
+- **Blocage à deux pions, d'emblée** (même partie) : à une Métropole de la victoire, l'humain avait besoin de
+  Zeus et Arès ; le bot ouvre Zeus à 1, est délogé et ne peut plus y revenir. Le veto ne fait que surenchérir
+  d'un cran sur un dieu tenu. À 2 joueurs, chercher le couple de mises qui rend la victoire inabordable
+  (or adverse compté, créatures de la piste comprises) et le jouer dès la première mise ; abandonner s'il
+  n'existe pas (ici le Cyclope rendait le blocage impossible : 29 PO contre 30).
 - **Difficulté par le compte de l'or** : un bot facile estimerait mal l'or adverse (erreur qui grandit
   depuis le dernier revenu), dans `state_from_view`. Un très bon humain compte tout.
 - Menace par conquête dans `threat_on` (le veto la voit par la recherche, `bid_score` non).
