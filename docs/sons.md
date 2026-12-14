@@ -33,6 +33,10 @@
   Les sons qui montrent un résultat (`Cue::reveal` : unité qui apparaît, bâtiment, choc, cri de créature...)
   règlent le plateau et la piste : ils gardent l'état d'avant jusqu'au départ du dernier de ces sons (le
   serveur n'envoie que l'état final ; les commandes, elles, suivent l'état réel).
+- **Animations calées sur leurs sons** : le remélange des cartes part avec le premier son de carte, la zone
+  d'un combat s'allume avec les dés, la carte d'une créature appelée avec son cri (la Chimère se déchire
+  avec le cri de la créature rejouée), et les toasts d'une action (récit d'un achat...) arrivent avec son
+  résultat, pas avant.
 - **Catégories et volumes** (menu F1 › Son, gardés dans les préférences) : général, Interface,
   Notifications, Jeu, Toasts (coupés par défaut).
 - **Pièces** : un tintement par pièce (`piece_1`, ±1 demi-ton). **Rafales** (pièces et remélange) : un son

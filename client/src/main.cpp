@@ -588,7 +588,7 @@ int main(int argc, char** argv) {
     std::optional<iraklia::Toast> spotlight;  // toast (ou entrée d'historique) survolé à l'image précédente : illustré
     bool show_history = false;                // fenêtre d'historique des toasts
     sf::Clock pulse_clock;                    // battement des îles mises en évidence par les toasts
-    sf::Clock shuffle_clock;   // remélange de la défausse dans la pioche : départ de l'animation
+    float shuffle_at = 0.f;    // remélange de la défausse dans la pioche : départ de l'animation (anim_now), avec son son
     bool shuffling = false;
     constexpr float kShuffleSeconds = 1.1f;
     // « C'est ton tour » : l'écran s'assombrit 1 à 2 s en dégradé, sauf ce qui est à jouer.
@@ -1350,6 +1350,9 @@ int main(int argc, char** argv) {
                     std::vector<std::pair<std::size_t, FadingPawn>> lot_pawns;    // pion affiché jusqu'à la fin de ses pièces
                     std::vector<std::pair<std::size_t, CardShow>> lot_cards;      // carte montrée : indice du son où elle apparaît
                     std::optional<std::size_t> chimera_card;                      // la Chimère dont on attend la copie (lot_cards)
+                    std::optional<std::size_t> flash_cue;                         // dés du dernier assaut : la zone du combat s'allume avec eux
+                    std::uint64_t toast_mark = 0;                                 // les toasts de ce lot ont un identifiant plus grand
+                    for (const auto& t : toasts.items()) toast_mark = std::max(toast_mark, t.id);
                     // Carte d'une créature appelée : elle apparaît avec `at` (son cri, ou un repère muet pour la Chimère) ;
                     // une pause muette qui « révèle » à la fin tient le plateau et les sons suivants jusque-là.
                     const auto show_card = [&](const std::string& creature) {
@@ -1386,8 +1389,8 @@ int main(int argc, char** argv) {
                     };
                     bool reshuffled = false;
                     if (was_draw >= 0 && view->creature_draw > was_draw && view->creature_discard.size() < was_discard) {
-                        shuffling = true;  // la défausse est repartie dans la pioche (Chimère)
-                        shuffle_clock.restart();
+                        shuffling = true;  // la défausse est repartie dans la pioche (Chimère) ; départ calé sur son son
+                        shuffle_at = anim_now;
                         reshuffled = true;
                     }
                     const bool shuffled_now = reshuffled;  // (reshuffled est remis à faux une fois annoncé)
@@ -1625,6 +1628,7 @@ int main(int argc, char** argv) {
                         } else if (type == "AssaultResolved") {
                             combat.show = true;
                             if (!combat.where.is_null()) flash = {combat.kind, combat.where, 0.f};
+                            if (lot.size() >= 2) flash_cue = lot.size() - 2;  // la zone s'allume avec les dés (puis le choc)
                             combat.options.clear();
                             combat.lines.push_back({ev.value("attacker", 0), ev.value("defender", 0), ev.value("attacker_roll", 0), ev.value("defender_roll", 0),
                                                     ev.value("defense_bonus", 0), ev.value("attackers_before", 0), ev.value("defenders_before", 0),
@@ -1649,9 +1653,14 @@ int main(int argc, char** argv) {
                     flush_story();
                     // Cartes : remélange de la défausse dans la pioche (une carte par carte), ou créatures achetées au
                     // tour d'avant qui partent à la défausse (une par carte).
+                    std::optional<std::size_t> shuffle_cue;  // premier son du remélange : l'animation part avec lui
                     if (shuffled_now) {
                         std::vector<iraklia::snd::Cue> cards;
                         iraklia::snd::append_shuffle(cards, view->creature_draw);
+                        if (!cards.empty()) {
+                            cards[0].reveal = true;  // la piste garde l'ancienne pioche jusque-là
+                            shuffle_cue = lot.size();
+                        }
                         add_sounds(cards);
                     } else if (prev_view && view->creature_discard.size() > was_discard &&
                                std::ranges::none_of(u->events, [](const json& ev) {
@@ -1715,6 +1724,13 @@ int main(int argc, char** argv) {
                         for (const auto& [k, from] : lot_coins) flying_coins.push_back({from, anim_now + times[k]});
                         for (auto [k, pawn] : lot_pawns) { pawn.until = anim_now + times[k] + 0.3f; fading_pawns.push_back(pawn); }
                         for (auto [k, card] : lot_cards) { card.start = anim_now + times[k]; card_shows.push_back(card); }
+                        if (shuffle_cue && *shuffle_cue < times.size()) shuffle_at = anim_now + times[*shuffle_cue];
+                        if (flash_cue && *flash_cue < times.size()) flash.t = -times[*flash_cue];  // négatif : pas encore
+                        // Les toasts du lot (récit d'un achat, revenus...) arrivent avec le résultat, pas avant : un âge
+                        // négatif les garde hors de l'écran (la Chimère ne dit pas qui elle rejoue avant de se déchirer).
+                        if (reveal > 0.05f)
+                            for (auto& t : toasts.items())
+                                if (t.id > toast_mark) t.age = std::min(t.age, -reveal);
                         if (turn_dim.active && turn_dim.delay < 0.f) {
                             turn_dim.delay = times.back();  // « turn_start », le dernier son du lot
                             turn_dim.clock.restart();
@@ -3033,7 +3049,7 @@ int main(int argc, char** argv) {
                 if (const auto it = board->islands.find(sel_island); it != board->islands.end())
                     for (const auto& t : it->second.tiles) glow(t, sf::Color(255, 255, 255, 60), 0.55f);
             for (const auto& [cell, path] : fleet_reach) glow(cell, sf::Color(255, 230, 80, 140), 0.45f);
-            if (flash.t < kFlashSeconds && !flash.where.is_null()) {  // round de combat : zone rouge qui monte puis retombe
+            if (flash.t >= 0.f && flash.t < kFlashSeconds && !flash.where.is_null()) {  // round de combat : zone rouge qui monte puis retombe
                 const float u = flash.t / kFlashSeconds;
                 const float k = std::sin(3.14159265f * u);
                 const float strength = k * k;
@@ -3183,8 +3199,8 @@ int main(int argc, char** argv) {
         if (view) {
             iraklia::draw_track(window, *view, seat, track_area(), digits, my_bid(), track_hover, plus10_god, creature_hover,
                                 board ? std::optional<int>(iraklia::income(*board, *view, seat)) : std::nullopt, plus_tens,
-                                shuffling ? shuffle_clock.getElapsedTime().asSeconds() / kShuffleSeconds : -1.f);
-            if (shuffling && shuffle_clock.getElapsedTime().asSeconds() > kShuffleSeconds) shuffling = false;
+                                shuffling && anim_now >= shuffle_at ? (anim_now - shuffle_at) / kShuffleSeconds : -1.f);
+            if (shuffling && anim_now - shuffle_at > kShuffleSeconds) shuffling = false;
         }
         // Fin des enchères : pions des offrandes, puis leurs pièces qui s'envolent.
         for (const auto& f : fading_pawns) {
