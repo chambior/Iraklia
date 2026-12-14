@@ -1,5 +1,6 @@
 #include "actions.hpp"
 #include "audio.hpp"
+#include "quotes.hpp"
 #include "board_view.hpp"
 #include "console.hpp"
 #include <iraklia/prices.hpp>
@@ -152,6 +153,7 @@ struct Prefs {
     bool gameboy_sounds = false;    // jeu de sons « Gameboy » (les premiers sons, synthétiques) au lieu des vrais
     std::map<std::string, float> sound_volumes;  // volume propre de chaque son, s'il diffère du défaut (snd::default_sound_volume)
     std::map<std::string, bool> sound_enabled;   // son actif ou coupé, s'il diffère du défaut (snd::on_by_default)
+    bool quotes = true;             // citation dans un toast à l'achat d'un prêtre ou d'un philosophe (menu F1)
     std::array<float, iraklia::snd::kCategories> volumes = iraklia::snd::kCategoryDefaults;
 };
 
@@ -167,6 +169,7 @@ Prefs load_prefs() {
             p.monitor = j.value("monitor", p.monitor);
             p.master_volume = j.value("master_volume", p.master_volume);
             p.gameboy_sounds = j.value("gameboy_sounds", p.gameboy_sounds);
+            p.quotes = j.value("quotes", p.quotes);
             if (j.contains("sound_volumes") && j["sound_volumes"].is_object())
                 for (const auto& [id, v] : j["sound_volumes"].items()) if (v.is_number()) p.sound_volumes[id] = v.get<float>();
             if (j.contains("sound_enabled") && j["sound_enabled"].is_object())
@@ -189,7 +192,7 @@ void save_prefs(const Prefs& p) {
         volumes[iraklia::snd::kCategoryNames[static_cast<std::size_t>(c)]] = p.volumes[static_cast<std::size_t>(c)];
     out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}, {"fullscreen", p.fullscreen},
                 {"monitor", p.monitor}, {"master_volume", p.master_volume}, {"volumes", volumes},
-                {"gameboy_sounds", p.gameboy_sounds}, {"sound_volumes", sound_volumes},
+                {"gameboy_sounds", p.gameboy_sounds}, {"quotes", p.quotes}, {"sound_volumes", sound_volumes},
                 {"sound_enabled", sound_enabled}}.dump(1);
 }
 
@@ -549,6 +552,13 @@ int main(int argc, char** argv) {
     };
     apply_volumes();
     std::mt19937 sound_rng{std::random_device{}()};
+    // Citations à l'achat d'un prêtre ou d'un philosophe (client/assets/quotes.json), tirées sans répétition.
+    iraklia::QuoteDeck quotes;
+    for (const char* file : {"client/assets/quotes.json", "assets/quotes.json", "../client/assets/quotes.json", "../../client/assets/quotes.json", "../../../client/assets/quotes.json"})
+        if (std::ifstream in(file); in) {
+            try { quotes.load(json::parse(in)); } catch (const std::exception& ex) { std::printf("quotes.json illisible : %s\n", ex.what()); }
+            break;
+        }
     float anim_now = 0.f;  // horloge des sons programmés et des pièces qui s'envolent (secondes)
     // Fin des enchères : les pièces de chaque offrande sautent du pion, montent en ralentissant, grossissent et
     // s'effacent, chacune avec son tintement ; le pion reste affiché le temps de ses pièces.
@@ -1288,6 +1298,7 @@ int main(int argc, char** argv) {
             }
             if (const auto* j = std::get_if<proto::Joined>(&*e.msg)) {
                 room_rules = iraklia::RoomRules::from_json(j->rules);
+                quotes.reset();  // partie neuve (ou reprise) : toutes les citations reviennent
                 in_room = true; seat = static_cast<int>(j->seat); std::snprintf(raw, sizeof raw, "{\"_\": \"EndTurn\", \"player\": %d}", seat); seats = j->seats; started = j->started;
                 session_token = j->token;
                 players = static_cast<int>(j->seats.size());
@@ -1413,10 +1424,23 @@ int main(int argc, char** argv) {
                                 if (pay.is_array() && pay.size() == 2) paid[pay[0].get<int>()] = pay[1].get<int>();
                             iraklia::GameView at_bids = *prev_view;
                             at_bids.bids = lot_bids;
+                            // Ce que coûte chaque mise : le paiement du joueur réparti entre ses dieux (2 à 2 joueurs).
+                            std::map<std::string, int> god_cost;
+                            for (const auto& [player, total] : paid) {
+                                std::vector<std::string> gods;
+                                std::vector<int> amounts;
+                                for (const auto& god : prev_view->gods_visible)
+                                    if (const auto b = lot_bids.find(god); b != lot_bids.end() && god != "apollo" && b->second.player == player) {
+                                        gods.push_back(god);
+                                        amounts.push_back(b->second.amount);
+                                    }
+                                const auto split = iraklia::snd::split_payment(amounts, total);
+                                for (std::size_t g = 0; g < gods.size(); ++g) god_cost[gods[g]] = split[g];
+                            }
                             for (const auto& god : prev_view->gods_visible) {
                                 const auto bid = lot_bids.find(god);
                                 if (bid == lot_bids.end() || god == "apollo") continue;
-                                const int cost = paid.contains(bid->second.player) ? paid[bid->second.player] : 0;
+                                const int cost = god_cost.contains(god) ? god_cost[god] : 0;
                                 const auto pawn = iraklia::bid_pawn_center(at_bids, track_area(), god);
                                 if (cost <= 0 || !pawn) continue;
                                 std::vector<iraklia::snd::Cue> coins;
@@ -1430,6 +1454,14 @@ int main(int argc, char** argv) {
                         if (type == "CreatureEffect" && sound_ctx.creature == "chimera" && ev.value("creature", "") != "chimera")
                             add_sounds({{"creature_" + ev.value("creature", std::string())}});  // la Chimère, puis la créature rejouée
                         add_sounds(iraklia::snd::event_sounds(ev, sound_ctx));
+                        if (type == "Recruited" && prefs.quotes && ev.value("player", 0) == seat) {  // nos achats seulement
+                            const std::string unit = ev.value("unit", "");
+                            if (unit == "priest" || unit == "philosopher")
+                                if (const auto* q = quotes.draw(unit, sound_rng)) {
+                                    auto& t = toasts.push(iraklia::Toast::Kind::info, iraklia::quote_toast(unit, ev.value("count", 1), *q), 10.f);
+                                    t.cycle = view->cycle;
+                                }
+                        }
                         if (type == "CreatureBought") sound_ctx.creature = ev.value("creature", "");
                         else if (type == "CreatureEffect" && sound_ctx.creature == "chimera" && ev.value("creature", "") != "chimera")
                             sound_ctx.creature = ev.value("creature", "");  // la Chimère copie une créature
@@ -1803,6 +1835,8 @@ int main(int argc, char** argv) {
                     save_prefs(prefs);
                 }
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("Sur le plateau et la case d'Apollon : des lingots d'or au lieu de la corne.");
+                if (ImGui::Checkbox("Citations (prêtres et philosophes)", &prefs.quotes)) save_prefs(prefs);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("À l'achat d'un prêtre : un passage d'Homère ou d'Hésiode ; d'un philosophe : une citation.\nTraductions du domaine public (Wikisource), source dans le toast.");
 #ifndef __EMSCRIPTEN__
                 // Réglages (en attendant un menu à part) : le plein écran et son écran.
                 bool fs = fullscreen;

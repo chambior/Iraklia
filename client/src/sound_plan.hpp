@@ -169,6 +169,27 @@ inline void append_shuffle(std::vector<Cue>& out, int cards) { append_repeat(out
 inline constexpr float kDiscardStep = 0.18f;
 inline void append_discard(std::vector<Cue>& out, int cards) { append_repeat(out, "card_discard", cards, kDiscardStep, false); }
 
+// Fin des enchères : le serveur dit ce qu'a payé chaque joueur en tout (OfferingsPaid) ; à 2 joueurs, il a misé sur
+// deux dieux. Répartit `paid` entre ses mises `amounts` (dans l'ordre de la piste) : chaque dieu sonne son prix,
+// la réduction des Prêtres retirée sur les premiers dieux, sans descendre sous 1 PO tant qu'il reste à payer.
+inline std::vector<int> split_payment(const std::vector<int>& amounts, int paid) {
+    std::vector<int> out = amounts;
+    int total = 0;
+    for (const int a : amounts) total += a;
+    int excess = std::max(0, total - std::max(paid, 0));
+    for (auto& c : out) {  // d'abord sans descendre sous 1
+        const int cut = std::min(excess, std::max(0, c - 1));
+        c -= cut;
+        excess -= cut;
+    }
+    for (auto& c : out) {  // payé 0 (ou moins que le nombre de dieux) : jusqu'à 0
+        const int cut = std::min(excess, c);
+        c -= cut;
+        excess -= cut;
+    }
+    return out;
+}
+
 // Ce qu'il faut savoir en plus de l'événement.
 struct Context {
     int seat = 0;                         // notre place

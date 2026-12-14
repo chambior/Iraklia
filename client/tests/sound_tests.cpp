@@ -142,6 +142,15 @@ int main() {
         CHECK(event_sounds({{"_", "OfferingsPaid"}}, me).empty());  // les pièces des offrandes : pendant l'animation
         CHECK(event_sounds({{"_", "TurnEnded"}}, me).empty());
     }
+    // Fin des enchères à 2 joueurs : deux dieux, un seul paiement ; chaque dieu sonne son prix, pas le total.
+    {
+        CHECK(split_payment({5}, 5) == std::vector<int>{5});
+        CHECK(split_payment({4, 3}, 7) == (std::vector<int>{4, 3}));
+        CHECK(split_payment({4, 3}, 5) == (std::vector<int>{2, 3}));   // 2 Prêtres : retirés sur le premier dieu
+        CHECK(split_payment({2, 3}, 2) == (std::vector<int>{1, 1}));   // jamais sous 1 tant qu'il reste à payer
+        CHECK(split_payment({2, 3}, 0) == (std::vector<int>{0, 0}));
+        CHECK(split_payment({4, 3}, 9) == (std::vector<int>{4, 3}));   // payé plus que les mises : chacun son prix
+    }
     // Rappel : l'enregistrement spécial une fois sur 100.
     {
         int special = 0;
