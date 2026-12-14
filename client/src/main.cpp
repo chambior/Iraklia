@@ -2423,21 +2423,43 @@ int main(int argc, char** argv) {
             window.setTitle(window_title);
         };
         const ImVec2 screen_mid{static_cast<float>(window.getSize().x) / 2.f, static_cast<float>(window.getSize().y) / 2.f};
-        // Accueil : tant qu'aucune partie n'est en cours, par-dessus le défilé des illustrations.
+        // Accueil : tant qu'aucune partie n'est en cours, le tiers gauche de l'écran (le reste au défilé des
+        // illustrations) : titre, onglets « Jouer » (connexion, salon) et « Réglages », « Quitter le jeu » en bas.
         if (!view && (!ui_shot_arg || ui_shot_phase == "attente")) {
-            ImGui::SetNextWindowPos(screen_mid, ImGuiCond_Always, {0.5f, 0.5f});
-            ImGui::SetNextWindowSizeConstraints({420.f, 0.f}, {520.f, FLT_MAX});
-            ImGui::Begin("Iraklia##accueil", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize |
-                                                         ImGuiWindowFlags_NoSavedSettings);
-            if (in_room && started) ImGui::TextUnformatted("La partie commence…");
-            draw_connection_form();
-            ImGui::Separator();
-            if (in_room && ImGui::Button("Quitter le salon")) leave_game();
-            if (in_room) ImGui::SameLine();
-            if (ImGui::Button("Réglages")) settings_open = true;
+            const sf::Vector2f full(window.getSize());
+            ImGui::SetNextWindowPos({0.f, 0.f});
+            ImGui::SetNextWindowSize({std::round(full.x / 3.f), full.y});
+            ImGui::SetNextWindowBgAlpha(0.96f);
+            ImGui::Begin("##accueil", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+                                                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings);
+            if (g_big_font) ImGui::PushFont(g_big_font);
+            ImGui::TextColored({0.86f, 0.72f, 0.42f, 1.f}, "Iraklia");
+            if (g_big_font) ImGui::PopFont();
+            ImGui::TextDisabled("Version de développement");
+            ImGui::Spacing();
+            if (ImGui::BeginTabBar("##accueil_onglets")) {
+                if (ImGui::BeginTabItem("Jouer")) {
+                    ImGui::Spacing();
+                    if (in_room && started) ImGui::TextUnformatted("La partie commence…");
+                    draw_connection_form();
+                    if (in_room) {
+                        ImGui::Spacing();
+                        if (ImGui::Button("Quitter le salon")) leave_game();
+                    }
+                    ImGui::EndTabItem();
+                }
+                if (ImGui::BeginTabItem("Réglages")) {
+                    ImGui::Spacing();
+                    if (ImGui::CollapsingHeader("Affichage", ImGuiTreeNodeFlags_DefaultOpen)) draw_display_settings();
+                    if (ImGui::CollapsingHeader("Son")) draw_sound_settings();
+                    ImGui::EndTabItem();
+                }
+                ImGui::EndTabBar();
+            }
 #ifndef __EMSCRIPTEN__
-            ImGui::SameLine();
-            if (ImGui::Button("Quitter le jeu")) window.close();
+            const float bottom = full.y - ImGui::GetFrameHeightWithSpacing() - ImGui::GetStyle().WindowPadding.y;
+            if (ImGui::GetCursorPosY() < bottom) ImGui::SetCursorPosY(bottom);
+            if (ImGui::Button("Quitter le jeu", {-FLT_MIN, 0.f})) window.close();
 #endif
             ImGui::End();
         }
@@ -3117,9 +3139,10 @@ int main(int argc, char** argv) {
                 showcase.t -= kShowcaseSlide - kShowcaseFade;
             }
             window.clear(kShowcaseBg);
-            // la place que laissent le panneau de gauche et le journal (tout l'écran s'ils sont fermés, F1)
+            // les deux tiers droits de l'écran (le tiers gauche : l'accueil)
             const sf::Vector2f full(window.getSize());
-            const sf::FloatRect free_area({panel_w(), 0.f}, {full.x - panel_w(), full.y - log_h()});
+            const float left = std::round(full.x / 3.f);  // le tiers gauche : l'accueil
+            const sf::FloatRect free_area({left, 0.f}, {full.x - left, full.y});
             const sf::Vector2f ws = free_area.size, origin = free_area.position;
             // `backing` : un rectangle du fond brun des images sous celle-ci, au même fondu (l'image qui arrive cache
             // l'ancienne ; là où l'ancienne dépasse, elle s'efface en douceur).
