@@ -465,7 +465,23 @@ bool plus10_available(const GameView& v, int seat, const std::string& god, int t
     const int lowest = 10 * tens + 1;  // plus petite mise de cette dizaine
     if (v.rules.bid_cap != 0 && lowest > v.rules.bid_cap) return false;
     if (bid != v.bids.end() && bid->second.amount >= lowest + 9) return false;
-    return std::max(1, lowest - me->priests) <= *me->gold;
+    int sum = lowest, count = 1;  // toutes nos offrandes doivent rester payables (deux à 2 joueurs)
+    for (const auto& [g, b] : v.bids)
+        if (g != god && g != "apollo" && b.player == seat) sum += b.amount, ++count;
+    return std::max(count, sum - me->priests) <= *me->gold;
+}
+
+int offering_cost(const GameView& v, int seat, const std::string& god, int amount) {
+    // Le moteur fait payer le total des offrandes d'un joueur, moins 1 PO par Prêtre, jamais moins de 1 PO par
+    // offrande (core/src/cycle.cpp, offerings_cost). À 2 joueurs, l'autre mise du joueur consomme donc une part
+    // des Prêtres : ce que coûte celle-ci est la différence entre le total avec et sans elle.
+    const auto me = v.player(seat);
+    const int priests = me ? me->priests : 0;
+    int sum = 0, count = 0;
+    for (const auto& [g, b] : v.bids)
+        if (g != god && g != "apollo" && b.player == seat) sum += b.amount, ++count;
+    const auto total = [&](int s, int n) { return n == 0 ? 0 : std::max(n, s - priests); };
+    return total(sum + amount, count + 1) - total(sum, count);
 }
 
 std::optional<std::string> bid_refusal(const GameView& v, int seat, const std::string& god, int amount) {
@@ -1199,10 +1215,13 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 text(t, font, "+" + std::to_string(armed ? 10 * plus_tens : 10), c, 10, plus_ok || armed ? gold : sf::Color(90, 76, 60));
                 continue;
             }
-            const bool by_priests = amount <= my_priests;  // offrande couverte par nos Prêtres (au moins 1 PO reste dû)
+            // Ce que la mise coûterait vraiment (Prêtres déduits, partagés avec notre autre mise à 2 joueurs) ; violet :
+            // les Prêtres la couvrent (il ne reste que la 1 PO minimale).
+            const int cost = offering_cost(v, seat, god, amount);
+            const bool by_priests = my_priests > 0 && cost < amount && cost <= 1;
             // Le chiffre de la case : ce que la mise nous coûte, Prêtres déduits (jamais moins de 1 PO) ; caché sous un pion.
             const bool covered = bid != v.bids.end() && col == std::clamp(bid->second.amount - 10 * bid_tens(bid->second.amount), 1, 10);
-            bid_cell(t, font, c, cell_r, covered ? 0 : std::max(1, amount - my_priests), usable, by_priests, ring, hot);
+            bid_cell(t, font, c, cell_r, covered ? 0 : std::max(0, cost), usable, by_priests, ring, hot);
         }
         // Le joueur délogé doit rejouer : son pion reste à sa place (fantôme) pour montrer le dieu
         // qu'il ne peut pas reprendre et la mise à battre pour y revenir.
