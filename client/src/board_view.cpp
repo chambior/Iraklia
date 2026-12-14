@@ -1,5 +1,7 @@
 #include "board_view.hpp"
+#include "hover_info.hpp"
 #include "track_view.hpp"  // art_texture : illustrations des créatures
+#include "number_text.hpp"
 
 #include <algorithm>
 #include <array>
@@ -146,7 +148,8 @@ void draw_island_rims(sf::RenderTarget& target, const Board& board, const HexLay
     }
 }
 
-std::unique_ptr<sf::Texture> g_sea_tex, g_land_tex, g_soldier_tex, g_crest_tex, g_ship_tex, g_sail_tex, g_ingot_tex;
+std::unique_ptr<sf::Texture> g_sea_tex, g_land_tex, g_soldier_tex, g_crest_tex, g_ship_tex, g_sail_tex, g_ingot_tex, g_horn_tex;
+bool g_prosperity_ingots = false;  // réglage du joueur : lingots au lieu de la corne (menu F1)
 constexpr float kTileSizes = 6.f;  // une tuile de texture couvre 6 rayons de case : l'échelle suit le zoom du plateau
 
 std::unique_ptr<sf::Texture> load_terrain(const std::string& path) {
@@ -192,6 +195,9 @@ sf::Color mix(sf::Color a, sf::Color b, float k) {
 }
 }  // namespace
 
+void set_prosperity_ingots(bool ingots) { g_prosperity_ingots = ingots; }
+bool prosperity_ingots() { return g_prosperity_ingots; }
+
 void set_terrain_dir(const std::string& dir) {
     g_sea_tex = load_terrain(dir + "/terrain_sea.png");
     g_land_tex = load_terrain(dir + "/terrain_land.png");
@@ -226,8 +232,11 @@ void set_terrain_dir(const std::string& dir) {
     g_crest_tex = load_terrain(dir + "/icon_soldier_crest.png");
     g_ship_tex = load_terrain(dir + "/icon_ship_body.png");  // trirème : coque en couleurs, voile teintée au dessin
     g_sail_tex = load_terrain(dir + "/icon_ship_sail.png");
-    g_ingot_tex = load_terrain(dir + "/icon_ingot.png");  // cornes d'abondance
-    for (auto* t : {g_soldier_tex.get(), g_crest_tex.get(), g_ship_tex.get(), g_sail_tex.get(), g_ingot_tex.get()})
+    // Cornes d'abondance sur les îles et en mer : la corne (icon_horn.png) ou les lingots (icon_ingot.png),
+    // au choix du joueur (set_prosperity_ingots) ; l'une sert de repli si l'autre manque.
+    g_horn_tex = load_terrain(dir + "/icon_horn.png");
+    g_ingot_tex = load_terrain(dir + "/icon_ingot.png");
+    for (auto* t : {g_soldier_tex.get(), g_crest_tex.get(), g_ship_tex.get(), g_sail_tex.get(), g_ingot_tex.get(), g_horn_tex.get()})
         if (t) t->setRepeated(false);
 }
 
@@ -281,12 +290,14 @@ HexLayout HexLayout::fit(const Board& board, sf::Vector2f area, float margin) {
 
 namespace {
 void horn_marker(sf::RenderTarget& t, sf::Vector2f c, float rad) {
-    if (!g_ingot_tex) { hexagon(t, c, rad, {240, 200, 60}, {120, 90, 20}, 1.5f); return; }
-    const float side = rad * 2.9f;  // lingot d'or (image carrée, recadrée sur le lingot)
+    const sf::Texture* tex = g_prosperity_ingots ? (g_ingot_tex ? g_ingot_tex.get() : g_horn_tex.get())
+                                                 : (g_horn_tex ? g_horn_tex.get() : g_ingot_tex.get());
+    if (!tex) { hexagon(t, c, rad, {240, 200, 60}, {120, 90, 20}, 1.5f); return; }
+    const float side = rad * 2.9f;  // image carrée : corne ou lingot d'or
     sf::RectangleShape sp({side, side});
     sp.setOrigin({side / 2.f, side / 2.f});
     sp.setPosition(c);
-    sp.setTexture(g_ingot_tex.get());
+    sp.setTexture(tex);
     t.draw(sp);
 }
 }  // namespace
@@ -305,11 +316,8 @@ void draw_island_horns(sf::RenderTarget& target, const Board& board, const HexLa
     for (int i = shown - 1; i >= 0; --i) horn_marker(target, c - sf::Vector2f{step * static_cast<float>(i), 0.f}, rad);
     if (count > 3 && font) {
         sf::Text txt(*font, std::to_string(count), static_cast<unsigned>(std::max(9.f, r * 0.42f)));
-        txt.setStyle(sf::Text::Bold);
         txt.setFillColor({40, 28, 6});
-        const auto b = txt.getLocalBounds();
-        txt.setOrigin({std::round(b.position.x + b.size.x / 2.f), std::round(b.position.y + b.size.y / 2.f)});
-        txt.setPosition({std::round(c.x), std::round(c.y)});
+        center_number(txt, c);
         target.draw(txt);
     }
 }
@@ -469,10 +477,16 @@ namespace {
 void label(sf::RenderTarget& t, const sf::Font& font, const std::string& text, sf::Vector2f center,
            unsigned size, sf::Color color) {
     sf::Text txt(font, text, size);
-    txt.setStyle(sf::Text::Bold);
+    const bool number = !text.empty() && std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; });
+    if (!number) txt.setStyle(sf::Text::Bold);  // les nombres ont une police grasse (Courier Prime Bold)
     txt.setFillColor(color);
     txt.setOutlineColor({0, 0, 0, 200});
     txt.setOutlineThickness(1.5f);
+    if (number) {  // effectifs : centrés sur les dimensions de la police (number_text.hpp)
+        center_number(txt, center);
+        t.draw(txt);
+        return;
+    }
     const auto b = txt.getLocalBounds();
     txt.setOrigin({std::round(b.position.x + b.size.x / 2.f), std::round(b.position.y + b.size.y / 2.f)});
     txt.setPosition({std::round(center.x), std::round(center.y)});
@@ -538,6 +552,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         const auto it = board.islands.find(id);
         if (it == board.islands.end() || it->second.tiles.empty()) continue;
         const auto c = layout.to_screen(it->second.tiles.front()) + sf::Vector2f{-r * 0.2f, -r * 0.25f};  // petit, dans un coin : la place reste pour les bâtiments
+        hover_spots().mark(c, r * 0.36f, army.first);  // logo de déconnexion du joueur, s'il le faut (main.cpp)
         if (g_soldier_tex) {  // casque en niveaux de gris incrusté dans un rond de la couleur du joueur, effectif en pastille
             hexagon_disc(target, c, r * 0.36f, emblem_back(player_color(army.first)), player_color(army.first), std::max(2.f, r * 0.07f));  // fond sombre, anneau du joueur
             sf::RectangleShape icon({r * 0.75f, r * 0.75f});
@@ -552,7 +567,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
             }
             const sf::Vector2f badge = c + sf::Vector2f{r * 0.3f, r * 0.3f};
             hexagon_disc(target, badge, r * 0.17f, {20, 16, 14});
-            if (font) label(target, *font, std::to_string(army.second), badge, static_cast<unsigned>(std::max(8.f, r * 0.3f)), sf::Color::White);
+            if (font) label(target, *font, std::to_string(army.second), badge, static_cast<unsigned>(std::max(8.f, r * 0.25f)), sf::Color::White);
         } else {
             sf::RectangleShape sq({r * 0.7f, r * 0.7f});
             sq.setOrigin({r * 0.35f, r * 0.35f});
@@ -567,6 +582,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
 
     for (const auto& [pos, fleet] : view.fleets) {
         const auto c = layout.to_screen(pos);
+        hover_spots().mark(c, r * 0.5f, fleet.first);
         if (g_ship_tex) {  // trirème dans un rond sombre à anneau du joueur, voile à sa couleur, effectif en pastille
             hexagon_disc(target, c, r * 0.5f, emblem_back(player_color(fleet.first)), player_color(fleet.first), std::max(2.f, r * 0.08f));
             sf::RectangleShape icon({r * 0.95f, r * 0.95f});
@@ -581,7 +597,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
             }
             const sf::Vector2f badge = c + sf::Vector2f{r * 0.38f, r * 0.38f};
             hexagon_disc(target, badge, r * 0.2f, {20, 16, 14});
-            if (font) label(target, *font, std::to_string(fleet.second), badge, static_cast<unsigned>(std::max(8.f, r * 0.34f)), sf::Color::White);
+            if (font) label(target, *font, std::to_string(fleet.second), badge, static_cast<unsigned>(std::max(8.f, r * 0.29f)), sf::Color::White);
         } else {
             sf::CircleShape d(r * 0.42f, 48);
             d.setOrigin({r * 0.42f, r * 0.42f});

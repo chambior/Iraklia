@@ -11,8 +11,10 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -21,6 +23,7 @@
 #include "iraklia/json_io.hpp"
 #include "iraklia/rng.hpp"
 #include "iraklia/sink.hpp"
+#include "iraklia/undo.hpp"
 
 using namespace iraklia;
 using nlohmann::json;
@@ -72,6 +75,7 @@ int main(int argc, char** argv) {
     std::optional<State> state;
     std::optional<Pcg32Rng> rng;
     std::optional<json> join_rules;  // règles notées à la création du salon (premier join)
+    std::vector<State> saved;        // annulation : états d'avant chaque coup réversible du dieu en cours
     while (std::getline(in, line)) {
         if (line.empty()) continue;
         const json entry = json::parse(line);
@@ -94,6 +98,27 @@ int main(int argc, char** argv) {
             std::cout << "    " << creatures_line(snapshot(*board, *state)) << "\n";
             continue;
         }
+        // Annulation du tour (1.0.5) : on reprend l'état d'avant les `undone` derniers coups
+        // réversibles, sans toucher au hasard (comme le serveur ; docs/game-logs.md).
+        if (entry.value("kind", "") == "undo") {
+            const long s = entry.value("seq", 0L);
+            const std::size_t count = entry.value("undone", json::array()).size();
+            if (!state || count == 0 || count > saved.size()) {
+                std::fprintf(stderr, "s=%ld : annulation sans coup à annuler\n", s);
+                return 1;
+            }
+            *state = saved[saved.size() - count];
+            saved.resize(saved.size() - count);
+            const json snap = snapshot(*board, *state);
+            std::cout << "s=" << s << " ANNULATION de " << count << " coup(s) par le joueur " << entry.value("player", 0)
+                      << "\n    " << creatures_line(snap) << "\n";
+            if (entry.contains("state") && entry.at("state") != snap) {
+                std::cout << "    ÉTAT DIFFÉRENT de celui noté au journal\n";
+                return 1;
+            }
+            if (s == dump_at) std::cout << "ÉTAT " << snap.dump() << "\n";
+            continue;
+        }
         // Deux formats : compact {"s","a"} (journaux déployés) ou celui de docs/game-logs.md
         // ({"seq","kind":"action","action"} ; les lignes "rejected" n'ont rien changé à la partie).
         json payload;
@@ -111,11 +136,18 @@ int main(int argc, char** argv) {
         const auto action = action_from_json(*board, payload);
         if (!action) { std::fprintf(stderr, "s=%ld : action illisible : %s\n", s, action.error().c_str()); return 1; }
         EventLog log;
+        const State before = *state;
         const ErrorCode code = apply(*board, *state, *action, *rng, log);
         std::cout << "s=" << s << " " << payload.dump() << "\n";
         if (code != ErrorCode::ok) {
             std::cout << "    REFUSÉE : " << message(code) << "\n";
             return 1;
+        }
+        if (undo_step(before, static_cast<PlayerId>(payload.value("player", 0)), log.events, *state) ==
+            UndoStep::reversible) {
+            saved.push_back(before);
+        } else {
+            saved.clear();
         }
         for (const Event& e : log.events) std::cout << "    " << event_to_json(*board, e).dump() << "\n";
         const json snap = snapshot(*board, *state);

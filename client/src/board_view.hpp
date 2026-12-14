@@ -23,6 +23,9 @@ struct HexLayout {
 
 // Dossier des textures de terrain (terrain_sea.png, terrain_land.png, répétables) ; facultatif.
 void set_terrain_dir(const std::string& dir);
+// Cornes d'abondance (plateau, case d'Apollon) : lingots d'or au lieu de la corne (réglage du menu F1).
+void set_prosperity_ingots(bool ingots);
+bool prosperity_ingots();
 
 // `with_start_pieces` : dessine les pions de départ de la carte (mode hors-ligne) ; en partie, on
 // utilise plutôt draw_game qui dessine l'état courant.

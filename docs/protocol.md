@@ -27,10 +27,15 @@ Un message mal formé ou de version inconnue reçoit un `error` ; la connexion r
 |------|------|--------|------|
 | `join` | client → serveur | `room: str`, `name: str`, `players: int` (défaut 5), `token?: str`, `rules?: map` | Rejoint (ou crée) le salon `room`, ou reprend sa place avec `token`. Une seule connexion par siège : la plus récente remplace l'ancienne. `rules` (variantes, `docs/rules.md` §8) ne sert qu'à la création du salon : un salon existant garde les siennes ; des règles invalides sont refusées (`error`). |
 | `joined` | serveur → client | `room`, `seat: int`, `token: str`, `seats: [str\|nil]`, `started: bool`, `rules: map` | Place attribuée. **Conservez `token`** pour vous reconnecter. `seat` est votre numéro de joueur (1..N). `rules` : les règles complètes du salon (`rules_to_json`). |
-| `lobby` | serveur → salon | `room`, `seats`, `started`, `rules` | Qui est assis ; envoyé aux autres joueurs à chaque arrivée. |
+| `lobby` | serveur → salon | `room`, `seats`, `started`, `rules`, `online?: [bool]` | Qui est assis, et (1.0.5) qui est connecté, par siège. Envoyé à tout le salon à chaque arrivée (l'arrivant compris), à chaque reconnexion avec un jeton et à chaque déconnexion. `online` absent : serveur d'avant la 1.0.5. |
 | `action` | client → serveur | `action: map` | Une action de jeu (voir plus bas). |
+| `undo` | client → serveur | `all?: bool` (défaut faux) | Annule son dernier coup du dieu en cours ; `all` : tous (« Recommencer le tour »). Voir plus bas, **Annulation du tour**. |
 | `get_state` | client → serveur | — | Redemande l'état (après une reconnexion). |
 | `update` | serveur → client | `events: [map]`, `state: map` | Ce qui vient de se passer et l'état **tel que ce joueur le voit**. |
+
+**Reconnexion** : après une coupure, le client renvoie `join` avec son `token` dès que la connexion
+revient (le client natif se reconnecte tout seul ; le client navigateur retente toutes les 3 s). Sans ce
+`join`, le serveur ne sait pas à quel siège rattacher la nouvelle connexion et n'envoie rien.
 
 La partie démarre toute seule quand toutes les places sont prises (`update` avec les événements de
 début de partie). Le salon est limité aux nombres de joueurs pour lesquels une carte existe (aujourd'hui : 5).
@@ -49,7 +54,12 @@ Actions acceptées : `PlaceBid`, `EndTurn`, `RecruitFleets`, `RecruitTroops`, `R
 `Stand`, `BuyCreature` (avec un des paramètres d'effet : `SirenEffect`, `PegasusEffect`,
 `GiantEffect`, `CyclopsEffect`, `SphinxEffect`, `HarpyEffect`, `GriffinEffect`, `FatesEffect`,
 `SatyrEffect`, `DryadEffect`, `SylphEffect`, `ChimeraEffect`, `FigurineEffect`, `PolyphemusEffect`,
-`KrakenEffect`), `ReplaceCreature`, `FoundMetropolis`. Le champ `player` d'une action **doit être votre propre
+`KrakenEffect`, ou `NoEffect`), `ReplaceCreature`, `FoundMetropolis`. **Achat sans effet** (règles
+1.0.4, `mandatory_effects`) : `{"_": "NoEffect"}` vaut pour n'importe quelle carte, mais seulement si
+son effet est impossible ou facultatif (Sphinx, Zéphyr) ; sinon l'achat est refusé
+(`effect_required` : un effet possible est obligatoire). Dans une Chimère,
+`{"_": "ChimeraEffect", "pick": carte, "effect": {"_": "NoEffect"}}` copie une carte dont l'effet est
+impossible ; un `NoEffect` seul pour la Chimère n'est accepté que si la défausse est vide. Le champ `player` d'une action **doit être votre propre
 numéro** de joueur, sinon `error`. Les définitions sont dans `core/include/iraklia/action.hpp` (lecture et écriture JSON : `core/src/json_io.cpp`)
 et la règle dans `docs/rules.md`.
 
@@ -62,6 +72,15 @@ exactement 4 emplacements, un par type). Tant que ce n'est pas fait, toute autre
 refusée (« les 4 types de bâtiments sont réunis : il faut d'abord fonder la Métropole »). En retour :
 l'événement `MetropolisCreated` (`player`, `island`) et `pending_metropolis` revient à 0.
 
+**Dernière île : créatures à acheter** (règles 1.0.4, `docs/derniere-ile.md` §6) : quand un joueur prend
+la dernière île d'un adversaire et que la preuve de fin de partie ne tient qu'avec la piste des
+créatures vide, l'état porte `pending_clear_track` = son numéro (0 sinon ; champ toujours présent dans
+`update.state`). Il ne peut alors qu'acheter les créatures restantes (`BuyCreature`, effet obligatoire
+s'il est possible, sinon `NoEffect`), et fonder la Métropole due d'abord s'il en a une ; toute autre
+action est refusée (`clear_track_pending`). Le champ revient à 0 quand la piste est vide. Jusqu'à la fin
+de son tour, une action de ce joueur qui rouvrirait la partie, ou qui ouvrirait un combat, est refusée
+(`last_island`) ; l'état porte alors `last_island_attacker` = son numéro (0 sinon ; champ toujours présent).
+
 `SylphEffect` (Zéphyr) : `{"_": "SylphEffect", "moves": [{"from": [x, y], "to": [x, y], "count": n}, …]}`,
 au plus 10 pas d'une case, joués dans l'ordre ; chaque pas donne un événement `FleetsMoved` dont le
 chemin est la seule case d'arrivée. L'ancien format (des `MoveFleets` avec `FleetStep`, ramassage et
@@ -69,8 +88,27 @@ dépôt) est encore lu, pour les traces figées, et récrit en pas d'une case.
 
 Événements : les types de `core/include/iraklia/events.hpp` (`BidPlaced`, `Recruited`, `FleetsMoved`,
 `AssaultResolved`, `CreatureBought`, `GameWon`…), chacune avec son nom dans `_`.
+`FigurinesCancelled` (règles 1.0.4) : `{"player": n, "island": île, "placed": créature, "removed": créature}`,
+quand la figurine que `player` vient de poser annule celle qui était sur l'île (les deux cartes vont à la
+défausse ; pas avec la variante `figurines_coexist`). Il précède le `CreatureEffect` de la figurine posée.
 
-État (`update.state`) : les champs de `GameState` sans la carte (demandez-la avec `get_board`).
+**Annulation du tour** (1.0.5, `docs/annulation.md`) : pendant son tour de dieu, le joueur qui agit
+envoie `{"type": "undo"}` (son dernier coup) ou `{"type": "undo", "all": true}` (tous ceux du dieu en
+cours). Seuls les coups réversibles joués depuis le début du dieu, ou depuis le dernier coup
+irréversible (dés, Griffon, carte retournée par Zeus, décision d'un autre joueur), s'annulent ; jamais
+pendant les enchères ni après le passage au dieu suivant. Sinon : `error` (« rien à annuler », ou
+« vous ne pouvez annuler que pendant votre tour de dieu »). En retour, **tous** les joueurs reçoivent
+un `update` avec l'état restauré et un seul événement, émis par le serveur (pas par le moteur) :
+`{"_": "TurnRewound", "player": n, "all": bool, "undone": k, "remaining": r, "actions": [{"seq": s, "action": a}, …]}`
+— `all` vrai pour « Recommencer le tour », `undone` coups annulés, `remaining` encore annulables, `actions` les coups annulés du plus récent au
+plus ancien (`seq` : leur ligne dans le journal, 0 sans journal). Le client efface alors sa sélection,
+ses animations et ses aides calculées sur les coups annulés, et se réaffiche depuis l'état reçu.
+
+État (`update.state`) : les champs de `GameState` sans la carte (demandez-la avec `get_board`), plus
+`undo` (1.0.5) : nombre de coups que le joueur qui agit peut encore annuler (public, 0 hors d'un tour
+de dieu), et `undo_after` : ce qui a fermé l'annulation pendant ce dieu, jusqu'où « tout annuler » ramène
+— `"griffin"`, `"dice"` (un combat), `"draw"` (carte retournée par Zeus), `"decision"` (un autre joueur a
+décidé), `"resume"` (partie reprise après un redémarrage du serveur), ou `nil` (le début du dieu).
 Masqué pour chaque joueur : `creature_draw` et `gods_hidden` deviennent des **nombres** de cartes, et
 le champ `gold` des autres joueurs vaut `nil`. Les offrandes, la défausse et les figurines sont publiques.
 

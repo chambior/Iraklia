@@ -97,6 +97,8 @@ enum class ErrorCode : std::uint8_t {
     philosopher_pool_empty,    // 17 Philosophes en tout
     pickup_disabled,           // variante sans ramassage de navires
     out_of_reach,              // Zéphyr en un seul déplacement : arrivée à plus de 10 cases
+    effect_required,           // l'effet de cette créature est possible : il est obligatoire
+    clear_track_pending,       // dernière île prise : acheter d'abord les créatures restantes de la piste
 };
 
 [[nodiscard]] constexpr std::string_view message(ErrorCode code) noexcept {
@@ -190,6 +192,9 @@ enum class ErrorCode : std::uint8_t {
         case ErrorCode::philosopher_pool_empty: return "plus de Philosophes";
         case ErrorCode::pickup_disabled: return "pas de ramassage de navires dans cette partie";
         case ErrorCode::out_of_reach: return "case hors de portée";
+        case ErrorCode::effect_required: return "l'effet de cette créature est possible : il est obligatoire";
+        case ErrorCode::clear_track_pending:
+            return "dernière île prise : il faut d'abord acheter toutes les créatures restantes de la piste";
     }
     return "erreur inconnue";
 }

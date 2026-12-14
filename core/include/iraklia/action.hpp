@@ -140,7 +140,16 @@ struct Stand {
 
 enum class EffectKind : std::uint8_t {
     fates, siren, pegasus, giant, cyclops, sphinx, harpy, griffin, satyr, dryad, sylph, chimera,
-    figurine, polyphemus, kraken,
+    figurine, polyphemus, kraken, nothing,
+};
+
+/// Achat sans effet (règles 1.0.4, `Rules::mandatory_effects`) : accepté pour n'importe quelle carte, mais
+/// seulement si son effet est impossible, ou facultatif (Sphinx, Zéphyr). Un effet possible est obligatoire
+/// (FAQ relue par l'auteur). Dans une Chimère : la carte copiée n'a pas d'effet possible. Seul, pour une
+/// Chimère : la défausse est vide.
+struct NoEffect {
+    static constexpr EffectKind kind = EffectKind::nothing;
+    std::uint8_t reserved = 0;
 };
 
 /// Les Parques : le joueur touche ses revenus. Aucun paramètre.
@@ -191,7 +200,7 @@ struct SphinxEffect {
     std::uint8_t philosophers = 0;
 };
 
-/// Harpie : retire une troupe adverse d'une île.
+/// Harpie : retire une troupe d'une île (règles 1.0.4 : y compris une des siennes ; avant : adverse).
 struct HarpyEffect {
     static constexpr EffectKind kind = EffectKind::harpy;
     IslandId island = 0;

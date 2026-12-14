@@ -123,6 +123,7 @@ std::expected<E, std::string> effect_from_json(const Board& board, PlayerId buye
     const auto optional_island = [&](const char* key) {
         return data.contains(key) && !data.at(key).is_null() ? data.at(key).get<IslandId>() : IslandId{0};
     };
+    if (name == "NoEffect") return E::make(NoEffect{});
     if (name == "FatesEffect") return E::make(FatesEffect{});
     if (name == "SirenEffect") {
         const bool takes = data.contains("take_from") && !data.at("take_from").is_null();
@@ -511,6 +512,11 @@ json event_to_json(const Board& board, const Event& event) {
             return {{"_", "TrackReplaced"}, {"player", e.player}, {"slot", e.slot},
                     {"discarded", std::string(to_string(e.discarded))}, {"drawn", name_or_null(e.drawn)}};
         }
+        case EventKind::figurines_cancelled: {
+            const auto e = event.get<FigurinesCancelled>();
+            return {{"_", "FigurinesCancelled"}, {"player", e.player}, {"island", e.island},
+                    {"placed", std::string(to_string(e.placed))}, {"removed", std::string(to_string(e.removed))}};
+        }
         case EventKind::turn_ended:
             return {{"_", "TurnEnded"}, {"player", event.get<TurnEnded>().player}};
         case EventKind::game_won:
@@ -562,6 +568,7 @@ json fleet_move_json(const Board& board, PlayerId player, SeaIndex origin, std::
 template <class E>
 json effect_to_json(const Board& board, PlayerId buyer, const E& effect) {
     switch (effect.kind()) {
+        case EffectKind::nothing: return {{"_", "NoEffect"}};
         case EffectKind::fates: return {{"_", "FatesEffect"}};
         case EffectKind::siren: {
             const auto e = effect.template get<SirenEffect>();
@@ -818,6 +825,9 @@ json snapshot(const Board& board, const State& state) {
     out["winners"] = winners;
     // absent quand personne n'a de Métropole à fonder : les traces figées n'ont pas ce champ
     if (state.pending_metropolis != 0) out["pending_metropolis"] = state.pending_metropolis;
+    // dernière île (1.0.4) : absents quand ils valent 0, comme ci-dessus
+    if (state.pending_clear_track != 0) out["pending_clear_track"] = state.pending_clear_track;
+    if (state.last_island_attacker != 0) out["last_island_attacker"] = state.last_island_attacker;
     return out;
 }
 
@@ -923,6 +933,8 @@ json state_view(const Board& board, const State& state, PlayerId player) {
     }
     out["winners"] = winners;
     out["pending_metropolis"] = state.pending_metropolis;  // 0 : aucune Métropole à fonder
+    out["pending_clear_track"] = state.pending_clear_track;  // 0 : pas de créatures à acheter de force
+    out["last_island_attacker"] = state.last_island_attacker;  // 0 : pas de dernière île prise ce tour
     return out;
 }
 
@@ -1062,6 +1074,12 @@ std::expected<State, std::string> state_from_snapshot(const Board& board, const 
         if (const auto pending = d.find("pending_metropolis"); pending != d.end()) {  // absent : personne
             s.pending_metropolis = player_id(*pending, static_cast<int>(board.players));
         }
+        if (const auto pending = d.find("pending_clear_track"); pending != d.end()) {
+            s.pending_clear_track = player_id(*pending, static_cast<int>(board.players));
+        }
+        if (const auto attacker = d.find("last_island_attacker"); attacker != d.end()) {
+            s.last_island_attacker = player_id(*attacker, static_cast<int>(board.players));
+        }
         return s;
     } catch (const BadSnapshot& error) {
         return std::unexpected(std::string("instantané invalide : ") + error.what());
@@ -1080,7 +1098,10 @@ json rules_to_json(const Rules& rules) {
             {"zephyr_jump", rules.zephyr_jump},
             {"figurines_until_first_turn", rules.figurines_until_first_turn},
             {"polyphemus_blocks_passage", rules.polyphemus_blocks_passage},
-            {"temple_once_per_cycle", rules.temple_once_per_cycle}};
+            {"temple_once_per_cycle", rules.temple_once_per_cycle},
+            {"last_island_proof", rules.last_island_proof},
+            {"mandatory_effects", rules.mandatory_effects},
+            {"figurines_coexist", rules.figurines_coexist}};
 }
 
 std::expected<Rules, std::string> rules_from_json(const json& data) {
@@ -1106,6 +1127,9 @@ std::expected<Rules, std::string> rules_from_json(const json& data) {
                      : key == "figurines_until_first_turn" ? &rules.figurines_until_first_turn
                      : key == "polyphemus_blocks_passage"  ? &rules.polyphemus_blocks_passage
                      : key == "temple_once_per_cycle"      ? &rules.temple_once_per_cycle
+                     : key == "last_island_proof"          ? &rules.last_island_proof
+                     : key == "mandatory_effects"          ? &rules.mandatory_effects
+                     : key == "figurines_coexist"          ? &rules.figurines_coexist
                                                            : nullptr;
         if (number != nullptr) {
             if (!value.is_number_integer() || value.get<long long>() < 0 || value.get<long long>() > 255) {

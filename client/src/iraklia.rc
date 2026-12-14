@@ -1,0 +1,2 @@
+// Windows executable icon (see client/assets/icon/README.md).
+IDI_ICON1 ICON "../assets/icon/iraklia.ico"

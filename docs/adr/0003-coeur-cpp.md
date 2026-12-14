@@ -85,7 +85,7 @@ coups ; le moteur Python fait ≈ 60 000 `apply`/s. Un cœur C++ partagé par le
    ceux qui sont impossibles à coup sûr (créature trop chère), puis les **essaie sur une copie de
    l'état** avec `apply` : les règles de légalité ne sont écrites qu'à un endroit. Mesuré : environ
    2 µs par appel, contre 340 µs en Python. La liste est un tampon fourni par l'appelant
-   (`ActionList`, 1024 actions ; `truncated()` si elle déborde, ce qui n'arrive pas dans les
+   (`ActionList`, 2048 actions ; `truncated()` si elle déborde, ce qui n'arrive pas dans les
    traces : 305 coups au plus). Les traces portent les coups légaux de `legal.py` après chaque coup
    (`legal`) : le test compare les deux ensembles (aucun coup en trop ou manquant, aucun doublon).
 5. Le serveur et le client passent au cœur C++ ; le moteur Python est retiré. En quatre temps :

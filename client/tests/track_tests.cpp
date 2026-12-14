@@ -19,6 +19,62 @@ int main() {
     const GameView view = game_view_from_json(nlohmann::json::parse(in));
     const sf::FloatRect area({340.f, 0.f}, {480.f, 750.f});
 
+    // Galerie (défausse, Chimère) : toutes les cartes tiennent dans la fenêtre, sans se chevaucher.
+    for (const std::size_t n : {std::size_t{0}, std::size_t{1}, std::size_t{7}, std::size_t{18}}) {
+        const sf::Vector2f win{1600.f, 900.f};
+        const auto rects = gallery_layout(win, n);
+        CHECK(rects.size() == n);
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto& r = rects[i];
+            CHECK(r.position.x >= 0.f && r.position.y >= 0.f && r.position.x + r.size.x <= win.x && r.position.y + r.size.y <= win.y);
+            for (std::size_t j = i + 1; j < n; ++j) CHECK(!r.findIntersection(rects[j]).has_value());
+            CHECK(gallery_hit(win, n, r.position + r.size / 2.f) == i);
+        }
+        CHECK(!gallery_hit(win, n, {2.f, 2.f}).has_value());  // un clic dans le vide : rien (ferme, ou annule la Chimère)
+    }
+    // Ligne d'un dieu (assombrissement « c'est ton tour ») : dans la zone des dieux, sans chevauchement,
+    // et un clic au milieu d'une case de cette ligne tombe sur ce dieu.
+    {
+        const sf::FloatRect gods = gods_area(area);
+        std::vector<sf::FloatRect> rows;
+        for (const auto& god : view.gods_visible) {
+            const sf::FloatRect r = god_row(view, area, god);
+            CHECK(r.size.x > 0.f && r.size.y > 0.f);
+            constexpr float eps = 0.5f;  // entièrement dans la zone des dieux (au demi-pixel près : calculs en flottants)
+            CHECK(r.position.x >= gods.position.x - eps && r.position.y >= gods.position.y - eps &&
+                  r.position.x + r.size.x <= gods.position.x + gods.size.x + eps &&
+                  r.position.y + r.size.y <= gods.position.y + gods.size.y + eps);
+            for (const auto& other : rows) CHECK(!other.findIntersection(r).has_value() || other.findIntersection(r)->size.y < 1.f);
+            rows.push_back(r);
+            bool hit = false;  // une case de la ligne, quelque part, tombe sur ce dieu
+            for (float x = r.position.x; x < r.position.x + r.size.x && !hit; x += 2.f)
+                for (float y = r.position.y; y < r.position.y + r.size.y && !hit; y += 2.f)
+                    if (const auto h = track_hit(view, area, {x, y}); h && h->god == god) hit = true;
+            CHECK(hit || !god_row(view, area, god).size.x);
+        }
+        const sf::FloatRect apollo = god_row(view, area, "apollo");
+        CHECK(apollo.size.y > 0.f && gods.findIntersection(apollo).has_value());
+        CHECK(god_row(view, area, "dragon").size.x == 0.f);
+    }
+    // Réductions de Temple qui restent : Temples et Métropoles du joueur, moins celles du cycle
+    // (players[].temples_used), ou du tour pour le joueur qui agit face à un serveur d'avant la 1.0.4.
+    {
+        GameView tv;
+        tv.players = {PlayerInfo{1, 10, 0, 0, 1}, PlayerInfo{2, std::nullopt, 0, 0, 0}};
+        tv.island_owner = {{1, 1}, {2, 1}, {3, 2}};
+        tv.buildings[1] = {std::string("temple"), std::nullopt};
+        tv.buildings[2] = {std::string("metropolis"), std::nullopt};
+        tv.buildings[3] = {std::string("temple")};
+        int owned = 0;
+        CHECK(temple_discounts_left(tv, 1, &owned) == 1 && owned == 2);
+        CHECK(temple_discounts_left(tv, 2, &owned) == 1 && owned == 1);
+        tv.phase = "actions";
+        tv.action_order = {{2, "zeus"}};
+        tv.action_cursor = 0;
+        tv.turn_temple_used = 1;  // serveur 1.0.3 : compte du tour du joueur qui agit
+        CHECK(temple_discounts_left(tv, 2) == 0);
+        CHECK(temple_discounts_left(tv, 1) == 1);
+    }
     CHECK(bid_amount(3, false) == 3 && bid_amount(3, true) == 13 && bid_amount(10, true) == 20);
     CHECK(bid_amount(5, 3) == 35);
     CHECK(bid_tens(10) == 0 && bid_tens(11) == 1 && bid_tens(20) == 1 && bid_tens(35) == 3);

@@ -41,6 +41,8 @@ struct RoomRules {
     bool fleet_pickup = true;
     bool zephyr_jump = false;               // Zéphyr : un seul déplacement jusqu'à 10 cases
     bool polyphemus_blocks_passage = true;  // le rivage d'un Polyphème ne se traverse pas
+    bool figurines_coexist = false;         // variante : deux figurines sur une île restent toutes les deux
+    bool last_island_proof = false;         // 1.0.4 : preuve de fin de partie pour prendre une dernière île
 
     static RoomRules from_json(const nlohmann::json& j) {
         RoomRules r;
@@ -56,6 +58,8 @@ struct RoomRules {
         r.fleet_pickup = j.value("fleet_pickup", r.fleet_pickup);
         r.zephyr_jump = j.value("zephyr_jump", r.zephyr_jump);
         r.polyphemus_blocks_passage = j.value("polyphemus_blocks_passage", r.polyphemus_blocks_passage);
+        r.figurines_coexist = j.value("figurines_coexist", r.figurines_coexist);
+        r.last_island_proof = j.value("last_island_proof", r.last_island_proof);  // absent avant la 1.0.4
         return r;
     }
     // Variantes en vigueur, une ligne chacune (rien : règles officielles).
@@ -69,6 +73,7 @@ struct RoomRules {
         if (!chimera_reshuffle) out.push_back("Chimère sans remélange");
         if (!fleet_pickup) out.push_back("pas de ramassage de navires");
         if (!polyphemus_blocks_passage) out.push_back("rivage d'un Polyphème traversable");
+        if (figurines_coexist) out.push_back("figurines cumulables sur une île");
         return out;
     }
 };
@@ -100,8 +105,11 @@ struct GameView {
     std::optional<Hex> kraken;
     std::vector<int> winners;
     int pending_metropolis = 0;  // joueur qui doit fonder une Métropole après une conquête (0 : personne)
+    int pending_clear_track = 0;  // dernière île prise : joueur qui doit acheter les créatures restantes (0 : personne)
     int turn_temple_used = 0;  // réductions de Temple déjà consommées ce tour
     int turn_recruited = 0;  // unités du dieu déjà recrutées ce tour (le prix monte à chaque unité)
+    int undo = 0;  // coups que le joueur qui agit peut encore annuler (serveur 1.0.5 ; 0 avant)
+    std::string undo_after;  // ce qui a fermé l'annulation : griffin, dice, draw, decision, resume ; vide : début du dieu
 
     const PlayerInfo* player(int id) const {
         for (const auto& p : players) if (p.id == id) return &p;
@@ -220,6 +228,9 @@ inline GameView game_view_from_json(const nlohmann::json& j) {
     if (!j.at("kraken").is_null()) v.kraken = hex_of(j.at("kraken"));
     v.winners = detail::ints(j.at("winners"));
     v.pending_metropolis = j.value("pending_metropolis", 0);
+    v.undo = j.value("undo", 0);
+    if (const auto u = j.find("undo_after"); u != j.end() && u->is_string()) v.undo_after = u->get<std::string>();
+    v.pending_clear_track = j.value("pending_clear_track", 0);
     return v;
 }
 

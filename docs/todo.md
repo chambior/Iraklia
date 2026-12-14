@@ -37,6 +37,50 @@ Liste de travail du projet (la plus prioritaire en premier dans chaque section).
 
 ## Client
 
+- [ ] **Focus d'ImGui sans sondage à chaque image** (demande de l'utilisateur, 14/12/2026) : depuis la
+      1.0.5, `main.cpp` compare `window.hasFocus()` à l'état d'ImGui-SFML à **chaque image** pour
+      corriger une fenêtre qui ne répondait plus jusqu'à un Alt+Tab (événement de focus perdu). Ça ne
+      coûte presque rien, mais c'est un sondage permanent, à remplacer par une solution qui ne travaille
+      que quand il le faut. Pistes : ne recaler que lorsqu'une entrée (clic, touche, mouvement de souris)
+      arrive alors qu'ImGui croit la fenêtre sans focus ; ou écouter `WM_ACTIVATE` / `WM_ACTIVATEAPP`
+      sous Windows ; trouver d'abord **pourquoi** l'événement se perd (fenêtre créée en arrière-plan ?).
+
+Décisions de l'utilisateur pour la 1.0.5 (13/12/2026), à coder **après l'annulation du tour**
+(faite : `docs/annulation.md`).
+
+- [x] **Notification « c'est ton tour »** : clignotement de l'icône dans la barre des tâches Windows ;
+      titre d'onglet « À toi » dans le client web ; assombrissement de l'écran pendant 1 à 2 s, en
+      dégradé. Ce qui reste éclairé : la tuile du dieu joué (tour d'actions) ; toute la piste (enchères,
+      sans pari en cours) ; le dieu du conflit si on vient d'être surenchéri, le reste de la piste
+      moins assombri que le plateau.
+- [x] **Toast « délogé par X à N »** : aujourd'hui le toast dit seulement « Mise dépassée : misez sur
+      un autre dieu », sans qui ni combien. Fait : « Mise dépassée : X vous déloge de <dieu> avec N PO ».
+- [x] **Bouton « Historique »** : un vrai bouton bien visible, dans le style du panneau de victoire
+      (pas une icône) ; raccourci **H** ; annonces **regroupées par cycle**, le dernier cycle ouvert
+      par défaut ; **pas** de pastille de non-lus.
+- [x] **Toasts persistants, façon Civilization 5** : ils restent jusqu'au **clic droit** (plus de
+      disparition au bout de quelques secondes) ; le survol montre sur le plateau ce qui est concerné
+      (déjà le cas) ; **pas de clic gauche**. Activés par défaut, réglage oui/non dans le menu de
+      l'historique.
+- [x] **Déconnexion visible** (ajout 1.0.5, attendre le feu vert) :
+      - chez le joueur déconnecté : un logo de déconnexion à l'écran pendant la reconnexion automatique,
+        sans bouton ;
+      - chez les autres : le même logo en petit partout où sa couleur apparaît.
+      - Cause trouvée : après une reconnexion automatique, le client ne renvoyait pas son jeton (le serveur
+        ne savait plus à quel siège le rattacher) ; le client navigateur ne se reconnectait pas du tout.
+        Corrigé (1.0.5).
+- [x] **1.0.6 — Son « c'est ton tour »** : un signal discret au début du tour, un second plus insistant
+      après 20 s d'inactivité, jamais plus de deux (fait avec le moteur des sons, `docs/sons.md`).
+- [x] **1.0.6 — Moteur des sons** sur des fichiers factices : catégories et volumes (menu F1), sons des
+      événements, rafales de pièces, animation des pièces de fin d'enchères (`docs/sons.md`).
+- [x] **1.0.6 — Vrais sons** intégrés (`client/assets/sounds`, `sounds.json`, `CREDITS.md`). Tous les sons
+      sont tranchés. L'OGG est lu dans le navigateur aussi.
+- [x] **1.0.6 — Sons dans le navigateur** : partie audio du portage SFML de `client/web` (branche
+      `web-audio`). Reste à vérifier le préchargement de `client/assets/sounds` dans le build web.
+- [ ] **1.0.6 — Citations** lues à l'achat d'un prêtre ou d'un philosophe (`docs/sons.md`).
+- [x] **Icône** de l'exécutable, de la fenêtre et de l'onglet web : en cours dans la session des
+      illustrations.
+
 - [ ] **Fenêtre de la Métropole, à refaire** (4e bâtiment, Cyclope, conquête) : d'abord on choisit
       ses **quatre bâtiments** (un par type) **en cliquant dessus sur le plateau**, puis on
       sélectionne **l'île** de la Métropole à la fin. Aujourd'hui : boutons radio dans une fenêtre

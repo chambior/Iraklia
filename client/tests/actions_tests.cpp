@@ -50,6 +50,8 @@ int main() {
         {"buy_sylph", a::buy_creature(2, 0, a::sylph_effect({{{3, 4}, {4, 4}, 2}, {{4, 4}, {5, 4}, 1}}))},
         {"buy_chimera", a::buy_creature(2, 1, a::chimera_effect("harpy", a::harpy_effect(5)))},
         {"buy_polyphemus", a::buy_creature(2, 2, a::polyphemus_effect(4, {{Hex{1, 2}, Hex{2, 2}}, {Hex{3, 3}, std::nullopt}}))},
+        {"buy_no_effect", a::buy_creature(2, 0, a::no_effect())},
+        {"buy_chimera_no_effect", a::buy_creature(2, 1, a::chimera_effect("dryad", a::no_effect()))},
     };
     CHECK(built.size() == expected.size());
     for (const auto& [name, json] : built) {

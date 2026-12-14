@@ -43,7 +43,7 @@ using WindowHandle = void*;
 #elif defined(SFML_DOXYGEN)" _handle "${_handle}")
 file(WRITE ${SFML_WEB_INCLUDE}/SFML/Window/WindowHandle.hpp "${_handle}")
 
-set(EM_PORTS "SHELL:-sUSE_FREETYPE=1")
+set(EM_PORTS "SHELL:-sUSE_FREETYPE=1" "SHELL:-sUSE_OGG=1" "SHELL:-sUSE_VORBIS=1")  # FreeType : texte ; Ogg/Vorbis : sons
 
 add_library(sfml_web STATIC
     # SFML d'origine (sans OpenGL)
@@ -76,7 +76,9 @@ add_library(sfml_web STATIC
     sfml/RenderTarget.cpp
     sfml/RenderTexture.cpp
     sfml/Texture.cpp
-    sfml/Window.cpp)
+    sfml/Window.cpp
+    # Son : SoundBuffer et Sound au-dessus de Web Audio
+    sfml/Audio.cpp)
 target_include_directories(sfml_web PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${SFML_WEB_INCLUDE} ${SFML}/include)
 target_include_directories(sfml_web PRIVATE ${SFML}/src)
 target_include_directories(sfml_web SYSTEM PRIVATE ${SFML}/extlibs/headers/stb_image)
@@ -90,6 +92,13 @@ set_target_properties(sfml_web PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED 
 add_executable(render_probe ${CMAKE_CURRENT_SOURCE_DIR}/../tests/render_probe.cpp)
 target_link_libraries(render_probe PRIVATE sfml_web)
 set_target_properties(render_probe PROPERTIES SUFFIX ".html" CXX_STANDARD 20)
+# Sonde du son (tests/web_audio.py) : SoundBuffer et Sound dans Chromium, déblocage par un clic
+add_executable(audio_probe tests/audio_probe.cpp)
+target_link_libraries(audio_probe PRIVATE sfml_web)
+set_target_properties(audio_probe PROPERTIES SUFFIX ".html" CXX_STANDARD 20)
+# un vrai son du client (OGG Vorbis) pour le décodage
+target_link_options(audio_probe PRIVATE "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../assets/sounds/batiment.ogg@/batiment.ogg")
+
 set(PROBE_FONT /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf)
 target_link_options(render_probe PRIVATE
     "SHELL:--preload-file ${PROBE_FONT}@/fonts/DejaVuSans.ttf"
@@ -116,7 +125,7 @@ set_target_properties(imgui_web PROPERTIES CXX_STANDARD 20)
 set(CLIENT_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 add_executable(iraklia-client
     ${CLIENT_SRC}/main.cpp ${CLIENT_SRC}/board_view.cpp ${CLIENT_SRC}/track_view.cpp ${CLIENT_SRC}/console.cpp
-    net_web.cpp)
+    ${CLIENT_SRC}/audio.cpp net_web.cpp)  # audio.cpp : sur sfml/Audio.cpp (Web Audio)
 target_include_directories(iraklia-client PRIVATE ${CLIENT_SRC} ${CMAKE_CURRENT_SOURCE_DIR}/../../core/include)
 target_link_libraries(iraklia-client PRIVATE imgui_web nlohmann_json::nlohmann_json)
 set_target_properties(iraklia-client PROPERTIES SUFFIX ".html" CXX_STANDARD 20)
@@ -128,6 +137,7 @@ set(IRAKLIA_ART "${CMAKE_CURRENT_SOURCE_DIR}/../assets/art" CACHE PATH "dossier 
 set(WEB_FONT /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf)
 set(PRELOAD
     "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts@/client/assets/fonts"
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../assets/sounds@/client/assets/sounds"
     # cartes et états de test : captures hors-ligne comparées au natif (check.sh)
     "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../../server/src/iraklia/maps@/server/src/iraklia/maps"
     "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../tests/data@/client/tests/data"
@@ -148,6 +158,7 @@ target_link_options(iraklia-client PRIVATE ${PRELOAD}
     "SHELL:-sSTACK_SIZE=1048576")
 # fichiers préchargés du dépôt : une modification refait le paquet .data
 file(GLOB PRELOADED CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../tests/data/* ${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts/*
+    ${CMAKE_CURRENT_SOURCE_DIR}/../assets/sounds/* ${CMAKE_CURRENT_SOURCE_DIR}/../assets/sounds/gameboy/*
     ${CMAKE_CURRENT_SOURCE_DIR}/fonts/*.ttf ${CMAKE_CURRENT_SOURCE_DIR}/../../server/src/iraklia/maps/*.json)
 set_property(TARGET iraklia-client APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell.html
     ${CMAKE_CURRENT_SOURCE_DIR}/persist.pre.js ${PRELOADED})

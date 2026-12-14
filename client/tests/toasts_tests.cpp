@@ -98,6 +98,73 @@ int main() {
         CHECK(toasts.items().size() == Toasts::kMax && toasts.items().back().text == "7");
         CHECK(toasts.items().front().text == std::to_string(8 - Toasts::kMax));
     }
+    // Historique : chaque toast y entre une fois (illustration comprise), même chassé avant d'être affiché ;
+    // un message répété (x2) n'y entre pas deux fois.
+    {
+        Toasts toasts;
+        auto& g = toasts.push(Toast::Kind::announce, "Géant");
+        g.creature = "giant";
+        g.islands = {5};
+        toasts.push(Toast::Kind::announce, "Géant");
+        run(toasts, 0.1f);
+        CHECK(toasts.history().size() == 1 && toasts.history()[0].creature == "giant" && toasts.history()[0].islands == std::vector<int>{5});
+        for (int i = 0; i < 8; ++i) toasts.push(Toast::Kind::info, std::to_string(i));
+        run(toasts, 0.1f);
+        CHECK(toasts.history().size() == 9 && toasts.history().back().text == "7");
+    }
+
+    // Annulation du tour : les toasts des coups annulés sont marqués, affichés comme dans l'historique ;
+    // le toast du retour en arrière, lui, ne l'est pas, et un coup annulé ne compte qu'une fois.
+    {
+        Toasts toasts;
+        toasts.begin_group();
+        toasts.push(Toast::Kind::announce, "début de tour");  // coup d'un autre joueur, avant
+        toasts.end_group();
+        toasts.push(Toast::Kind::error, "refus hors groupe");  // erreur du serveur : aucun groupe
+        for (const char* text : {"coup 1", "coup 2", "coup 3"}) {
+            toasts.begin_group();
+            toasts.push(Toast::Kind::info, text);
+            toasts.end_group();
+            run(toasts, 0.05f);  // les premiers sont déjà copiés dans l'historique
+        }
+        toasts.begin_group();  // la mise à jour du retour en arrière
+        CHECK(toasts.mark_undone(2) == 2);
+        toasts.push(Toast::Kind::announce, "retour en arrière");
+        toasts.end_group();
+        run(toasts, 0.05f);
+        const auto undone = [&](const std::string& text) {
+            for (const Toast& t : toasts.history())
+                if (t.text == text) return t.undone;
+            return false;
+        };
+        CHECK(undone("coup 2") && undone("coup 3"));
+        CHECK(!undone("coup 1") && !undone("début de tour") && !undone("refus hors groupe") && !undone("retour en arrière"));
+        for (const Toast& t : toasts.items())
+            CHECK(t.undone == (t.text == "coup 2" || t.text == "coup 3"));  // les affichés aussi
+        toasts.begin_group();
+        CHECK(toasts.mark_undone(1) == 1);  // le coup suivant à annuler est « coup 1 »
+        toasts.end_group();
+        CHECK(undone("coup 1") && !undone("début de tour"));
+    }
+    // Toasts persistants (façon Civilization 5) : ils entrent, puis restent jusqu'à leur fermeture ;
+    // repassés en mode normal, ils reprennent leur vieillissement.
+    {
+        Toasts toasts;
+        toasts.set_persistent(true);
+        toasts.push(Toast::Kind::info, "reste");
+        run(toasts, 60.f);
+        CHECK(toasts.items().size() == 1);
+        CHECK(Toasts::slide(toasts.items()[0]) == 0.f && Toasts::alpha(toasts.items()[0]) == 1.f);  // bien entré
+        toasts.dismiss(toasts.items()[0].id);  // clic droit
+        run(toasts, Toasts::kExit + 0.1f);
+        CHECK(toasts.empty());
+        toasts.push(Toast::Kind::info, "puis s'efface");
+        run(toasts, 30.f);
+        toasts.set_persistent(false);
+        run(toasts, Toasts::default_life(Toast::Kind::info) + 0.1f);
+        CHECK(toasts.empty());
+        CHECK(toasts.history().size() == 2);  // les deux sont restés dans l'historique
+    }
     std::printf("toasts : OK\n");
     return 0;
 }

@@ -15,6 +15,7 @@
 #include "iraklia/engine.hpp"
 #include "iraklia/json_io.hpp"
 #include "iraklia/legal.hpp"
+#include "iraklia/undo.hpp"
 
 namespace nb = nanobind;
 using namespace iraklia;
@@ -88,10 +89,10 @@ NB_MODULE(iraklia_core, m) {
         .def("copy", [](const PyState& s) { return s; }, "Une copie indépendante (état et hasard).")
         .def("legal_actions",
              [](const PyState& s) {
-                 ActionList list;
-                 legal_actions(*s.board, s.state, list);
+                 const auto list = std::make_unique<ActionList>();  // grande : pas sur la pile
+                 legal_actions(*s.board, s.state, *list);
                  nlohmann::json out = nlohmann::json::array();
-                 for (const Action& action : list) out.push_back(action_to_json(*s.board, action));
+                 for (const Action& action : *list) out.push_back(action_to_json(*s.board, action));
                  return out.dump();
              },
              "Les actions que `current_player` peut jouer (JSON), avec les simplifications de legal.hpp.")
@@ -112,7 +113,34 @@ NB_MODULE(iraklia_core, m) {
                  for (const Event& event : log.events) events.push_back(event_to_json(*s.board, event));
                  return events.dump();
              },
-             nb::arg("action"), "Joue une action (JSON) ; renvoie les événements (JSON) ou lève IllegalAction.");
+             nb::arg("action"), "Joue une action (JSON) ; renvoie les événements (JSON) ou lève IllegalAction.")
+        .def("apply_turn",
+             [](PyState& s, const std::string& action_json) {
+                 const auto data = nlohmann::json::parse(action_json, nullptr, /*allow_exceptions=*/false);
+                 if (data.is_discarded()) throw std::invalid_argument("action : JSON illisible");
+                 const auto action = action_from_json(*s.board, data);
+                 if (!action) throw std::invalid_argument(action.error());
+                 const Pcg32Rng rng_before = s.rng;
+                 const State before = s.state;
+                 EventLog log;
+                 if (const ErrorCode error = apply(*s.board, s.state, *action, s.rng, log); error != ErrorCode::ok) {
+                     s.rng = rng_before;
+                     throw IllegalActionError(std::string(message(error)));
+                 }
+                 nlohmann::json events = nlohmann::json::array();
+                 for (const Event& event : log.events) events.push_back(event_to_json(*s.board, event));
+                 // le décodage a vérifié que le joueur de l'action est un nombre valide
+                 const auto player = static_cast<PlayerId>(data.value("player", 0));
+                 const UndoStep step = undo_step(before, player, log.events, s.state);
+                 return std::make_pair(events.dump(), std::string(to_string(step)));
+             },
+             nb::arg("action"),
+             "Comme apply, et classe le coup pour l'annulation du tour (docs/annulation.md) : renvoie "
+             "(événements JSON, 'reversible' | 'irreversible' | 'turn_over' | 'outside').")
+        .def("restore",
+             [](PyState& s, const PyState& saved) { s.state = saved.state; },
+             nb::arg("saved"),
+             "Annulation du tour : reprend l'état d'une sauvegarde (copy), sans toucher au hasard en cours.");
 
     m.def("rules",
           [](const std::string& rules_json) { return rules_to_json(parse_rules(rules_json)).dump(); },

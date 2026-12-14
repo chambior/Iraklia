@@ -94,6 +94,8 @@ inline json buy_creature(int player, int slot, json effect_json) {
     return make("BuyCreature", player, {{"slot", slot}, {"effect", std::move(effect_json)}});
 }
 inline json fates_effect() { return effect("FatesEffect"); }
+// Achat sans effet (règles 1.0.4) : seulement si l'effet de la carte est impossible, ou facultatif (Sphinx, Zéphyr).
+inline json no_effect() { return effect("NoEffect"); }
 inline json griffin_effect(int target) { return effect("GriffinEffect", {{"target", target}}); }
 inline json dryad_effect(int target) { return effect("DryadEffect", {{"target", target}}); }
 inline json satyr_effect(int target, std::optional<int> metropolis_island = std::nullopt) {
