@@ -53,7 +53,7 @@ Audio::~Audio() = default;
 // Deux sortes de dossiers. Avec un `sounds.json` (les vrais sons) : pour chaque identifiant du catalogue, la
 // liste de ses fichiers (noms sans extension) et ses règles ; `"files": []` le rend muet. Sans (sons Gameboy) :
 // `<id>.wav`, ou `<id>_1`, `<id>_2`..., aux règles du catalogue. Un son reste au dossier suivant s'il n'a pas
-// d'entrée, ou si aucun de ses fichiers ne se charge (le navigateur, par exemple, ne lit que le WAV).
+// d'entrée, ou si aucun de ses fichiers ne se charge (format inconnu, fichier abîmé).
 int Audio::load(const std::vector<std::string>& dirs) {
     impl_->voices.clear();  // les sons en cours tiennent une référence sur leur tampon
     impl_->pending.clear();

@@ -35,8 +35,7 @@
   `turn_reminder_special` (l'enregistrement de l'utilisateur).
 - **Qui entend quoi** : tout le monde entend tout, sauf les revenus du début de cycle (les siens).
 - **Navigateur** : le même `audio.cpp`, sur `client/web/sfml/Audio.cpp` (sf::SoundBuffer et sf::Sound
-  au-dessus de Web Audio, WAV seulement pour l'instant : les vrais sons en OGG y retombent sur les sons
-  Gameboy) ; aucun son avant le premier clic ou la première touche.
+  au-dessus de Web Audio, WAV et OGG Vorbis, décodés au chargement) ; aucun son avant le premier clic ou la première touche.
 
 ## Décisions (document de travail de la session des sons)
 

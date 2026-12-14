@@ -74,7 +74,7 @@ Décisions de l'utilisateur pour la 1.0.5 (13/12/2026), à coder **après l'annu
 - [x] **1.0.6 — Moteur des sons** sur des fichiers factices : catégories et volumes (menu F1), sons des
       événements, rafales de pièces, animation des pièces de fin d'enchères (`docs/sons.md`).
 - [x] **1.0.6 — Vrais sons** intégrés (`client/assets/sounds`, `sounds.json`, `CREDITS.md`). Tous les sons
-      sont tranchés. Reste : l'OGG dans le navigateur.
+      sont tranchés. L'OGG est lu dans le navigateur aussi.
 - [x] **1.0.6 — Sons dans le navigateur** : partie audio du portage SFML de `client/web` (branche
       `web-audio`). Reste à vérifier le préchargement de `client/assets/sounds` dans le build web.
 - [ ] **1.0.6 — Citations** lues à l'achat d'un prêtre ou d'un philosophe (`docs/sons.md`).
