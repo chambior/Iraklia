@@ -18,6 +18,12 @@
   `client/assets/sounds/gameboy/`. Case « Sons Gameboy » du menu F1 › Son pour tout le jeu ; sans elle, ils
   remplacent les vrais sons qui manquent.
 - **Survol** : le son du survol des boutons se coupe (case du menu F1 › Son).
+- **Réglages par son** (F1 › Son) : chaque son a sa case (actif ou coupé), son volume et un bouton d'écoute,
+  rangés par catégorie et sous-catégorie. **Coupés par défaut** (retour de l'utilisateur après une partie,
+  « trop de sons ») : les signatures des dieux, le prêtre et le philosophe ; à l'achat, seulement les pièces.
+- **Ordre** : les sons d'un lot d'événements s'enchaînent, et un lot ne commence qu'après le départ du dernier
+  son du lot précédent (avant, une mise à jour arrivée pendant une rafale jouait ses sons tout de suite,
+  avant la fin de la précédente). Les sons des boutons partent tout de suite.
 - **Catégories et volumes** (menu F1 › Son, gardés dans les préférences) : général, Interface,
   Notifications, Jeu, Toasts (coupés par défaut).
 - **Pièces** : un tintement par pièce (`piece_1`, ±1 demi-ton). **Rafales** (pièces et remélange) : un son

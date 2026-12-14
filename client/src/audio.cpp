@@ -116,7 +116,7 @@ bool Audio::has(std::string_view id) const {
     return it != impl_->entries.end() && !it->second.buffers.empty();
 }
 
-std::vector<float> Audio::play(const std::vector<snd::Cue>& cues) {
+std::vector<float> Audio::play(const std::vector<snd::Cue>& cues, bool in_turn) {
     // Variante, hauteur et volume tirés maintenant : la durée de chaque son choisi place les suivants.
     std::vector<const sf::SoundBuffer*> chosen;
     std::vector<float> pitches, gains;
@@ -125,7 +125,7 @@ std::vector<float> Audio::play(const std::vector<snd::Cue>& cues) {
     for (const auto& cue : cues) {
         const sf::SoundBuffer* buffer = nullptr;
         float pitch = cue.pitch, gain = 1.f;
-        if (const auto it = impl_->entries.find(cue.id); it != impl_->entries.end() && !it->second.buffers.empty()) {
+        if (const auto it = impl_->entries.find(cue.id); it != impl_->entries.end() && !it->second.buffers.empty() && sound_enabled(cue.id)) {
             auto& e = it->second;
             const int n = static_cast<int>(e.buffers.size());
             int k = std::uniform_int_distribution<int>(0, n - 1)(rng);
@@ -140,9 +140,14 @@ std::vector<float> Audio::play(const std::vector<snd::Cue>& cues) {
         pitches.push_back(pitch);
         gains.push_back(gain);
     }
-    const auto times = snd::cue_times(cues, [&](std::size_t i) {
+    auto times = snd::cue_times(cues, [&](std::size_t i) {
         return chosen[i] ? chosen[i]->getDuration().asSeconds() / pitches[i] : 0.f;
     });
+    if (in_turn) {  // après le départ du dernier son déjà programmé (un lot ne passe pas devant le précédent)
+        float last = impl_->now;
+        for (const auto& p : impl_->pending) last = std::max(last, p.at + 0.05f);
+        for (auto& t : times) t += last - impl_->now;
+    }
     for (std::size_t i = 0; i < cues.size(); ++i)
         if (chosen[i]) impl_->pending.push_back({impl_->now + times[i], snd::find_sound(cues[i].id), chosen[i], pitches[i], gains[i]});
     return times;

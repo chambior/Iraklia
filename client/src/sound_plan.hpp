@@ -92,6 +92,12 @@ inline constexpr SoundDef kSounds[] = {
     {"figurines_cancel", Category::game, "Actions des créatures", "Figurines qui s'annulent"},
 };
 
+// Sons coupés par défaut (réactivables dans F1 › Son) : l'utilisateur trouvait qu'il y avait trop de sons
+// (14/12/2026) ; à l'achat d'un prêtre ou d'un philosophe, on n'entend que les pièces.
+inline constexpr std::array<std::string_view, 7> kOffByDefault = {"god_zeus", "god_poseidon", "god_ares", "god_athena",
+                                                                   "god_apollo", "priest", "philosopher"};
+inline bool on_by_default(std::string_view id) { return std::ranges::find(kOffByDefault, id) == kOffByDefault.end(); }
+
 inline const SoundDef* find_sound(std::string_view id) {
     for (const auto& s : kSounds)
         if (s.id == id) return &s;

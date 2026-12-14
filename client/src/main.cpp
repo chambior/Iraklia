@@ -152,6 +152,7 @@ struct Prefs {
     bool gameboy_sounds = false;    // jeu de sons « Gameboy » (les premiers sons, synthétiques) au lieu des vrais
     bool hover_sound = true;        // son au survol des boutons
     std::map<std::string, float> sound_volumes;  // volume propre de chaque son (identifiant), 1 si absent
+    std::map<std::string, bool> sound_enabled;   // son actif ou coupé, s'il diffère du défaut (snd::on_by_default)
     std::array<float, iraklia::snd::kCategories> volumes = iraklia::snd::kCategoryDefaults;
 };
 
@@ -170,6 +171,8 @@ Prefs load_prefs() {
             p.hover_sound = j.value("hover_sound", p.hover_sound);
             if (j.contains("sound_volumes") && j["sound_volumes"].is_object())
                 for (const auto& [id, v] : j["sound_volumes"].items()) if (v.is_number()) p.sound_volumes[id] = v.get<float>();
+            if (j.contains("sound_enabled") && j["sound_enabled"].is_object())
+                for (const auto& [id, v] : j["sound_enabled"].items()) if (v.is_boolean()) p.sound_enabled[id] = v.get<bool>();
             if (j.contains("volumes") && j["volumes"].is_object())
                 for (int c = 0; c < iraklia::snd::kCategories; ++c)
                     p.volumes[static_cast<std::size_t>(c)] = j["volumes"].value(iraklia::snd::kCategoryNames[static_cast<std::size_t>(c)], p.volumes[static_cast<std::size_t>(c)]);
@@ -182,11 +185,14 @@ void save_prefs(const Prefs& p) {
     std::ofstream out(kPrefsFile);
     json volumes = json::object(), sound_volumes = json::object();
     for (const auto& [id, v] : p.sound_volumes) if (v != 1.f) sound_volumes[id] = v;
+    json sound_enabled = json::object();
+    for (const auto& [id, on] : p.sound_enabled) if (on != iraklia::snd::on_by_default(id)) sound_enabled[id] = on;
     for (int c = 0; c < iraklia::snd::kCategories; ++c)
         volumes[iraklia::snd::kCategoryNames[static_cast<std::size_t>(c)]] = p.volumes[static_cast<std::size_t>(c)];
     out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}, {"fullscreen", p.fullscreen},
                 {"monitor", p.monitor}, {"master_volume", p.master_volume}, {"volumes", volumes},
-                {"gameboy_sounds", p.gameboy_sounds}, {"hover_sound", p.hover_sound}, {"sound_volumes", sound_volumes}}.dump(1);
+                {"gameboy_sounds", p.gameboy_sounds}, {"hover_sound", p.hover_sound}, {"sound_volumes", sound_volumes},
+                {"sound_enabled", sound_enabled}}.dump(1);
 }
 
 const char* god_label(const std::string& g) {
@@ -536,6 +542,7 @@ int main(int argc, char** argv) {
         for (int c = 0; c < iraklia::snd::kCategories; ++c)
             audio.set_volume(static_cast<iraklia::snd::Category>(c), prefs.volumes[static_cast<std::size_t>(c)]);
         for (const auto& [id, v] : prefs.sound_volumes) audio.set_sound_volume(id, v);
+        for (const auto& [id, on] : prefs.sound_enabled) audio.set_sound_enabled(id, on);
     };
     apply_volumes();
     std::mt19937 sound_rng{std::random_device{}()};
@@ -1614,7 +1621,7 @@ int main(int argc, char** argv) {
                                           " : clic droit sur le plateau pour agir, « Fin de tour » quand vous avez fini.");
                     }
                     if (!lot.empty()) {
-                        const auto times = audio.play(lot);
+                        const auto times = audio.play(lot, true);
                         for (const auto& [k, from] : lot_coins) flying_coins.push_back({from, anim_now + times[k]});
                         for (auto [k, pawn] : lot_pawns) { pawn.until = anim_now + times[k] + 0.3f; fading_pawns.push_back(pawn); }
                         if (turn_dim.active && turn_dim.delay < 0.f) {
@@ -1831,6 +1838,11 @@ int main(int argc, char** argv) {
                                 if (d.category != cat || d.group != group) continue;
                                 const std::string id(d.id);
                                 ImGui::PushID(id.c_str());
+                                bool on = audio.sound_enabled(id);
+                                if (ImGui::Checkbox("##on", &on)) { prefs.sound_enabled[id] = on; audio.set_sound_enabled(id, on); save_prefs(prefs); }
+                                if (ImGui::IsItemHovered()) ImGui::SetTooltip(on ? "Actif (décocher pour le couper)" : "Coupé (cocher pour l'entendre)");
+                                ImGui::SameLine();
+                                ImGui::BeginDisabled(!on);
                                 if (ImGui::SmallButton(">")) audio.play(id);
                                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("Écouter");
                                 ImGui::SameLine();
@@ -1843,6 +1855,7 @@ int main(int argc, char** argv) {
                                 }
                                 if (ImGui::IsItemDeactivatedAfterEdit()) save_prefs(prefs);
                                 if (!audio.has(id) && ImGui::IsItemHovered()) ImGui::SetTooltip("Muet dans ce jeu de sons.");
+                                ImGui::EndDisabled();
                                 ImGui::PopID();
                             }
                             if (!single) ImGui::TreePop();

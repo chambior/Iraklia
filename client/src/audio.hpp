@@ -24,9 +24,10 @@ public:
     // Charge les sons du catalogue : pour chacun, le premier dossier de `dirs` qui l'a (les vrais sons, puis les
     // sons Gameboy en secours). Oublie d'abord les sons chargés et coupe ceux en cours. Renvoie le nombre de fichiers.
     int load(const std::vector<std::string>& dirs);
-    // Programme une liste de sons à partir de maintenant ; renvoie l'instant de départ de chacun (secondes),
-    // pour caler une animation dessus.
-    std::vector<float> play(const std::vector<snd::Cue>& cues);
+    // Programme une liste de sons ; renvoie l'instant de départ de chacun (secondes depuis maintenant), pour
+    // caler une animation dessus. `in_turn` : la liste attend que les sons déjà programmés aient commencé (les
+    // lots d'événements gardent leur ordre) ; sinon elle part tout de suite (boutons).
+    std::vector<float> play(const std::vector<snd::Cue>& cues, bool in_turn = false);
     void play(std::string_view id) { play(std::vector<snd::Cue>{{std::string(id)}}); }
     // Fait avancer l'horloge : lance les sons arrivés à échéance.
     void update(float dt);
@@ -38,6 +39,12 @@ public:
     float volume(snd::Category c) const { return volumes_[static_cast<std::size_t>(c)]; }
     void set_master(float v) { master_ = v; }
     float master() const { return master_; }
+    // Son actif ou coupé (par défaut : snd::on_by_default).
+    void set_sound_enabled(std::string_view id, bool on) { enabled_[std::string(id)] = on; }
+    bool sound_enabled(std::string_view id) const {
+        const auto it = enabled_.find(std::string(id));
+        return it == enabled_.end() ? snd::on_by_default(id) : it->second;
+    }
     // Volume propre d'un son (1 par défaut), qui multiplie celui de sa catégorie.
     void set_sound_volume(std::string_view id, float v) { sound_volumes_[std::string(id)] = v; }
     float sound_volume(std::string_view id) const {
@@ -51,6 +58,7 @@ private:
     std::array<float, snd::kCategories> volumes_ = snd::kCategoryDefaults;
     float master_ = 0.8f;
     std::unordered_map<std::string, float> sound_volumes_;
+    std::unordered_map<std::string, bool> enabled_;
 };
 
 }  // namespace iraklia

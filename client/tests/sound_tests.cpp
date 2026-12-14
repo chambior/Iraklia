@@ -40,6 +40,14 @@ int main() {
             CHECK(find_sound(std::string("creature_") + c));  // les 17 créatures ont un cri
         for (const char* g : {"zeus", "poseidon", "ares", "athena", "apollo"}) CHECK(find_sound(god_signature(g)));
     }
+    // Coupés par défaut : signatures des dieux, prêtre, philosophe (réactivables) ; le reste actif.
+    {
+        for (const char* id : {"god_zeus", "god_poseidon", "god_ares", "god_athena", "god_apollo", "priest", "philosopher"}) {
+            CHECK(!on_by_default(id));
+            CHECK(find_sound(id));  // gardés dans le catalogue
+        }
+        CHECK(on_by_default("coin") && on_by_default("troop_recruit") && on_by_default("ui_click"));
+    }
     // Rafale : 100 ms jusqu'à 10 sons, puis vers 66 ms à 30 sons (30 sons en 2 s), 66 ms au-delà.
     {
         CHECK(burst_times(0).empty());
