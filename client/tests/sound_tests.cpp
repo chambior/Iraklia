@@ -42,7 +42,7 @@ int main() {
     }
     // Coupés par défaut : signatures des dieux, prêtre, philosophe (réactivables) ; le reste actif.
     {
-        for (const char* id : {"god_zeus", "god_poseidon", "god_ares", "god_athena", "god_apollo", "priest", "philosopher"}) {
+        for (const char* id : {"god_zeus", "god_poseidon", "god_ares", "god_athena", "god_apollo", "priest", "philosopher", "bid_outbid"}) {
             CHECK(!on_by_default(id));
             CHECK(find_sound(id));  // gardés dans le catalogue
         }

@@ -93,9 +93,9 @@ inline constexpr SoundDef kSounds[] = {
 };
 
 // Sons coupés par défaut (réactivables dans F1 › Son) : l'utilisateur trouvait qu'il y avait trop de sons
-// (14/12/2026) ; à l'achat d'un prêtre ou d'un philosophe, on n'entend que les pièces.
-inline constexpr std::array<std::string_view, 7> kOffByDefault = {"god_zeus", "god_poseidon", "god_ares", "god_athena",
-                                                                   "god_apollo", "priest", "philosopher"};
+// (14/12/2026) ; à l'achat d'un prêtre ou d'un philosophe, on n'entend que les pièces ; le pion délogé ne sert à rien.
+inline constexpr std::array<std::string_view, 8> kOffByDefault = {"god_zeus", "god_poseidon", "god_ares", "god_athena",
+                                                                   "god_apollo", "priest", "philosopher", "bid_outbid"};
 inline bool on_by_default(std::string_view id) { return std::ranges::find(kOffByDefault, id) == kOffByDefault.end(); }
 // Volume propre de départ d'un son (curseur du menu F1 › Son) : le survol des boutons, très discret, à 5 %.
 inline float default_sound_volume(std::string_view id) { return id == "ui_hover" ? 0.05f : 1.f; }

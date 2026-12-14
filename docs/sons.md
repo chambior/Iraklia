@@ -23,6 +23,7 @@
 - **Réglages par son** (F1 › Son) : chaque son a sa case (actif ou coupé), son volume et un bouton d'écoute,
   rangés par catégorie et sous-catégorie. **Coupés par défaut** (retour de l'utilisateur après une partie,
   « trop de sons ») : les signatures des dieux, le prêtre et le philosophe ; à l'achat, seulement les pièces.
+  Le pion délogé aussi (« ne sert à rien »).
 - **Ordre** : les sons d'un lot d'événements s'enchaînent, et un lot ne commence qu'après le départ du dernier
   son du lot précédent (avant, une mise à jour arrivée pendant une rafale jouait ses sons tout de suite,
   avant la fin de la précédente). Les sons des boutons partent tout de suite.
