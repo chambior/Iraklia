@@ -3313,6 +3313,14 @@ int main(int argc, char** argv) {
 
         // --- Toasts : glissent depuis la droite, s'empilent, s'effacent (survol : en pause ; clic : fermer) ---
         static bool toast_demo_done = false;
+        if (ui_shot_arg && ui_shot_phase == "quotes" && view && !toast_demo_done) {  // capture : deux toasts de citation
+            toast_demo_done = true;
+            toasts = {};
+            toasts.set_persistent(prefs.persistent_toasts);
+            std::mt19937 demo_rng(3);  // toujours les mêmes citations
+            if (const auto* q = quotes.draw("priest", demo_rng)) toasts.push(iraklia::Toast::Kind::info, iraklia::quote_toast("priest", 1, *q), 600.f);
+            if (const auto* q = quotes.draw("philosopher", demo_rng)) toasts.push(iraklia::Toast::Kind::info, iraklia::quote_toast("philosopher", 1, *q), 600.f);
+        }
         if (ui_shot_arg && (ui_shot_phase == "toasts" || ui_shot_phase == "history") && view && board && !toast_demo_done) {  // démo pour les captures (une fois)
             toast_demo_done = true;
             if (ui_shot_phase == "history") show_history = true;  // et la fenêtre d'historique ouverte
@@ -3762,7 +3770,7 @@ int main(int argc, char** argv) {
                               ui_shot_phase == "offline" ? in_room && connection_lost :
                               ui_shot_phase == "badges" ? in_room && !connection_lost && std::ranges::any_of(online, [](bool o) { return !o; }) :
                               ui_shot_phase == "dim" ? turn_dim.active && turn_dim.clock.getElapsedTime().asSeconds() > 0.2f :
-                              ui_shot_phase == "toasts" ? toasts.items().size() >= 4 : ui_shot_phase == "history" ? show_history && toasts.history().size() >= 4 : ui_shot_phase == "victory" ? victory_open : (ui_shot_phase == "sphinx" || ui_shot_phase == "sylph") ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
+                              ui_shot_phase == "toasts" ? toasts.items().size() >= 4 : ui_shot_phase == "quotes" ? toasts.items().size() >= 2 && toasts.items().back().age > 1.f : ui_shot_phase == "history" ? show_history && toasts.history().size() >= 4 : ui_shot_phase == "victory" ? victory_open : (ui_shot_phase == "sphinx" || ui_shot_phase == "sylph") ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
                               ((view->phase == "offerings" && view->bidder() == seat) ||
                                (view->phase == "actions" && view->actor() == seat));
             frames_since_my_turn = mine ? frames_since_my_turn + 1 : 0;
