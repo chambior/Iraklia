@@ -2,8 +2,9 @@
 // ni sf::Music, ni l'enregistrement, ni la spatialisation). Les en-têtes sont ceux de SFML 3.0.2.
 //
 // - SoundBuffer garde ses échantillons 16 bits comme SFML ; loadFromFile / loadFromMemory / loadFromStream
-//   lisent le WAV (PCM 8, 16, 24 ou 32 bits, ou flottant 32 bits) dans le système de fichiers virtuel.
-//   OGG et FLAC ne sont pas décodés ici : le chargement échoue proprement (message dans sf::err()).
+//   lisent le WAV (PCM 8, 16, 24 ou 32 bits, ou flottant 32 bits) et l'OGG Vorbis (libvorbisfile, port
+//   Emscripten), décodés en entier au chargement. FLAC n'est pas lu : le chargement échoue proprement
+//   (message dans sf::err()).
 // - Sound : chaque play() crée une AudioBufferSourceNode (hauteur = playbackRate, comme en natif où la
 //   hauteur change aussi la vitesse) reliée à un GainNode (volume 0..100 -> gain 0..1).
 // - Le navigateur n'autorise le son qu'après un geste de l'utilisateur : l'AudioContext est créé au
@@ -19,6 +20,7 @@
 #include <SFML/System/InputStream.hpp>
 
 #include <emscripten.h>
+#include <vorbis/vorbisfile.h>
 
 #include <algorithm>
 #include <cstring>
@@ -134,10 +136,7 @@ std::uint16_t le16(const std::uint8_t* p) { return static_cast<std::uint16_t>(p[
 // Décode un WAV en échantillons 16 bits entrelacés. Faux (et message) si le format n'est pas pris en charge.
 bool decode_wav(const std::uint8_t* d, std::size_t n, std::vector<std::int16_t>& out, unsigned& channels,
                 unsigned& rate) {
-    if (n < 12 || std::memcmp(d, "RIFF", 4) != 0 || std::memcmp(d + 8, "WAVE", 4) != 0) {
-        err() << "Son : seul le WAV est lu dans le navigateur (pas OGG ni FLAC)" << std::endl;
-        return false;
-    }
+    if (n < 12 || std::memcmp(d, "RIFF", 4) != 0 || std::memcmp(d + 8, "WAVE", 4) != 0) return false;
     unsigned format = 0, bits = 0;
     channels = 0;
     rate = 0;
@@ -188,6 +187,63 @@ bool decode_wav(const std::uint8_t* d, std::size_t n, std::vector<std::int16_t>&
         out[i] = static_cast<std::int16_t>(v);
     }
     return true;
+}
+
+// Décode un OGG Vorbis entier en échantillons 16 bits entrelacés.
+struct Memory {
+    const std::uint8_t* data;
+    std::size_t size, at = 0;
+};
+std::size_t mem_read(void* ptr, std::size_t size, std::size_t count, void* source) {
+    auto& m = *static_cast<Memory*>(source);
+    const std::size_t n = std::min(size * count, m.size - m.at);
+    std::memcpy(ptr, m.data + m.at, n);
+    m.at += n;
+    return size ? n / size : 0;
+}
+int mem_seek(void* source, ogg_int64_t offset, int whence) {
+    auto& m = *static_cast<Memory*>(source);
+    const ogg_int64_t base = whence == SEEK_SET ? 0 : whence == SEEK_CUR ? static_cast<ogg_int64_t>(m.at)
+                                                                         : static_cast<ogg_int64_t>(m.size);
+    const ogg_int64_t to = base + offset;
+    if (to < 0 || to > static_cast<ogg_int64_t>(m.size)) return -1;
+    m.at = static_cast<std::size_t>(to);
+    return 0;
+}
+long mem_tell(void* source) { return static_cast<long>(static_cast<Memory*>(source)->at); }
+
+bool decode_ogg(const std::uint8_t* d, std::size_t n, std::vector<std::int16_t>& out, unsigned& channels,
+                unsigned& rate) {
+    if (n < 4 || std::memcmp(d, "OggS", 4) != 0) return false;
+    Memory mem{d, n};
+    OggVorbis_File vf;
+    const ov_callbacks callbacks{mem_read, mem_seek, nullptr, mem_tell};
+    if (ov_open_callbacks(&mem, &vf, nullptr, 0, callbacks) != 0) {
+        err() << "Son : OGG illisible (pas du Vorbis ?)" << std::endl;
+        return false;
+    }
+    const vorbis_info* info = ov_info(&vf, -1);
+    channels = info ? static_cast<unsigned>(info->channels) : 0;
+    rate = info ? static_cast<unsigned>(info->rate) : 0;
+    out.clear();
+    if (const ogg_int64_t total = ov_pcm_total(&vf, -1); total > 0) out.reserve(static_cast<std::size_t>(total) * channels);
+    char chunk[8192];
+    int section = 0;
+    bool ok = channels > 0 && channels <= 8 && rate > 0;
+    while (ok) {
+        const long got = ov_read(&vf, chunk, sizeof chunk, 0 /* petit-boutiste */, 2, 1, &section);
+        if (got == 0) break;
+        if (got < 0) {
+            if (got == OV_HOLE) continue;  // trou dans le flux : on continue, comme libvorbisfile le conseille
+            ok = false;
+            break;
+        }
+        const auto* s = reinterpret_cast<const std::int16_t*>(chunk);
+        out.insert(out.end(), s, s + got / 2);
+    }
+    ov_clear(&vf);
+    if (!ok || out.empty()) err() << "Son : OGG Vorbis endommagé ou vide" << std::endl;
+    return ok && !out.empty();
 }
 
 std::vector<SoundChannel> channel_map(unsigned channels) {
@@ -246,7 +302,15 @@ bool SoundBuffer::loadFromFile(const std::filesystem::path& filename) {
 bool SoundBuffer::loadFromMemory(const void* data, std::size_t sizeInBytes) {
     std::vector<std::int16_t> samples;
     unsigned channels = 0, rate = 0;
-    if (!web::decode_wav(static_cast<const std::uint8_t*>(data), sizeInBytes, samples, channels, rate))
+    const auto* bytes = static_cast<const std::uint8_t*>(data);
+    const bool riff = sizeInBytes >= 4 && std::memcmp(bytes, "RIFF", 4) == 0;
+    const bool ogg = sizeInBytes >= 4 && std::memcmp(bytes, "OggS", 4) == 0;
+    if (!riff && !ogg) {
+        err() << "Son : format non pris en charge dans le navigateur (WAV et OGG Vorbis seulement)" << std::endl;
+        return false;
+    }
+    if (riff ? !web::decode_wav(bytes, sizeInBytes, samples, channels, rate)
+             : !web::decode_ogg(bytes, sizeInBytes, samples, channels, rate))
         return false;
     m_samples = std::move(samples);
     return update(channels, rate, web::channel_map(channels));

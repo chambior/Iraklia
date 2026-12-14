@@ -64,6 +64,10 @@ int main() {
     note("rate", std::to_string(buffers[0].getSampleRate()));
     sf::SoundBuffer ogg;
     note("load_ogg", ogg.loadFromFile("/faux.ogg") ? "true" : "false");
+    sf::SoundBuffer vorbis;  // un vrai son du client, préchargé par CMakeLists.txt
+    note("load_real_ogg", vorbis.loadFromFile("/batiment.ogg") ? "true" : "false");
+    note("ogg_rate", std::to_string(vorbis.getSampleRate()));
+    note("ogg_duration", std::to_string(vorbis.getDuration().asSeconds()));
     sf::SoundBuffer missing;
     note("load_missing", missing.loadFromFile("/absent.wav") ? "true" : "false");
     sf::SoundBuffer eight;
@@ -74,6 +78,7 @@ int main() {
     note("vector_copy_duration", std::to_string(buffers[0].getDuration().asSeconds()));
 
     std::list<sf::Sound> voices;
+    sf::Sound& ogg_voice = voices.emplace_back(vorbis);  // joué plus bas, après le geste
     sf::Sound& early = voices.emplace_back(buffers[0]);
     early.play();
     emscripten_sleep(100);
@@ -99,6 +104,11 @@ int main() {
     })));
     emscripten_sleep(450);
     note("fast_ended", status(fast));
+
+    ogg_voice.play();
+    emscripten_sleep(50);
+    note("ogg_playing", status(ogg_voice));
+    ogg_voice.stop();
 
     sf::Sound& slow = voices.emplace_back(buffers[0]);
     slow.play();

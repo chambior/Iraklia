@@ -15,7 +15,9 @@ from playwright.sync_api import sync_playwright
 
 EXPECTED = {
     "load_wav": True,
-    "load_ogg": False,  # OGG et FLAC ne sont pas décodés dans le navigateur
+    "load_ogg": False,  # faux OGG : refusé proprement
+    "load_real_ogg": True,  # vrai son du client en OGG Vorbis
+    "ogg_playing": "playing",
     "load_missing": False,
     "load_8bit": True,
     "before_gesture": "stopped",  # aucun son avant un geste de l'utilisateur
@@ -28,6 +30,8 @@ EXPECTED = {
 }
 APPROX = {  # valeur, tolérance
     "duration": (0.5, 0.001),
+    "ogg_rate": (44100, 0),
+    "ogg_duration": (2.45, 0.01),  # batiment.ogg
     "rate": (22050, 0),
     "duration_8bit": (0.25, 0.001),
     "vector_copy_duration": (0.5, 0.001),

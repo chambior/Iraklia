@@ -43,7 +43,7 @@ using WindowHandle = void*;
 #elif defined(SFML_DOXYGEN)" _handle "${_handle}")
 file(WRITE ${SFML_WEB_INCLUDE}/SFML/Window/WindowHandle.hpp "${_handle}")
 
-set(EM_PORTS "SHELL:-sUSE_FREETYPE=1")
+set(EM_PORTS "SHELL:-sUSE_FREETYPE=1" "SHELL:-sUSE_OGG=1" "SHELL:-sUSE_VORBIS=1")  # FreeType : texte ; Ogg/Vorbis : sons
 
 add_library(sfml_web STATIC
     # SFML d'origine (sans OpenGL)
@@ -96,6 +96,8 @@ set_target_properties(render_probe PROPERTIES SUFFIX ".html" CXX_STANDARD 20)
 add_executable(audio_probe tests/audio_probe.cpp)
 target_link_libraries(audio_probe PRIVATE sfml_web)
 set_target_properties(audio_probe PROPERTIES SUFFIX ".html" CXX_STANDARD 20)
+# un vrai son du client (OGG Vorbis) pour le décodage
+target_link_options(audio_probe PRIVATE "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../assets/sounds/batiment.ogg@/batiment.ogg")
 
 set(PROBE_FONT /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf)
 target_link_options(render_probe PRIVATE

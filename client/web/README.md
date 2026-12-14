@@ -23,7 +23,7 @@ navigateur ─▶ client C++ ─▶ SFML (en-têtes d'origine) ─┬─ natif :
 | F11 | laissée au navigateur (plein écran de la page) : le client ne la reçoit pas et suit la nouvelle taille | `sfml/Window.cpp` |
 | fichiers gardés d'une fois sur l'autre (`iraklia-session.json` : session et jeton de place ; `imgui.ini`) | dans IndexedDB, relus avant le démarrage : « Reprendre ma place » marche après un rechargement | `persist.pre.js` |
 | polices système de Windows (`segoeui.ttf`, `arial.ttf`), non redistribuables | Selawik et Liberation Sans (OFL), aux mêmes dimensions, préchargées à ces chemins | `fonts/` |
-| SFML Audio : `sf::SoundBuffer`, `sf::Sound` (miniaudio) | réécrits sur Web Audio, mêmes en-têtes : volume, hauteur (vitesse), boucle, pause, durée. **WAV seulement** (PCM 8/16/24/32 bits, flottant) : OGG et FLAC ne se chargent pas (`loadFromFile` renvoie faux). Pas de son avant le premier clic ou la première touche (règle des navigateurs) : un `play()` plus tôt ne fait rien. Ni `sf::Music`, ni spatialisation, ni effets | `sfml/Audio.cpp` |
+| SFML Audio : `sf::SoundBuffer`, `sf::Sound` (miniaudio) | réécrits sur Web Audio, mêmes en-têtes : volume, hauteur (vitesse), boucle, pause, durée. **WAV** (PCM 8/16/24/32 bits, flottant) et **OGG Vorbis** (libvorbisfile, port Emscripten), décodés en entier au chargement ; FLAC ne se charge pas (`loadFromFile` renvoie faux). Pas de son avant le premier clic ou la première touche (règle des navigateurs) : un `play()` plus tôt ne fait rien. Ni `sf::Music`, ni spatialisation, ni effets | `sfml/Audio.cpp` |
 | presse-papiers d'ImGui | celui du navigateur, donc du système (copier : `navigator.clipboard` ; coller : événement `paste` de Ctrl+V) | `imgui/` |
 
 `SFML/Config.hpp` et `SFML/Window/WindowHandle.hpp` ne connaissent pas Emscripten : la construction
@@ -58,7 +58,7 @@ moteurs logiciels ne tramant pas exactement pareil). Seuils : 1/255 et 1 %. (Les
 Segoe UI et prend DejaVu ; le navigateur prend Selawik, aux dimensions de Segoe UI.)
 
 Le son n'est pas une capture : `check.sh` lance aussi `tests/audio_probe.cpp` dans Chromium
-(`tests/web_audio.py`) et vérifie le chargement (WAV, OGG refusé, fichier absent), le blocage avant
+(`tests/web_audio.py`) et vérifie le chargement (WAV, vrai son OGG Vorbis du client, faux OGG refusé, fichier absent), le blocage avant
 un geste, le volume et la hauteur envoyés à Web Audio (aussi pendant la lecture), la fin d'un son,
 la pause et la reprise.
 
