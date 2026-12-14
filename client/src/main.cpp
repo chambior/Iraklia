@@ -565,6 +565,9 @@ int main(int argc, char** argv) {
     struct FlyingCoin { sf::Vector2f from; float start = 0.f; };
     struct FadingPawn { sf::Vector2f at; int player = 0; float until = 0.f; };
     std::vector<FlyingCoin> flying_coins;
+    // Créature appelée : sa carte au milieu du plateau, pour tous ; la Chimère se déchire sur la créature rejouée.
+    struct CardShow { std::string creature, under; float start = 0.f; };
+    std::vector<CardShow> card_shows;
     std::vector<FadingPawn> fading_pawns;
     constexpr float kCoinFlight = 0.75f;
     // Ordre des dieux du cycle pour les signatures sonores : (joueur, dieu) et le tour en cours.
@@ -1256,6 +1259,9 @@ int main(int argc, char** argv) {
             if (t.id > last_toast_id) { last_toast_id = t.id; audio.play("toast_open"); }
         flying_coins.erase(std::remove_if(flying_coins.begin(), flying_coins.end(), [&](const FlyingCoin& c) { return anim_now > c.start + kCoinFlight; }), flying_coins.end());
         fading_pawns.erase(std::remove_if(fading_pawns.begin(), fading_pawns.end(), [&](const FadingPawn& f) { return anim_now > f.until + 0.3f; }), fading_pawns.end());
+        card_shows.erase(std::remove_if(card_shows.begin(), card_shows.end(), [&](const CardShow& c) {
+            return anim_now > c.start + (c.creature == "chimera" ? iraklia::snd::kChimeraShow : iraklia::snd::kCardShow);
+        }), card_shows.end());
         ImGui::SFML::Update(window, frame_dt);
         flash.t += frame_dt.asSeconds();
         bad_click.t += frame_dt.asSeconds();
@@ -1342,6 +1348,29 @@ int main(int argc, char** argv) {
                     std::vector<iraklia::snd::Cue> lot;
                     std::vector<std::pair<std::size_t, sf::Vector2f>> lot_coins;  // pièce de l'animation : indice du son, départ
                     std::vector<std::pair<std::size_t, FadingPawn>> lot_pawns;    // pion affiché jusqu'à la fin de ses pièces
+                    std::vector<std::pair<std::size_t, CardShow>> lot_cards;      // carte montrée : indice du son où elle apparaît
+                    std::optional<std::size_t> chimera_card;                      // la Chimère dont on attend la copie (lot_cards)
+                    // Carte d'une créature appelée : elle apparaît avec `at` (son cri, ou un repère muet pour la Chimère) ;
+                    // une pause muette qui « révèle » à la fin tient le plateau et les sons suivants jusque-là.
+                    const auto show_card = [&](const std::string& creature) {
+                        if (creature == "chimera") lot.push_back({"", 0.f, lot.empty() ? iraklia::snd::From::list : iraklia::snd::From::prev_end});
+                        lot_cards.push_back({lot.size() - 1, CardShow{creature, "", 0.f}});
+                        if (creature == "chimera") chimera_card = lot_cards.size() - 1;
+                        lot.push_back({"", creature == "chimera" ? iraklia::snd::kChimeraShow : iraklia::snd::kCardShow,
+                                       iraklia::snd::From::prev_start, 1.f, true});
+                    };
+                    // La Chimère rejoue `copied` : son cri quand la carte se déchire, et la carte dessous.
+                    const auto chimera_copied = [&](const std::string& copied) {
+                        if (!chimera_card || copied.empty() || copied == "chimera") return;
+                        auto& [anchor, card] = lot_cards[*chimera_card];
+                        card.under = copied;
+                        // le cri juste après le repère ; la pause qui suit repart de lui
+                        lot.insert(lot.begin() + static_cast<std::ptrdiff_t>(anchor) + 1,
+                                   iraklia::snd::Cue{"creature_" + copied, iraklia::snd::kChimeraTear, iraklia::snd::From::prev_start});
+                        lot[anchor + 2].at = iraklia::snd::kChimeraShow - iraklia::snd::kChimeraTear;
+                        for (std::size_t k = *chimera_card + 1; k < lot_cards.size(); ++k) ++lot_cards[k].first;
+                        chimera_card.reset();
+                    };
                     const auto add_sounds = [&](std::vector<iraklia::snd::Cue> cues) {
                         if (cues.empty()) return;
                         if (!lot.empty() && cues[0].from == iraklia::snd::From::list) cues[0].from = iraklia::snd::From::prev_end;
@@ -1412,8 +1441,8 @@ int main(int argc, char** argv) {
                         const std::string type = ev.value("_", "");
                         if (type == "TurnRewound") {  // les sons des coups annulés qui n'ont pas encore sonné se taisent
                             audio.cancel_pending();
-                            lot.clear(); lot_coins.clear(); lot_pawns.clear();
-                            flying_coins.clear(); fading_pawns.clear();
+                            lot.clear(); lot_coins.clear(); lot_pawns.clear(); lot_cards.clear(); chimera_card.reset();
+                            flying_coins.clear(); fading_pawns.clear(); card_shows.clear();
                             held_view.reset(); hold_until = 0.f;
                         }
                         if (type == "BidPlaced") lot_bids[ev.value("god", "")] = {ev.value("player", 0), ev.value("amount", 0)};
@@ -1451,9 +1480,20 @@ int main(int argc, char** argv) {
                                 lot_pawns.emplace_back(lot.size() - 1, FadingPawn{*pawn, bid->second.player, 0.f});
                             }
                         }
-                        if (type == "CreatureEffect" && sound_ctx.creature == "chimera" && ev.value("creature", "") != "chimera")
-                            add_sounds({{"creature_" + ev.value("creature", std::string())}});  // la Chimère, puis la créature rejouée
+                        // La Chimère rejoue une créature : laquelle, d'après ce qu'elle fait (comme le récit du toast).
+                        if (sound_ctx.creature == "chimera") {
+                            std::string copied;
+                            if (type == "CreatureEffect" && ev.value("creature", "") != "chimera") copied = ev.value("creature", "");
+                            else if (type == "TroopsMoved") copied = "pegasus";
+                            else if (type == "FleetsMoved") copied = "sylph";
+                            else if (type == "Built" || type == "MetropolisCreated") copied = "cyclops";
+                            if (!copied.empty()) {
+                                chimera_copied(copied);
+                                sound_ctx.creature = copied;  // Pégase, Zéphyr : leur déplacement reste muet
+                            }
+                        }
                         add_sounds(iraklia::snd::event_sounds(ev, sound_ctx));
+                        if (type == "CreatureBought") show_card(ev.value("creature", ""));
                         if (type == "Recruited" && prefs.quotes && ev.value("player", 0) == seat) {  // nos achats seulement
                             const std::string unit = ev.value("unit", "");
                             if (unit == "priest" || unit == "philosopher")
@@ -1463,8 +1503,6 @@ int main(int argc, char** argv) {
                                 }
                         }
                         if (type == "CreatureBought") sound_ctx.creature = ev.value("creature", "");
-                        else if (type == "CreatureEffect" && sound_ctx.creature == "chimera" && ev.value("creature", "") != "chimera")
-                            sound_ctx.creature = ev.value("creature", "");  // la Chimère copie une créature
                         if (type == "ActionsStarted") {
                             sound_order.clear();
                             for (const auto& o : ev.value("order", json::array()))
@@ -1676,6 +1714,7 @@ int main(int argc, char** argv) {
                         if (combat.result_at < 0.f) combat.result_at = at;
                         for (const auto& [k, from] : lot_coins) flying_coins.push_back({from, anim_now + times[k]});
                         for (auto [k, pawn] : lot_pawns) { pawn.until = anim_now + times[k] + 0.3f; fading_pawns.push_back(pawn); }
+                        for (auto [k, card] : lot_cards) { card.start = anim_now + times[k]; card_shows.push_back(card); }
                         if (turn_dim.active && turn_dim.delay < 0.f) {
                             turn_dim.delay = times.back();  // « turn_start », le dernier son du lot
                             turn_dim.clock.restart();
@@ -3175,6 +3214,87 @@ int main(int argc, char** argv) {
                 window.draw(sprite);
             }
         }
+        // Créature appelée : sa carte en grand au milieu du plateau (pour tous) ; la Chimère se déchire en deux sur
+        // la créature qu'elle rejoue. Le plateau, figé en dessous, attend la fin (voir show_card).
+        for (const auto& show : card_shows) {
+            const float t = anim_now - show.start;
+            const bool tear = show.creature == "chimera" && !show.under.empty();
+            const float total = show.creature == "chimera" ? iraklia::snd::kChimeraShow : iraklia::snd::kCardShow;
+            if (t < 0.f || t > total) continue;
+            const sf::Vector2f ws(window.getSize());
+            const float x0 = panel_w() + track_w(), h_area = ws.y - log_h() - kEndBar;
+            const float ch = std::min(h_area * 0.62f, 440.f), cw = ch * 17.f / 20.f;
+            const sf::Vector2f mid{x0 + (ws.x - x0) / 2.f, h_area / 2.f};
+            const auto ease = [](float u) { u = std::clamp(u, 0.f, 1.f); return u * u * (3.f - 2.f * u); };
+            const float in = ease(t / 0.25f), out = 1.f - ease((t - (total - 0.4f)) / 0.4f);
+            // une carte : cadre doré, illustration ; `part` : 0 entière, -1 moitié gauche, +1 moitié droite (déchirée)
+            const auto draw_card = [&](const std::string& id, sf::Vector2f c, float scale, float alpha, int part, float shift, float angle) {
+                const auto a = static_cast<std::uint8_t>(255.f * std::clamp(alpha, 0.f, 1.f));
+                sf::Transform tr;
+                tr.translate(c + sf::Vector2f{shift, 0.f}).rotate(sf::degrees(angle)).scale({scale, scale});
+                const float w = cw, h = ch, b = 6.f;
+                // bord irrégulier de la déchirure (le même pour les deux moitiés), en fractions de la largeur
+                constexpr std::array<float, 9> jag = {0.50f, 0.46f, 0.55f, 0.48f, 0.53f, 0.44f, 0.52f, 0.47f, 0.51f};
+                const auto edge_x = [&](std::size_t i) { return -w / 2.f - b + (w + 2.f * b) * jag[i]; };
+                const auto edge_y = [&](std::size_t i) { return -h / 2.f - b + (h + 2.f * b) * static_cast<float>(i) / (jag.size() - 1); };
+                // Dessinée dans la couche du dessus d'ImGui : la carte passe devant les toasts et les fenêtres.
+                const auto quad_strip = [&](sf::Color col, const sf::Texture* tex, float inset) {
+                    ImDrawList* dl = ImGui::GetForegroundDrawList();
+                    const float l = -w / 2.f - inset, r = w / 2.f + inset, top = -h / 2.f - inset, bot = h / 2.f + inset;
+                    const ImVec2 white = ImGui::GetFontTexUvWhitePixel();
+                    const auto uv = [&](float x, float y) {
+                        return tex ? ImVec2{(x - l) / (r - l), (y - top) / (bot - top)} : white;
+                    };
+                    const ImU32 c32 = IM_COL32(col.r, col.g, col.b, col.a);
+                    std::vector<std::pair<ImVec2, ImVec2>> verts;
+                    for (std::size_t i = 0; i + 1 < jag.size(); ++i) {
+                        const float ya = std::clamp(edge_y(i), top, bot), yb = std::clamp(edge_y(i + 1), top, bot);
+                        const float xa = part == 0 ? r : std::clamp(edge_x(i), l, r), xb = part == 0 ? r : std::clamp(edge_x(i + 1), l, r);
+                        const float la = part > 0 ? xa : l, lb = part > 0 ? xb : l;
+                        const float ra = part > 0 ? r : xa, rb = part > 0 ? r : xb;
+                        for (const auto& [x, y] : std::array<std::pair<float, float>, 6>{{{la, ya}, {ra, ya}, {lb, yb}, {ra, ya}, {rb, yb}, {lb, yb}}}) {
+                            const sf::Vector2f p = tr.transformPoint({x, y});
+                            verts.push_back({ImVec2{p.x, p.y}, uv(x, y)});
+                        }
+                    }
+                    if (tex) {  // même identifiant de texture qu'ImGui-SFML : le numéro OpenGL
+                        ImTextureID id{};
+                        const unsigned handle = tex->getNativeHandle();
+                        std::memcpy(&id, &handle, sizeof(handle));
+                        dl->PushTextureID(id);
+                    }
+                    dl->PrimReserve(static_cast<int>(verts.size()), static_cast<int>(verts.size()));
+                    for (const auto& [p, t] : verts) dl->PrimVtx(p, t, c32);
+                    if (tex) dl->PopTextureID();
+                };
+                quad_strip(sf::Color(212, 175, 90, a), nullptr, b);         // cadre doré
+                quad_strip(sf::Color(26, 20, 18, a), nullptr, b - 2.f);     // filet sombre
+                quad_strip(sf::Color(255, 255, 255, a), iraklia::art_texture(id), 0.f);
+            };
+            const float scale = 0.7f + 0.3f * in;
+            if (!tear) {
+                draw_card(show.creature, mid, scale, in * out, 0, 0.f, 0.f);
+            } else {
+                const float u = ease((t - iraklia::snd::kChimeraTear) / 0.6f);  // déchirure
+                draw_card(show.under, mid, 1.f, std::min(1.f, (t - iraklia::snd::kChimeraTear + 0.15f) / 0.3f) * out, 0, 0.f, 0.f);
+                if (u < 1.f) {
+                    draw_card("chimera", mid, scale, (1.f - u) * in, -1, -u * cw * 0.6f, -u * 9.f);
+                    draw_card("chimera", mid, scale, (1.f - u) * in, +1, u * cw * 0.6f, u * 9.f);
+                }
+            }
+            // nom de la créature sous la carte
+            const std::string name = iraklia::creature_name(tear && t > iraklia::snd::kChimeraTear ? show.under : show.creature);
+            if (ImFont* f = ImGui::GetFont()) {
+                const float size = 26.f;
+                const ImVec2 ts = f->CalcTextSizeA(size, FLT_MAX, 0.f, name.c_str());
+                const auto alpha = static_cast<int>(255.f * in * out);
+                const ImVec2 at{mid.x - ts.x / 2.f, mid.y + ch / 2.f + 14.f};
+                ImDrawList* dl = ImGui::GetForegroundDrawList();
+                for (const auto& [dx, dy] : std::array<std::pair<float, float>, 4>{{{-2.f, 0.f}, {2.f, 0.f}, {0.f, -2.f}, {0.f, 2.f}}})
+                    dl->AddText(f, size, {at.x + dx, at.y + dy}, IM_COL32(10, 7, 6, alpha), name.c_str());  // contour sombre
+                dl->AddText(f, size, at, IM_COL32(245, 230, 190, alpha), name.c_str());
+            }
+        }
         if (holding) std::swap(view, held_view);  // le reste (boutons, fenêtres) suit l'état réel
         // --- Bouton « Fin de tour » : bandeau sous le plateau, avec confirmation ------------------------
         const bool can_end_turn = view && view->phase == "actions" && view->actor() == seat && !view->pending_metropolis && !view->pending_clear_track && !(view->battle && view->battle->deciding);
@@ -3313,6 +3433,12 @@ int main(int argc, char** argv) {
 
         // --- Toasts : glissent depuis la droite, s'empilent, s'effacent (survol : en pause ; clic : fermer) ---
         static bool toast_demo_done = false;
+        if (ui_shot_arg && (ui_shot_phase == "card" || ui_shot_phase == "chimera") && view && !toast_demo_done) {  // capture : carte appelée
+            toast_demo_done = true;
+            card_shows.push_back(ui_shot_phase == "card" ? CardShow{"harpy", "", anim_now} : CardShow{"chimera", "pegasus", anim_now});
+        }
+        if (ui_shot_arg && (ui_shot_phase == "card" || ui_shot_phase == "chimera") && !card_shows.empty())  // instant figé
+            card_shows.back().start = anim_now - (ui_shot_phase == "card" ? 0.9f : iraklia::snd::kChimeraTear + 0.22f);
         if (ui_shot_arg && ui_shot_phase == "quotes" && view && !toast_demo_done) {  // capture : deux toasts de citation
             toast_demo_done = true;
             toasts = {};
@@ -3770,7 +3896,7 @@ int main(int argc, char** argv) {
                               ui_shot_phase == "offline" ? in_room && connection_lost :
                               ui_shot_phase == "badges" ? in_room && !connection_lost && std::ranges::any_of(online, [](bool o) { return !o; }) :
                               ui_shot_phase == "dim" ? turn_dim.active && turn_dim.clock.getElapsedTime().asSeconds() > 0.2f :
-                              ui_shot_phase == "toasts" ? toasts.items().size() >= 4 : ui_shot_phase == "quotes" ? toasts.items().size() >= 2 && toasts.items().back().age > 1.f : ui_shot_phase == "history" ? show_history && toasts.history().size() >= 4 : ui_shot_phase == "victory" ? victory_open : (ui_shot_phase == "sphinx" || ui_shot_phase == "sylph") ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
+                              ui_shot_phase == "toasts" ? toasts.items().size() >= 4 : ui_shot_phase == "quotes" ? toasts.items().size() >= 2 && toasts.items().back().age > 1.f : (ui_shot_phase == "card" || ui_shot_phase == "chimera") ? !card_shows.empty() && !turn_dim.active : ui_shot_phase == "history" ? show_history && toasts.history().size() >= 4 : ui_shot_phase == "victory" ? victory_open : (ui_shot_phase == "sphinx" || ui_shot_phase == "sylph") ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
                               ((view->phase == "offerings" && view->bidder() == seat) ||
                                (view->phase == "actions" && view->actor() == seat));
             frames_since_my_turn = mine ? frames_since_my_turn + 1 : 0;

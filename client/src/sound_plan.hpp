@@ -248,8 +248,11 @@ inline std::vector<Cue> event_sounds(const nlohmann::json& ev, const Context& ct
             std::ranges::find(ctx.minotaur_islands, ev["where"].get<int>()) != ctx.minotaur_islands.end())
             out.push_back(revealing("minotaur_death"));
     } else if (type == "CreatureBought") {
+        // Les pièces, puis le cri avec la carte au milieu du plateau. La Chimère n'a pas de cri : on entend la
+        // créature qu'elle rejoue, quand sa carte se déchire (le client l'ajoute dès qu'il sait laquelle).
         append_coins(out, cost());
-        out.push_back(revealing("creature_" + ev.value("creature", std::string()), after_any(out)));
+        const std::string c = ev.value("creature", std::string());
+        if (c != "chimera") out.push_back(revealing("creature_" + c, after_any(out)));
     } else if (type == "CreatureEffect") {
         const std::string c = ev.value("creature", ""), detail = ev.value("detail", "");
         if (c == "griffin" || c == "fates" || c == "sphinx") append_coins(out, leading_number(detail));  // PO volés, revenus, pions revendus
@@ -264,6 +267,10 @@ inline std::vector<Cue> event_sounds(const nlohmann::json& ev, const Context& ct
     else if (type == "TurnRewound") out.push_back({"undo"});
     return out;
 }
+
+// Carte d'une créature appelée, montrée à tous au milieu du plateau (le plateau attend la fin) : elle apparaît,
+// reste, puis s'efface. La Chimère se déchire à kChimeraTear et laisse voir la créature rejouée dessous.
+inline constexpr float kCardShow = 2.3f, kChimeraTear = 1.1f, kChimeraShow = 3.2f;
 
 // Signature du dieu qui commence son tour (god : "zeus", "apollo"...).
 inline std::string god_signature(const std::string& god) { return god.empty() ? std::string() : "god_" + god; }

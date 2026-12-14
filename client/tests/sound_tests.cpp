@@ -103,6 +103,9 @@ int main() {
         CHECK(count(built, "coin") == 2 && built.back().id == "build");
         const auto bought = event_sounds({{"_", "CreatureBought"}, {"player", 1}, {"creature", "harpy"}, {"cost", 2}}, me);
         CHECK(count(bought, "coin") == 2 && bought.back().id == "creature_harpy");
+        const auto chimera = event_sounds({{"_", "CreatureBought"}, {"player", 1}, {"creature", "chimera"}, {"cost", 3}}, me);
+        CHECK(count(chimera, "coin") == 3 && count(chimera, "creature_chimera") == 0);  // pas de cri : celui de la créature rejouée
+        CHECK(kChimeraTear < kChimeraShow && kCardShow > 1.f);
         // Plateau.
         CHECK(ids(event_sounds({{"_", "TroopsMoved"}, {"origin", 1}, {"destination", 2}}, me)) == std::vector<std::string>{"troop_march"});
         CHECK(event_sounds({{"_", "TroopsMoved"}}, Context{2, "pegasus", {}}).empty());  // Pégase : son cri suffit
