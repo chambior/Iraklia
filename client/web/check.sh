@@ -53,5 +53,11 @@ check "partie-5p" --board server/src/iraklia/maps/5p.json --state client/tests/d
 check "demo-5p" --board server/src/iraklia/maps/5p.json --state client/tests/data/state_demo5.json
 check "perspective-5p" --board server/src/iraklia/maps/5p.json --perspective 0.6
 
+# Son (pas une capture) : SoundBuffer et Sound du portage Web Audio, aucun son avant un geste
+if [[ -f $WEB/audio_probe.html ]]; then
+    printf '%-22s ' "son"
+    "$PY" client/web/tests/web_audio.py "$WEB" | tail -1 | grep -q OK && echo OK || { echo ÉCHEC; fail=1; }
+fi
+
 if [[ -n ${KEEP:-} ]]; then cp "$OUT"/*.png "$KEEP"/; echo "images dans $KEEP"; fi
 exit $fail

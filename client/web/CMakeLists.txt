@@ -76,7 +76,9 @@ add_library(sfml_web STATIC
     sfml/RenderTarget.cpp
     sfml/RenderTexture.cpp
     sfml/Texture.cpp
-    sfml/Window.cpp)
+    sfml/Window.cpp
+    # Son : SoundBuffer et Sound au-dessus de Web Audio
+    sfml/Audio.cpp)
 target_include_directories(sfml_web PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${SFML_WEB_INCLUDE} ${SFML}/include)
 target_include_directories(sfml_web PRIVATE ${SFML}/src)
 target_include_directories(sfml_web SYSTEM PRIVATE ${SFML}/extlibs/headers/stb_image)
@@ -90,6 +92,11 @@ set_target_properties(sfml_web PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED 
 add_executable(render_probe ${CMAKE_CURRENT_SOURCE_DIR}/../tests/render_probe.cpp)
 target_link_libraries(render_probe PRIVATE sfml_web)
 set_target_properties(render_probe PROPERTIES SUFFIX ".html" CXX_STANDARD 20)
+# Sonde du son (tests/web_audio.py) : SoundBuffer et Sound dans Chromium, déblocage par un clic
+add_executable(audio_probe tests/audio_probe.cpp)
+target_link_libraries(audio_probe PRIVATE sfml_web)
+set_target_properties(audio_probe PROPERTIES SUFFIX ".html" CXX_STANDARD 20)
+
 set(PROBE_FONT /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf)
 target_link_options(render_probe PRIVATE
     "SHELL:--preload-file ${PROBE_FONT}@/fonts/DejaVuSans.ttf"
