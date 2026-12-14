@@ -1161,13 +1161,16 @@ int main(int argc, char** argv) {
         for (auto& e : net.poll()) {
             if (!e.msg) {
                 say(e.text);
-                // Pendant la partie, une coupure s'annonce une fois (puis le logo de reconnexion) et le retour une
-                // fois : les tentatives ratées entre les deux ne font pas de toast.
-                if (in_room && e.text != "connecté" && e.text != "message reçu") {
-                    if (!connection_lost && e.text == "déconnecté")
+                // Pendant la partie, une coupure (la connexion fermée, et rien d'autre : un message illisible ou
+                // une erreur sur une connexion ouverte n'en sont pas) s'annonce une fois, puis le logo de
+                // reconnexion, et le retour une fois : les tentatives ratées entre les deux ne font pas de toast.
+                if (in_room && e.text == "déconnecté") {
+                    if (!connection_lost)
                         toasts.push(iraklia::Toast::Kind::announce, "Connexion perdue : reconnexion automatique en cours…");
                     connection_lost = true;
                     reconnect_clock.restart();
+                } else if (in_room && connection_lost && e.text != "connecté") {
+                    // tentative de reconnexion ratée : le logo suffit
                 } else if (in_room && e.text == "connecté") {
                     if (connection_lost) toasts.push(iraklia::Toast::Kind::info, "Reconnecté au serveur.");
                     connection_lost = false;
