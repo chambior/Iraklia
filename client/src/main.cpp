@@ -1878,7 +1878,9 @@ int main(int argc, char** argv) {
                 for (int c = 0; c < iraklia::snd::kCategories; ++c) {
                     const auto cat = static_cast<iraklia::snd::Category>(c);
                     ImGui::PushID(c);
-                    const bool open = ImGui::TreeNodeEx("##cat", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap, "%s", "");
+                    // La flèche seule (à la hauteur du curseur, FramePadding), pas toute la ligne : son surlignage
+                    // couvrait sinon la moitié haute du curseur posé par-dessus.
+                    const bool open = ImGui::TreeNodeEx("##cat", ImGuiTreeNodeFlags_FramePadding, "%s", "");
                     ImGui::SameLine();
                     slider(iraklia::snd::kCategoryNames[static_cast<std::size_t>(c)], prefs.volumes[static_cast<std::size_t>(c)], kHelp[static_cast<std::size_t>(c)]);
                     if (open) {
