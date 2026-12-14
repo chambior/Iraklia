@@ -79,6 +79,26 @@ int main() {
     CHECK(bid_amount(5, 3) == 35);
     CHECK(bid_tens(10) == 0 && bid_tens(11) == 1 && bid_tens(20) == 1 && bid_tens(35) == 3);
 
+    // Coût d'une mise : Prêtres déduits du total de nos offrandes, 1 PO minimum par offrande ; à 2 joueurs, notre
+    // autre mise a déjà consommé une part des Prêtres (comme offerings_cost dans le moteur).
+    {
+        GameView two;
+        two.phase = "offerings";
+        two.turn_order = {1, 2, 1, 2};
+        two.players = {PlayerInfo{1, 20, 3, 0}};  // 3 Prêtres
+        CHECK(offering_cost(two, 1, "zeus", 5) == 2);   // seule mise : 5 - 3
+        CHECK(offering_cost(two, 1, "zeus", 2) == 1);   // jamais sous 1
+        two.bids["ares"] = BidInfo{1, 2};               // notre autre mise : 2, qui n'use que 1 des 3 Prêtres... en apparence
+        // total avec Zeus à 5 : max(2, 7 - 3) = 4 ; sans : max(1, 2 - 3) = 1 ; Zeus coûte donc 3 (et non 2)
+        CHECK(offering_cost(two, 1, "zeus", 5) == 3);
+        CHECK(offering_cost(two, 1, "zeus", 1) == 1);   // total max(2, 0) = 2, sans 1 : 1 PO
+        two.bids["ares"] = BidInfo{1, 6};
+        CHECK(offering_cost(two, 1, "zeus", 4) == 4);   // les 3 Prêtres déjà pris par Arès (6 -> 3)
+        CHECK(offering_cost(two, 1, "ares", 7) == 4);   // changer sa propre mise : l'ancienne ne compte pas
+        two.bids["zeus"] = BidInfo{2, 9};               // mise d'un autre joueur : ignorée
+        CHECK(offering_cost(two, 1, "athena", 4) == 4);
+    }
+
     // Offrandes au-delà de 20 : sans plafond (règle officielle), « +10 » s'arme par dizaines tant
     // qu'on peut payer ; le plafond d'une variante borne la mise.
     {

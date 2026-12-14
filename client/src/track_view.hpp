@@ -76,6 +76,10 @@ bool plus10_available(const GameView& view, int seat, const std::string& god, in
 // déduits) ; rien si elle est permise. Apollon (`amount` 0) est toujours permis à celui qui mise.
 std::optional<std::string> bid_refusal(const GameView& view, int seat, const std::string& god, int amount);
 
+// Ce que coûterait de miser `amount` sur `god` : Prêtres déduits du total de nos offrandes (partagés à 2 joueurs
+// avec notre autre mise), jamais moins de 1 PO par offrande ; comme le moteur (offerings_cost).
+int offering_cost(const GameView& v, int seat, const std::string& god, int amount);
+
 // Mise que donne un clic sur la case numérotée `n`, la case « +10 » étant armée `tens` fois.
 inline int bid_amount(int n, int tens) { return 10 * tens + n; }
 // Dizaines d'une mise posée sur la piste : le pion va sur la case amount - 10 x dizaines (1..10),

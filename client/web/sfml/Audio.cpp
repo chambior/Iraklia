@@ -300,6 +300,9 @@ bool SoundBuffer::loadFromFile(const std::filesystem::path& filename) {
 }
 
 bool SoundBuffer::loadFromMemory(const void* data, std::size_t sizeInBytes) {
+    // Le déblocage par un geste doit être en place dès le chargement des sons : sinon le premier clic
+    // (qui crée souvent le premier sf::Sound) arrive avant l'écouteur et ce son-là est perdu.
+    web_audio_install();
     std::vector<std::int16_t> samples;
     unsigned channels = 0, rate = 0;
     const auto* bytes = static_cast<const std::uint8_t*>(data);

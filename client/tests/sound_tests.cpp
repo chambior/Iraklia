@@ -103,6 +103,9 @@ int main() {
         CHECK(count(built, "coin") == 2 && built.back().id == "build");
         const auto bought = event_sounds({{"_", "CreatureBought"}, {"player", 1}, {"creature", "harpy"}, {"cost", 2}}, me);
         CHECK(count(bought, "coin") == 2 && bought.back().id == "creature_harpy");
+        const auto chimera = event_sounds({{"_", "CreatureBought"}, {"player", 1}, {"creature", "chimera"}, {"cost", 3}}, me);
+        CHECK(count(chimera, "coin") == 3 && count(chimera, "creature_chimera") == 0);  // pas de cri : celui de la créature rejouée
+        CHECK(kChimeraTear < kChimeraShow && kCardShow > 1.f);
         // Plateau.
         CHECK(ids(event_sounds({{"_", "TroopsMoved"}, {"origin", 1}, {"destination", 2}}, me)) == std::vector<std::string>{"troop_march"});
         CHECK(event_sounds({{"_", "TroopsMoved"}}, Context{2, "pegasus", {}}).empty());  // Pégase : son cri suffit
@@ -127,10 +130,11 @@ int main() {
         CHECK(count(event_sounds({{"_", "CreatureEffect"}, {"creature", "griffin"}, {"detail", "7 PO volés au joueur 3 (fortune : 14 PO)"}}, me), "coin") == 7);
         CHECK(count(event_sounds({{"_", "CreatureEffect"}, {"creature", "fates"}, {"detail", "revenus : 5 PO"}}, me), "coin") == 5);
         CHECK(event_sounds({{"_", "IncomeReceived"}, {"player", 2}, {"amount", 5}}, Context{2, "fates", {}}).empty());  // pas deux fois
-        CHECK(ids(event_sounds({{"_", "CreatureEffect"}, {"creature", "kraken"}, {"detail", "Kraken en Hex(x=1, y=2), 2 flotte(s) détruite(s)"}}, me)) ==
-              std::vector<std::string>{"kraken_eat"});
-        CHECK(ids(event_sounds({{"_", "CreatureEffect"}, {"creature", "kraken"}, {"detail", "Kraken en Hex(x=1, y=2), 0 flotte(s) détruite(s)"}}, me)) ==
-              std::vector<std::string>{"kraken_move"});
+        const auto eats = event_sounds({{"_", "CreatureEffect"}, {"creature", "kraken"}, {"detail", "Kraken en Hex(x=1, y=2), 2 flotte(s) détruite(s)"}}, me);
+        CHECK(ids(eats) == (std::vector<std::string>{"kraken_move", "kraken_eat"}));  // les vagues, puis le monstre à l'arrivée
+        CHECK(eats[1].reveal && eats[1].from == From::prev_start && near(eats[1].at, kKrakenGlide));
+        const auto moves = event_sounds({{"_", "CreatureEffect"}, {"creature", "kraken"}, {"detail", "Kraken en Hex(x=1, y=2), 0 flotte(s) détruite(s)"}}, me);
+        CHECK(moves[0].id == "kraken_move" && moves.back().reveal && near(moves.back().at, kKrakenGlide));
         CHECK(ids(event_sounds({{"_", "CreatureEffect"}, {"creature", "polyphemus"}, {"detail", "flottes repoussées de l'île 3, 1 détruite(s)"}}, me)) ==
               std::vector<std::string>{"polyphemus_push"});
         CHECK(event_sounds({{"_", "CreatureEffect"}, {"creature", "polyphemus"}, {"detail", "annulé par une autre figurine"}}, me).empty());
@@ -141,6 +145,15 @@ int main() {
         CHECK(ids(event_sounds({{"_", "TurnRewound"}}, me)) == std::vector<std::string>{"undo"});
         CHECK(event_sounds({{"_", "OfferingsPaid"}}, me).empty());  // les pièces des offrandes : pendant l'animation
         CHECK(event_sounds({{"_", "TurnEnded"}}, me).empty());
+    }
+    // Fin des enchères à 2 joueurs : deux dieux, un seul paiement ; chaque dieu sonne son prix, pas le total.
+    {
+        CHECK(split_payment({5}, 5) == std::vector<int>{5});
+        CHECK(split_payment({4, 3}, 7) == (std::vector<int>{4, 3}));
+        CHECK(split_payment({4, 3}, 5) == (std::vector<int>{2, 3}));   // 2 Prêtres : retirés sur le premier dieu
+        CHECK(split_payment({2, 3}, 2) == (std::vector<int>{1, 1}));   // jamais sous 1 tant qu'il reste à payer
+        CHECK(split_payment({2, 3}, 0) == (std::vector<int>{0, 0}));
+        CHECK(split_payment({4, 3}, 9) == (std::vector<int>{4, 3}));   // payé plus que les mises : chacun son prix
     }
     // Rappel : l'enregistrement spécial une fois sur 100.
     {

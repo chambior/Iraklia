@@ -33,6 +33,14 @@
   Les sons qui montrent un résultat (`Cue::reveal` : unité qui apparaît, bâtiment, choc, cri de créature...)
   règlent le plateau et la piste : ils gardent l'état d'avant jusqu'au départ du dernier de ces sons (le
   serveur n'envoie que l'état final ; les commandes, elles, suivent l'état réel).
+- **Animations calées sur leurs sons** : le remélange des cartes part avec le premier son de carte, la zone
+  d'un combat s'allume avec les dés, la carte d'une créature appelée avec son cri (la Chimère se déchire
+  avec le cri de la créature rejouée), et les toasts d'une action (récit d'un achat...) arrivent avec son
+  résultat, pas avant.
+- **Déplacements progressifs** (demande de l'utilisateur, 14/12/2026) : une flotte glisse case par case le long
+  du chemin donné par le serveur (`FleetsMoved.path`, 0,3 s par case), une troupe passe en arc d'île en île
+  (0,8 s) ; elles quittent leur case de départ et restent à l'arrivée jusqu'au résultat. La suite du lot (dés
+  d'un combat...) attend leur arrivée : les séries de combats se lisent.
 - **Catégories et volumes** (menu F1 › Son, gardés dans les préférences) : général, Interface,
   Notifications, Jeu, Toasts (coupés par défaut).
 - **Pièces** : un tintement par pièce (`piece_1`, ±1 demi-ton). **Rafales** (pièces et remélange) : un son

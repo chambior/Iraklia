@@ -386,3 +386,32 @@ TEST_CASE("dernière île : l'obligation tombe dès que la preuve tient avec ce 
     CHECK(state.pending_clear_track == 0);
     CHECK(apply(p.board, state, Action::make(EndTurn{1, 0}), rng, log) == ErrorCode::ok);
 }
+
+TEST_CASE("dernière île : Pégase encore sur la piste n'est pas aussi compté dans la défausse") {
+    // A (1) sur Zeus pourrait prendre la dernière île de B (2) avec le Pégase de la piste ; C (3), avec des
+    // troupes, joue Arès ensuite. Pioche vide, toutes les autres cartes en défausse : vérifier l'effet du
+    // Pégase avant de l'acheter ne doit pas le mettre à la fois sur la piste et dans la défausse (sinon la
+    // défausse débordait pendant la recherche du plan qui vide la piste).
+    Position p(3, kFive, {{1, God::zeus}, {3, God::ares}, {2, God::apollo}});
+    p.own(1, 1, true);
+    p.own(3, 1, true);
+    p.own(2, 2);
+    p.own(5, 3);
+    p.state.troops[1] = UnitStack(1, 3);
+    p.state.troops[5] = UnitStack(3, 1);
+    p.state.player(1).gold = 20;
+    p.track({Creature::pegasus, Creature::fates, Creature::dryad});
+    for (std::uint8_t c = 0; c < kCreatureCount; ++c) {
+        const auto card = static_cast<Creature>(c);
+        if (card != Creature::pegasus && card != Creature::fates && card != Creature::dryad) {
+            p.state.creature_discard.push_back(card);
+        }
+    }
+    auto list = std::make_unique<ActionList>();
+    legal_actions(p.board, p.state, *list);
+    CHECK_FALSE(list->empty());
+    Pcg32Rng rng(1);
+    EventLog log;
+    State state = p.state;
+    CHECK(apply(p.board, state, Action::make(BuyCreature{1, 0, Effect::make(NoEffect{})}), rng, log) != ErrorCode::ok);
+}
