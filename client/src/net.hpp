@@ -25,6 +25,8 @@ public:
     Net& operator=(const Net&) = delete;
 
     void connect(const std::string& url);
+    // Ferme la connexion sans en rouvrir (quitter la partie) ; aucune reconnexion automatique ne suit.
+    void disconnect();
     void send(const protocol::Message& msg);
     bool connected() const { return connected_; }
     // Adresse de la connexion en cours ou en attente : le jeton de place n'est envoyé qu'au serveur

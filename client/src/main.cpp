@@ -619,6 +619,9 @@ int main(int argc, char** argv) {
     bool open_spawn = false, show_discard = false, open_creature_ctx = false;
     std::optional<iraklia::Toast> spotlight;  // toast (ou entrée d'historique) survolé à l'image précédente : illustré
     bool show_history = false;                // fenêtre d'historique des toasts
+    bool settings_open = false;               // fenêtre des réglages (Affichage, Son), depuis l'accueil ou le menu Échap
+    bool pause_open = false;                  // menu Échap en partie : reprendre, réglages, historique, quitter la partie
+    bool open_leave_confirm = false;
     sf::Clock pulse_clock;                    // battement des îles mises en évidence par les toasts
     float shuffle_at = 0.f;    // remélange de la défausse dans la pioche : départ de l'animation (anim_now), avec son son
     bool shuffling = false;
@@ -699,8 +702,9 @@ int main(int argc, char** argv) {
         return t;
     };
     bool panel_open = !hide_panels, log_open = !hide_panels;  // panneau de gauche et journal repliables ensemble (F1)
-    auto panel_w = [&] { return panel_open ? kPanelW : 0.f; };
-    auto log_h = [&] { return log_open ? kLogH : 0.f; };
+    // Hors partie (accueil), ni panneau ni journal : l'accueil et le défilé prennent l'écran.
+    auto panel_w = [&] { return panel_open && view ? kPanelW : 0.f; };
+    auto log_h = [&] { return log_open && view ? kLogH : 0.f; };
     // +16 px depuis que les cartes des créatures ont grandi : la pioche s'élargit pour garder le format du dos de carte
     auto track_w = [&] { return std::clamp(static_cast<float>(window.getSize().x) * 0.30f + 16.f, kTrackMin, 696.f); };
     auto refit = [&] {
@@ -1143,6 +1147,12 @@ int main(int argc, char** argv) {
             ImGui::SFML::ProcessEvent(window, *event);
             if (event->is<sf::Event::FocusGained>()) imgui_focus = true;
             if (event->is<sf::Event::MouseButtonPressed>() || event->is<sf::Event::KeyPressed>()) idle_clock.restart();
+            // Échap : ferme les réglages s'ils sont ouverts, sinon (en partie) ouvre ou ferme le menu de la partie.
+            if (const auto* key = event->getIf<sf::Event::KeyPressed>();
+                key && key->code == sf::Keyboard::Key::Escape && !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
+                if (settings_open) settings_open = false;
+                else if (view) pause_open = !pause_open;
+            }
             if (event->is<sf::Event::FocusLost>()) imgui_focus = false;
             if (event->is<sf::Event::Closed>()) window.close();
             if (const auto* key = event->getIf<sf::Event::KeyPressed>();
@@ -1380,6 +1390,7 @@ int main(int argc, char** argv) {
                     const std::vector<iraklia::Figurine> was_figurines = view ? view->figurines : std::vector<iraklia::Figurine>{};
                     const std::optional<iraklia::GameView> prev_view = view;  // mises de la fin des enchères (animation)
                     view = iraklia::game_view_from_json(u->state);
+                    if (!prev_view) refit();  // le panneau et le journal reviennent avec la partie : le plateau se replace
                     // Sons de cette mise à jour : à la suite, chaque événement après la fin du précédent.
                     std::vector<iraklia::snd::Cue> lot;
                     std::vector<std::pair<std::size_t, sf::Vector2f>> lot_coins;  // pièce de l'animation : indice du son, départ
@@ -1841,18 +1852,9 @@ int main(int argc, char** argv) {
             }
         }
 
-        // --- Panneau latéral (fixe) ------------------------------------------------------------
-        const auto ws = window.getSize();
-        ImGui::SetNextWindowPos({panel_open ? 0.f : -kPanelW - 20.f, 0.f});  // replié : hors de l'écran
-        ImGui::SetNextWindowSize({kPanelW, static_cast<float>(ws.y)});
-        ImGui::Begin("Iraklia", nullptr,
-                     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
-                         ImGuiWindowFlags_NoTitleBar);
-        if (in_room && !connexion_closed) {  // une fois dans le salon, on libère la place
-            ImGui::SetNextItemOpen(false);
-            connexion_closed = true;
-        }
-        if (ImGui::CollapsingHeader("Connexion", ImGuiTreeNodeFlags_DefaultOpen)) {
+        // Contenus partagés par le menu F1 (à retirer à terme), l'accueil et la fenêtre des réglages.
+        // Connexion : serveur, salon, nom, places, variantes, Rejoindre / Reprendre ma place, et le salon rejoint.
+        const auto draw_connection_form = [&] {
             ImGui::BeginDisabled(in_room);
             ImGui::InputText("Serveur", url, sizeof url);
             ImGui::InputText("Salon", room, sizeof room);
@@ -1909,6 +1911,140 @@ int main(int argc, char** argv) {
                     for (const auto& v : variants) ImGui::BulletText("%s", v.c_str());
                 }
             }
+        };
+        // Réglages d'affichage.
+        const auto draw_display_settings = [&] {
+            bool persistent = toasts.persistent();
+            if (ImGui::Checkbox("Annonces persistantes (clic droit pour fermer)", &persistent)) {
+                toasts.set_persistent(persistent);
+                prefs.persistent_toasts = persistent;
+                save_prefs(prefs);
+            }
+            bool ingots = prefs.ingot_horns;
+            if (ImGui::Checkbox("Cornes d'abondance en lingots d'or", &ingots)) {
+                prefs.ingot_horns = ingots;
+                iraklia::set_prosperity_ingots(ingots);
+                save_prefs(prefs);
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Sur le plateau et la case d'Apollon : des lingots d'or au lieu de la corne.");
+            if (ImGui::Checkbox("Citations (prêtres et philosophes)", &prefs.quotes)) save_prefs(prefs);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("À l'achat d'un prêtre : un passage d'Homère ou d'Hésiode ; d'un philosophe : une citation.\nTraductions du domaine public (Wikisource), source dans le toast.");
+#ifndef __EMSCRIPTEN__
+            // Réglages (en attendant un menu à part) : le plein écran et son écran.
+            bool fs = fullscreen;
+            if (ImGui::Checkbox("Plein écran (F11)", &fs)) want_fullscreen = fs;
+            const auto screens = iraklia::monitors();
+            const std::string shown = prefs.monitor.empty() ? "Celui de la fenêtre" : iraklia::pick_monitor(screens, prefs.monitor).label;
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::BeginCombo("##ecran", shown.c_str())) {
+                const auto choose = [&](const std::string& id) {
+                    prefs.monitor = id;
+                    save_prefs(prefs);
+                    if (fullscreen) want_fullscreen = true;  // déjà en plein écran : on change d'écran tout de suite
+                };
+                if (ImGui::Selectable("Celui de la fenêtre", prefs.monitor.empty())) choose("");
+                for (const auto& m : screens)
+                    if (ImGui::Selectable(m.label.c_str(), m.id == prefs.monitor)) choose(m.id);
+                ImGui::EndCombo();
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Écran du plein écran.");
+#endif
+        };
+        // Réglages du son.
+        const auto draw_sound_settings = [&] {
+            // Volumes (1.0.6) : général, puis par catégorie ; les sons des toasts sont coupés par défaut.
+            const auto slider = [&](const char* label, float& value, const char* help) {
+                int pct = static_cast<int>(value * 100.f + 0.5f);
+                ImGui::SetNextItemWidth(-90.f);
+                if (ImGui::SliderInt(label, &pct, 0, 100, "%d %%")) { value = static_cast<float>(pct) / 100.f; apply_volumes(); }
+                if (ImGui::IsItemDeactivatedAfterEdit()) save_prefs(prefs);
+                if (help && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", help);
+            };
+            slider("Général", prefs.master_volume, nullptr);
+            static constexpr std::array<const char*, iraklia::snd::kCategories> kHelp = {
+                "Survol et clic des boutons, refus.",
+                "« C'est à vous », rappel après 20 s, arrivées et départs des joueurs, début et fin de partie.",
+                "Pièces, pions, cartes, dieux, troupes, flottes, combats, bâtiments, créatures.",
+                "Apparition et fermeture des toasts (coupés par défaut : chaque toast suit un événement qui a déjà son son)."};
+            // Chaque catégorie : son curseur, puis ses sous-catégories, et dans chacune un curseur par son (avec
+            // un bouton pour l'écouter).
+            for (int c = 0; c < iraklia::snd::kCategories; ++c) {
+                const auto cat = static_cast<iraklia::snd::Category>(c);
+                ImGui::PushID(c);
+                // La flèche seule (à la hauteur du curseur, FramePadding), pas toute la ligne : son surlignage
+                // couvrait sinon la moitié haute du curseur posé par-dessus.
+                const bool open = ImGui::TreeNodeEx("##cat", ImGuiTreeNodeFlags_FramePadding, "%s", "");
+                ImGui::SameLine();
+                slider(iraklia::snd::kCategoryNames[static_cast<std::size_t>(c)], prefs.volumes[static_cast<std::size_t>(c)], kHelp[static_cast<std::size_t>(c)]);
+                if (open) {
+                    std::vector<std::string_view> groups;
+                    for (const auto& d : iraklia::snd::kSounds)
+                        if (d.category == cat && std::ranges::find(groups, d.group) == groups.end()) groups.push_back(d.group);
+                    for (const auto group : groups) {
+                        const bool single = groups.size() == 1;  // une seule sous-catégorie : les sons directement
+                        if (!single && !ImGui::TreeNode(std::string(group).c_str())) continue;
+                        for (const auto& d : iraklia::snd::kSounds) {
+                            if (d.category != cat || d.group != group) continue;
+                            const std::string id(d.id);
+                            ImGui::PushID(id.c_str());
+                            bool on = audio.sound_enabled(id);
+                            if (ImGui::Checkbox("##on", &on)) { prefs.sound_enabled[id] = on; audio.set_sound_enabled(id, on); save_prefs(prefs); }
+                            if (ImGui::IsItemHovered()) ImGui::SetTooltip(on ? "Actif (décocher pour le couper)" : "Coupé (cocher pour l'entendre)");
+                            ImGui::SameLine();
+                            ImGui::BeginDisabled(!on);
+                            if (ImGui::SmallButton(">")) audio.play(id);
+                            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Écouter");
+                            ImGui::SameLine();
+                            float v = audio.sound_volume(id);
+                            int pct = static_cast<int>(v * 100.f + 0.5f);
+                            ImGui::SetNextItemWidth(-140.f);
+                            if (ImGui::SliderInt(std::string(d.label).c_str(), &pct, 0, 100, "%d %%")) {
+                                prefs.sound_volumes[id] = static_cast<float>(pct) / 100.f;
+                                audio.set_sound_volume(id, prefs.sound_volumes[id]);
+                            }
+                            if (ImGui::IsItemDeactivatedAfterEdit()) save_prefs(prefs);
+                            if (!audio.has(id) && ImGui::IsItemHovered()) ImGui::SetTooltip("Muet dans ce jeu de sons.");
+                            ImGui::EndDisabled();
+                            ImGui::PopID();
+                        }
+                        if (!single) ImGui::TreePop();
+                    }
+                    ImGui::TreePop();
+                }
+                ImGui::PopID();
+            }
+            if (ImGui::Checkbox("Sons Gameboy", &prefs.gameboy_sounds)) { load_sounds(); save_prefs(prefs); }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Les premiers sons du jeu, synthétiques, à la place des vrais.\nSans la case, ils remplacent seulement les vrais sons qui manquent encore.");
+            if (!audio.has("coin")) ImGui::TextDisabled("Aucun son trouvé (client/assets/sounds).");
+            if (ImGui::Button("Rétablir les réglages par défaut")) {
+                const Prefs defaults;
+                prefs.master_volume = defaults.master_volume;
+                prefs.volumes = defaults.volumes;
+                prefs.sound_volumes.clear();
+                prefs.sound_enabled.clear();
+                const bool reload = prefs.gameboy_sounds != defaults.gameboy_sounds;
+                prefs.gameboy_sounds = defaults.gameboy_sounds;
+                audio.reset_sounds();
+                apply_volumes();
+                if (reload) load_sounds();
+                save_prefs(prefs);
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Volumes, sons actifs ou coupés et sons Gameboy : comme au premier lancement.");
+        };
+        // --- Panneau latéral (fixe) ------------------------------------------------------------
+        const auto ws = window.getSize();
+        ImGui::SetNextWindowPos({panel_w() > 0.f ? 0.f : -kPanelW - 20.f, 0.f});  // replié (ou hors partie) : hors de l'écran
+        ImGui::SetNextWindowSize({kPanelW, static_cast<float>(ws.y)});
+        ImGui::Begin("Iraklia", nullptr,
+                     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+                         ImGuiWindowFlags_NoTitleBar);
+        if (in_room && !connexion_closed) {  // une fois dans le salon, on libère la place
+            ImGui::SetNextItemOpen(false);
+            connexion_closed = true;
+        }
+        if (ImGui::CollapsingHeader("Connexion", ImGuiTreeNodeFlags_DefaultOpen)) {
+            draw_connection_form();
         }
         if (view) {
             const auto& v = *view;
@@ -1975,116 +2111,10 @@ int main(int argc, char** argv) {
                 }
             }
             if (ImGui::CollapsingHeader("Affichage")) {
-                bool ingots = prefs.ingot_horns;
-                if (ImGui::Checkbox("Cornes d'abondance en lingots d'or", &ingots)) {
-                    prefs.ingot_horns = ingots;
-                    iraklia::set_prosperity_ingots(ingots);
-                    save_prefs(prefs);
-                }
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Sur le plateau et la case d'Apollon : des lingots d'or au lieu de la corne.");
-                if (ImGui::Checkbox("Citations (prêtres et philosophes)", &prefs.quotes)) save_prefs(prefs);
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("À l'achat d'un prêtre : un passage d'Homère ou d'Hésiode ; d'un philosophe : une citation.\nTraductions du domaine public (Wikisource), source dans le toast.");
-#ifndef __EMSCRIPTEN__
-                // Réglages (en attendant un menu à part) : le plein écran et son écran.
-                bool fs = fullscreen;
-                if (ImGui::Checkbox("Plein écran (F11)", &fs)) want_fullscreen = fs;
-                const auto screens = iraklia::monitors();
-                const std::string shown = prefs.monitor.empty() ? "Celui de la fenêtre" : iraklia::pick_monitor(screens, prefs.monitor).label;
-                ImGui::SetNextItemWidth(-FLT_MIN);
-                if (ImGui::BeginCombo("##ecran", shown.c_str())) {
-                    const auto choose = [&](const std::string& id) {
-                        prefs.monitor = id;
-                        save_prefs(prefs);
-                        if (fullscreen) want_fullscreen = true;  // déjà en plein écran : on change d'écran tout de suite
-                    };
-                    if (ImGui::Selectable("Celui de la fenêtre", prefs.monitor.empty())) choose("");
-                    for (const auto& m : screens)
-                        if (ImGui::Selectable(m.label.c_str(), m.id == prefs.monitor)) choose(m.id);
-                    ImGui::EndCombo();
-                }
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Écran du plein écran.");
-#endif
+                draw_display_settings();
             }
             if (ImGui::CollapsingHeader("Son")) {
-                // Volumes (1.0.6) : général, puis par catégorie ; les sons des toasts sont coupés par défaut.
-                const auto slider = [&](const char* label, float& value, const char* help) {
-                    int pct = static_cast<int>(value * 100.f + 0.5f);
-                    ImGui::SetNextItemWidth(-90.f);
-                    if (ImGui::SliderInt(label, &pct, 0, 100, "%d %%")) { value = static_cast<float>(pct) / 100.f; apply_volumes(); }
-                    if (ImGui::IsItemDeactivatedAfterEdit()) save_prefs(prefs);
-                    if (help && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", help);
-                };
-                slider("Général", prefs.master_volume, nullptr);
-                static constexpr std::array<const char*, iraklia::snd::kCategories> kHelp = {
-                    "Survol et clic des boutons, refus.",
-                    "« C'est à vous », rappel après 20 s, arrivées et départs des joueurs, début et fin de partie.",
-                    "Pièces, pions, cartes, dieux, troupes, flottes, combats, bâtiments, créatures.",
-                    "Apparition et fermeture des toasts (coupés par défaut : chaque toast suit un événement qui a déjà son son)."};
-                // Chaque catégorie : son curseur, puis ses sous-catégories, et dans chacune un curseur par son (avec
-                // un bouton pour l'écouter).
-                for (int c = 0; c < iraklia::snd::kCategories; ++c) {
-                    const auto cat = static_cast<iraklia::snd::Category>(c);
-                    ImGui::PushID(c);
-                    // La flèche seule (à la hauteur du curseur, FramePadding), pas toute la ligne : son surlignage
-                    // couvrait sinon la moitié haute du curseur posé par-dessus.
-                    const bool open = ImGui::TreeNodeEx("##cat", ImGuiTreeNodeFlags_FramePadding, "%s", "");
-                    ImGui::SameLine();
-                    slider(iraklia::snd::kCategoryNames[static_cast<std::size_t>(c)], prefs.volumes[static_cast<std::size_t>(c)], kHelp[static_cast<std::size_t>(c)]);
-                    if (open) {
-                        std::vector<std::string_view> groups;
-                        for (const auto& d : iraklia::snd::kSounds)
-                            if (d.category == cat && std::ranges::find(groups, d.group) == groups.end()) groups.push_back(d.group);
-                        for (const auto group : groups) {
-                            const bool single = groups.size() == 1;  // une seule sous-catégorie : les sons directement
-                            if (!single && !ImGui::TreeNode(std::string(group).c_str())) continue;
-                            for (const auto& d : iraklia::snd::kSounds) {
-                                if (d.category != cat || d.group != group) continue;
-                                const std::string id(d.id);
-                                ImGui::PushID(id.c_str());
-                                bool on = audio.sound_enabled(id);
-                                if (ImGui::Checkbox("##on", &on)) { prefs.sound_enabled[id] = on; audio.set_sound_enabled(id, on); save_prefs(prefs); }
-                                if (ImGui::IsItemHovered()) ImGui::SetTooltip(on ? "Actif (décocher pour le couper)" : "Coupé (cocher pour l'entendre)");
-                                ImGui::SameLine();
-                                ImGui::BeginDisabled(!on);
-                                if (ImGui::SmallButton(">")) audio.play(id);
-                                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Écouter");
-                                ImGui::SameLine();
-                                float v = audio.sound_volume(id);
-                                int pct = static_cast<int>(v * 100.f + 0.5f);
-                                ImGui::SetNextItemWidth(-140.f);
-                                if (ImGui::SliderInt(std::string(d.label).c_str(), &pct, 0, 100, "%d %%")) {
-                                    prefs.sound_volumes[id] = static_cast<float>(pct) / 100.f;
-                                    audio.set_sound_volume(id, prefs.sound_volumes[id]);
-                                }
-                                if (ImGui::IsItemDeactivatedAfterEdit()) save_prefs(prefs);
-                                if (!audio.has(id) && ImGui::IsItemHovered()) ImGui::SetTooltip("Muet dans ce jeu de sons.");
-                                ImGui::EndDisabled();
-                                ImGui::PopID();
-                            }
-                            if (!single) ImGui::TreePop();
-                        }
-                        ImGui::TreePop();
-                    }
-                    ImGui::PopID();
-                }
-                if (ImGui::Checkbox("Sons Gameboy", &prefs.gameboy_sounds)) { load_sounds(); save_prefs(prefs); }
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Les premiers sons du jeu, synthétiques, à la place des vrais.\nSans la case, ils remplacent seulement les vrais sons qui manquent encore.");
-                if (!audio.has("coin")) ImGui::TextDisabled("Aucun son trouvé (client/assets/sounds).");
-                if (ImGui::Button("Rétablir les réglages par défaut")) {
-                    const Prefs defaults;
-                    prefs.master_volume = defaults.master_volume;
-                    prefs.volumes = defaults.volumes;
-                    prefs.sound_volumes.clear();
-                    prefs.sound_enabled.clear();
-                    const bool reload = prefs.gameboy_sounds != defaults.gameboy_sounds;
-                    prefs.gameboy_sounds = defaults.gameboy_sounds;
-                    audio.reset_sounds();
-                    apply_volumes();
-                    if (reload) load_sounds();
-                    save_prefs(prefs);
-                }
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Volumes, sons actifs ou coupés et sons Gameboy : comme au premier lancement.");
+                draw_sound_settings();
             }
             if (ImGui::CollapsingHeader("Partie", ImGuiTreeNodeFlags_DefaultOpen)) {
                 ImGui::Text("Cycle %d - %s", v.cycle, v.phase == "offerings" ? "offrandes" : v.phase == "actions" ? "actions" : "terminée");
@@ -2161,7 +2191,7 @@ int main(int argc, char** argv) {
         ImGui::End();
 
         // --- Journal (bas de l'écran, à droite du panneau) ---------------------------------------
-        ImGui::SetNextWindowPos({panel_w(), log_open ? static_cast<float>(ws.y) - kLogH : static_cast<float>(ws.y) + 20.f});
+        ImGui::SetNextWindowPos({panel_w(), log_h() > 0.f ? static_cast<float>(ws.y) - kLogH : static_cast<float>(ws.y) + 20.f});
         ImGui::SetNextWindowSize({static_cast<float>(ws.x) - panel_w(), kLogH});
         ImGui::Begin("Journal", nullptr,
                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
@@ -2375,6 +2405,77 @@ int main(int argc, char** argv) {
             }
             combat.options_player = seat;
         }
+        // --- Quitter la partie : on ferme la connexion et on revient à l'accueil ; la place reste notée
+        //     (« Reprendre ma place »), les autres joueurs nous voient déconnecté.
+        const auto leave_game = [&] {
+            net.disconnect();
+            in_room = false; started = false; connexion_closed = false; connection_lost = false; join_when_connected = false;
+            view.reset(); board.reset(); held_view.reset(); hold_until = 0.f;
+            seats.clear(); online.clear();
+            combat = {}; pending = {}; figurine_confirm.reset(); metro = {};
+            clear_selection(); reset_input();
+            movers.clear(); card_shows.clear(); flying_coins.clear(); fading_pawns.clear();
+            audio.cancel_pending();
+            sound_order.clear(); sound_cursor = -1;
+            turn_dim = {}; show_history = false; pause_open = false;
+            toasts = {}; toasts.set_persistent(prefs.persistent_toasts);
+            window_title = "Iraklia";
+            window.setTitle(window_title);
+        };
+        const ImVec2 screen_mid{static_cast<float>(window.getSize().x) / 2.f, static_cast<float>(window.getSize().y) / 2.f};
+        // Accueil : tant qu'aucune partie n'est en cours, par-dessus le défilé des illustrations.
+        if (!view && (!ui_shot_arg || ui_shot_phase == "attente")) {
+            ImGui::SetNextWindowPos(screen_mid, ImGuiCond_Always, {0.5f, 0.5f});
+            ImGui::SetNextWindowSizeConstraints({420.f, 0.f}, {520.f, FLT_MAX});
+            ImGui::Begin("Iraklia##accueil", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize |
+                                                         ImGuiWindowFlags_NoSavedSettings);
+            if (in_room && started) ImGui::TextUnformatted("La partie commence…");
+            draw_connection_form();
+            ImGui::Separator();
+            if (in_room && ImGui::Button("Quitter le salon")) leave_game();
+            if (in_room) ImGui::SameLine();
+            if (ImGui::Button("Réglages")) settings_open = true;
+#ifndef __EMSCRIPTEN__
+            ImGui::SameLine();
+            if (ImGui::Button("Quitter le jeu")) window.close();
+#endif
+            ImGui::End();
+        }
+        // Menu Échap, en partie.
+        if (view && pause_open) {
+            ImGui::SetNextWindowPos(screen_mid, ImGuiCond_Always, {0.5f, 0.5f});
+            ImGui::SetNextWindowBgAlpha(0.97f);
+            ImGui::Begin("Partie##menu", &pause_open, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize |
+                                                          ImGuiWindowFlags_NoSavedSettings);
+            const ImVec2 wide{240.f, 34.f};
+            if (ImGui::Button("Reprendre", wide)) pause_open = false;
+            if (ImGui::Button("Réglages", wide)) { settings_open = true; pause_open = false; }
+            if (ImGui::Button("Historique (H)", wide)) { show_history = true; pause_open = false; }
+            if (ImGui::Button("Quitter la partie", wide)) open_leave_confirm = true;
+            if (open_leave_confirm) { ImGui::OpenPopup("Quitter la partie ?"); open_leave_confirm = false; }
+            if (ImGui::BeginPopupModal("Quitter la partie ?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+                ImGui::TextUnformatted("Vous revenez à l'accueil. Votre place reste à vous :\n« Reprendre ma place » vous y ramène.");
+                if (ImGui::Button("Quitter", {120.f, 0.f})) { ImGui::CloseCurrentPopup(); leave_game(); }
+                ImGui::SameLine();
+                if (ImGui::Button("Rester", {120.f, 0.f})) ImGui::CloseCurrentPopup();
+                ImGui::EndPopup();
+            }
+            ImGui::End();
+        }
+        // Réglages (Affichage, Son), depuis l'accueil ou le menu Échap.
+        if (settings_open) {
+            ImGui::SetNextWindowPos(screen_mid, ImGuiCond_Appearing, {0.5f, 0.5f});
+            ImGui::SetNextWindowSize({560.f, 600.f}, ImGuiCond_Appearing);
+            ImGui::SetNextWindowBgAlpha(0.97f);
+            ImGui::Begin("Réglages", &settings_open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings);
+            if (ImGui::BeginTabBar("##reglages")) {
+                if (ImGui::BeginTabItem("Affichage")) { draw_display_settings(); ImGui::EndTabItem(); }
+                if (ImGui::BeginTabItem("Son")) { draw_sound_settings(); ImGui::EndTabItem(); }
+                ImGui::EndTabBar();
+            }
+            ImGui::End();
+        }
+
         // --- Fenêtre « Combat » : détail des assauts et choix de retraite -----------------------------
         if (view && !view->battle && combat.result.empty()) combat.show = false;
         if (view && view->battle && !combat.show) {  // reconnexion en plein combat : on reconstruit l'essentiel
@@ -3632,6 +3733,8 @@ int main(int argc, char** argv) {
 
         // --- Toasts : glissent depuis la droite, s'empilent, s'effacent (survol : en pause ; clic : fermer) ---
         static bool toast_demo_done = false;
+        if (ui_shot_arg && view && ui_shot_phase == "menu") pause_open = true;          // capture : menu Échap
+        if (ui_shot_arg && view && ui_shot_phase == "reglages") settings_open = true;   // capture : réglages
         if (ui_shot_arg && (ui_shot_phase == "card" || ui_shot_phase == "chimera") && view && !toast_demo_done) {  // capture : carte appelée
             toast_demo_done = true;
             card_shows.push_back(ui_shot_phase == "card" ? CardShow{"harpy", "", anim_now} : CardShow{"chimera", "pegasus", anim_now});
@@ -4101,7 +4204,7 @@ int main(int argc, char** argv) {
                               ui_shot_phase == "offline" ? in_room && connection_lost :
                               ui_shot_phase == "badges" ? in_room && !connection_lost && std::ranges::any_of(online, [](bool o) { return !o; }) :
                               ui_shot_phase == "dim" ? turn_dim.active && turn_dim.clock.getElapsedTime().asSeconds() > 0.2f :
-                              ui_shot_phase == "toasts" ? toasts.items().size() >= 4 : ui_shot_phase == "quotes" ? toasts.items().size() >= 2 && toasts.items().back().age > 1.f : (ui_shot_phase == "card" || ui_shot_phase == "chimera") ? !card_shows.empty() && !turn_dim.active : ui_shot_phase == "history" ? show_history && toasts.history().size() >= 4 : ui_shot_phase == "victory" ? victory_open : (ui_shot_phase == "sphinx" || ui_shot_phase == "sylph") ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
+                              ui_shot_phase == "toasts" ? toasts.items().size() >= 4 : ui_shot_phase == "quotes" ? toasts.items().size() >= 2 && toasts.items().back().age > 1.f : (ui_shot_phase == "menu" || ui_shot_phase == "reglages") ? !turn_dim.active : (ui_shot_phase == "card" || ui_shot_phase == "chimera") ? !card_shows.empty() && !turn_dim.active : ui_shot_phase == "history" ? show_history && toasts.history().size() >= 4 : ui_shot_phase == "victory" ? victory_open : (ui_shot_phase == "sphinx" || ui_shot_phase == "sylph") ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
                               ((view->phase == "offerings" && view->bidder() == seat) ||
                                (view->phase == "actions" && view->actor() == seat));
             frames_since_my_turn = mine ? frames_since_my_turn + 1 : 0;

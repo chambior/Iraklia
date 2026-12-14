@@ -36,6 +36,12 @@ void Net::connect(const std::string& url) {
     ws_.start();
 }
 
+void Net::disconnect() {
+    ws_.stop();
+    connected_ = false;
+    url_.clear();
+}
+
 void Net::send(const protocol::Message& msg) {
     const auto bytes = protocol::encode(msg);
     ws_.sendBinary(std::string(bytes.begin(), bytes.end()));
