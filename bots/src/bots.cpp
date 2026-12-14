@@ -52,6 +52,21 @@ private:
     std::vector<const Action*> busy_;
 };
 
+/// Début d'un tour simulé (veto, offrandes simulées) : comme le moteur au début du tour de `player`, ses
+/// figurines d'île quittent le plateau, cartes défaussées. Sans cela, la liste (4 places) déborde à 4 ou 5
+/// joueurs quand chacun a une figurine.
+void release_own_figurines(State& state, PlayerId player) {
+    decltype(state.figurines) kept;
+    for (const Figurine& figurine : state.figurines) {
+        if (figurine.player == player) {
+            state.creature_discard.push_back(figurine.creature);
+        } else {
+            kept.push_back(figurine);
+        }
+    }
+    state.figurines = kept;
+}
+
 /// Joue le coup qui améliore le plus l'évaluation de la position (un coup d'avance, dés tirés au
 /// hasard). Termine son tour quand plus aucun coup n'améliore la position.
 class HeuristicBot : public Bot {
@@ -140,7 +155,7 @@ protected:
     }
     static constexpr std::array<IslandId, 15> kIslands{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 
-    Action choose_bid(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
+    virtual Action choose_bid(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
         if (weights_.veto > 0.5) {
             if (const auto bid = veto_bid(board, state, me, rng)) return Action::make(*bid);
         }
@@ -210,6 +225,7 @@ protected:
         base.displaced = {};
         PlayerState& them = base.player(holder);
         them.gold = static_cast<std::uint16_t>(them.gold - std::min<unsigned>(them.gold, offering_cost(them, amount)));
+        release_own_figurines(base, holder);
 
         // Bloqué : nous avons tout dépensé, et il joue le dieu qui nous fait le plus mal parmi les autres
         // (sans payer : on le suppose au mieux pour lui), ou Apollon (pas d'action).
@@ -352,7 +368,7 @@ public:
             std::shared_ptr<const ValueNet> net, unsigned reply_width = 0, unsigned reply_depth = 0, unsigned samples = 1)
         : HeuristicBot(weights, net), width_(width), depth_(depth), finalists_(finalists), reply_width_(reply_width),
           reply_depth_(reply_depth), samples_(samples), opponents_(weights) {}
-    std::string_view name() const noexcept override { return finalists_ > 0 ? "look" : "beam"; }
+    std::string_view name() const noexcept override { return plan_ != 0 ? "plan" : finalists_ > 0 ? "look" : "beam"; }
 
 protected:
     Action choose_move(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) override {
@@ -362,7 +378,9 @@ protected:
         const bool rotation = weights_.rotation > 0.5 &&
                               std::ranges::any_of(*list_, [](const Action& a) { return a.kind() == ActionKind::replace_creature; });
         std::vector<Finalist> finals;  // les fins de séquence, pour la simulation des tours adverses
-        const Plan plan = search(board, state, me, seed, width_, depth_, !rotation, finalists_ > 0 ? &finals : nullptr);
+        ops_ = 0;
+        Plan plan = search(board, state, me, seed, width_, depth_, !rotation, finalists_ > 0 ? &finals : nullptr);
+        if ((plan_ & kPlanDeepen) != 0 && budget_ > 0) plan = deepen(board, state, me, seed, !rotation, finals, plan);
         // On ne se demande s'il faut tourner qu'au moment d'acheter une créature ou de finir le tour ; avant,
         // les autres coups (recruter, bâtir) se jouent sans engager la piste (deux fois plus rapide).
         const bool decide = plan.first.kind() == ActionKind::buy_creature || plan.first.kind() == ActionKind::end_turn;
@@ -373,6 +391,172 @@ protected:
         }
         if (finalists_ == 0 || finals.empty()) return plan.first;
         return best_after_replies(board, me, seed, finals, rng);
+    }
+
+    /// Offrandes du bot « plan » : chaque dieu vaut la position après le tour qu'on jouerait avec lui (même
+    /// recherche, jugée par le réseau), mise payée. Le tour est simulé une fois par dieu, à la plus petite mise
+    /// possible ; une mise plus forte retire l'or en plus avant de juger. Une mise non-Apollon peut être
+    /// délogée : probabilité de la garder `hold` (poids), sinon on se rabat sur Apollon.
+    Action choose_bid(const Board& board, const State& real, PlayerId me, Pcg32Rng& rng) override {
+        if ((plan_ & kPlanBids) == 0) return HeuristicBot::choose_bid(board, real, me, rng);
+        if (weights_.veto > 0.5) {
+            if (const auto bid = veto_bid(board, real, me, rng)) return Action::make(*bid);
+        }
+        State state = real;  // l'ordre de la pioche et des dieux cachés est inconnu
+        shuffle(rng, state.creature_draw.span());
+        shuffle(rng, state.gods_hidden.span());
+        const std::uint64_t seed = rng.next();
+        // Ce que vaut 1 PO pour le jugement : le gain d'un tour s'exprime en PO, unité de `bid_score`.
+        State poorer = state;
+        poorer.player(me).gold = static_cast<std::uint16_t>(poorer.player(me).gold > 0 ? poorer.player(me).gold - 1U : 0U);
+        const double gold_worth = std::max(0.05, judge(board, state, me) - judge(board, poorer, me));
+        // Un tour simulé par (dieu, prix payé) : le tour dépense l'or qui reste, une mise plus forte change le tour.
+        std::vector<std::tuple<God, std::uint16_t, double>> played;
+        const auto value_of = [&](God god, std::uint16_t paid) {
+            for (const auto& [g, p, v] : played)
+                if (g == god && p == paid) return v;
+            State after = state;
+            after.phase = Phase::actions;
+            after.action_order.clear();
+            after.action_order.push_back({me, god});
+            after.action_cursor = 0;
+            after.turn = {};
+            after.displaced = {};
+            release_own_figurines(after, me);
+            PlayerState& self = after.player(me);
+            self.gold = static_cast<std::uint16_t>(self.gold - std::min<unsigned>(self.gold, paid));
+            const double idle = judge(board, after, me);  // même position, aucun coup joué
+            play_turn(board, after, me, seed);
+            const double v = (judge(board, after, me) - idle) / gold_worth;  // gain du tour, en PO
+            played.emplace_back(god, paid, v);
+            return v;
+        };
+        // Seules la plus petite mise de chaque dieu et les deux suivantes sont jugées (le blocage cher est
+        // l'affaire du veto).
+        std::array<unsigned, 8> lowest;
+        lowest.fill(std::numeric_limits<unsigned>::max());
+        for (const Action& action : *list_) {
+            const PlaceBid bid = action.get<PlaceBid>();
+            lowest[static_cast<std::size_t>(bid.god)] = std::min<unsigned>(lowest[static_cast<std::size_t>(bid.god)], bid.amount);
+        }
+        // Les mises du plus petit montant d'abord : la première simulation d'un dieu se fait au moins cher.
+        std::vector<const Action*> order;
+        for (const Action& action : *list_) order.push_back(&action);
+        std::stable_sort(order.begin(), order.end(), [](const Action* a, const Action* b) {
+            return a->get<PlaceBid>().amount < b->get<PlaceBid>().amount;
+        });
+        // Apollon n'a pas d'action à simuler : sa valeur est celle de `bid_score` (revenu, pénalité de tempo).
+        double fallback = -std::numeric_limits<double>::infinity();
+        for (const Action* action : order) {
+            const PlaceBid bid = action->get<PlaceBid>();
+            if (bid.god == God::apollo) fallback = std::max(fallback, bid_score(board, state, bid, weights_));
+        }
+        double best = -std::numeric_limits<double>::infinity();
+        std::vector<const Action*> ties;
+        for (const Action* action : order) {
+            const PlaceBid bid = action->get<PlaceBid>();
+            if (bid.amount > lowest[static_cast<std::size_t>(bid.god)] + 2U) continue;
+            // Se surenchérir avec un pion libre ne sert à rien (voir bid_score).
+            if (bid.god != God::apollo && state.bids[static_cast<std::size_t>(bid.god)].player == me &&
+                state.displaced.player != me) {
+                continue;
+            }
+            double value = 0.0;
+            if (bid.god == God::apollo) {
+                value = bid_score(board, state, bid, weights_) - apollo_gift(state, me);
+            } else {
+                // Comme `bid_score`, la valeur propre du dieu remplacée par le gain du tour simulé (en PO).
+                const auto paid = static_cast<std::uint16_t>(offering_cost(state.player(me), bid.amount));
+                const double hold = hold_chance(board, state, me, bid);
+                // Priver les adversaires (part `denial` de `god_value`) : la simulation ne voit que notre tour.
+                Weights no_denial = weights_;
+                no_denial.denial = 0.0;
+                const double denial = iraklia::bots::god_value(board, state, me, bid.god, weights_) -
+                                      iraklia::bots::god_value(board, state, me, bid.god, no_denial);
+                const double kept = weights_.gold * value_of(bid.god, paid) + denial;
+                value = hold * kept + (1.0 - hold) * (std::isfinite(fallback) ? fallback : 0.0) -
+                        weights_.bid_cost * weights_.gold * paid;
+            }
+            if (value > best + 1e-9) {
+                best = value;
+                ties.clear();
+            }
+            if (value >= best - 1e-9) ties.push_back(action);
+        }
+        if (ties.empty()) return HeuristicBot::choose_bid(board, real, me, rng);
+        return *ties[rng.below(static_cast<std::uint32_t>(ties.size()))];
+    }
+
+    /// Apollon tôt dans les offrandes, à 4 et 5 joueurs : chaque adversaire qui mise encore après nous a un dieu
+    /// de moins à disputer, donc moins cher (remarque d'un joueur humain : « ça donne les dieux super pas chers
+    /// aux autres »). 2 PO par adversaire au-delà du premier. Les bots exploitent mal un dieu bon marché :
+    /// l'arène ne mesure pas ce coût, d'où un réglage à la main.
+    double apollo_gift(const State& state, PlayerId me) const {
+        if (state.player_count < 4) return 0.0;
+        unsigned waiting = 0;
+        for (PlayerId other = 1; other <= state.player_count; ++other) {
+            if (other == me) continue;
+            bool placed = std::ranges::find(state.apollo_order, other) != state.apollo_order.end();
+            for (const Bid& b : state.bids) placed = placed || b.player == other;
+            waiting += placed ? 0U : 1U;
+        }
+        return waiting > 1 ? 2.0 * weights_.gold * (waiting - 1U) : 0.0;
+    }
+
+    /// Probabilité de garder la mise : chaque adversaire qui a encore un pion à poser et l'or pour surenchérir
+    /// le fait si, à ses propres yeux (`bid_score`, évaluation à la main), surenchérir vaut mieux que sa
+    /// meilleure autre mise ; une comparaison adoucie (écart en points d'évaluation).
+    double hold_chance(const Board& board, const State& state, PlayerId me, const PlaceBid& bid) const {
+        State placed = state;
+        placed.bids[static_cast<std::size_t>(bid.god)] = Bid{me, bid.amount};
+        const unsigned discs = state.player_count == 2 ? 2U : 1U;
+        double hold = 1.0;
+        for (PlayerId other = 1; other <= state.player_count; ++other) {
+            if (other == me) continue;
+            unsigned used = 0;
+            for (const Bid& b : state.bids) used += b.player == other ? 1U : 0U;
+            for (const PlayerId p : state.apollo_order) used += p == other ? 1U : 0U;
+            if (used >= discs) continue;
+            const auto over = static_cast<std::uint8_t>(bid.amount + 1U);
+            if (state.player(other).gold < offering_cost(state.player(other), over)) continue;
+            const double outbid = bid_score(board, placed, PlaceBid{.player = other, .god = bid.god, .amount = over}, weights_);
+            double alternative = bid_score(board, placed, PlaceBid{.player = other, .god = God::apollo, .amount = 0}, weights_);
+            for (const God god : state.gods_visible) {
+                if (god == bid.god || god == God::apollo) continue;
+                const Bid& held = placed.bids[static_cast<std::size_t>(god)];
+                const auto amount = static_cast<std::uint8_t>(held.player == 0 ? 1U : held.amount + 1U);
+                if (state.player(other).gold < offering_cost(state.player(other), amount)) continue;
+                alternative = std::max(alternative, bid_score(board, placed, PlaceBid{.player = other, .god = god, .amount = amount}, weights_));
+            }
+            hold *= 1.0 / (1.0 + std::exp(outbid - alternative));
+        }
+        return hold;
+    }
+
+    /// Recherche élargie (bot « plan ») : tant que la suivante, estimée d'après le coût de la précédente,
+    /// tient dans le budget d'opérations. Indépendant de la machine : même budget, même coup.
+    template <typename Finalists, typename P>
+    P deepen(const Board& board, const State& state, PlayerId me, std::uint64_t seed, bool replaces, Finalists& finals,
+             P plan) {
+        static constexpr std::array<std::pair<unsigned, unsigned>, 6> kSteps{
+            {{8, 8}, {12, 10}, {16, 12}, {24, 14}, {32, 16}, {48, 18}}};
+        unsigned width = width_;
+        unsigned depth = depth_;
+        std::uint64_t last = std::max<std::uint64_t>(ops_, 1);
+        for (const auto& [next_width, next_depth] : kSteps) {
+            if (next_width <= width) continue;
+            const double predicted =
+                static_cast<double>(last) * (next_width * next_depth) / static_cast<double>(width * depth);
+            if (static_cast<double>(ops_) + predicted > static_cast<double>(budget_)) break;
+            Finalists more;
+            const std::uint64_t before = ops_;
+            plan = search(board, state, me, seed, next_width, next_depth, replaces, finalists_ > 0 ? &more : nullptr);
+            finals.swap(more);
+            last = std::max<std::uint64_t>(ops_ - before, 1);
+            width = next_width;
+            depth = next_depth;
+        }
+        return plan;
     }
 
     /// Le tour adverse du veto, joué par la même recherche en faisceau (de son point de vue) : elle voit les
@@ -394,6 +578,7 @@ protected:
             }
             Pcg32Rng dice(seed + step);
             NullSink sink;
+            ++ops_;
             if (apply(board, state, move, dice, sink) != ErrorCode::ok) break;
         }
     }
@@ -449,6 +634,7 @@ private:
                     State next = node.state;
                     Pcg32Rng dice(seed);
                     NullSink sink;
+                    ++ops_;
                     if (apply(board, next, action, dice, sink) != ErrorCode::ok) continue;
                     // Après un remplacement, la carte tirée n'est qu'une supposition : on ne prolonge pas la
                     // séquence (on rechoisira une fois la vraie carte connue).
@@ -482,6 +668,7 @@ private:
                 if (beam[candidate.parent].has_first) node.first = beam[candidate.parent].first;
                 Pcg32Rng dice(seed);
                 NullSink sink;
+                ++ops_;
                 (void)apply(board, node.state, candidate.action, dice, sink);
                 next_beam.push_back(node);
             }
@@ -589,6 +776,22 @@ private:
     unsigned reply_width_;  // tours adverses de la simulation : recherche reply_width_ × reply_depth_ (0 : heuristique)
     unsigned reply_depth_;
     unsigned samples_;  // simulations des tours adverses par fin de tour (on fait la moyenne)
+
+public:
+    static constexpr unsigned kPlanDeepen = 1;   // recherche élargie jusqu'au budget d'opérations
+    static constexpr unsigned kPlanBids = 2;     // offrandes jugées en jouant le tour de chaque dieu
+    static constexpr unsigned kPlanHorizon = 4;  // fins de tour jugées après notre tour suivant
+    /// Bot « plan » : `budget` opérations (coups appliqués dans les recherches) par décision, sans dépendre de
+    /// la machine ; `flags` : combinaison de kPlan*.
+    void set_plan(unsigned budget, unsigned flags) {
+        budget_ = budget;
+        plan_ = flags;
+    }
+
+private:
+    unsigned budget_ = 0;
+    unsigned plan_ = 0;
+    std::uint64_t ops_ = 0;  // coups appliqués par les recherches (compteur du budget)
     HeuristicBot opponents_;  // joue les tours des autres (et nos offrandes) dans la simulation, sans réseau (vitesse)
     ActionList scratch_;
 
@@ -648,7 +851,13 @@ private:
                                   state.battle.kind == BattleKind::none && state.pending_metropolis == 0;
             const Action action = searched ? search(board, state, current, thinking.next(), reply_width_, reply_depth_, true, nullptr).first
                                            : opponents_.choose(board, state, thinking);
+            ++ops_;
             if (apply(board, state, action, dice, sink) != ErrorCode::ok) break;
+        }
+        // Horizon de deux tours : notre tour suivant, joué par la recherche, avant de juger (un pont de flottes
+        // pour Arès, une garnison avant le retour de Pégase deviennent visibles).
+        if ((plan_ & kPlanHorizon) != 0 && state.phase == Phase::actions && current_player(state) == me) {
+            play_turn(board, state, me, thinking.next());
         }
         return judge(board, state, me);
     }
@@ -659,7 +868,7 @@ private:
     }
 };
 
-constexpr std::array<std::string_view, 4> kNames{"random", "heuristic", "beam", "look"};
+constexpr std::array<std::string_view, 4> kNames{"random", "heuristic", "beam", "look"};  // `plan` : trop lent pour les tests de toutes les parties
 
 }  // namespace
 
@@ -672,6 +881,28 @@ std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights
                                    unsigned samples) {
     return std::make_unique<BeamBot>(width, depth, finalists, weights, std::move(net), reply_width, reply_depth,
                                      std::max(1U, samples));
+}
+
+/// `plan:BUDGET` ou `plan:BUDGET:DRAPEAUX` : `look` qui pense plus, avec un budget d'opérations par décision
+/// (indépendant de la machine). Drapeaux (défaut 3, le meilleur mesuré) : 1 recherche élargie, 2 offrandes
+/// simulées, 4 horizon de deux tours. `plan` seul : `plan:100000:3`.
+std::unique_ptr<Bot> parse_plan(std::string_view text, const Weights& weights, const std::shared_ptr<const ValueNet>& net) {
+    std::array<unsigned, 2> numbers{0, 3};
+    std::size_t count = 0;
+    while (true) {
+        if (count == numbers.size()) return nullptr;
+        const std::size_t colon = text.find(':');
+        const std::string_view part = text.substr(0, colon);
+        const auto [end, error] = std::from_chars(part.data(), part.data() + part.size(), numbers[count]);
+        if (error != std::errc{} || end != part.data() + part.size()) return nullptr;
+        ++count;
+        if (colon == std::string_view::npos) break;
+        text.remove_prefix(colon + 1);
+    }
+    if (numbers[1] == 0 || numbers[1] > 7) return nullptr;
+    auto bot = std::make_unique<BeamBot>(6, 6, 6, weights, net);
+    bot->set_plan(numbers[0], numbers[1]);
+    return bot;
 }
 
 /// `LARGEUR:PROFONDEUR` ou `LARGEUR:PROFONDEUR:FINALISTES` (les trois, des entiers > 0 ; le dernier peut valoir 0).
@@ -717,6 +948,8 @@ std::unique_ptr<Bot> make_bot(std::string_view full_name) {
     if (name == "beam") return make_beam_bot(6, 6, weights, 0, net);
     if (name == "look") return make_beam_bot(6, 6, weights, 6, net);
     if (name.starts_with("beam:")) return parse_beam(name.substr(5), weights, net);
+    if (name == "plan") return parse_plan("100000", weights, net);
+    if (name.starts_with("plan:")) return parse_plan(name.substr(5), weights, net);
     return nullptr;
 }
 

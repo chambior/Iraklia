@@ -668,6 +668,40 @@ v3 reste meilleur, surtout à 5 joueurs (écart de 2 écarts types). v3 avait vu
 par jeu de données, nous en avons ~6 000 à 5 joueurs : il faudrait de l'ordre de dix séances comme
 celle-ci pour l'égaler sur ce point.
 
+## Bot « plan » : penser plus, sans réentraîner (14/12)
+
+Contre des humains, un bot peut prendre 2 à 4 s par coup ; un coup de `look` coûte environ 0,03 s. Le bot
+`plan:BUDGET[:DRAPEAUX]` (`plan` seul : `plan:100000:3`) part de `look` et dépense un budget compté en
+**opérations** (coups appliqués dans les recherches), pas en temps : même budget, même coup, quelle que
+soit la machine (la difficulté ne dépend pas de l'ordinateur). Drapeaux :
+- 1, **recherche élargie** : 6×6 puis 8×8, 12×10, 16×12, 24×14… tant que la suivante, estimée d'après le
+  coût de la précédente, tient dans le budget ;
+- 2, **offrandes simulées** : la valeur propre d'un dieu (`god_value`) est remplacée par le gain du tour
+  qu'on jouerait avec lui (même recherche, réseau), en PO : (jugement après le tour − jugement sans rien
+  jouer) / valeur d'une PO, un tour simulé par (dieu, prix) pour la plus petite mise et les deux suivantes.
+  On garde la part `denial` de `god_value`, le coût de la mise de `bid_score`, et la probabilité de garder
+  la mise vient des adversaires : chacun qui a encore un pion et l'or surenchérit si, à ses yeux
+  (`bid_score`), c'est mieux que sa meilleure autre mise (comparaison adoucie). Apollon garde `bid_score`,
+  moins un « cadeau » à 4 et 5 joueurs : 2 PO par adversaire au-delà du premier qui mise encore après nous
+  (chacun aura un dieu moins disputé) ; réglé à la main, l'arène ne voit pas ce coût ;
+- 4, **horizon de deux tours** : les fins de tour finalistes sont jugées après les tours adverses *et*
+  notre tour suivant.
+
+Contre `look` (mêmes poids et réseau), budget 100 000 :
+
+| bot | joueurs | parties | victoires | égalité |
+|---|---|---|---|---|
+| `plan:100000:2` (offrandes) | 2 | 200 + 200 | 60,5 %, 62,0 % | 50 % |
+| `plan:100000:2` | 3 | 300 | 34,0 % | 33,3 % |
+| `plan:100000:2` | 4 | 200 | 27,0 % | 25 % |
+| `plan:100000:3` (+ recherche élargie) | 2 | 200 | **65,5 %** | 50 % |
+| `plan:100000:6` (+ horizon de deux tours) | 2 | 200 | 58,0 % | 50 % |
+
+Premières versions écartées : juger la position après le tour simulé directement (17,7 % : position
+artificielle, un seul joueur a joué) ; simuler une fois par dieu puis retirer l'or (le tour dépense déjà
+tout : une grosse mise paraissait gratuite) ; garder `hold_base`/`hold_slope` (0,95 : toujours la mise
+minimale, délogée). L'horizon de deux tours n'aide pas entre bots.
+
 ## Annulation du tour (1.0.5)
 
 Un joueur peut reprendre ses coups réversibles pendant son tour de dieu. Côté bots :

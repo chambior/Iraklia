@@ -55,6 +55,13 @@ TEST_CASE("les bots connus se fabriquent, les autres non", "[bots]") {
     REQUIRE(make_bot("beam:3:2:4:2:2"));
     REQUIRE(make_bot("beam:3:2:4:0:0:3"));
     REQUIRE(make_bot("look"));
+    REQUIRE(make_bot("plan"));
+    REQUIRE(make_bot("plan:5000"));
+    REQUIRE(make_bot("plan:5000:7"));
+    for (const char* bad : {"plan:", "plan:x", "plan:5000:0", "plan:5000:8", "plan:5000:3:1"}) {
+        INFO(bad);
+        REQUIRE(make_bot(bad) == nullptr);
+    }
     for (const char* bad : {"beam:", "beam:3", "beam:0:2", "beam:3:0", "beam:a:b", "beam:3:2x", "beam:3:2:4:1", "beam:3:2:", "beam:3:2:x",
                             "beam:3:2:4:2:0", "beam:3:2:4:0:0:0", "beam:3:2:4:0:0:1:1"}) {
         INFO(bad);
@@ -111,6 +118,19 @@ TEST_CASE("les poids réglés par auto-jeu battent ceux écrits à la main", "[b
         if ((result.winners & (first ? 1U : 2U)) != 0) ++wins;
     }
     REQUIRE(wins * 100 >= kGames * 53);
+}
+
+TEST_CASE("bot plan (petit budget, toutes les options) : parties menées à leur terme", "[bots][plan]") {
+    for (unsigned players = 2; players <= 5; ++players) {
+        const Board board = board_for(players);
+        const auto bots = seats(players, "plan:3000:7", "look");
+        for (std::uint64_t seed = 1; seed <= 2; ++seed) {
+            const GameResult result = play_game(board, bots, seed, 20000);
+            INFO(players << " joueurs, graine " << seed);
+            REQUIRE_FALSE(result.failed);
+            REQUIRE(result.finished);
+        }
+    }
 }
 
 TEST_CASE("chaque bot mène des parties à leur terme à 2, 3, 4 et 5 joueurs", "[bots]") {
