@@ -107,14 +107,19 @@ int main() {
         CHECK(event_sounds({{"_", "TroopsMoved"}}, Context{2, "pegasus", {}}).empty());  // Pégase : son cri suffit
         CHECK(ids(event_sounds({{"_", "FleetsMoved"}}, me)) == std::vector<std::string>{"fleet_sail"});
         CHECK(event_sounds({{"_", "FleetsMoved"}}, Context{2, "sylph", {}}).empty());
-        CHECK(ids(event_sounds({{"_", "BattleStarted"}, {"kind", "sea"}, {"where", json::array({1, 2})}}, me)) == std::vector<std::string>{"fleet_battle"});
-        CHECK(ids(event_sounds({{"_", "BattleStarted"}, {"kind", "land"}, {"where", 4}}, me)) == std::vector<std::string>{"troop_battle"});
+        // Combat : rien au début (sauf le Minotaure) ; à chaque assaut, les dés puis le choc, qui révèle le résultat.
+        CHECK(event_sounds({{"_", "BattleStarted"}, {"kind", "sea"}, {"where", json::array({1, 2})}}, me).empty());
+        CHECK(event_sounds({{"_", "BattleStarted"}, {"kind", "land"}, {"where", 4}}, me).empty());
         const Context mino{2, "", {4}};
-        CHECK(ids(event_sounds({{"_", "BattleStarted"}, {"kind", "land"}, {"where", 4}}, mino)) ==
-              (std::vector<std::string>{"troop_battle", "creature_minotaur"}));
+        CHECK(ids(event_sounds({{"_", "BattleStarted"}, {"kind", "land"}, {"where", 4}}, mino)) == std::vector<std::string>{"creature_minotaur"});
+        const auto sea_assault = event_sounds({{"_", "AssaultResolved"}, {"kind", "sea"}}, me);
+        CHECK(ids(sea_assault) == (std::vector<std::string>{"dice", "fleet_battle"}));
+        CHECK(!sea_assault[0].reveal && sea_assault[1].reveal && sea_assault[1].from == From::prev_end);
+        CHECK(ids(event_sounds({{"_", "AssaultResolved"}, {"kind", "land"}}, me)) == (std::vector<std::string>{"dice", "troop_battle"}));
+        CHECK(event_sounds({{"_", "FleetsMoved"}}, me)[0].reveal);  // le déplacement se montre avec les vagues
+        CHECK(!troops[0].reveal && troops.back().reveal);           // achat : les pièces, puis l'unité qui apparaît
         CHECK(ids(event_sounds({{"_", "BattleEnded"}, {"kind", "land"}, {"where", 4}, {"winner", 1}}, mino)) == std::vector<std::string>{"minotaur_death"});
         CHECK(event_sounds({{"_", "BattleEnded"}, {"kind", "land"}, {"where", 4}, {"winner", nullptr}}, mino).empty());
-        CHECK(ids(event_sounds({{"_", "AssaultResolved"}}, me)) == std::vector<std::string>{"dice"});
         CHECK(ids(event_sounds({{"_", "Retreated"}}, me)) == std::vector<std::string>{"retreat"});
         CHECK(ids(event_sounds({{"_", "MetropolisCreated"}}, me)) == std::vector<std::string>{"metropolis"});
         // Effets de créatures.

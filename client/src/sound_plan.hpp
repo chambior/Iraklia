@@ -106,14 +106,18 @@ inline const SoundDef* find_sound(std::string_view id) {
 
 // Un son à jouer, `at` secondes après un repère : le début de la liste, le début du son précédent (rafales)
 // ou la fin du son précédent (sa durée n'est connue qu'à la lecture : « les pièces, puis la troupe »).
-// `pitch` multiplie la variation aléatoire du son.
+// `pitch` multiplie la variation aléatoire du son. `reveal` : ce son montre le résultat de l'action (l'unité qui
+// apparaît, les coques brisées après les dés) ; le plateau garde l'état d'avant jusqu'à son départ.
 enum class From { list, prev_start, prev_end };
 struct Cue {
     std::string id;
     float at = 0.f;
     From from = From::list;
     float pitch = 1.f;
+    bool reveal = false;
 };
+inline Cue revealing(std::string id, From from = From::list, float at = 0.f) { return {std::move(id), at, from, 1.f, true}; }
+inline From after_any(const std::vector<Cue>& out) { return out.empty() ? From::list : From::prev_end; }
 
 // Instant de départ de chaque son d'une liste, depuis le début de la liste. `duration(i)` : durée du son
 // choisi pour le i-ième (0 s'il n'a pas de fichier). Sert à la lecture et à caler les animations sur les sons.
@@ -195,42 +199,44 @@ inline std::vector<Cue> event_sounds(const nlohmann::json& ev, const Context& ct
         const std::string unit = ev.value("unit", "");
         append_coins(out, cost());
         const char* id = unit == "troop" ? "troop_recruit" : unit == "fleet" ? "fleet_recruit" : unit == "priest" ? "priest" : "philosopher";
-        out.push_back({id, 0.f, out.empty() ? From::list : From::prev_end});
+        out.push_back(revealing(id, after_any(out)));
     } else if (type == "Built") {
         append_coins(out, cost());
-        out.push_back({"build", 0.f, out.empty() ? From::list : From::prev_end});
-    } else if (type == "MetropolisCreated") out.push_back({"metropolis"});
+        out.push_back(revealing("build", after_any(out)));
+    } else if (type == "MetropolisCreated") out.push_back(revealing("metropolis"));
     else if (type == "FleetsMoved") {
-        if (ctx.creature != "sylph") out.push_back({"fleet_sail"});  // le Zéphyr : un seul souffle, son cri
+        if (ctx.creature != "sylph") out.push_back(revealing("fleet_sail"));  // le Zéphyr : un seul souffle, son cri
     } else if (type == "TroopsMoved") {
-        if (ctx.creature != "pegasus") out.push_back({"troop_march"});  // Pégase : son cri couvre le vol
+        if (ctx.creature != "pegasus") out.push_back(revealing("troop_march"));  // Pégase : son cri couvre le vol
     } else if (type == "BattleStarted") {
-        const bool sea = ev.value("kind", "") == "sea";
-        out.push_back({sea ? "fleet_battle" : "troop_battle"});
-        if (!sea && ev.contains("where") && ev["where"].is_number() &&
+        // Pas de choc ici : il suit les dés de chaque assaut. Seul le Minotaure beugle au début du combat.
+        if (ev.value("kind", "") != "sea" && ev.contains("where") && ev["where"].is_number() &&
             std::ranges::find(ctx.minotaur_islands, ev["where"].get<int>()) != ctx.minotaur_islands.end())
-            out.push_back({"creature_minotaur", 0.15f, From::prev_start});
-    } else if (type == "AssaultResolved") out.push_back({"dice"});
-    else if (type == "Retreated") out.push_back({"retreat"});
+            out.push_back({"creature_minotaur"});
+    } else if (type == "AssaultResolved") {
+        // Les dés, puis le choc (coques brisées, boucliers) : le résultat de l'assaut se montre avec lui.
+        out.push_back({"dice"});
+        out.push_back(revealing(ev.value("kind", "") == "sea" ? "fleet_battle" : "troop_battle", From::prev_end));
+    } else if (type == "Retreated") out.push_back(revealing("retreat"));
     else if (type == "BattleEnded") {
         const bool land = ev.value("kind", "") != "sea";
         const bool attacker_won = ev.contains("winner") && ev["winner"].is_number();
         if (land && attacker_won && ev.contains("where") && ev["where"].is_number() &&
             std::ranges::find(ctx.minotaur_islands, ev["where"].get<int>()) != ctx.minotaur_islands.end())
-            out.push_back({"minotaur_death"});
+            out.push_back(revealing("minotaur_death"));
     } else if (type == "CreatureBought") {
         append_coins(out, cost());
-        out.push_back({"creature_" + ev.value("creature", std::string()), 0.f, out.empty() ? From::list : From::prev_end});
+        out.push_back(revealing("creature_" + ev.value("creature", std::string()), after_any(out)));
     } else if (type == "CreatureEffect") {
         const std::string c = ev.value("creature", ""), detail = ev.value("detail", "");
         if (c == "griffin" || c == "fates" || c == "sphinx") append_coins(out, leading_number(detail));  // PO volés, revenus, pions revendus
         else if (c == "kraken") {
             const auto comma = detail.rfind(", ");
             const int eaten = comma == std::string::npos ? 0 : leading_number(detail.substr(comma));
-            out.push_back({eaten > 0 ? "kraken_eat" : "kraken_move"});
-        } else if (c == "polyphemus" && detail.find("repoussées") != std::string::npos) out.push_back({"polyphemus_push"});
-    } else if (type == "TrackReplaced") out.push_back({"card_flip"});
-    else if (type == "FigurinesCancelled") out.push_back({"figurines_cancel"});
+            out.push_back(revealing(eaten > 0 ? "kraken_eat" : "kraken_move"));
+        } else if (c == "polyphemus" && detail.find("repoussées") != std::string::npos) out.push_back(revealing("polyphemus_push"));
+    } else if (type == "TrackReplaced") out.push_back(revealing("card_flip"));
+    else if (type == "FigurinesCancelled") out.push_back(revealing("figurines_cancel"));
     else if (type == "GameWon") out.push_back({"victory"});
     else if (type == "TurnRewound") out.push_back({"undo"});
     return out;

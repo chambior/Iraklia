@@ -24,6 +24,12 @@
 - **Ordre** : les sons d'un lot d'événements s'enchaînent, et un lot ne commence qu'après le départ du dernier
   son du lot précédent (avant, une mise à jour arrivée pendant une rafale jouait ses sons tout de suite,
   avant la fin de la précédente). Les sons des boutons partent tout de suite.
+- **Les sons suivent l'action, l'affichage suit les sons** (demande de l'utilisateur, 14/12/2026) : un combat
+  fait entendre le déplacement, puis à chaque assaut les dés et ensuite le choc (coques brisées, boucliers) ;
+  le jet et le résultat de l'assaut ne s'affichent qu'avec le choc, et la retraite n'est proposée qu'après.
+  Les sons qui montrent un résultat (`Cue::reveal` : unité qui apparaît, bâtiment, choc, cri de créature...)
+  règlent le plateau et la piste : ils gardent l'état d'avant jusqu'au départ du dernier de ces sons (le
+  serveur n'envoie que l'état final ; les commandes, elles, suivent l'état réel).
 - **Catégories et volumes** (menu F1 › Son, gardés dans les préférences) : général, Interface,
   Notifications, Jeu, Toasts (coupés par défaut).
 - **Pièces** : un tintement par pièce (`piece_1`, ±1 demi-ton). **Rafales** (pièces et remélange) : un son

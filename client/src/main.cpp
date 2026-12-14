@@ -481,7 +481,10 @@ int main(int argc, char** argv) {
         std::vector<act::Step> steps;
     } session;
     // Combat : détail des assauts, retraites possibles (alimenté par les événements du serveur).
-    struct CombatLine { int attacker = 0, defender = 0, a_roll = 0, d_roll = 0, bonus = 0, a_before = 0, d_before = 0, a_left = 0, d_left = 0; };
+    struct CombatLine {
+        int attacker = 0, defender = 0, a_roll = 0, d_roll = 0, bonus = 0, a_before = 0, d_before = 0, a_left = 0, d_left = 0;
+        float reveal = 0.f;  // affichée à partir de cet instant (anim_now) : après les dés et le choc
+    };
     struct Combat {
         bool show = false;
         std::string kind;
@@ -491,6 +494,8 @@ int main(int argc, char** argv) {
         int options_player = 0;
         std::vector<json> options;
         std::string result;
+        float result_at = 0.f;  // le résultat s'affiche après les sons de l'assaut
+        bool pending(float now) const { return std::ranges::any_of(lines, [&](const CombatLine& l) { return l.reveal > now; }) || result_at > now; }
     } combat;
     int hover_option = -1;
     // Zone rouge qui apparaît puis s'efface à chaque round de combat (durée en secondes depuis le dernier round).
@@ -557,6 +562,11 @@ int main(int argc, char** argv) {
     // Ordre des dieux du cycle pour les signatures sonores : (joueur, dieu) et le tour en cours.
     std::vector<std::pair<int, std::string>> sound_order;
     int sound_cursor = -1;
+    // Le plateau et la piste suivent les sons : pendant ceux d'une action, ils gardent l'état d'avant, jusqu'au son
+    // qui en montre le résultat (l'unité qui apparaît, les coques brisées après les dés). Le serveur n'envoie que
+    // l'état final.
+    std::optional<iraklia::GameView> held_view;
+    float hold_until = 0.f;
     sf::Clock idle_clock;          // rappel après 20 s sans rien faire pendant son tour
     bool reminded = false;
     ImGuiID last_hovered = 0;      // survol des boutons : un son par nouvel élément survolé
@@ -1395,6 +1405,7 @@ int main(int argc, char** argv) {
                             audio.cancel_pending();
                             lot.clear(); lot_coins.clear(); lot_pawns.clear();
                             flying_coins.clear(); fading_pawns.clear();
+                            held_view.reset(); hold_until = 0.f;
                         }
                         if (type == "BidPlaced") lot_bids[ev.value("god", "")] = {ev.value("player", 0), ev.value("amount", 0)};
                         if (type == "OfferingsPaid" && prev_view) {
@@ -1549,7 +1560,7 @@ int main(int argc, char** argv) {
                             combat.options.clear();
                             combat.lines.push_back({ev.value("attacker", 0), ev.value("defender", 0), ev.value("attacker_roll", 0), ev.value("defender_roll", 0),
                                                     ev.value("defense_bonus", 0), ev.value("attackers_before", 0), ev.value("defenders_before", 0),
-                                                    ev.value("attackers_left", 0), ev.value("defenders_left", 0)});
+                                                    ev.value("attackers_left", 0), ev.value("defenders_left", 0), -1.f});
                         } else if (type == "RetreatOffered") {
                             combat.options_player = ev.value("player", 0);
                             combat.options.clear();
@@ -1557,12 +1568,14 @@ int main(int argc, char** argv) {
                         } else if (type == "Retreated") {
                             combat.options.clear();
                             combat.result = "Le joueur " + std::to_string(ev.value("player", 0)) + " bat en retraite.";
+                            combat.result_at = -1.f;
                         } else if (type == "BattleEnded") {
                             combat.options.clear();
                             const bool annihilated = ev.at("winner").is_null();
                             combat.result = annihilated ? "Les deux camps sont anéantis : la case reste vide."
                                                          : "Victoire du joueur " + std::to_string(ev.at("winner").get<int>()) +
                                                                (ev.value("how", "") == "retreat" ? " (l'adversaire s'est retiré)." : " (adversaire éliminé).");
+                            combat.result_at = -1.f;
                         }
                     }
                     flush_story();
@@ -1622,6 +1635,15 @@ int main(int argc, char** argv) {
                     }
                     if (!lot.empty()) {
                         const auto times = audio.play(lot, true);
+                        float reveal = -1.f;  // départ du dernier son qui montre un résultat (+ 0,2 s : l'impact)
+                        for (std::size_t k = 0; k < lot.size(); ++k) if (lot[k].reveal) reveal = std::max(reveal, times[k] + 0.2f);
+                        if (reveal > 0.05f && prev_view) {
+                            if (!held_view || anim_now >= hold_until) held_view = prev_view;  // déjà retenu : on garde le plus ancien
+                            hold_until = std::max(hold_until, anim_now + reveal);
+                        }
+                        const float at = reveal > 0.f ? anim_now + reveal : 0.f;
+                        for (auto& l : combat.lines) if (l.reveal < 0.f) l.reveal = at;
+                        if (combat.result_at < 0.f) combat.result_at = at;
                         for (const auto& [k, from] : lot_coins) flying_coins.push_back({from, anim_now + times[k]});
                         for (auto [k, pawn] : lot_pawns) { pawn.until = anim_now + times[k] + 0.3f; fading_pawns.push_back(pawn); }
                         if (turn_dim.active && turn_dim.delay < 0.f) {
@@ -2194,6 +2216,7 @@ int main(int argc, char** argv) {
             };
             int k = 0;
             for (const auto& l : combat.lines) {
+                if (l.reveal > anim_now) break;  // pas encore : les dés et le choc d'abord
                 ++k;
                 const int a_total = l.a_roll + l.a_before, d_total = l.d_roll + l.d_before + l.bonus;
                 ImGui::Separator();
@@ -2216,7 +2239,7 @@ int main(int argc, char** argv) {
                 else ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Égalité : chacun perd une unité.");
                 ImGui::TextDisabled("Il reste %d attaquant(s) et %d défenseur(s).", l.a_left, l.d_left);
             }
-            if (view->battle && view->battle->deciding) {
+            if (view->battle && view->battle->deciding && !combat.pending(anim_now)) {
                 ImGui::Separator();
                 const int who = *view->battle->deciding;
                 const char* role = who == view->battle->defender ? "défenseur" : "attaquant";
@@ -2238,7 +2261,7 @@ int main(int argc, char** argv) {
                     ImGui::TextDisabled("En attente du joueur %d (%s) : retraite ou nouvel assaut ?", who, role);
                 }
             }
-            if (!combat.result.empty() && !(view->battle)) {
+            if (!combat.result.empty() && !(view->battle) && combat.result_at <= anim_now) {
                 ImGui::Separator();
                 ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "%s", combat.result.c_str());
             }
@@ -2774,6 +2797,10 @@ int main(int argc, char** argv) {
             ImGui::EndTooltip();
         }
 
+        // Plateau et piste : l'état d'avant tant que le son du résultat n'est pas parti (voir held_view).
+        const bool holding = held_view && view && anim_now < hold_until;
+        if (!holding) held_view.reset();
+        if (holding) std::swap(view, held_view);
         window.clear(sf::Color(18, 52, 86));  // mer
         iraklia::hover_spots().clear();
         if (board) {
@@ -2961,7 +2988,9 @@ int main(int argc, char** argv) {
                     c /= static_cast<float>(it->second.tiles.size());
                     if (const auto tr = view->troops.find(b.island); tr != view->troops.end()) defenders = tr->second.second;
                 }
-                const bool have_die = !combat.lines.empty();
+                const CombatLine* shown = nullptr;  // dernier assaut déjà montré
+                for (const auto& l : combat.lines) if (l.reveal <= anim_now) shown = &l;
+                const bool have_die = shown != nullptr;
                 const float rad = std::max(16.f, layout.size * 0.6f);
                 const auto badge = [&](sf::Vector2f at, int player, int count, int die) {
                     sf::CircleShape disc(rad);
@@ -2994,8 +3023,8 @@ int main(int argc, char** argv) {
                     }
                 };
                 const sf::Vector2f top{c.x, c.y - layout.size * 1.5f - rad};
-                badge({top.x - rad * 1.7f, top.y}, b.attacker, b.attackers, have_die ? combat.lines.back().a_roll : 0);
-                badge({top.x + rad * 1.7f, top.y}, b.defender, defenders, have_die ? combat.lines.back().d_roll : 0);
+                badge({top.x - rad * 1.7f, top.y}, b.attacker, b.attackers, have_die ? shown->a_roll : 0);
+                badge({top.x + rad * 1.7f, top.y}, b.defender, defenders, have_die ? shown->d_roll : 0);
                 sf::Text vs(font, "VS", static_cast<unsigned>(rad * 0.6f));
                 vs.setFillColor(sf::Color(255, 120, 100));
                 vs.setStyle(sf::Text::Bold);
@@ -3099,6 +3128,7 @@ int main(int argc, char** argv) {
                 window.draw(sprite);
             }
         }
+        if (holding) std::swap(view, held_view);  // le reste (boutons, fenêtres) suit l'état réel
         // --- Bouton « Fin de tour » : bandeau sous le plateau, avec confirmation ------------------------
         const bool can_end_turn = view && view->phase == "actions" && view->actor() == seat && !view->pending_metropolis && !view->pending_clear_track && !(view->battle && view->battle->deciding);
         auto first_apollo = [&] { return view && view->places_cornucopia(seat); };  // sans île : pas de corne à poser
