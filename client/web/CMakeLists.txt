@@ -151,6 +151,8 @@ set(PRELOAD
 if(EXISTS ${IRAKLIA_ART})
     get_filename_component(_art "${IRAKLIA_ART}" REALPATH)
     list(APPEND PRELOAD "SHELL:--preload-file ${_art}@/client/assets/art")
+    # une illustration ajoutée ou retouchée (dépôt des illustrations) refait aussi le paquet .data
+    file(GLOB_RECURSE ART_FILES CONFIGURE_DEPENDS ${_art}/*)
 endif()
 target_link_options(iraklia-client PRIVATE ${PRELOAD}
     "SHELL:--shell-file ${CMAKE_CURRENT_SOURCE_DIR}/shell.html"
@@ -162,5 +164,5 @@ file(GLOB PRELOADED CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../tests/data/
     ${CMAKE_CURRENT_SOURCE_DIR}/../assets/sounds/* ${CMAKE_CURRENT_SOURCE_DIR}/../assets/sounds/gameboy/* ${CMAKE_CURRENT_SOURCE_DIR}/../assets/quotes.json
     ${CMAKE_CURRENT_SOURCE_DIR}/fonts/*.ttf ${CMAKE_CURRENT_SOURCE_DIR}/../../server/src/iraklia/maps/*.json)
 set_property(TARGET iraklia-client APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell.html
-    ${CMAKE_CURRENT_SOURCE_DIR}/persist.pre.js ${PRELOADED})
+    ${CMAKE_CURRENT_SOURCE_DIR}/persist.pre.js ${PRELOADED} ${ART_FILES})
 set_property(TARGET render_probe APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell_probe.html)
