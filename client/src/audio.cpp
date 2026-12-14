@@ -36,7 +36,10 @@ struct Audio::Impl {
 Audio::Audio() : impl_(std::make_unique<Impl>()) {}
 Audio::~Audio() = default;
 
-int Audio::load(const std::string& dir) {
+int Audio::load(const std::vector<std::string>& dirs) {
+    impl_->voices.clear();  // les sons en cours tiennent une référence sur leur tampon
+    impl_->pending.clear();
+    impl_->buffers.clear();
     int loaded = 0;
     const auto load_file = [&](const std::string& id, const std::filesystem::path& path) {
         if (!std::filesystem::exists(path)) return false;
@@ -51,11 +54,14 @@ int Audio::load(const std::string& dir) {
     };
     for (const auto& def : snd::kSounds) {
         const std::string id(def.id);
-        for (const char* ext : kExtensions) {
-            if (load_file(id, std::filesystem::path(dir) / (id + ext))) break;  // un seul fichier, sans variante
-            for (int k = 1; k <= 9; ++k)
-                if (!load_file(id, std::filesystem::path(dir) / (id + "_" + std::to_string(k) + ext))) break;
-            if (impl_->buffers.contains(id)) break;
+        for (const auto& dir : dirs) {
+            for (const char* ext : kExtensions) {
+                if (load_file(id, std::filesystem::path(dir) / (id + ext))) break;  // un seul fichier, sans variante
+                for (int k = 1; k <= 9; ++k)
+                    if (!load_file(id, std::filesystem::path(dir) / (id + "_" + std::to_string(k) + ext))) break;
+                if (impl_->buffers.contains(id)) break;
+            }
+            if (impl_->buffers.contains(id)) break;  // trouvé dans ce dossier : les suivants ne servent pas
         }
     }
     return loaded;

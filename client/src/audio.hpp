@@ -20,8 +20,9 @@ public:
     Audio(const Audio&) = delete;
     Audio& operator=(const Audio&) = delete;
 
-    // Charge tous les sons du catalogue trouvés dans `dir` ; renvoie le nombre de fichiers chargés.
-    int load(const std::string& dir);
+    // Charge les sons du catalogue : pour chacun, le premier dossier de `dirs` qui l'a (les vrais sons, puis les
+    // sons Gameboy en secours). Oublie d'abord les sons chargés et coupe ceux en cours. Renvoie le nombre de fichiers.
+    int load(const std::vector<std::string>& dirs);
     // Programme une liste de sons à partir de maintenant ; renvoie l'instant de départ de chacun (secondes),
     // pour caler une animation dessus.
     std::vector<float> play(const std::vector<snd::Cue>& cues);

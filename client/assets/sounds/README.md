@@ -1,12 +1,13 @@
 # Sons du client
 
-Pour l'instant, **sons factices** générés par `tools/make_placeholder_sounds.py` (synthèse, aucune
-source extérieure) : un fichier par son du catalogue de `client/src/sound_plan.hpp`, liste dans
-`placeholders.txt`.
+- **Vrais sons** : ici, `client/assets/sounds/<id>.wav` (ou `.ogg`, `.flac` ; le client navigateur ne lit que
+  le WAV), et `<id>_1`, `<id>_2`... pour les sons à variantes, tirées au hasard. Identifiants : catalogue de
+  `client/src/sound_plan.hpp`. Licence visée : CC0 (voir `docs/sons.md`).
+- **Sons Gameboy** : `gameboy/`, les premiers sons du jeu, synthétiques (`tools/make_placeholder_sounds.py`,
+  aucune source extérieure). Gardés à long terme comme jeu de sons à part (menu F1 › Son, « Sons
+  Gameboy ») ; sans la case, ils remplacent les vrais sons qui manquent encore.
 
-Un vrai son remplace le factice sous le même nom (`<id>.wav`, ou `<id>.ogg` / `<id>.flac`, et
-`<id>_1`, `<id>_2`... pour les sons à variantes, tirées au hasard). Licence visée : CC0 (voir
-`docs/sons.md`). Noter ici la provenance et la licence de chaque vrai son ajouté.
+Noter ici la provenance et la licence de chaque vrai son ajouté.
 
 | Fichier | Provenance | Licence |
 |---|---|---|

@@ -1,12 +1,14 @@
-"""Sons factices : un WAV court et reconnaissable par son du catalogue, en attendant les vrais (1.0.6).
+"""Sons « Gameboy » : un WAV synthétique court et reconnaissable par son du catalogue (1.0.6).
+
+Ce sont les premiers sons du jeu, gardés à long terme comme jeu de sons à part (menu F1 › Son, case
+« Sons Gameboy »), et la voix de secours de tout son qui n'a pas encore de vrai fichier.
 
 Le catalogue est lu dans `client/src/sound_plan.hpp` (identifiants et nombre de variantes) : un fichier
-`<id>.wav`, ou `<id>_1.wav` ... `<id>_n.wav` pour les sons à variantes, dans `client/assets/sounds/`.
+`<id>.wav`, ou `<id>_1.wav` ... `<id>_n.wav` pour les sons à variantes, dans `client/assets/sounds/gameboy/`.
 Synthèse simple (bibliothèque standard seulement) : des tintements pour les pièces, du bruit pour les
-cartes, des clics pour les dés, des notes ailleurs. Un vrai son remplace son fichier factice sous le même
-nom (wav, ogg ou flac). N'écrase pas un fichier qui n'est pas factice (voir `--force`).
+cartes, des clics pour les dés, des notes ailleurs. Les vrais sons vont dans `client/assets/sounds/`.
 
-    py tools/make_placeholder_sounds.py [--force]
+    py tools/make_placeholder_sounds.py
 """
 from __future__ import annotations
 
@@ -22,8 +24,7 @@ from pathlib import Path
 RATE = 22050
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "client" / "src" / "sound_plan.hpp"
-OUT = ROOT / "client" / "assets" / "sounds"
-MARK = OUT / "placeholders.txt"  # liste des fichiers factices : eux seuls sont régénérés
+OUT = ROOT / "client" / "assets" / "sounds" / "gameboy"
 
 
 def catalog() -> list[tuple[str, int]]:
@@ -117,25 +118,17 @@ def write(path: Path, samples: list[float]) -> None:
         w.writeframes(b"".join(struct.pack("<h", int(max(-1.0, min(1.0, s)) * 32767)) for s in samples))
 
 
-def main(force: bool) -> int:
+def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    known = set(MARK.read_text(encoding="utf-8").split()) if MARK.exists() else set()
-    written, kept, placeholders = 0, 0, []
+    written = 0
     for sid, variants in catalog():
         names = [f"{sid}.wav"] if variants == 1 else [f"{sid}_{k}.wav" for k in range(1, variants + 1)]
         for k, name in enumerate(names, 1):
-            path = OUT / name
-            real = any((OUT / (Path(name).stem + ext)).exists() for ext in (".ogg", ".flac"))
-            if real or (path.exists() and name not in known and not force):
-                kept += 1  # un vrai son est là : on n'y touche pas
-                continue
-            write(path, synth(sid, k))
-            placeholders.append(name)
+            write(OUT / name, synth(sid, k))
             written += 1
-    MARK.write_text("\n".join(sorted(placeholders)) + "\n", encoding="utf-8")
-    print(f"{written} sons factices écrits, {kept} vrais sons gardés -> {OUT}")
+    print(f"{written} sons Gameboy écrits -> {OUT}")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main("--force" in sys.argv[1:]))
+    sys.exit(main())

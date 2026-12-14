@@ -9,9 +9,12 @@
 - **Lecture** : `client/src/audio.cpp` (module audio de SFML). Les sons d'un même lot d'événements
   s'enchaînent : chacun après la fin du précédent (« les pièces, puis la troupe »), les rafales au pas.
 - **Fichiers** : `client/assets/sounds/<id>.wav` (ou `.ogg`, `.flac`), `<id>_1`, `<id>_2`... pour les
-  variantes. Pour l'instant des **sons factices** (`tools/make_placeholder_sounds.py`, qui lit le
-  catalogue) ; un vrai son remplace le factice sous le même nom, provenance notée dans
-  `client/assets/sounds/README.md`.
+  variantes ; provenance notée dans `client/assets/sounds/README.md`.
+- **Sons Gameboy** (décision de l'utilisateur, 14/12/2026) : les premiers sons, synthétiques
+  (`tools/make_placeholder_sounds.py`, qui lit le catalogue), gardés à long terme dans
+  `client/assets/sounds/gameboy/`. Case « Sons Gameboy » du menu F1 › Son pour tout le jeu ; sans elle, ils
+  remplacent les vrais sons qui manquent.
+- **Survol** : le son du survol des boutons se coupe (case du menu F1 › Son).
 - **Catégories et volumes** (menu F1 › Son, gardés dans les préférences) : général, Interface,
   Notifications, Jeu, Toasts (coupés par défaut).
 - **Pièces** : un tintement par pièce, un des 3 échantillons au hasard, hauteur légèrement variée ; la
