@@ -1327,7 +1327,8 @@ int main(int argc, char** argv) {
                 // La session note le serveur qui a vraiment répondu. Une arrivée automatique (lien
                 // d'invitation, test) n'efface pas la place d'une partie sur un autre serveur, et
                 // seul un lien (--remember) l'enregistre : les lancements de test n'y touchent pas.
-                const bool keep_other = auto_join && !saved.token.empty() && saved.url != net.url();
+                // --remember l'emporte : la place de cette partie est notée, même si une autre l'était.
+                const bool keep_other = auto_join && !remember && !saved.token.empty() && saved.url != net.url();
                 if (!keep_other) saved = {net.url(), room, name, j->token};
                 if (!auto_join || (remember && !keep_other)) save(saved);
                 say("place " + std::to_string(seat) + " (" + player_name(seat) + ")");
