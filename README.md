@@ -31,6 +31,11 @@ Client (Windows, VS 2022 / Build Tools, CMake ≥ 3.24) :
     cmake --build build --config Release
     build\bin\Release\iraklia-client.exe
 
+Client natif sous Linux : le module audio de SFML (sons, 1.0.6) y cherche ogg, vorbis et flac sur le
+système (sous Windows, SFML les fournit). Sans eux, la configuration CMake échoue (FindVorbis) :
+
+    sudo apt install libogg-dev libvorbis-dev libflac-dev
+
 Client dans le navigateur (le même code, compilé par Emscripten ; voir `client/web/README.md`) :
 
     emcmake cmake -S client -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release
