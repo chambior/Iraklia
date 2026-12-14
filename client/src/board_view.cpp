@@ -504,6 +504,67 @@ char building_letter(const std::string& b) {
 
 }  // namespace
 
+// Médaillons d'une troupe et d'une flotte (aussi pour les unités en mouvement, main.cpp).
+void draw_army(sf::RenderTarget& target, sf::Vector2f c, float r, int player, int count, const sf::Font* font) {
+    const auto text_size = static_cast<unsigned>(std::max(9.f, r * 0.55f));
+    (void)text_size;
+    if (g_soldier_tex) {  // casque en niveaux de gris incrusté dans un rond de la couleur du joueur, effectif en pastille
+        hexagon_disc(target, c, r * 0.36f, emblem_back(player_color(player)), player_color(player), std::max(2.f, r * 0.07f));  // fond sombre, anneau du joueur
+        sf::RectangleShape icon({r * 0.75f, r * 0.75f});
+        icon.setOrigin({r * 0.375f, r * 0.375f});
+        icon.setPosition(c);
+        icon.setTexture(g_soldier_tex.get());
+        target.draw(icon);
+        if (g_crest_tex) {  // la crête prend la couleur du joueur (multiplication de la texture claire)
+            icon.setTexture(g_crest_tex.get());
+            icon.setFillColor(player_color(player));
+            target.draw(icon);
+        }
+        const sf::Vector2f badge = c + sf::Vector2f{r * 0.3f, r * 0.3f};
+        hexagon_disc(target, badge, r * 0.17f, {20, 16, 14});
+        if (font) label(target, *font, std::to_string(count), badge, static_cast<unsigned>(std::max(8.f, r * 0.25f)), sf::Color::White);
+    } else {
+        sf::RectangleShape sq({r * 0.7f, r * 0.7f});
+        sq.setOrigin({r * 0.35f, r * 0.35f});
+        sq.setPosition(c);
+        sq.setFillColor(player_color(player));
+        sq.setOutlineColor(sf::Color::White);
+        sq.setOutlineThickness(1.5f);
+        target.draw(sq);
+        if (font) label(target, *font, std::to_string(count), c, text_size, sf::Color::White);
+    }
+}
+
+void draw_fleet(sf::RenderTarget& target, sf::Vector2f c, float r, int player, int count, const sf::Font* font) {
+    const auto text_size = static_cast<unsigned>(std::max(9.f, r * 0.55f));
+    (void)text_size;
+    if (g_ship_tex) {  // trirème dans un rond sombre à anneau du joueur, voile à sa couleur, effectif en pastille
+        hexagon_disc(target, c, r * 0.5f, emblem_back(player_color(player)), player_color(player), std::max(2.f, r * 0.08f));
+        sf::RectangleShape icon({r * 0.95f, r * 0.95f});
+        icon.setOrigin({r * 0.475f, r * 0.475f});
+        icon.setPosition(c);
+        icon.setTexture(g_ship_tex.get());
+        target.draw(icon);
+        if (g_sail_tex) {
+            icon.setTexture(g_sail_tex.get());
+            icon.setFillColor(player_color(player));
+            target.draw(icon);
+        }
+        const sf::Vector2f badge = c + sf::Vector2f{r * 0.38f, r * 0.38f};
+        hexagon_disc(target, badge, r * 0.2f, {20, 16, 14});
+        if (font) label(target, *font, std::to_string(count), badge, static_cast<unsigned>(std::max(8.f, r * 0.29f)), sf::Color::White);
+    } else {
+        sf::CircleShape d(r * 0.42f, 48);
+        d.setOrigin({r * 0.42f, r * 0.42f});
+        d.setPosition(c);
+        d.setFillColor(player_color(player));
+        d.setOutlineColor(sf::Color::White);
+        d.setOutlineThickness(2.f);
+        target.draw(d);
+        if (font) label(target, *font, std::to_string(count), c, text_size, sf::Color::White);
+    }
+}
+
 void draw_game(sf::RenderTarget& target, const Board& board, const GameView& view,
                const HexLayout& layout, const sf::Font* font, std::optional<Hex> highlight) {
     draw_board(target, board, layout, std::nullopt, false, false);
@@ -553,61 +614,13 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         if (it == board.islands.end() || it->second.tiles.empty()) continue;
         const auto c = layout.to_screen(it->second.tiles.front()) + sf::Vector2f{-r * 0.2f, -r * 0.25f};  // petit, dans un coin : la place reste pour les bâtiments
         hover_spots().mark(c, r * 0.36f, army.first);  // logo de déconnexion du joueur, s'il le faut (main.cpp)
-        if (g_soldier_tex) {  // casque en niveaux de gris incrusté dans un rond de la couleur du joueur, effectif en pastille
-            hexagon_disc(target, c, r * 0.36f, emblem_back(player_color(army.first)), player_color(army.first), std::max(2.f, r * 0.07f));  // fond sombre, anneau du joueur
-            sf::RectangleShape icon({r * 0.75f, r * 0.75f});
-            icon.setOrigin({r * 0.375f, r * 0.375f});
-            icon.setPosition(c);
-            icon.setTexture(g_soldier_tex.get());
-            target.draw(icon);
-            if (g_crest_tex) {  // la crête prend la couleur du joueur (multiplication de la texture claire)
-                icon.setTexture(g_crest_tex.get());
-                icon.setFillColor(player_color(army.first));
-                target.draw(icon);
-            }
-            const sf::Vector2f badge = c + sf::Vector2f{r * 0.3f, r * 0.3f};
-            hexagon_disc(target, badge, r * 0.17f, {20, 16, 14});
-            if (font) label(target, *font, std::to_string(army.second), badge, static_cast<unsigned>(std::max(8.f, r * 0.25f)), sf::Color::White);
-        } else {
-            sf::RectangleShape sq({r * 0.7f, r * 0.7f});
-            sq.setOrigin({r * 0.35f, r * 0.35f});
-            sq.setPosition(c);
-            sq.setFillColor(player_color(army.first));
-            sq.setOutlineColor(sf::Color::White);
-            sq.setOutlineThickness(1.5f);
-            target.draw(sq);
-            if (font) label(target, *font, std::to_string(army.second), c, text_size, sf::Color::White);
-        }
+        draw_army(target, c, r, army.first, army.second, font);
     }
 
     for (const auto& [pos, fleet] : view.fleets) {
         const auto c = layout.to_screen(pos);
         hover_spots().mark(c, r * 0.5f, fleet.first);
-        if (g_ship_tex) {  // trirème dans un rond sombre à anneau du joueur, voile à sa couleur, effectif en pastille
-            hexagon_disc(target, c, r * 0.5f, emblem_back(player_color(fleet.first)), player_color(fleet.first), std::max(2.f, r * 0.08f));
-            sf::RectangleShape icon({r * 0.95f, r * 0.95f});
-            icon.setOrigin({r * 0.475f, r * 0.475f});
-            icon.setPosition(c);
-            icon.setTexture(g_ship_tex.get());
-            target.draw(icon);
-            if (g_sail_tex) {
-                icon.setTexture(g_sail_tex.get());
-                icon.setFillColor(player_color(fleet.first));
-                target.draw(icon);
-            }
-            const sf::Vector2f badge = c + sf::Vector2f{r * 0.38f, r * 0.38f};
-            hexagon_disc(target, badge, r * 0.2f, {20, 16, 14});
-            if (font) label(target, *font, std::to_string(fleet.second), badge, static_cast<unsigned>(std::max(8.f, r * 0.29f)), sf::Color::White);
-        } else {
-            sf::CircleShape d(r * 0.42f, 48);
-            d.setOrigin({r * 0.42f, r * 0.42f});
-            d.setPosition(c);
-            d.setFillColor(player_color(fleet.first));
-            d.setOutlineColor(sf::Color::White);
-            d.setOutlineThickness(2.f);
-            target.draw(d);
-            if (font) label(target, *font, std::to_string(fleet.second), c, text_size, sf::Color::White);
-        }
+        draw_fleet(target, c, r, fleet.first, fleet.second, font);
     }
 
     if (view.kraken) {  // case interdite : l'illustration du Kraken couvre tout l'hexagone (sinon croix rouge)

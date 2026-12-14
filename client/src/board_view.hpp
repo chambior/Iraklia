@@ -45,6 +45,17 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
                const HexLayout& layout, const sf::Font* font,
                std::optional<Hex> highlight = std::nullopt);
 
+// Médaillon d'une armée ou d'une flotte de `count` unités de `player`, centré en `c` (`r` : taille d'une case).
+void draw_army(sf::RenderTarget& target, sf::Vector2f c, float r, int player, int count, const sf::Font* font);
+void draw_fleet(sf::RenderTarget& target, sf::Vector2f c, float r, int player, int count, const sf::Font* font);
+// Où se dessine l'armée d'une île (coin de sa première case).
+inline sf::Vector2f army_spot(const Board& board, const HexLayout& layout, int island) {
+    const auto it = board.islands.find(island);
+    if (it == board.islands.end() || it->second.tiles.empty()) return {};
+    const float r = layout.size;
+    return layout.to_screen(it->second.tiles.front()) + sf::Vector2f{-r * 0.2f, -r * 0.25f};
+}
+
 sf::Color player_color(int player);
 
 // Fond des médaillons d'armée et de flotte : sombre, ou clair pour une couleur très sombre.

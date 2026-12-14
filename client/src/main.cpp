@@ -568,6 +568,18 @@ int main(int argc, char** argv) {
     // Créature appelée : sa carte au milieu du plateau, pour tous ; la Chimère se déchire sur la créature rejouée.
     struct CardShow { std::string creature, under; float start = 0.f; };
     std::vector<CardShow> card_shows;
+    // Déplacements : flottes et troupes glissent le long de leur chemin (case par case pour une flotte, en arc d'île
+    // en île pour une troupe), puis restent à l'arrivée jusqu'au résultat (combat). Points en cases et en îles,
+    // convertis à l'écran à chaque image (la fenêtre peut changer de taille).
+    struct Mover {
+        bool fleet = true;
+        int player = 0, count = 1;
+        std::vector<iraklia::Hex> path;  // flotte : départ puis chaque case
+        int from_island = 0, to_island = 0;  // troupe
+        float start = 0.f, duration = 0.f, until = 0.f;
+    };
+    std::vector<Mover> movers;
+    constexpr float kFleetStep = 0.3f, kTroopMove = 0.8f;
     std::vector<FadingPawn> fading_pawns;
     constexpr float kCoinFlight = 0.75f;
     // Ordre des dieux du cycle pour les signatures sonores : (joueur, dieu) et le tour en cours.
@@ -1259,6 +1271,7 @@ int main(int argc, char** argv) {
             if (t.id > last_toast_id) { last_toast_id = t.id; audio.play("toast_open"); }
         flying_coins.erase(std::remove_if(flying_coins.begin(), flying_coins.end(), [&](const FlyingCoin& c) { return anim_now > c.start + kCoinFlight; }), flying_coins.end());
         fading_pawns.erase(std::remove_if(fading_pawns.begin(), fading_pawns.end(), [&](const FadingPawn& f) { return anim_now > f.until + 0.3f; }), fading_pawns.end());
+        movers.erase(std::remove_if(movers.begin(), movers.end(), [&](const Mover& m) { return anim_now > m.until; }), movers.end());
         card_shows.erase(std::remove_if(card_shows.begin(), card_shows.end(), [&](const CardShow& c) {
             return anim_now > c.start + (c.creature == "chimera" ? iraklia::snd::kChimeraShow : iraklia::snd::kCardShow);
         }), card_shows.end());
@@ -1351,6 +1364,7 @@ int main(int argc, char** argv) {
                     std::vector<std::pair<std::size_t, CardShow>> lot_cards;      // carte montrée : indice du son où elle apparaît
                     std::optional<std::size_t> chimera_card;                      // la Chimère dont on attend la copie (lot_cards)
                     std::optional<std::size_t> flash_cue;                         // dés du dernier assaut : la zone du combat s'allume avec eux
+                    std::vector<std::pair<std::size_t, Mover>> lot_movers;        // déplacement : indice du son où il part
                     std::uint64_t toast_mark = 0;                                 // les toasts de ce lot ont un identifiant plus grand
                     for (const auto& t : toasts.items()) toast_mark = std::max(toast_mark, t.id);
                     // Carte d'une créature appelée : elle apparaît avec `at` (son cri, ou un repère muet pour la Chimère) ;
@@ -1444,8 +1458,8 @@ int main(int argc, char** argv) {
                         const std::string type = ev.value("_", "");
                         if (type == "TurnRewound") {  // les sons des coups annulés qui n'ont pas encore sonné se taisent
                             audio.cancel_pending();
-                            lot.clear(); lot_coins.clear(); lot_pawns.clear(); lot_cards.clear(); chimera_card.reset();
-                            flying_coins.clear(); fading_pawns.clear(); card_shows.clear();
+                            lot.clear(); lot_coins.clear(); lot_pawns.clear(); lot_cards.clear(); chimera_card.reset(); lot_movers.clear();
+                            flying_coins.clear(); fading_pawns.clear(); card_shows.clear(); movers.clear();
                             held_view.reset(); hold_until = 0.f;
                         }
                         if (type == "BidPlaced") lot_bids[ev.value("god", "")] = {ev.value("player", 0), ev.value("amount", 0)};
@@ -1495,8 +1509,41 @@ int main(int argc, char** argv) {
                                 sound_ctx.creature = copied;  // Pégase, Zéphyr : leur déplacement reste muet
                             }
                         }
+                        const std::size_t before_sounds = lot.size();
                         add_sounds(iraklia::snd::event_sounds(ev, sound_ctx));
                         if (type == "CreatureBought") show_card(ev.value("creature", ""));
+                        if ((type == "FleetsMoved" || type == "TroopsMoved") && board) {
+                            // Le déplacement part avec son son (ou un repère muet : Pégase, Zéphyr) ; la suite attend l'arrivée.
+                            Mover mv;
+                            mv.player = ev.value("player", 0);
+                            if (type == "FleetsMoved") {
+                                const auto hex = [](const json& j) { return iraklia::Hex{j.at(0).get<int>(), j.at(1).get<int>()}; };
+                                if (ev.contains("origin") && ev["origin"].is_array()) mv.path.push_back(hex(ev["origin"]));
+                                for (const auto& c : ev.value("path", json::array())) if (c.is_array() && c.size() == 2) mv.path.push_back(hex(c));
+                                // combien de navires : ce qui manque au départ (le serveur ne le dit pas)
+                                int before = 1, left = 0;
+                                if (!mv.path.empty()) {
+                                    if (prev_view)
+                                        if (const auto w = prev_view->fleets.find(mv.path.front()); w != prev_view->fleets.end() && w->second.first == mv.player)
+                                            before = w->second.second;
+                                    if (const auto n = view->fleets.find(mv.path.front()); n != view->fleets.end() && n->second.first == mv.player)
+                                        left = n->second.second;
+                                }
+                                mv.count = std::max(1, before - left);
+                                mv.duration = kFleetStep * static_cast<float>(std::max<std::size_t>(1, mv.path.size() - 1));
+                            } else {
+                                mv.fleet = false;
+                                mv.from_island = ev.value("origin", 0);
+                                mv.to_island = ev.value("destination", 0);
+                                mv.count = std::max(1, ev.value("count", 1));
+                                mv.duration = kTroopMove;
+                            }
+                            if ((mv.fleet && mv.path.size() >= 2) || (!mv.fleet && mv.from_island && mv.to_island)) {
+                                if (lot.size() == before_sounds) lot.push_back({"", 0.f, lot.empty() ? iraklia::snd::From::list : iraklia::snd::From::prev_end});
+                                lot_movers.push_back({lot.size() - 1, mv});
+                                lot.push_back({"", mv.duration, iraklia::snd::From::prev_start, 1.f, true});  // arrivée : le plateau suit
+                            }
+                        }
                         if (type == "Recruited" && prefs.quotes && ev.value("player", 0) == seat) {  // nos achats seulement
                             const std::string unit = ev.value("unit", "");
                             if (unit == "priest" || unit == "philosopher")
@@ -1715,8 +1762,27 @@ int main(int argc, char** argv) {
                         float reveal = -1.f;  // départ du dernier son qui montre un résultat (+ 0,2 s : l'impact)
                         for (std::size_t k = 0; k < lot.size(); ++k) if (lot[k].reveal) reveal = std::max(reveal, times[k] + 0.2f);
                         if (reveal > 0.05f && prev_view) {
-                            if (!held_view || anim_now >= hold_until) held_view = prev_view;  // déjà retenu : on garde le plus ancien
+                            const bool fresh = !held_view || anim_now >= hold_until;
+                            if (fresh) held_view = prev_view;  // déjà retenu : on garde le plus ancien
                             hold_until = std::max(hold_until, anim_now + reveal);
+                            // les unités qui partent quittent leur case de départ pendant le trajet
+                            if (fresh)
+                                for (const auto& [k, mv] : lot_movers) {
+                                    if (mv.fleet) {
+                                        if (const auto f = held_view->fleets.find(mv.path.front()); f != held_view->fleets.end() && f->second.first == mv.player) {
+                                            f->second.second -= mv.count;
+                                            if (f->second.second <= 0) held_view->fleets.erase(f);
+                                        }
+                                    } else if (const auto a = held_view->troops.find(mv.from_island); a != held_view->troops.end() && a->second.first == mv.player) {
+                                        a->second.second -= mv.count;
+                                        if (a->second.second <= 0) held_view->troops.erase(a);
+                                    }
+                                }
+                        }
+                        for (auto [k, mv] : lot_movers) {
+                            mv.start = anim_now + times[k];
+                            mv.until = std::max(mv.start + mv.duration, hold_until);
+                            movers.push_back(mv);
                         }
                         const float at = reveal > 0.f ? anim_now + reveal : 0.f;
                         for (auto& l : combat.lines) if (l.reveal < 0.f) l.reveal = at;
@@ -3230,6 +3296,28 @@ int main(int argc, char** argv) {
                 window.draw(sprite);
             }
         }
+        // Unités en mouvement, par-dessus le plateau retenu (voir held_view).
+        if (board)
+            for (const auto& mv : movers) {
+                const float u = std::clamp((anim_now - mv.start) / std::max(mv.duration, 0.01f), 0.f, 1.f);
+                if (anim_now < mv.start) continue;
+                sf::Vector2f at;
+                if (mv.fleet) {
+                    const float f = u * static_cast<float>(mv.path.size() - 1);
+                    const std::size_t i = std::min(static_cast<std::size_t>(f), mv.path.size() - 2);
+                    const float k = f - static_cast<float>(i);
+                    const float e = k * k * (3.f - 2.f * k);  // chaque case : départ et arrivée en douceur
+                    const auto a = layout.to_screen(mv.path[i]), b = layout.to_screen(mv.path[i + 1]);
+                    at = a + (b - a) * e;
+                    iraklia::draw_fleet(window, at, layout.size, mv.player, mv.count, digits);
+                } else {
+                    const auto a = iraklia::army_spot(*board, layout, mv.from_island), b = iraklia::army_spot(*board, layout, mv.to_island);
+                    const float e = u * u * (3.f - 2.f * u);
+                    const float lift = std::min(60.f, 0.25f * std::hypot(b.x - a.x, b.y - a.y));
+                    at = a + (b - a) * e + sf::Vector2f{0.f, -lift * 4.f * e * (1.f - e)};  // un arc, d'île en île
+                    iraklia::draw_army(window, at, layout.size, mv.player, mv.count, digits);
+                }
+            }
         // Créature appelée : sa carte en grand au milieu du plateau (pour tous) ; la Chimère se déchire en deux sur
         // la créature qu'elle rejoue. Le plateau, figé en dessous, attend la fin (voir show_card).
         for (const auto& show : card_shows) {
