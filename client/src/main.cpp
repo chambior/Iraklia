@@ -301,7 +301,7 @@ int main(int argc, char** argv) {
     std::optional<std::string> board_arg, shot_arg, state_arg, ui_shot_arg, url_arg;
     float perspective_arg = 0.f;
     unsigned win_w = kWidth, win_h = kHeight;
-    bool hide_panels = false;
+    bool hide_panels = false, show_panels = false;
     std::string ui_shot_phase = "offerings";  // --ui-shot-phase offerings|actions|toasts|…
     // Options de développement : --auto-join <url> <salon> <nom> rejoint tout seul ;
     // --ui-shot <fichier> enregistre la fenêtre quand c'est à nous de jouer, puis quitte.
@@ -313,10 +313,12 @@ int main(int argc, char** argv) {
     bool remember = false;
     for (int i = 1; i < argc; ++i)
         if (!std::strcmp(argv[i], "--remember")) remember = true;
+    for (int i = 1; i < argc; ++i)
+        if (!std::strcmp(argv[i], "--panels")) show_panels = true;  // panneau F1 et journal ouverts (captures)
     for (int i = 1; i + 1 < argc; ++i) {
         if (!std::strcmp(argv[i], "--ui-shot")) ui_shot_arg = argv[i + 1];
         if (!std::strcmp(argv[i], "--url")) url_arg = argv[i + 1];
-        if (!std::strcmp(argv[i], "--hide-panels")) hide_panels = true;  // panneau et journal repliés (tests)
+        if (!std::strcmp(argv[i], "--hide-panels")) hide_panels = true;  // (déjà repliés par défaut)
         if (!std::strcmp(argv[i], "--size")) std::sscanf(argv[i + 1], "%ux%u", &win_w, &win_h);  // taille de fenêtre (tests)
         if (!std::strcmp(argv[i], "--ui-shot-phase")) ui_shot_phase = argv[i + 1];
         if (!std::strcmp(argv[i], "--board")) board_arg = argv[i + 1];
@@ -705,7 +707,8 @@ int main(int argc, char** argv) {
         if (t == "GameWon") return "VICTOIRE !";
         return t;
     };
-    bool panel_open = !hide_panels, log_open = !hide_panels;  // panneau de gauche et journal repliables ensemble (F1)
+    // Panneau de gauche et journal (F1) : fermés au départ (l'accueil, les réglages et le menu Échap les remplacent).
+    bool panel_open = show_panels && !hide_panels, log_open = panel_open;
     // Hors partie (accueil), ni panneau ni journal : l'accueil et le défilé prennent l'écran.
     auto panel_w = [&] { return panel_open && view ? kPanelW : 0.f; };
     auto log_h = [&] { return log_open && view ? kLogH : 0.f; };
