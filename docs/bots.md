@@ -661,6 +661,13 @@ Un adversaire simulé plus fort n'aide pas ; la moyenne sur plusieurs simulation
 point (un écart type et demi), sans effet de 4 à 8. Rien n'est adopté : à 3 joueurs et plus, la limite
 est l'évaluation des positions, pas la recherche.
 
+Séance du 14/12 (2 h, 8 threads) : 1 600 parties de plus à 4 joueurs et 1 000 à 5, réseaux communs
+sur night4 + night3 + night2. Validation à 4 joueurs 0,507 (main : 0,514), à 5 joueurs 0,463 (0,467) :
+inchangée. Contre v3 (400 parties) : 64 → 23,9 % à 4 joueurs, 15,6 % à 5 ; 128 → 23,1 % et 16,1 %.
+v3 reste meilleur, surtout à 5 joueurs (écart de 2 écarts types). v3 avait vu environ 30 000 parties
+par jeu de données, nous en avons ~6 000 à 5 joueurs : il faudrait de l'ordre de dix séances comme
+celle-ci pour l'égaler sur ce point.
+
 ## Annulation du tour (1.0.5)
 
 Un joueur peut reprendre ses coups réversibles pendant son tour de dieu. Côté bots :
