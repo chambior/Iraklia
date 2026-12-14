@@ -517,6 +517,8 @@ int main(int argc, char** argv) {
         std::vector<json> options;
         std::string result;
         float result_at = 0.f;  // le résultat s'affiche après les sons de l'assaut
+        int retreat_player = 0;  // qui a battu en retraite, et vers où (case de mer [x, y] ou île)
+        json retreat_to;
         bool pending(float now) const { return std::ranges::any_of(lines, [&](const CombatLine& l) { return l.reveal > now; }) || result_at > now; }
     } combat;
     int hover_option = -1;
@@ -1744,6 +1746,8 @@ int main(int argc, char** argv) {
                             for (const auto& o : ev.at("options")) combat.options.push_back(o);
                         } else if (type == "Retreated") {
                             combat.options.clear();
+                            combat.retreat_player = ev.value("player", 0);
+                            combat.retreat_to = ev.contains("to") ? ev["to"] : json();
                             combat.result = "Le joueur " + std::to_string(ev.value("player", 0)) + " bat en retraite.";
                             combat.result_at = -1.f;
                         } else if (type == "BattleEnded") {
@@ -1753,6 +1757,48 @@ int main(int argc, char** argv) {
                                                          : "Victoire du joueur " + std::to_string(ev.at("winner").get<int>()) +
                                                                (ev.value("how", "") == "retreat" ? " (l'adversaire s'est retiré)." : " (adversaire éliminé).");
                             combat.result_at = -1.f;
+                            // Résumé du combat dans un toast : où, qui contre qui, le gagnant, les pertes, la retraite ;
+                            // au survol, le lieu et, s'il y a eu retraite, où sont partis les pions.
+                            const bool sea = combat.kind == "sea";
+                            std::string where_txt;
+                            std::vector<int> t_islands;
+                            std::vector<std::array<int, 2>> t_cells;
+                            if (sea && combat.where.is_array() && combat.where.size() == 2) {
+                                t_cells.push_back({combat.where[0].get<int>(), combat.where[1].get<int>()});
+                                where_txt = "Combat naval";
+                            } else if (combat.where.is_number()) {
+                                t_islands.push_back(combat.where.get<int>());
+                                where_txt = "Combat sur l'île " + std::to_string(combat.where.get<int>());
+                            }
+                            std::string text = where_txt + " : " + Pseudo(combat.attacker) + " attaque " + Pseudo(combat.defender) + ".";
+                            if (!combat.lines.empty()) {
+                                const auto& first = combat.lines.front();
+                                const auto& last = combat.lines.back();
+                                const int a_lost = std::max(0, first.a_before - last.a_left), d_lost = std::max(0, first.d_before - last.d_left);
+                                const char* unit = sea ? "flotte" : "troupe";
+                                const auto losses = [&](int n) { return std::to_string(n) + " " + unit + (n > 1 ? "s" : ""); };
+                                text += "\n" + std::to_string(combat.lines.size()) + (combat.lines.size() > 1 ? " assauts" : " assaut") +
+                                        " ; pertes : " + Pseudo(combat.attacker) + " " + losses(a_lost) + ", " + Pseudo(combat.defender) + " " + losses(d_lost) + ".";
+                            }
+                            if (combat.retreat_player) {
+                                text += "\n" + Pseudo(combat.retreat_player) + " bat en retraite";
+                                if (combat.retreat_to.is_array() && combat.retreat_to.size() == 2) {
+                                    t_cells.push_back({combat.retreat_to[0].get<int>(), combat.retreat_to[1].get<int>()});
+                                    text += " vers une case voisine.";
+                                } else if (combat.retreat_to.is_number()) {
+                                    t_islands.push_back(combat.retreat_to.get<int>());
+                                    text += " vers l'île " + std::to_string(combat.retreat_to.get<int>()) + ".";
+                                } else text += ".";
+                            }
+                            text += "\n" + (annihilated ? std::string("Les deux camps sont anéantis.")
+                                                         : "Victoire de " + Pseudo(ev.at("winner").get<int>()) + ".");
+                            const bool concerned = combat.attacker == seat || combat.defender == seat;
+                            auto& t = toasts.push(concerned ? iraklia::Toast::Kind::announce : iraklia::Toast::Kind::info, text, 10.f);
+                            t.islands = t_islands;
+                            t.cells = t_cells;
+                            t.cycle = view->cycle;
+                            combat.retreat_player = 0;
+                            combat.retreat_to = json();
                         }
                     }
                     flush_story();
