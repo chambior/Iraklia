@@ -4166,12 +4166,23 @@ int main(int argc, char** argv) {
             gem.setPosition({mid.x, mid.y - 38.f});
             gem.setFillColor(sf::Color(224, 186, 100));
             window.draw(gem);
+            // Métropoles tenues à la fin de la partie, par joueur : trois ou plus en même temps, c'est écrit.
+            std::map<int, int> metros_at_end;
+            for (const auto& [isl2, slots] : view->buildings)
+                if (const auto o = view->island_owner.find(isl2); o != view->island_owner.end())
+                    for (const auto& b : slots) if (b && *b == "metropolis") ++metros_at_end[o->second];
             float y = -2.f;
             for (const int w : view->winners) {
                 const auto c = iraklia::player_color(w);
                 const std::string who = w == seat ? "Vous avez gagné" : Pseudo(w) + " l'emporte";
                 centered(have_font ? font : tf, who, 30, sf::Color(std::max<int>(c.r, 90), std::max<int>(c.g, 90), std::max<int>(c.b, 90)), y, true);
                 y += 38.f;
+                if (const int n = metros_at_end[w]; n >= 3) {
+                    static constexpr std::array<const char*, 8> kWords = {"", "", "", "trois", "quatre", "cinq", "six", "sept"};
+                    const std::string count = n < static_cast<int>(kWords.size()) ? kWords[static_cast<std::size_t>(n)] : std::to_string(n);
+                    centered(tf, "avec " + count + " Métropoles en même temps !", 22, sf::Color(240, 205, 120), y - 6.f);
+                    y += 30.f;
+                }
             }
             const int need = view->players.size() == 2 ? 3 : 2;
             centered(have_font ? font : tf, std::to_string(need) + " Métropoles à la fin d'un cycle  ·  à égalité, le plus de PO", 15, sf::Color(170, 160, 142), 62.f);
