@@ -54,7 +54,8 @@ def make_session(hub: Hub) -> Callable[[ServerConnection], Awaitable[None]]:
             pass
         finally:
             connections.pop(conn_id, None)
-            hub.disconnect(conn_id)
+            for out in hub.disconnect(conn_id):  # les autres joueurs voient qu'il est parti
+                await send(out.conn, out.message)  # type: ignore[arg-type]
 
     return session
 

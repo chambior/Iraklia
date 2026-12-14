@@ -32,6 +32,8 @@ struct Toast {
     float screen_x = 0.f, screen_y = 0.f;  // coin haut gauche à l'écran, mesuré au dessin précédent
     int cycle = 0;                         // cycle de jeu à l'arrivée (historique)
     bool logged = false;                   // déjà copié dans l'historique
+    std::uint64_t group = 0;               // mise à jour du serveur qui l'a produit (0 : aucune)
+    bool undone = false;                   // le coup qu'il raconte a été annulé (grisé dans l'historique)
 };
 
 class Toasts {
@@ -69,6 +71,7 @@ public:
         t.text = text;
         t.life = life;
         t.id = next_id_++;
+        t.group = current_group_;
         items_.push_back(std::move(t));
         while (items_.size() > kMax) {  // les plus anciens partent (dans l'historique s'ils n'y sont pas encore)
             if (!items_.front().logged) remember(items_.front());
@@ -84,6 +87,37 @@ public:
     }
     const std::vector<Toast>& history() const { return history_; }
 
+    /// Les toasts poussés jusqu'à `end_group` racontent une même mise à jour du serveur (un coup).
+    /// Rend son numéro. Seules les mises à jour qui portent des événements ouvrent un groupe.
+    std::uint64_t begin_group() {
+        current_group_ = ++next_group_;
+        groups_.push_back(current_group_);
+        if (groups_.size() > kHistory) groups_.erase(groups_.begin());
+        return current_group_;
+    }
+    void end_group() { current_group_ = 0; }
+
+    /// Annulation du tour : les `count` coups qui précèdent le groupe en cours (le retour en arrière
+    /// lui-même) sont annulés. Leurs toasts, affichés ou dans l'historique, sont marqués `undone`, et
+    /// ces coups ne comptent plus pour une annulation suivante. Rend le nombre de toasts marqués.
+    std::size_t mark_undone(std::size_t count) {
+        std::erase(groups_, current_group_);  // le retour en arrière n'est pas un coup
+        std::vector<std::uint64_t> undone;
+        while (undone.size() < count && !groups_.empty()) {
+            undone.push_back(groups_.back());
+            groups_.pop_back();
+        }
+        std::vector<std::uint64_t> marked;  // identifiants (un toast affiché et sa copie d'historique : un seul)
+        const auto mark = [&](Toast& t) {
+            if (t.group == 0 || std::ranges::find(undone, t.group) == undone.end()) return;
+            t.undone = true;
+            if (std::ranges::find(marked, t.id) == marked.end()) marked.push_back(t.id);
+        };
+        for (Toast& t : items_) mark(t);
+        for (Toast& t : history_) mark(t);
+        return marked.size();
+    }
+
     /// Fait partir un toast (clic) : il joue sa sortie au lieu de disparaître d'un coup.
     void dismiss(std::uint64_t id) {
         for (Toast& t : items_)
@@ -93,13 +127,21 @@ public:
             }
     }
 
+    /// Toasts persistants (façon Civilization 5, réglage du menu de l'historique) : une fois entrés, ils
+    /// restent jusqu'à ce qu'on les ferme (clic droit : `dismiss`). Sinon, ils s'effacent d'eux-mêmes.
+    void set_persistent(bool on) { persistent_ = on; }
+    bool persistent() const { return persistent_; }
+
     /// Avance le temps : vieillit les toasts non survolés, retire les finis, rapproche chacun de sa
     /// place dans la pile (les suivants remontent en douceur quand l'un part).
     void update(float dt) {
         for (Toast& t : items_)  // à sa première image, chaque toast (et son illustration) entre dans l'historique
             if (!t.logged) { t.logged = true; remember(t); }
-        for (Toast& t : items_)
-            if (!t.hovered || t.closing) t.age += dt;
+        for (Toast& t : items_) {
+            if (t.closing) t.age += dt;
+            else if (persistent_) t.age = std::max(t.age, std::min(t.age + dt, kEnter));  // entre, puis reste
+            else if (!t.hovered) t.age += dt;
+        }
         std::erase_if(items_, [](const Toast& t) { return t.age >= t.life; });
         float target = 0.f;
         const float k = 1.f - std::exp(-dt * 14.f);  // poursuite exponentielle, indépendante du rythme d'images
@@ -140,6 +182,10 @@ private:
     std::vector<Toast> items_;
     std::vector<Toast> history_;
     std::uint64_t next_id_ = 1;
+    bool persistent_ = false;
+    std::vector<std::uint64_t> groups_;  // mises à jour du serveur reçues, la plus récente en dernier
+    std::uint64_t current_group_ = 0;
+    std::uint64_t next_group_ = 0;
 };
 
 }  // namespace iraklia

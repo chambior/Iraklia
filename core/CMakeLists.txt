@@ -51,7 +51,8 @@ add_library(iraklia_rules STATIC
     src/legal.cpp
     src/queries.cpp
     src/rng.cpp
-    src/types.cpp)
+    src/types.cpp
+    src/undo.cpp)
 target_include_directories(iraklia_rules PUBLIC include)
 target_link_libraries(iraklia_rules PRIVATE nlohmann_json::nlohmann_json)
 target_compile_features(iraklia_rules PUBLIC cxx_std_23)

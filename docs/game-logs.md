@@ -14,7 +14,8 @@ Champs communs : `seq` (1, 2, 3…), `t` (secondes epoch), `room`, `kind`.
 | `connect` / `disconnect` | `seat`, `reconnect` (connexion seulement) : arrivées et départs des joueurs |
 | `invalid` | `seat`, `reason`, `size`, `head` (200 premiers octets en hexadécimal) : message réseau illisible d'un joueur assis |
 | `action` | `player`, `action` (même JSON que sur le réseau), `events` produits |
-| `rejected` | `player`, `action`, `reason` : coups refusés (par le moteur, ou avant lui : mal formés, pas le bon joueur) |
+| `rejected` | `player`, `action`, `reason` : coups refusés (par le moteur, ou avant lui : mal formés, pas le bon joueur) ; une annulation refusée a `action` = `{"_": "Undo"}` |
+| `undo` | `player`, `all` (« Recommencer le tour »), `undone` (les coups annulés, du plus récent au plus ancien : `seq` de leur ligne `action` et `action`), `cycle`, `state` (l'état auquel on revient, complet : même format que `snapshot`), `events` (le `TurnRewound` envoyé aux joueurs). Voir `docs/annulation.md` |
 
 `bots[i]` est vrai si le nom du siège commence par `robot` (convention des bots de test) : on
 peut ainsi ne garder que les coups des humains.
@@ -32,6 +33,25 @@ for e in entries:
         game.apply(json.dumps(e["action"]))
 ```
 
+**Annulations** (1.0.5) : les coups annulés **restent** dans le journal, suivis d'une ligne `undo`.
+Le hasard a avancé pendant eux (un remélange de la Chimère, par exemple) et n'est pas remis en arrière :
+pour retrouver la partie, on rejoue chaque `action`, puis à chaque `undo` on reprend l'état `state`
+qu'il décrit (ou, comme le serveur, l'état d'avant les `len(undone)` derniers coups réversibles), sans
+toucher au hasard (`State.restore`) :
+
+```python
+saved = []  # états d'avant chaque coup réversible du dieu en cours
+for e in entries:
+    if e["kind"] == "action":
+        before = game.copy()
+        _, step = game.apply_turn(json.dumps(e["action"]))
+        saved = saved + [before] if step == "reversible" else []
+    elif e["kind"] == "undo":
+        n = len(e["undone"])
+        game.restore(saved[-n])
+        del saved[-n:]
+```
+
 Un coup refusé ne consomme jamais de dés, donc `rejected` peut être ignoré pour rejouer. Il reste utile : il montre ce que les joueurs essaient de faire et que la
 règle interdit (bon indicateur de confusion d'interface).
 
@@ -46,7 +66,8 @@ rejouant le journal jusque-là. Les coups refusés sont des contre-exemples.
 
 Au démarrage, le serveur relit le dossier des journaux (`--game-logs`) et **reprend** chaque salon
 dont la partie n'est pas terminée : les sièges et jetons viennent des lignes `join`, la partie est
-rejouée depuis `seed` et les `action`. Les joueurs se reconnectent avec leur jeton (le client le
+rejouée depuis `seed`, les `action` et les `undo` (chaque annulation doit redonner exactement son
+`state`, sinon le salon n'est pas repris ; la pile d'annulation repart vide). Les joueurs se reconnectent avec leur jeton (le client le
 garde) et retrouvent l'état exact. Le journal continue dans le même fichier. Ne sont pas repris :
 les parties terminées (`GameWon`), les journaux sans `rng` (ancien moteur) ou sans lignes `join`
 (d'avant les jetons), les salons jamais démarrés qui n'ont pas servi depuis 24 h et les parties

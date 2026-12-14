@@ -5,6 +5,18 @@ Scénarios :
   cases payées par les Prêtres).
 - poseidon : le dernier joueur (vous, qui rejoignez après les robots) joue Poséidon dès le départ, avec
   une pile de 5 navires au large, un navire isolé à ramasser deux cases plus loin et de quoi payer.
+- annulation (1.0.5) : vous jouez Arès en premier avec 40 PO et 4 troupes sur une île ; piste Chimère,
+  Griffon, Pégase ; défausse Parques et Sphinx. De quoi essayer Ctrl+Z et « Recommencer le tour » sur
+  des coups annulables (recruter, construire, Chimère qui remélange, Sphinx) et les murs (Griffon, combat
+  ouvert par Pégase).
+- victoire (1.0.5) : à un coup de la victoire. Vous jouez Athéna en premier avec une Métropole déjà
+  construite et 3 Philosophes : recruter le 4e (gratuit) fonde la seconde Métropole, la partie se
+  gagne à la fin du cycle (écran de victoire).
+- defaite (1.0.5) : un robot (joueur 1) a déjà deux Métropoles ; il gagne à la fin du cycle (écran de
+  victoire d'un autre joueur, avec son pseudo). Vous jouez le premier dieu.
+- surenchere (1.0.5, à 3 joueurs) : offrandes du 1er cycle, vous misez en premier, deux dieux visibles.
+  Misez 1 sur le premier dieu de la piste : le premier robot prend l'autre dieu, le second, sans dieu
+  libre, vous déloge (toast « délogé par… », assombrissement sur le dieu perdu).
 
 Exécuté avec le python du serveur ; le jeu lui-même n'est pas modifié, seul l'état de départ l'est.
 """
@@ -74,7 +86,127 @@ def riche(snap: dict[str, Any]) -> None:
     ]
 
 
-SCENARIOS = {"poseidon": poseidon, "riche": riche}
+def _without(cards: list[Any], *gone: str) -> list[Any]:
+    return [c for c in cards if c not in gone]
+
+
+def annulation(snap: dict[str, Any]) -> None:
+    """Vous (dernier joueur) jouez Arès en premier : troupes, créatures et murs de l'annulation."""
+    count = len(snap["players"])
+    me = count
+    mine = [island for island, owner in snap["island_owner"] if owner == me]
+    enemy = next(island for island, owner in snap["island_owner"] if owner not in (0, me))
+    home = mine[0]
+    snap["troops"] = [t for t in snap["troops"] if t[0] != home] + [[home, me, 4]]
+    track = ["chimera", "griffin", "pegasus"]
+    discard = ["fates", "sphinx"]
+    snap["creature_track"] = track
+    snap["creature_discard"] = discard
+    snap["creature_draw"] = _without(snap["creature_draw"], *track, *discard)
+    for card in snap["creature_track"]:
+        assert card not in snap["creature_draw"]
+    # autant de dieux visibles que la partie en prévoit (2 à 3 joueurs : le cycle suivant montre les cachés)
+    shown = len(snap["gods_visible"])
+    gods = ["ares", *[g for g in ["poseidon", "athena", "zeus"]]][:shown]
+    others = [p for p in range(1, count + 1) if p != me]
+    order: list[tuple[int, str]] = [(me, "ares")]
+    for player, god in zip(others, gods[1:], strict=False):
+        order.append((player, god))
+    for player in others[len(gods) - 1 :]:
+        order.append((player, "apollo"))
+    snap.update(
+        phase="actions",
+        players=[[40 if i == me - 1 else 20, 0, 0] for i in range(count)],
+        action_order=[list(entry) for entry in order],
+        action_cursor=0,
+        bids=sorted([god, player, 1] for player, god in order if god != "apollo"),
+        apollo_order=[p for p, g in order if g == "apollo"],
+        turn=[0, 0],
+        gods_visible=gods,
+        gods_hidden=_without(["poseidon", "zeus", "athena", "ares"], *gods),
+        displaced=None,
+    )
+    print(f"scénario annulation : troupes sur l'île {home}, île adverse visée par Pégase : {enemy}", flush=True)
+
+
+def surenchere(snap: dict[str, Any]) -> None:
+    """Offrandes : vous misez en premier, deux dieux visibles ; le dernier robot devra vous déloger."""
+    count = len(snap["players"])
+    me = count
+    visible = snap["gods_visible"][:2]
+    snap["gods_visible"] = visible
+    snap["gods_hidden"] = _without(["poseidon", "zeus", "athena", "ares"], *visible)
+    snap["turn_order"] = [me] + [p for p in range(1, count + 1) if p != me]
+    snap["bid_cursor"] = 0
+    snap["players"] = [[10, 0, 0] for _ in range(count)]
+
+
+def victoire(snap: dict[str, Any]) -> None:
+    """Vous (dernier joueur) jouez Athéna en premier : une Métropole, 3 Philosophes ; le 4e gagne."""
+    count = len(snap["players"])
+    me = count
+    buildings = dict((island, slots) for island, slots in snap["buildings"])
+    home = next(island for island, owner in snap["island_owner"] if owner == me)
+    buildings[home] = ["metropolis"] + [None] * (len(buildings[home]) - 1)
+    snap["buildings"] = [[island, slots] for island, slots in buildings.items()]
+    shown = len(snap["gods_visible"])
+    gods = ["athena", *[g for g in ["poseidon", "ares", "zeus"]]][:shown]
+    others = [p for p in range(1, count + 1) if p != me]
+    order: list[tuple[int, str]] = [(me, "athena")]
+    for player, god in zip(others, gods[1:], strict=False):
+        order.append((player, god))
+    for player in others[len(gods) - 1 :]:
+        order.append((player, "apollo"))
+    snap.update(
+        phase="actions",
+        players=[[20, 0, 3] if i == me - 1 else [10, 0, 0] for i in range(count)],
+        action_order=[list(entry) for entry in order],
+        action_cursor=0,
+        bids=sorted([god, player, 1] for player, god in order if god != "apollo"),
+        apollo_order=[p for p, g in order if g == "apollo"],
+        turn=[0, 0],
+        gods_visible=gods,
+        gods_hidden=_without(["poseidon", "zeus", "athena", "ares"], *gods),
+        displaced=None,
+    )
+
+
+def defaite(snap: dict[str, Any]) -> None:
+    """Le joueur 1 (un robot) a deux Métropoles : la partie se termine à la fin du cycle, à son profit."""
+    count = len(snap["players"])
+    me = count
+    buildings = dict((island, slots) for island, slots in snap["buildings"])
+    theirs = [island for island, owner in snap["island_owner"] if owner == 1][:2]
+    for island in theirs:
+        buildings[island] = ["metropolis"] + [None] * (len(buildings[island]) - 1)
+    snap["buildings"] = [[island, slots] for island, slots in buildings.items()]
+    gods = snap["gods_visible"]
+    others = [p for p in range(1, count + 1) if p != me]
+    order: list[tuple[int, str]] = [(me, gods[0])]
+    for player, god in zip(others, gods[1:], strict=False):
+        order.append((player, god))
+    for player in others[len(gods) - 1 :]:
+        order.append((player, "apollo"))
+    snap.update(
+        phase="actions",
+        players=[[10, 0, 0] for _ in range(count)],
+        action_order=[list(entry) for entry in order],
+        action_cursor=0,
+        bids=sorted([god, player, 1] for player, god in order if god != "apollo"),
+        apollo_order=[p for p, g in order if g == "apollo"],
+        turn=[0, 0],
+        displaced=None,
+    )
+
+
+SCENARIOS = {
+    "defaite": defaite,
+    "poseidon": poseidon,
+    "riche": riche,
+    "annulation": annulation,
+    "surenchere": surenchere,
+    "victoire": victoire,
+}
 
 
 def replay_log(path: str, upto: int) -> tuple[int, int, list[dict[str, Any]]]:
@@ -93,6 +225,8 @@ def replay_log(path: str, upto: int) -> tuple[int, int, list[dict[str, Any]]]:
             # format de docs/game-logs.md (lignes "rejected" ignorées)
             elif entry.get("kind") == "action" and int(entry.get("seq", 0)) <= upto:
                 actions.append(entry["action"])
+            elif entry.get("kind") == "undo" and int(entry.get("seq", 0)) <= upto:
+                actions.append({"_undo": len(entry["undone"])})  # annulation du tour (1.0.5)
     if not players:
         sys.exit(f"{path} : pas de ligne start")
     return seed, players, actions
@@ -107,9 +241,16 @@ def install_replay(path: str, upto: int, seat: int) -> int:
 
     def patched(board: Any, _seed: int, rules: str = "{}") -> Any:
         state, events = real_start(board, seed, rules)
+        saved: list[Any] = []  # annulation : états d'avant les coups réversibles du dieu en cours
         for action in actions:
+            if "_undo" in action:
+                state.restore(saved[-action["_undo"]])
+                del saved[-action["_undo"] :]
+                continue
+            before = state.copy()
             try:
-                state.apply(json.dumps(action))
+                _, step = state.apply_turn(json.dumps(action))
+                saved = [*saved, before] if step == "reversible" else []
             except Exception:
                 # Journal d'avant la Métropole par conquête : on la fonde (premier choix légal) et on reprend.
                 legal = json.loads(state.legal_actions())
@@ -118,6 +259,7 @@ def install_replay(path: str, upto: int, seat: int) -> int:
                 state.apply(json.dumps(legal[0]))
                 print(f"rejeu : Métropole fondée d'office {legal[0]}", flush=True)
                 state.apply(json.dumps(action))
+                saved = []  # journal d'avant l'annulation du tour : rien à annuler
         print(f"rejeu : {len(actions)} actions jouées, au tour du joueur {state.current_player}", flush=True)
         return state, events
 

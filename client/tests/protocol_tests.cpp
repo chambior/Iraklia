@@ -66,6 +66,24 @@ int main() {
         CHECK(um && std::holds_alternative<Update>(*um));
         const auto& u = std::get<Update>(*um);
         CHECK(u.events.size() == 1 && u.events[0].at("_") == "TurnEnded" && u.state.at("cycle") == 1);
+
+        // Undo(all=True) : annulation du tour (docs/annulation.md)
+        const std::uint8_t undo[] = {0x83, 0xa1, 0x76, 0x01, 0xa4, 0x74, 0x79, 0x70, 0x65, 0xa4,
+                                     0x75, 0x6e, 0x64, 0x6f, 0xa3, 0x61, 0x6c, 0x6c, 0xc3};
+        const auto dm = decode(undo, sizeof undo);
+        CHECK(dm && std::holds_alternative<Undo>(*dm) && std::get<Undo>(*dm).all);
+        // ce que le client envoie se relit comme le serveur l'attend (clés dans un autre ordre)
+        const auto ours = encode(Undo{true});
+        CHECK(nlohmann::json::from_msgpack(ours) == nlohmann::json::from_msgpack(undo, undo + sizeof undo));
+    }
+
+    // Annulation : `all` facultatif (faux par défaut), et refusé s'il n'est pas booléen.
+    {
+        const auto bare = nlohmann::json::to_msgpack({{"v", 1}, {"type", "undo"}});
+        const auto bm = decode(bare.data(), bare.size());
+        CHECK(bm && std::holds_alternative<Undo>(*bm) && !std::get<Undo>(*bm).all);
+        const auto bad = nlohmann::json::to_msgpack({{"v", 1}, {"type", "undo"}, {"all", 1}});
+        CHECK(!decode(bad.data(), bad.size()));
     }
 
     // Un joined sans liste de places est rejeté sans exception.
@@ -104,9 +122,19 @@ int main() {
         Lobby lobby_rules{"r", {"ana"}, false};
         lobby_rules.rules = {{"bid_cap", 25}};
         CHECK(std::get<Lobby>(roundtrip(lobby_rules)).rules.at("bid_cap") == 25);
+        // Qui est connecté (1.0.5) : facultatif, une liste de booléens par siège.
+        Lobby presence{"r", {"ana", "bob"}, true};
+        presence.online = {true, false};
+        CHECK((std::get<Lobby>(roundtrip(presence)).online == std::vector<bool>{true, false}));
+        CHECK(std::get<Lobby>(roundtrip(Lobby{"r", {"ana"}, true})).online.empty());
+        const auto bad_online = nlohmann::json::to_msgpack(
+            {{"v", 1}, {"type", "lobby"}, {"room", "r"}, {"seats", {"a"}}, {"started", true}, {"online", {1}}});
+        CHECK(!decode(bad_online.data(), bad_online.size()));
         const auto up = std::get<Update>(roundtrip(Update{{{{"_", "X"}}, {{"_", "Y"}}}, {{"cycle", 2}}}));
         CHECK(up.events.size() == 2 && up.events[1].at("_") == "Y" && up.state.at("cycle") == 2);
         CHECK(std::holds_alternative<GetState>(roundtrip(GetState{})));
+        CHECK(!std::get<Undo>(roundtrip(Undo{})).all);
+        CHECK(std::get<Undo>(roundtrip(Undo{true})).all);
         // Valeurs par défaut du salon : 5 places, pas de jeton, nom vide accepté.
         const auto minimal = nlohmann::json::to_msgpack({{"v", 1}, {"type", "join"}, {"room", "r"}});
         const auto jm = decode(minimal.data(), minimal.size());

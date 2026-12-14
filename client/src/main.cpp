@@ -7,6 +7,7 @@
 #include "hover_info.hpp"
 #include "net.hpp"
 #include "pathfinding.hpp"
+#include "notify.hpp"
 #include "toasts.hpp"
 #include "track_view.hpp"
 
@@ -41,6 +42,7 @@ bool building_icon(const std::string& kind, float size = 22.f, bool same_line = 
 }
 
 constexpr float kEndBar = 52.f;  // bandeau sous le plateau pour « Fin de tour » (px)
+constexpr float kTurnButtonW = 220.f, kTurnButtonH = 36.f;  // boutons du tour empilés, et « Historique »
 
 // Mode hors-ligne : charge une carte JSON et l'enregistre en PNG (vérification visuelle, CI).
 int screenshot(const std::string& board_path, const std::string& out_path,
@@ -60,7 +62,8 @@ int screenshot(const std::string& board_path, const std::string& out_path,
             if (!sin) { std::fprintf(stderr, "état introuvable : %s\n", state_path->c_str()); return 1; }
             const auto view = iraklia::game_view_from_json(nlohmann::json::parse(sin));
             sf::Font font;
-            const bool have_font = font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
+            const bool have_font = font.openFromFile("client/assets/fonts/CourierPrime-Bold.ttf") ||  // police des nombres du client
+                                   font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
                                    font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
             iraklia::draw_game(rt, board, view, layout, have_font ? &font : nullptr);
         } else {  // configuration de départ de la carte, dessinée comme en partie
@@ -69,7 +72,8 @@ int screenshot(const std::string& board_path, const std::string& out_path,
             for (const auto& arm : board.armies) view.troops[arm.island] = {arm.player, 1};
             for (const auto& f : board.fleets) ++view.fleets[f.pos].second, view.fleets[f.pos].first = f.player;
             sf::Font font;
-            const bool have_font = font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
+            const bool have_font = font.openFromFile("client/assets/fonts/CourierPrime-Bold.ttf") ||  // police des nombres du client
+                                   font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
                                    font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
             iraklia::draw_game(rt, board, view, layout, have_font ? &font : nullptr);
         }
@@ -132,6 +136,36 @@ Saved load_saved() {
 void save(const Saved& s) {
     std::ofstream out(kSessionFile);
     out << json{{"url", s.url}, {"room", s.room}, {"name", s.name}, {"token", s.token}}.dump(1);
+}
+
+// Réglages du joueur (à part de la session : une arrivée automatique ne doit pas les effacer).
+const char* kPrefsFile = "iraklia-prefs.json";
+struct Prefs {
+    bool persistent_toasts = true;  // toasts persistants (façon Civilization 5), par défaut
+    bool ingot_horns = false;       // cornes d'abondance dessinées en lingots d'or (menu F1)
+    bool fullscreen = false;        // plein écran (F11 ou menu F1), repris au lancement
+    std::string monitor;            // écran du plein écran (iraklia::Monitor::id) ; vide : celui de la fenêtre
+};
+
+Prefs load_prefs() {
+    Prefs p;
+    try {
+        std::ifstream in(kPrefsFile);
+        if (in) {
+            const auto j = json::parse(in);
+            p.persistent_toasts = j.value("persistent_toasts", p.persistent_toasts);
+            p.ingot_horns = j.value("ingot_horns", p.ingot_horns);
+            p.fullscreen = j.value("fullscreen", p.fullscreen);
+            p.monitor = j.value("monitor", p.monitor);
+        }
+    } catch (const std::exception&) {}
+    return p;
+}
+
+void save_prefs(const Prefs& p) {
+    std::ofstream out(kPrefsFile);
+    out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}, {"fullscreen", p.fullscreen},
+                {"monitor", p.monitor}}.dump(1);
 }
 
 const char* god_label(const std::string& g) {
@@ -283,11 +317,27 @@ int main(int argc, char** argv) {
     };
     for (const char* dir : {"client/assets/art", "assets/art", "../client/assets/art", "../../client/assets/art", "../../../client/assets/art"})
         if (std::filesystem::exists(dir)) { iraklia::set_art_dir(dir); iraklia::set_terrain_dir(dir); break; }
+    // Icône de la fenêtre (client/assets/icon) ; l'exécutable Windows a la sienne (iraklia.rc), le navigateur
+    // son favicon (shell.html). Reposée à chaque nouvelle fenêtre (plein écran).
+    sf::Image window_icon;
+#ifndef __EMSCRIPTEN__
+    for (const char* dir : {"client/assets/icon/", "assets/icon/", "../client/assets/icon/", "../../client/assets/icon/", "../../../client/assets/icon/"})
+        if (std::filesystem::exists(std::string(dir) + "iraklia_64.png") && window_icon.loadFromFile(std::string(dir) + "iraklia_64.png")) break;
+#endif
+    auto apply_icon = [&] {
+        if (window_icon.getSize().x > 0) window.setIcon(window_icon);
+    };
+    apply_icon();
     sf::Font font, text_font, title_font;  // font : police système (chiffres lisibles) ; Marcellus : mots
     const bool have_font = font.openFromFile("C:/Windows/Fonts/segoeui.ttf") ||
                            font.openFromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
     if (const auto t = find_asset("Marcellus-Regular.ttf"); t && text_font.openFromFile(*t)) iraklia::set_text_font(&text_font);
     if (const auto t = find_asset("Cinzel.ttf"); t && title_font.openFromFile(*t)) iraklia::set_title_font(&title_font);
+    // Nombres de la piste et du plateau : Courier Prime Bold, embarquée (même rendu en natif et dans le navigateur ;
+    // client/assets/fonts/README.md). Sans elle, la police système.
+    sf::Font digit_font;
+    const sf::Font* digits = have_font ? &font : nullptr;
+    if (const auto t = find_asset("CourierPrime-Bold.ttf"); t && digit_font.openFromFile(*t)) digits = &digit_font;
 
     iraklia::Net net;
     Saved saved = load_saved();
@@ -326,6 +376,12 @@ int main(int argc, char** argv) {
 
     int seat = 0;
     iraklia::protocol::Seats seats;
+    std::vector<bool> online;      // qui est connecté, par siège (lobby du serveur 1.0.5 ; vide : inconnu)
+    bool connection_lost = false;  // notre connexion est tombée pendant la partie : reconnexion en cours
+    sf::Clock reconnect_clock;     // client navigateur : il retente lui-même (le natif se reconnecte seul)
+    auto offline = [&](int player) {
+        return player >= 1 && static_cast<std::size_t>(player) <= online.size() && !online[static_cast<std::size_t>(player) - 1];
+    };
     bool spot_last_frame = false;
     // Pseudo d'un joueur (place libre : son numéro et sa couleur).
     auto pseudo = [&](int pl) -> std::string {
@@ -333,6 +389,13 @@ int main(int argc, char** argv) {
         if (pl >= 1 && i <= seats.size() && seats[i - 1]) return *seats[i - 1];
         return "joueur " + std::to_string(pl) + " (" + player_name(pl) + ")";
     };  // une infobulle de zone (pastille, icône) était affichée à l'image précédente
+    // Le même, en début de phrase (« Joueur 2 (jaune) » pour une place libre ; un pseudo reste tel quel).
+    auto Pseudo = [&](int pl) {
+        const auto i = static_cast<std::size_t>(pl);
+        std::string s = pseudo(pl);
+        if (!(pl >= 1 && i <= seats.size() && seats[i - 1])) s[0] = 'J';
+        return s;
+    };
     bool in_room = false, started = false, connexion_closed = false;
     std::string session_token;
     std::vector<std::string> log;
@@ -429,7 +492,10 @@ int main(int argc, char** argv) {
     int part_total = 0, part_n = 1;
     std::vector<act::Step> part_steps;
     bool open_confirm_end = false, open_end_from_menu = false;
-    iraklia::Toasts toasts;  // annonces, refus du serveur, « à vous » : s'effacent d'eux-mêmes
+    iraklia::Toasts toasts;  // annonces, refus du serveur, « à vous » : persistants ou qui s'effacent d'eux-mêmes
+    Prefs prefs = load_prefs();
+    toasts.set_persistent(prefs.persistent_toasts);
+    iraklia::set_prosperity_ingots(prefs.ingot_horns);
     bool was_my_turn = false;  // pour annoncer le début de notre tour une seule fois
     bool open_spawn = false, show_discard = false, open_creature_ctx = false;
     std::optional<iraklia::Toast> spotlight;  // toast (ou entrée d'historique) survolé à l'image précédente : illustré
@@ -438,6 +504,14 @@ int main(int argc, char** argv) {
     sf::Clock shuffle_clock;   // remélange de la défausse dans la pioche : départ de l'animation
     bool shuffling = false;
     constexpr float kShuffleSeconds = 1.1f;
+    // « C'est ton tour » : l'écran s'assombrit 1 à 2 s en dégradé, sauf ce qui est à jouer.
+    struct TurnDim {
+        enum class Focus { god, track, outbid } focus = Focus::god;  // dieu joué, toute la piste, dieu perdu
+        bool active = false;
+        std::string god;
+        sf::Clock clock;
+    } turn_dim;
+    std::string window_title = "Iraklia";  // « À toi — Iraklia » pendant notre tour (onglet du navigateur aussi)
     int creature_ctx_slot = 0;
     std::optional<iraklia::CreatureHit> creature_hover;
     char raw[512] = "{\"_\": \"EndTurn\", \"player\": 1}";
@@ -495,13 +569,19 @@ int main(int argc, char** argv) {
         }
         if (t == "TrackReplaced") return who(pl) + " remplace " + iraklia::creature_name(ev.value("discarded", "")) + " par " + iraklia::creature_name(ev.value("drawn", ""));
         if (t == "TurnEnded") return who(pl) + " termine son tour";
+        if (t == "TurnRewound") {
+            const int n = ev.value("undone", 0);
+            return "RETOUR EN ARRIÈRE : " + who(pl) + (ev.value("all", false) ? " recommence son tour (" : " annule (") +
+                   std::to_string(n) + (n > 1 ? " coups)" : " coup)");
+        }
         if (t == "GameWon") return "VICTOIRE !";
         return t;
     };
     bool panel_open = !hide_panels, log_open = !hide_panels;  // panneau de gauche et journal repliables ensemble (F1)
     auto panel_w = [&] { return panel_open ? kPanelW : 0.f; };
     auto log_h = [&] { return log_open ? kLogH : 0.f; };
-    auto track_w = [&] { return std::clamp(static_cast<float>(window.getSize().x) * 0.30f, kTrackMin, 680.f); };
+    // +16 px depuis que les cartes des créatures ont grandi : la pioche s'élargit pour garder le format du dos de carte
+    auto track_w = [&] { return std::clamp(static_cast<float>(window.getSize().x) * 0.30f + 16.f, kTrackMin, 696.f); };
     auto refit = [&] {
         if (!board) return;
         const auto size = sf::Vector2f(window.getSize());
@@ -570,10 +650,12 @@ int main(int argc, char** argv) {
         if (!view || metro.philosopher) return cand;
         for (const auto& [i2, owner] : view->island_owner) {
             if (owner != seat) continue;
-            if (const auto bs = view->buildings.find(i2); bs != view->buildings.end())
-                for (std::size_t sl = 0; sl < bs->second.size(); ++sl)
-                    if (metro.cyclops && i2 == metro.island && static_cast<int>(sl) == metro.slot) continue;  // remplacé
-                    else if (bs->second[sl] && *bs->second[sl] != "metropolis") cand[*bs->second[sl]].emplace_back(i2, static_cast<int>(sl));
+            const auto bs = view->buildings.find(i2);
+            if (bs == view->buildings.end()) continue;
+            for (std::size_t sl = 0; sl < bs->second.size(); ++sl) {
+                if (metro.cyclops && i2 == metro.island && static_cast<int>(sl) == metro.slot) continue;  // remplacé
+                if (bs->second[sl] && *bs->second[sl] != "metropolis") cand[*bs->second[sl]].emplace_back(i2, static_cast<int>(sl));
+            }
         }
         if (!metro.conquest) cand[metro.kind].emplace_back(metro.island, metro.slot);  // le bâtiment qu'on pose
         return cand;
@@ -869,6 +951,16 @@ int main(int argc, char** argv) {
     };
     auto reset_input = [&] { plus10_god.reset(); };
     auto clear_selection = [&] { sel_hex.reset(); sel_island = 0; fleet_origin.reset(); troop_origin.reset(); };
+    // Annulation du tour (docs/annulation.md) : seulement pendant son tour de dieu, s'il reste un coup à annuler.
+    auto can_undo = [&] {
+        return view && view->phase == "actions" && view->actor() == seat && view->undo > 0 && !awaiting_reply;
+    };
+    auto request_undo = [&](bool all) {
+        if (!can_undo()) return;
+        say(all ? "-> recommencer le tour" : "-> annuler le dernier coup");
+        awaiting_reply = true;
+        net.send(proto::Undo{all});
+    };
 
     // Galerie en surimpression : la défausse (clic sur sa pile), ou le choix de la Chimère.
     // Défausse vide : pas de galerie, le panneau d'appel propose l'achat sans effet.
@@ -884,26 +976,66 @@ int main(int argc, char** argv) {
         return cards;
     };
 
+    // Plein écran : une fenêtre sans bordure à la taille de l'écran choisi (menu F1 ; par défaut celui où
+    // est la fenêtre), sans changer la résolution. F11 ou la case du menu le demandent ; la fenêtre est
+    // recréée en tête de la boucle suivante, hors de toute image ImGui. Le contexte ImGui est gardé (sections
+    // ouvertes, fenêtres) : ImGui-SFML retrouve la fenêtre par l'objet `window`, le même, et les textures
+    // SFML (dont l'atlas des polices) survivent à la recréation, les contextes OpenGL étant partagés.
     bool fullscreen = false;
+    std::optional<bool> want_fullscreen;
+    if (prefs.fullscreen && !ui_shot_arg) want_fullscreen = true;  // pas pendant les captures automatiques
+    sf::Vector2i windowed_pos = window.getPosition();
+    sf::Vector2u windowed_size = window.getSize();
+    // Ce que croit ImGui-SFML : il ignore souris et clavier tant qu'il pense la fenêtre sans focus, et ne
+    // l'apprend que par les événements FocusGained / FocusLost. Un événement perdu laissait l'interface
+    // sourde jusqu'au prochain Alt+Tab ; on recale donc son état sur hasFocus() à chaque image.
+    bool imgui_focus = window.hasFocus();
+    auto set_window_mode = [&](bool fs) {
+        if (!fullscreen) { windowed_pos = window.getPosition(); windowed_size = window.getSize(); }
+        const std::string target = prefs.monitor.empty() ? iraklia::monitor_of(window.getNativeHandle()) : prefs.monitor;
+        fullscreen = fs;
+        if (fs) {
+            const auto list = iraklia::monitors();
+            const auto& m = iraklia::pick_monitor(list, target);
+            window.create(sf::VideoMode(m.size), "Iraklia", sf::Style::None, sf::State::Windowed, ctx);
+            window.setPosition(m.position);
+        } else {
+            window.create(sf::VideoMode(windowed_size), "Iraklia", sf::Style::Default, sf::State::Windowed, ctx);
+            window.setPosition(windowed_pos);
+        }
+        window_title = "Iraklia";  // nouvelle fenêtre : titre à reposer si c'est notre tour
+        apply_icon();
+        window.setFramerateLimit(60);
+        window.setView(sf::View(sf::FloatRect({0.f, 0.f}, sf::Vector2f(window.getSize()))));
+        refit();
+        if (!ui_shot_arg && prefs.fullscreen != fs) { prefs.fullscreen = fs; save_prefs(prefs); }
+    };
     sf::Clock clock;
     while (window.isOpen()) {
+        if (want_fullscreen) {
+            set_window_mode(*want_fullscreen);
+            want_fullscreen.reset();
+        }
         while (const auto event = window.pollEvent()) {
             ImGui::SFML::ProcessEvent(window, *event);
+            if (event->is<sf::Event::FocusGained>()) imgui_focus = true;
+            if (event->is<sf::Event::FocusLost>()) imgui_focus = false;
             if (event->is<sf::Event::Closed>()) window.close();
+            if (const auto* key = event->getIf<sf::Event::KeyPressed>();
+                key && key->code == sf::Keyboard::Key::Z && key->control && !key->shift && !ImGui::GetIO().WantTextInput) {
+                request_undo(false);  // Ctrl+Z : le dernier coup (tout le tour : bouton « Recommencer le tour »)
+            }
+            if (const auto* key = event->getIf<sf::Event::KeyPressed>();
+                key && key->code == sf::Keyboard::Key::H && !key->control && !key->alt && !key->system &&
+                !ImGui::GetIO().WantTextInput && view) {
+                show_history = !show_history;  // H : historique des annonces
+            }
             if (const auto* key = event->getIf<sf::Event::KeyPressed>(); key && key->code == sf::Keyboard::Key::F1) {
                 panel_open = log_open = !panel_open;  // F1 : panneau de gauche et journal, ensemble
                 refit();
             }
             if (const auto* key = event->getIf<sf::Event::KeyPressed>(); key && key->code == sf::Keyboard::Key::F11) {
-                fullscreen = !fullscreen;  // plein écran bureau <-> fenêtre ; ImGui repart sur le nouveau contexte
-                ImGui::SFML::Shutdown();
-                if (fullscreen) window.create(sf::VideoMode::getDesktopMode(), "Iraklia", sf::Style::Default, sf::State::Fullscreen, ctx);
-                else window.create(sf::VideoMode({kWidth, kHeight}), "Iraklia", sf::Style::Default, sf::State::Windowed, ctx);
-                window.setFramerateLimit(60);
-                (void)ImGui::SFML::Init(window);
-                apply_theme(); load_imgui_font();
-                window.setView(sf::View(sf::FloatRect({0.f, 0.f}, sf::Vector2f(window.getSize()))));
-                refit();
+                want_fullscreen = !fullscreen;  // plein écran <-> fenêtre, au début de l'image suivante
                 break;
             }
             if (event->is<sf::Event::Resized>()) {
@@ -1016,6 +1148,10 @@ int main(int argc, char** argv) {
             for (const auto& [pos, f] : view->fleets) if (f.first == seat) own.insert(pos);
             troop_reach = iraklia::army_destinations(*board, own, *troop_origin);
         }
+        if (const bool focus = window.hasFocus(); focus != imgui_focus) {  // voir imgui_focus
+            ImGui::SFML::ProcessEvent(window, focus ? sf::Event(sf::Event::FocusGained{}) : sf::Event(sf::Event::FocusLost{}));
+            imgui_focus = focus;
+        }
         const sf::Time frame_dt = clock.restart();
         ImGui::SFML::Update(window, frame_dt);
         flash.t += frame_dt.asSeconds();
@@ -1025,7 +1161,24 @@ int main(int argc, char** argv) {
         for (auto& e : net.poll()) {
             if (!e.msg) {
                 say(e.text);
-                if (e.text != "message reçu")
+                // Pendant la partie, une coupure (la connexion fermée, et rien d'autre : un message illisible ou
+                // une erreur sur une connexion ouverte n'en sont pas) s'annonce une fois, puis le logo de
+                // reconnexion, et le retour une fois : les tentatives ratées entre les deux ne font pas de toast.
+                if (in_room && e.text == "déconnecté") {
+                    if (!connection_lost)
+                        toasts.push(iraklia::Toast::Kind::announce, "Connexion perdue : reconnexion automatique en cours…");
+                    connection_lost = true;
+                    reconnect_clock.restart();
+                } else if (in_room && connection_lost && e.text != "connecté") {
+                    // tentative de reconnexion ratée : le logo suffit
+                } else if (in_room && e.text == "connecté") {
+                    if (connection_lost) toasts.push(iraklia::Toast::Kind::info, "Reconnecté au serveur.");
+                    connection_lost = false;
+                    // Reconnexion automatique : on reprend sa place avec son jeton (sinon le serveur ne sait pas
+                    // à quel siège rattacher la nouvelle connexion, et on ne reçoit plus rien).
+                    if (!join_when_connected && !session_token.empty())
+                        net.send(proto::Join{room, name, players, session_token, std::nullopt});
+                } else if (e.text != "message reçu")
                     toasts.push(e.text == "connecté" ? iraklia::Toast::Kind::info : iraklia::Toast::Kind::error,
                                 e.text == "connecté" ? "Connecté au serveur." : e.text == "déconnecté" ? "Déconnecté du serveur." : e.text);
                 if (e.text == "connecté" && join_when_connected) {
@@ -1055,6 +1208,15 @@ int main(int argc, char** argv) {
                 net.send(proto::GetBoard{players});
             } else if (const auto* l = std::get_if<proto::Lobby>(&*e.msg)) {
                 seats = l->seats; started = l->started;
+                if (!l->online.empty()) {
+                    const bool game_over = view && view->phase == "finished";
+                    for (std::size_t i = 0; i < l->online.size() && i < online.size() && !game_over; ++i)
+                        if (online[i] && !l->online[i] && static_cast<int>(i) + 1 != seat)
+                            toasts.push(iraklia::Toast::Kind::announce, Pseudo(static_cast<int>(i) + 1) + " est déconnecté.");
+                        else if (!online[i] && l->online[i] && static_cast<int>(i) + 1 != seat)
+                            toasts.push(iraklia::Toast::Kind::info, Pseudo(static_cast<int>(i) + 1) + " est de retour.");
+                    online = l->online;
+                }
                 room_rules = iraklia::RoomRules::from_json(l->rules);
                 if (view) view->rules = room_rules;
             } else if (const auto* b = std::get_if<proto::BoardMsg>(&*e.msg)) {
@@ -1112,12 +1274,34 @@ int main(int argc, char** argv) {
                     };
                     view->rules = room_rules;
                     started = true;
+                    // Les toasts de cette mise à jour forment un groupe : un retour en arrière les grise.
+                    if (!u->events.empty()) toasts.begin_group();
                     for (const auto& ev : u->events) {
                         if (logfile) logfile << ev.dump() << '\n';
                         log.push_back(describe_event(ev));
                         if (log.size() > 200) log.erase(log.begin());
                         const std::string type = ev.value("_", "");
                         if (type == "TurnEnded" && ev.value("player", 0) == seat) clear_selection();  // fin de mon tour : plus de sélection
+                        if (type == "TurnRewound") {
+                            // Annulation du tour : l'état reçu est celui d'avant les coups annulés. On oublie
+                            // ce qui dépendait d'eux (sélection, saisie, animations, combat affiché) et on le dit.
+                            flush_story();
+                            const int pl = ev.value("player", 0), n = ev.value("undone", 0);
+                            toasts.mark_undone(static_cast<std::size_t>(std::max(n, 0)));
+                            clear_selection();
+                            reset_input();
+                            pending = {};
+                            figurine_confirm.reset();
+                            shuffling = false;
+                            combat = {};
+                            const std::string count = std::to_string(n) + (n > 1 ? " coups" : " coup");
+                            const std::string text =
+                                pl == seat ? (ev.value("all", false) ? "Retour en arrière : vous recommencez votre tour (" + count + " annulé" + (n > 1 ? "s" : "") + ")."
+                                                                      : "Retour en arrière : votre dernier coup est annulé.")
+                                           : "Retour en arrière : " + Pseudo(pl) + (ev.value("all", false) ? " recommence son tour (" : " annule (") + count + ").";
+                            auto& t = toasts.push(pl == seat ? iraklia::Toast::Kind::info : iraklia::Toast::Kind::announce, text);
+                            t.cycle = view->cycle;
+                        }
                         if (type == "CreatureBought") {
                             flush_story();
                             story = Story{ev.value("player", 0), ev.value("cost", 0), ev.value("creature", ""), "", {}, {}, {}};
@@ -1225,14 +1409,33 @@ int main(int argc, char** argv) {
                     flush_story();
                     if (reshuffled)  // remélange sans achat de Chimère dans ce lot
                         toasts.push(iraklia::Toast::Kind::info, "La défausse est mélangée dans la pioche (" + std::to_string(view->creature_draw) + " cartes).");
+                    toasts.end_group();
                     const bool mine = (view->phase == "offerings" && view->bidder() == seat) ||
                                       (view->phase == "actions" && view->actor() == seat);
                     if (mine && !was_my_turn) {
                         const auto god = view->acting_god();
                         const bool outbid = view->displaced && view->displaced->first == seat;
+                        // Délogé : par qui et à combien (l'offre qui tient maintenant le dieu perdu).
+                        std::string outbid_text = "Mise dépassée : misez sur un autre dieu (piste ou Apollon).";
+                        if (outbid) {
+                            const std::string& lost = view->displaced->second;
+                            if (const auto b = view->bids.find(lost); b != view->bids.end() && b->second.player != seat)
+                                outbid_text = "Mise dépassée : " + Pseudo(b->second.player) + " vous déloge de " +
+                                              std::string(god_label(lost)) + " avec " + std::to_string(b->second.amount) +
+                                              " PO. Misez sur un autre dieu (piste ou Apollon).";
+                        }
+                        // Notification hors du jeu (barre des tâches) et assombrissement autour de ce qui est à jouer.
+                        if (!window.hasFocus()) iraklia::flash_taskbar(window.getNativeHandle());
+                        if (!(view->battle && view->battle->deciding == seat)) {
+                            turn_dim = {};
+                            turn_dim.active = true;
+                            if (view->phase == "actions") turn_dim.god = god.value_or("");
+                            else if (outbid) { turn_dim.focus = TurnDim::Focus::outbid; turn_dim.god = view->displaced->second; }
+                            else turn_dim.focus = TurnDim::Focus::track;
+                        }
                         toasts.push(iraklia::Toast::Kind::turn,
                                     view->phase == "offerings"
-                                        ? (outbid ? "Mise dépassée : misez sur un autre dieu (piste ou Apollon)."
+                                        ? (outbid ? outbid_text
                                                   : "À vous de parier : cliquez une case de la piste d'un dieu, ou Apollon.")
                                     : view->battle && view->battle->deciding == seat ? "Combat : à vous de décider (retraite ou tenir bon)."
                                     : "À vous de jouer" + (god ? " (" + std::string(god_label(*god)) + ")" : std::string()) +
@@ -1242,7 +1445,7 @@ int main(int argc, char** argv) {
                     // Une mise à jour d'un autre joueur ne doit pas effacer la saisie en cours.
                     if (awaiting_reply || !mine) reset_input();
                     awaiting_reply = false;
-                } catch (const std::exception& ex) { say(std::string("état invalide : ") + ex.what()); }
+                } catch (const std::exception& ex) { toasts.end_group(); say(std::string("état invalide : ") + ex.what()); }
             } else if (const auto* err = std::get_if<proto::Error>(&*e.msg)) {
                 say("ERREUR : " + err->reason);
                 awaiting_reply = false;
@@ -1372,7 +1575,8 @@ int main(int argc, char** argv) {
                     if (god != "apollo" && !god.empty()) ImGui::TextDisabled("Construire : clic droit sur une de vos îles.");
                     ImGui::Separator();
                     if (god == "apollo") { ImGui::SetNextItemWidth(60); ImGui::InputInt("Île (1er Apollon)", &apollo_island); }
-                    ImGui::TextDisabled("Fin de tour : bouton sous le plateau, ou clic droit.");
+                    ImGui::TextDisabled("Fin de tour : bouton en bas à droite, ou clic droit.");
+                    ImGui::TextDisabled("Ctrl+Z : annuler votre dernier coup (%d possible%s).", v.undo, v.undo > 1 ? "s" : "");
                 }
                 if (view) {
                     ImGui::SeparatorText("Action JSON (créatures, cas particuliers)");
@@ -1382,16 +1586,57 @@ int main(int argc, char** argv) {
                     }
                 }
             }
+            if (ImGui::CollapsingHeader("Affichage")) {
+                bool ingots = prefs.ingot_horns;
+                if (ImGui::Checkbox("Cornes d'abondance en lingots d'or", &ingots)) {
+                    prefs.ingot_horns = ingots;
+                    iraklia::set_prosperity_ingots(ingots);
+                    save_prefs(prefs);
+                }
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Sur le plateau et la case d'Apollon : des lingots d'or au lieu de la corne.");
+#ifndef __EMSCRIPTEN__
+                // Réglages (en attendant un menu à part) : le plein écran et son écran.
+                bool fs = fullscreen;
+                if (ImGui::Checkbox("Plein écran (F11)", &fs)) want_fullscreen = fs;
+                const auto screens = iraklia::monitors();
+                const std::string shown = prefs.monitor.empty() ? "Celui de la fenêtre" : iraklia::pick_monitor(screens, prefs.monitor).label;
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                if (ImGui::BeginCombo("##ecran", shown.c_str())) {
+                    const auto choose = [&](const std::string& id) {
+                        prefs.monitor = id;
+                        save_prefs(prefs);
+                        if (fullscreen) want_fullscreen = true;  // déjà en plein écran : on change d'écran tout de suite
+                    };
+                    if (ImGui::Selectable("Celui de la fenêtre", prefs.monitor.empty())) choose("");
+                    for (const auto& m : screens)
+                        if (ImGui::Selectable(m.label.c_str(), m.id == prefs.monitor)) choose(m.id);
+                    ImGui::EndCombo();
+                }
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Écran du plein écran.");
+#endif
+            }
             if (ImGui::CollapsingHeader("Partie", ImGuiTreeNodeFlags_DefaultOpen)) {
                 ImGui::Text("Cycle %d - %s", v.cycle, v.phase == "offerings" ? "offrandes" : v.phase == "actions" ? "actions" : "terminée");
-                for (const int w : v.winners) ImGui::TextColored(imcolor(w), "VICTOIRE du joueur %d !", w);
+                for (const int w : v.winners) ImGui::TextColored(imcolor(w), "VICTOIRE de %s !", pseudo(w).c_str());
                 if (ImGui::BeginTable("joueurs", 4)) {
                     ImGui::TableSetupColumn("Joueur"); ImGui::TableSetupColumn("PO");
                     ImGui::TableSetupColumn("Prêtres"); ImGui::TableSetupColumn("Philo.");
                     ImGui::TableHeadersRow();
                     for (const auto& p : v.players) {
                         ImGui::TableNextRow();
-                        ImGui::TableNextColumn(); ImGui::TextColored(imcolor(p.id), "%d %s", p.id, player_name(p.id));
+                        ImGui::TableNextColumn();
+                        if (offline(p.id)) {  // déconnecté : nom grisé et pastille rouge (infobulle)
+                            ImGui::TextDisabled("%d %s", p.id, player_name(p.id));
+                            ImGui::SameLine(0.f, 4.f);
+                            const ImVec2 at = ImGui::GetCursorScreenPos();
+                            const float h = ImGui::GetTextLineHeight();
+                            ImGui::GetWindowDrawList()->AddCircleFilled({at.x + h * 0.3f, at.y + h * 0.5f}, h * 0.28f,
+                                                                        ImGui::GetColorU32(ImVec4(0.95f, 0.32f, 0.28f, 1.f)));
+                            ImGui::Dummy({h * 0.6f, h});
+                            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s est déconnecté.", Pseudo(p.id).c_str());
+                        } else {
+                            ImGui::TextColored(imcolor(p.id), "%d %s", p.id, player_name(p.id));
+                        }
                         ImGui::TableNextColumn(); if (p.gold) ImGui::Text("%d", *p.gold); else ImGui::TextUnformatted("?");
                         ImGui::TableNextColumn(); ImGui::Text("%d", p.priests);
                         ImGui::TableNextColumn(); ImGui::Text("%d", p.philosophers);
@@ -2277,7 +2522,7 @@ int main(int argc, char** argv) {
         window.clear(sf::Color(18, 52, 86));  // mer
         iraklia::hover_spots().clear();
         if (board) {
-            if (view) iraklia::draw_game(window, *board, *view, layout, have_font ? &font : nullptr, sel_hex);
+            if (view) iraklia::draw_game(window, *board, *view, layout, digits, sel_hex);
             else iraklia::draw_board(window, *board, layout, hovered);
             auto glow = [&](iraklia::Hex h, sf::Color c, float r) {
                 sf::CircleShape dot(layout.size * r, 48);
@@ -2566,7 +2811,7 @@ int main(int argc, char** argv) {
             for (const auto& h : lit_buildings) window.draw(hex_at(h, sf::Color::Transparent, sf::Color(255, 255, 255, 255), 4.f));
         }
         if (view) {
-            iraklia::draw_track(window, *view, seat, track_area(), have_font ? &font : nullptr, my_bid(), track_hover, plus10_god, creature_hover,
+            iraklia::draw_track(window, *view, seat, track_area(), digits, my_bid(), track_hover, plus10_god, creature_hover,
                                 board ? std::optional<int>(iraklia::income(*board, *view, seat)) : std::nullopt, plus_tens,
                                 shuffling ? shuffle_clock.getElapsedTime().asSeconds() / kShuffleSeconds : -1.f);
             if (shuffling && shuffle_clock.getElapsedTime().asSeconds() > kShuffleSeconds) shuffling = false;
@@ -2580,54 +2825,68 @@ int main(int argc, char** argv) {
             if (first_apollo() && apollo_choice() <= 0) say("Sélectionnez d'abord une de vos îles (corne d'abondance d'Apollon), puis terminez le tour.");
             else open_confirm_end = true;
         };
-        if (can_end_turn && view && !metro.active) {  // bouton d'achat d'un prêtre / philosophe de plus, juste au-dessus de « Fin de tour »
+        // --- Boutons du tour, empilés en bas à droite, tous de la même taille : recruter un prêtre ou un
+        //     philosophe de plus, annuler le dernier coup, tout annuler (« Recommencer le tour », ou « Revenir
+        //     après … » quand un coup irréversible a fermé l'annulation), et « Fin de tour ». ----------------
+        if (can_end_turn && view) {
+            const float bottom = static_cast<float>(window.getSize().y) - log_h() - 8.f;
+            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, bottom}, ImGuiCond_Always, {1.f, 1.f});
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, {0.f, 0.f, 0.f, 0.f});
+            ImGui::PushStyleColor(ImGuiCol_Border, {0.f, 0.f, 0.f, 0.f});
+            ImGui::Begin("##boutons_du_tour", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize |
+                                                           ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
+            const ImVec2 button{kTurnButtonW, kTurnButtonH};
+            // Recruter un prêtre / un philosophe de plus (Zeus, Athéna), avec son icône.
             const std::string g = view->acting_god().value_or("");
-            if (g == "zeus" || g == "athena") {
+            if (!metro.active && (g == "zeus" || g == "athena")) {
                 const auto cost = g == "zeus" ? iraklia::prices::recruit_cost(iraklia::prices::kPriest, view->turn_recruited, 1)
                                               : iraklia::prices::recruit_cost(iraklia::prices::kPhilosopher, view->turn_recruited, 1);
                 const auto me = view->player(seat);
                 if (cost && *cost > 0 && (g != "zeus" || priests_left() > 0)) {
-                    const float by = static_cast<float>(window.getSize().y) - log_h() - kEndBar - 8.f;
-                    ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, by}, ImGuiCond_Always, {1.f, 1.f});
-                    ImGui::PushStyleColor(ImGuiCol_WindowBg, {0.f, 0.f, 0.f, 0.f});
-                    ImGui::PushStyleColor(ImGuiCol_Border, {0.f, 0.f, 0.f, 0.f});
-                    ImGui::Begin("##recruter_esprit", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
                     const std::string label = std::string(g == "zeus" ? "Recruter un prêtre" : "Recruter un philosophe") + " (" + std::to_string(*cost) + " PO)";
-                    constexpr float kH = 52.f;
-                    const float w = ImGui::CalcTextSize(label.c_str()).x + kH + 28.f;
                     const ImVec2 at = ImGui::GetCursorPos();
                     ImGui::BeginDisabled(!(me && me->gold && *cost <= *me->gold));
-                    if (ImGui::Button("##buy_mind", {w, kH})) recruit_mind(g);
+                    if (ImGui::Button("##buy_mind", button)) recruit_mind(g);
                     ImGui::EndDisabled();
+                    const ImVec2 after = ImGui::GetCursorPos();
+                    const float icon = kTurnButtonH - 8.f;
                     ImGui::SetCursorPos({at.x + 6.f, at.y + 4.f});
-                    if (const auto* icon = iraklia::art_texture(g == "zeus" ? "icon_priest" : "icon_philosopher")) {
-                        ImGui::Image(*icon, sf::Vector2f(kH - 8.f, kH - 8.f));
-                        ImGui::SameLine();
-                    }
-                    ImGui::SetCursorPos({at.x + kH + 12.f, at.y + (kH - ImGui::GetTextLineHeight()) / 2.f});
+                    if (const auto* tex = iraklia::art_texture(g == "zeus" ? "icon_priest" : "icon_philosopher"))
+                        ImGui::Image(*tex, sf::Vector2f(icon, icon));
+                    ImGui::SetCursorPos({at.x + icon + 12.f, at.y + (kTurnButtonH - ImGui::GetTextLineHeight()) / 2.f});
                     ImGui::TextUnformatted(label.c_str());
-                    ImGui::End();
-                    ImGui::PopStyleColor(2);
+                    ImGui::SetCursorPos(after);
                 }
             }
-        }
-        if (can_end_turn) {
-            const float strip_y = static_cast<float>(window.getSize().y) - log_h() - kEndBar;
-            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, strip_y + kEndBar / 2.f}, ImGuiCond_Always, {1.f, 0.5f});
-            ImGui::PushStyleColor(ImGuiCol_WindowBg, {0.f, 0.f, 0.f, 0.f});
-            ImGui::PushStyleColor(ImGuiCol_Border, {0.f, 0.f, 0.f, 0.f});
-            ImGui::Begin("##fin_de_tour", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
+            // Annulation du tour. Grisée quand il n'y a rien à annuler (début du dieu, ou juste après un coup
+            // irréversible : dés, Griffon, carte retournée par Zeus).
+            const std::string after = view->undo_after;
+            const std::string back_label = after == "griffin" ? "Revenir après le Griffon"
+                                         : after == "dice" ? "Revenir après les dés"
+                                         : after == "draw" ? "Revenir après la pioche"
+                                         : after == "decision" ? "Revenir après la décision"
+                                         : after == "resume" ? "Revenir après la reprise"
+                                                             : "Recommencer le tour";
+            ImGui::BeginDisabled(!can_undo());
+            if (ImGui::Button("Annuler", button)) request_undo(false);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip(view->undo > 0 ? "Annuler votre dernier coup (Ctrl+Z)."
+                                                 : "Rien à annuler : début du tour, ou coup irréversible\n(dés, Griffon, carte retournée par Zeus).");
+            if (ImGui::Button((back_label + "##revenir").c_str(), button)) request_undo(true);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && view->undo > 0)
+                ImGui::SetTooltip(after.empty() ? "Annuler tous vos coups depuis le début du tour."
+                                                : "Annuler tous vos coups depuis le dernier coup irréversible.");
+            ImGui::EndDisabled();
+            // Corne d'abondance du premier Apollon : l'île choisie, juste au-dessus de « Fin de tour ».
             if (first_apollo()) {
                 const int isl = apollo_choice();
-                ImGui::AlignTextToFramePadding();
                 if (isl > 0) ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Corne d'abondance : île %d", isl);
                 else ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Sélectionnez votre île (corne d'abondance)");
-                ImGui::SameLine();
             }
             ImGui::PushStyleColor(ImGuiCol_Button, {0.15f, 0.55f, 0.2f, 1.f});
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, {0.2f, 0.7f, 0.28f, 1.f});
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, {0.1f, 0.4f, 0.15f, 1.f});
-            if (ImGui::Button("Fin de tour", {150.f, 36.f})) ask_end_turn();
+            if (ImGui::Button("Fin de tour", button)) ask_end_turn();
             ImGui::PopStyleColor(3);
             ImGui::End();
             ImGui::PopStyleColor(2);
@@ -2678,16 +2937,18 @@ int main(int argc, char** argv) {
                 if (n >= target) {
                     ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) / 2.f + 150.f, 8.f}, ImGuiCond_Always, {0.5f, 0.f});
                     ImGui::Begin(("##annonce" + std::to_string(pl)).c_str(), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs);
-                    ImGui::TextColored(imcolor(pl), "%s %d Métropoles : victoire à la fin du cycle (le plus de PO départage)", pl == seat ? "Vous avez" : ("Le joueur " + std::to_string(pl) + " a").c_str(), n);
+                    ImGui::TextColored(imcolor(pl), "%s %d Métropoles : victoire à la fin du cycle (le plus de PO départage)", pl == seat ? "Vous avez" : (Pseudo(pl) + " a").c_str(), n);
                     ImGui::End();
                 }
         }
 
         // --- Toasts : glissent depuis la droite, s'empilent, s'effacent (survol : en pause ; clic : fermer) ---
         static bool toast_demo_done = false;
-        if (ui_shot_arg && ui_shot_phase == "toasts" && view && board && !toast_demo_done) {  // démo pour les captures (une fois)
+        if (ui_shot_arg && (ui_shot_phase == "toasts" || ui_shot_phase == "history") && view && board && !toast_demo_done) {  // démo pour les captures (une fois)
             toast_demo_done = true;
+            if (ui_shot_phase == "history") show_history = true;  // et la fenêtre d'historique ouverte
             toasts = {};
+            toasts.set_persistent(prefs.persistent_toasts);
             toasts.push(iraklia::Toast::Kind::announce, "Le joueur 2 appelle le Griffon et vole 3 PO au joueur 1.");
             toasts.push(iraklia::Toast::Kind::error, "offrande au-delà du plafond de cette partie");
             toasts.push(iraklia::Toast::Kind::turn, "À vous de parier : cliquez une case de la piste d'un dieu, ou Apollon.");
@@ -2703,43 +2964,80 @@ int main(int argc, char** argv) {
         for (auto& t : toasts.items()) if (!t.logged && t.cycle == 0 && view) t.cycle = view->cycle;  // daté pour l'historique
         toasts.update(frame_dt.asSeconds());
         std::optional<iraklia::Toast> next_spotlight;
-        // Historique : bouton discret en haut à droite, fenêtre des toasts passés (le plus récent en haut).
+        // Historique : un vrai bouton en haut à droite, aux couleurs du panneau de victoire (raccourci H).
         if (view) {
-            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 16.f, 12.f}, ImGuiCond_Always, {1.f, 0.f});
-            ImGui::SetNextWindowBgAlpha(0.6f);
+            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 16.f, 10.f}, ImGuiCond_Always, {1.f, 0.f});
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, {0.f, 0.f, 0.f, 0.f});
+            ImGui::PushStyleColor(ImGuiCol_Border, {0.f, 0.f, 0.f, 0.f});
             ImGui::Begin("##histbtn", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
-                                                    ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove);
-            if (ImGui::SmallButton(("Historique (" + std::to_string(toasts.history().size()) + ")").c_str())) show_history = !show_history;
+                                                    ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove |
+                                                    ImGuiWindowFlags_NoBackground);
+            ImGui::PushStyleColor(ImGuiCol_Button, show_history ? ImVec4(0.50f, 0.40f, 0.22f, 1.f) : ImVec4(0.36f, 0.29f, 0.17f, 1.f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.50f, 0.40f, 0.22f, 1.f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.62f, 0.50f, 0.28f, 1.f));
+            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.85f, 0.70f, 0.38f, 0.9f));
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
+            if (ImGui::Button("Historique", {kTurnButtonW, kTurnButtonH})) show_history = !show_history;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Annonces de la partie, par cycle (H).");
+            ImGui::PopStyleVar();
+            ImGui::PopStyleColor(4);
             ImGui::End();
+            ImGui::PopStyleColor(2);
         }
         if (show_history) {
             const float W = static_cast<float>(window.getSize().x);
-            ImGui::SetNextWindowPos({W - 380.f, 40.f}, ImGuiCond_Appearing);
-            ImGui::SetNextWindowSize({360.f, 460.f}, ImGuiCond_Appearing);
-            if (ImGui::Begin("Historique des annonces", &show_history, ImGuiWindowFlags_NoSavedSettings)) {
+            // à gauche de la colonne des toasts (340 px au bord droit), pour ne pas passer dessous
+            ImGui::SetNextWindowPos({std::max(8.f, W - 16.f - 340.f - 12.f - 380.f), 50.f}, ImGuiCond_Appearing);
+            ImGui::SetNextWindowSize({380.f, 480.f}, ImGuiCond_Appearing);
+            static int history_latest_seen = -1;  // dernier cycle vu : à chaque nouveau cycle, lui seul est ouvert
+            if (ImGui::Begin("Historique des annonces (H)", &show_history, ImGuiWindowFlags_NoSavedSettings)) {
+                bool persistent = toasts.persistent();
+                if (ImGui::Checkbox("Annonces persistantes (clic droit pour fermer)", &persistent)) {
+                    toasts.set_persistent(persistent);
+                    prefs.persistent_toasts = persistent;
+                    save_prefs(prefs);
+                }
+                ImGui::Separator();
                 const auto& h = toasts.history();
                 if (h.empty()) ImGui::TextDisabled("Rien pour l'instant.");
-                for (std::size_t k = h.size(); k-- > 0;) {
-                    using K = iraklia::Toast::Kind;
-                    const auto& t = h[k];
-                    const ImVec4 c = t.kind == K::error ? ImVec4(1.f, 0.42f, 0.38f, 1.f) : t.kind == K::announce ? ImVec4(1.f, 0.82f, 0.35f, 1.f)
-                                   : t.kind == K::turn ? ImVec4(0.45f, 0.95f, 0.5f, 1.f) : ImVec4(0.6f, 0.75f, 0.95f, 1.f);
-                    ImGui::PushID(static_cast<int>(k));
-                    ImGui::BeginGroup();
-                    if (t.cycle > 0) { ImGui::TextColored(c, "Cycle %d", t.cycle); }
-                    else ImGui::TextColored(c, "%s", "-");
-                    ImGui::PushTextWrapPos(0.f);
-                    ImGui::TextUnformatted(t.text.c_str());
-                    ImGui::PopTextWrapPos();
-                    ImGui::EndGroup();
-                    if (ImGui::IsItemHovered() && (!t.islands.empty() || !t.cells.empty() || !t.creature.empty())) {
-                        next_spotlight = t;
-                        const ImVec2 wp = ImGui::GetWindowPos();
-                        next_spotlight->screen_x = wp.x;
-                        next_spotlight->screen_y = ImGui::GetItemRectMin().y;
+                // Cycles présents, du plus récent au plus ancien (0 : avant la partie).
+                std::vector<int> cycles;
+                for (const auto& t : h)
+                    if (std::ranges::find(cycles, t.cycle) == cycles.end()) cycles.push_back(t.cycle);
+                std::ranges::sort(cycles, std::greater<>());
+                const int latest = cycles.empty() ? -1 : cycles.front();
+                const bool reset_open = latest != history_latest_seen || ImGui::IsWindowAppearing();
+                history_latest_seen = latest;
+                for (const int cycle : cycles) {
+                    if (reset_open) ImGui::SetNextItemOpen(cycle == latest, ImGuiCond_Always);
+                    const std::string header = (cycle > 0 ? "Cycle " + std::to_string(cycle) : std::string("Avant la partie")) +
+                                               "##cycle" + std::to_string(cycle);
+                    if (!ImGui::CollapsingHeader(header.c_str())) continue;
+                    for (std::size_t k = h.size(); k-- > 0;) {
+                        const auto& t = h[k];
+                        if (t.cycle != cycle) continue;
+                        using K = iraklia::Toast::Kind;
+                        const ImVec4 c = t.kind == K::error ? ImVec4(1.f, 0.42f, 0.38f, 1.f) : t.kind == K::announce ? ImVec4(1.f, 0.82f, 0.35f, 1.f)
+                                       : t.kind == K::turn ? ImVec4(0.45f, 0.95f, 0.5f, 1.f) : ImVec4(0.6f, 0.75f, 0.95f, 1.f);
+                        ImGui::PushID(static_cast<int>(k));
+                        ImGui::BeginGroup();
+                        if (t.undone) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.45f);  // coup annulé : grisé
+                        ImGui::TextColored(c, "%s", t.kind == K::error ? "Refusé" : t.kind == K::announce ? "Annonce" : t.kind == K::turn ? "À vous" : "Info");
+                        if (t.undone) { ImGui::SameLine(); ImGui::TextDisabled("(annulé)"); }
+                        ImGui::PushTextWrapPos(0.f);
+                        ImGui::TextUnformatted(t.text.c_str());
+                        ImGui::PopTextWrapPos();
+                        if (t.undone) ImGui::PopStyleVar();
+                        ImGui::EndGroup();
+                        if (ImGui::IsItemHovered() && (!t.islands.empty() || !t.cells.empty() || !t.creature.empty())) {
+                            next_spotlight = t;
+                            const ImVec2 wp = ImGui::GetWindowPos();
+                            next_spotlight->screen_x = wp.x;
+                            next_spotlight->screen_y = ImGui::GetItemRectMin().y;
+                        }
+                        ImGui::Separator();
+                        ImGui::PopID();
                     }
-                    ImGui::Separator();
-                    ImGui::PopID();
                 }
             }
             ImGui::End();
@@ -2754,7 +3052,7 @@ int main(int argc, char** argv) {
                                       : t.kind == K::announce ? ImVec4(1.f, 0.82f, 0.35f, 1.f)
                                       : t.kind == K::turn     ? ImVec4(0.45f, 0.95f, 0.5f, 1.f)
                                                               : ImVec4(0.6f, 0.75f, 0.95f, 1.f);
-                ImGui::SetNextWindowPos({right + iraklia::Toasts::slide(t) * (kToastW + 40.f), 52.f + t.y}, ImGuiCond_Always, {1.f, 0.f});
+                ImGui::SetNextWindowPos({right + iraklia::Toasts::slide(t) * (kToastW + 40.f), 60.f + t.y}, ImGuiCond_Always, {1.f, 0.f});  // sous le bouton Historique
                 ImGui::SetNextWindowSizeConstraints({kToastW, 0.f}, {kToastW, 400.f});
                 ImGui::SetNextWindowBgAlpha(0.93f);
                 ImGui::PushStyleVar(ImGuiStyleVar_Alpha, a);
@@ -2766,17 +3064,20 @@ int main(int argc, char** argv) {
                 const char* title = t.kind == K::error ? "Refusé" : t.kind == K::announce ? "Annonce" : t.kind == K::turn ? "À vous" : nullptr;
                 if (title) ImGui::TextColored(accent, "%s", title);
                 if (t.count > 1) { if (title) ImGui::SameLine(); ImGui::TextDisabled("(x%d)", t.count); }
+                if (t.undone) { if (title || t.count > 1) ImGui::SameLine(); ImGui::TextDisabled("(annulé)"); }
                 ImGui::PushTextWrapPos(kToastW - 16.f);
-                ImGui::TextUnformatted(t.text.c_str());
+                if (t.undone) ImGui::TextDisabled("%s", t.text.c_str());  // coup annulé : grisé
+                else ImGui::TextUnformatted(t.text.c_str());
                 ImGui::PopTextWrapPos();
                 const ImVec2 p0 = ImGui::GetWindowPos(), sz = ImGui::GetWindowSize();
                 auto* dl = ImGui::GetWindowDrawList();
                 const ImU32 bar = ImGui::GetColorU32(accent);
                 dl->AddRectFilled(p0, {p0.x + 4.f, p0.y + sz.y}, bar);  // liseré de couleur à gauche
-                dl->AddRectFilled({p0.x + 4.f, p0.y + sz.y - 3.f}, {p0.x + 4.f + (sz.x - 4.f) * iraklia::Toasts::remaining(t), p0.y + sz.y},
-                                  ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.55f)));  // temps restant
+                if (!toasts.persistent())  // temps restant (un toast persistant n'en a pas, même en sortant)
+                    dl->AddRectFilled({p0.x + 4.f, p0.y + sz.y - 3.f}, {p0.x + 4.f + (sz.x - 4.f) * iraklia::Toasts::remaining(t), p0.y + sz.y},
+                                      ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.55f)));
                 t.hovered = ImGui::IsWindowHovered();
-                if (t.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) toasts.dismiss(t.id);
+                if (t.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) toasts.dismiss(t.id);  // clic droit : fermer
                 t.height = sz.y;
                 t.screen_x = p0.x; t.screen_y = p0.y;
                 if (t.hovered) next_spotlight = t;
@@ -2898,7 +3199,7 @@ int main(int argc, char** argv) {
             float y = -2.f;
             for (const int w : view->winners) {
                 const auto c = iraklia::player_color(w);
-                const std::string who = w == seat ? "Vous avez gagné" : "Le joueur " + std::to_string(w) + " (" + player_name(w) + ") l'emporte";
+                const std::string who = w == seat ? "Vous avez gagné" : Pseudo(w) + " l'emporte";
                 centered(have_font ? font : tf, who, 30, sf::Color(std::max<int>(c.r, 90), std::max<int>(c.g, 90), std::max<int>(c.b, 90)), y, true);
                 y += 38.f;
             }
@@ -2987,9 +3288,106 @@ int main(int argc, char** argv) {
             }
             spot_last_frame = spot.has_value();
         }
+        // Client navigateur : pas de reconnexion automatique dans la bibliothèque, on retente toutes les 3 s.
+#ifdef __EMSCRIPTEN__
+        if (in_room && connection_lost && !net.connected() && reconnect_clock.getElapsedTime().asSeconds() > 3.f) {
+            reconnect_clock.restart();
+            net.connect(net.url());
+        }
+#endif
+        // Déconnexion visible : petit logo sur chaque pièce d'un joueur déconnecté (piste, plateau), et grand
+        // logo chez nous tant que notre propre connexion est perdue (reconnexion automatique, pas de bouton).
+        {
+            // Logo : trois arcs de signal barrés d'un trait, dans un rond sombre.
+            const auto offline_logo = [](ImDrawList* dl, ImVec2 c, float r, float alpha) {
+                const ImU32 back = ImGui::GetColorU32(ImVec4(0.08f, 0.06f, 0.06f, 0.92f * alpha));
+                const ImU32 red = ImGui::GetColorU32(ImVec4(0.95f, 0.32f, 0.28f, alpha));
+                const ImU32 white = ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, alpha));
+                const float w = std::max(1.2f, r * 0.13f);
+                dl->AddCircleFilled(c, r, back, 24);
+                dl->AddCircle(c, r, red, 24, w);
+                const ImVec2 base{c.x, c.y + r * 0.42f};
+                for (int k = 1; k <= 3; ++k) {  // arcs du signal, de plus en plus grands
+                    const float rr = r * 0.22f * static_cast<float>(k);
+                    dl->PathArcTo(base, rr, -2.36f, -0.79f, 12);
+                    dl->PathStroke(white, ImDrawFlags_None, w);
+                }
+                dl->AddCircleFilled(base, w * 0.9f, white);
+                dl->AddLine({c.x - r * 0.62f, c.y + r * 0.62f}, {c.x + r * 0.62f, c.y - r * 0.62f}, red, w * 1.3f);  // barré
+            };
+            auto* bg = ImGui::GetBackgroundDrawList();  // sous les fenêtres ImGui, sur la piste et le plateau
+            const bool game_over = view && view->phase == "finished";  // partie finie : partir n'a plus d'importance
+            for (const auto& m : iraklia::hover_spots().marks())
+                if (offline(m.player) && !game_over) {
+                    const float r = std::max(6.f, m.radius * 0.5f);
+                    offline_logo(bg, {m.center.x + m.radius * 0.7f, m.center.y - m.radius * 0.7f}, r, 1.f);
+                }
+            if (in_room && connection_lost) {
+                auto* fg = ImGui::GetForegroundDrawList();
+                const sf::Vector2f W(window.getSize());
+                fg->AddRectFilled({0.f, 0.f}, {W.x, W.y}, ImGui::GetColorU32(ImVec4(0.f, 0.f, 0.f, 0.45f)));
+                const float pulse = 0.75f + 0.25f * std::sin(pulse_clock.getElapsedTime().asSeconds() * 3.f);
+                offline_logo(fg, {W.x / 2.f, W.y / 2.f - 30.f}, 54.f, pulse);
+                const char* text = "Connexion perdue : reconnexion en cours…";
+                const ImVec2 ts = ImGui::CalcTextSize(text);
+                const ImVec2 tp{W.x / 2.f - ts.x / 2.f, W.y / 2.f + 36.f};
+                fg->AddRectFilled({tp.x - 14.f, tp.y - 8.f}, {tp.x + ts.x + 14.f, tp.y + ts.y + 8.f},
+                                  ImGui::GetColorU32(ImVec4(0.06f, 0.05f, 0.05f, 0.9f)), 6.f);  // bandeau lisible
+                fg->AddText(tp, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 1.f)), text);
+            }
+        }
+        // Titre de la fenêtre (et de l'onglet du navigateur) : « À toi » pendant notre tour.
+        {
+            const bool my_turn_now = view && ((view->phase == "offerings" && view->bidder() == seat) ||
+                                              (view->phase == "actions" && view->actor() == seat));
+            const std::string want = my_turn_now ? "À toi — Iraklia" : "Iraklia";
+            if (want != window_title) {
+                window_title = want;
+                window.setTitle(sf::String::fromUtf8(want.begin(), want.end()));
+            }
+        }
+        // Assombrissement « c'est ton tour » : monte en 0,25 s, tient, puis s'efface vers 1,6 s. Délogé : une
+        // seconde de plus (tenu jusqu'à 1,9 s, effacé vers 2,6 s) et plus sombre.
+        if (turn_dim.active && view) {
+            const bool outbid_dim = turn_dim.focus == TurnDim::Focus::outbid;
+            const float kIn = 0.25f, kHold = outbid_dim ? 1.9f : 0.9f, kOut = outbid_dim ? 2.6f : 1.6f, kMax = outbid_dim ? 0.74f : 0.62f;
+            const float t = turn_dim.clock.getElapsedTime().asSeconds();
+            if (t >= kOut) turn_dim.active = false;
+            else {
+                const float k = t < kIn ? t / kIn : t < kHold ? 1.f : 1.f - (t - kHold) / (kOut - kHold);
+                const float alpha = kMax * k * k * (3.f - 2.f * k);  // en douceur aux deux bouts
+                auto* dl = ImGui::GetForegroundDrawList();
+                // Voile sur `outer`, sauf le rectangle `hole` (rogné à `outer`).
+                const auto shade_around = [&](sf::FloatRect outer, sf::FloatRect hole, float a) {
+                    const ImU32 c = ImGui::GetColorU32(ImVec4(0.f, 0.f, 0.f, a));
+                    const float ox0 = outer.position.x, oy0 = outer.position.y, ox1 = ox0 + outer.size.x, oy1 = oy0 + outer.size.y;
+                    if (hole.size.x <= 0.f || hole.size.y <= 0.f) { dl->AddRectFilled({ox0, oy0}, {ox1, oy1}, c); return; }
+                    const float hx0 = std::clamp(hole.position.x, ox0, ox1), hy0 = std::clamp(hole.position.y, oy0, oy1);
+                    const float hx1 = std::clamp(hole.position.x + hole.size.x, ox0, ox1), hy1 = std::clamp(hole.position.y + hole.size.y, oy0, oy1);
+                    dl->AddRectFilled({ox0, oy0}, {ox1, hy0}, c);  // dessus
+                    dl->AddRectFilled({ox0, hy1}, {ox1, oy1}, c);  // dessous
+                    dl->AddRectFilled({ox0, hy0}, {hx0, hy1}, c);  // gauche
+                    dl->AddRectFilled({hx1, hy0}, {ox1, hy1}, c);  // droite
+                };
+                const sf::FloatRect screen({0.f, 0.f}, sf::Vector2f(window.getSize()));
+                const sf::FloatRect track = track_area();
+                switch (turn_dim.focus) {
+                    case TurnDim::Focus::god: shade_around(screen, iraklia::god_row(*view, track, turn_dim.god), alpha); break;
+                    case TurnDim::Focus::track: shade_around(screen, track, alpha); break;
+                    case TurnDim::Focus::outbid:  // le dieu perdu ; le reste de la piste moins sombre que le plateau
+                        shade_around(screen, track, alpha);
+                        shade_around(track, iraklia::god_row(*view, track, turn_dim.god), alpha * 0.55f);
+                        break;
+                }
+            }
+        }
         ImGui::SFML::Render(window);
         if (ui_shot_arg && view) {
-            const bool mine = ui_shot_phase == "toasts" ? toasts.items().size() >= 4 : ui_shot_phase == "victory" ? victory_open : (ui_shot_phase == "sphinx" || ui_shot_phase == "sylph") ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
+            const bool mine = ui_shot_phase == "calm" ? view->phase == "actions" && view->actor() == seat && !turn_dim.active :
+                              ui_shot_phase == "offline" ? in_room && connection_lost :
+                              ui_shot_phase == "badges" ? in_room && !connection_lost && std::ranges::any_of(online, [](bool o) { return !o; }) :
+                              ui_shot_phase == "dim" ? turn_dim.active && turn_dim.clock.getElapsedTime().asSeconds() > 0.2f :
+                              ui_shot_phase == "toasts" ? toasts.items().size() >= 4 : ui_shot_phase == "history" ? show_history && toasts.history().size() >= 4 : ui_shot_phase == "victory" ? victory_open : (ui_shot_phase == "sphinx" || ui_shot_phase == "sylph") ? pending.active : ui_shot_phase == "hover" ? hovered.has_value() : (ui_shot_phase == "combat" || ui_shot_phase == "metro") ? (ui_shot_phase == "combat" ? view->battle.has_value() : metro.active) : view->phase == ui_shot_phase &&
                               ((view->phase == "offerings" && view->bidder() == seat) ||
                                (view->phase == "actions" && view->actor() == seat));
             frames_since_my_turn = mine ? frames_since_my_turn + 1 : 0;

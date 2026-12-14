@@ -50,11 +50,14 @@ target_include_directories(iraklia_core INTERFACE src ${CMAKE_CURRENT_SOURCE_DIR
 target_link_libraries(iraklia_core INTERFACE nlohmann_json::nlohmann_json)
 
 # --- Exécutable ---
-add_executable(iraklia-client src/main.cpp src/net.cpp src/board_view.cpp src/track_view.cpp src/console.cpp)
+add_executable(iraklia-client src/main.cpp src/net.cpp src/board_view.cpp src/track_view.cpp src/console.cpp src/notify.cpp)
 target_link_libraries(iraklia-client PRIVATE
     iraklia_core SFML::Graphics SFML::Window SFML::System ImGui-SFML::ImGui-SFML ixwebsocket)
 if(MSVC)
     target_compile_options(iraklia-client PRIVATE /W4 /utf-8)
+endif()
+if(WIN32)
+    target_sources(iraklia-client PRIVATE src/iraklia.rc)  # icône de l'exécutable (client/assets/icon)
 endif()
 
 # --- Tests ---
@@ -104,6 +107,10 @@ add_test(NAME toasts COMMAND toasts_tests)
 add_executable(creature_info_tests tests/creature_info_tests.cpp)
 target_link_libraries(creature_info_tests PRIVATE iraklia_core)
 add_test(NAME creature_info COMMAND creature_info_tests)
+
+# Planche de contrôle des nombres (outil de développement, pas un test) : voir tests/number_sheet.cpp
+add_executable(number_sheet tests/number_sheet.cpp src/board_view.cpp)
+target_link_libraries(number_sheet PRIVATE iraklia_core SFML::Graphics)
 
 # Sonde de rendu (comparée à la version navigateur : client/web/README.md)
 add_executable(render_probe tests/render_probe.cpp)

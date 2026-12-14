@@ -31,12 +31,15 @@ struct Joined {
     std::string room; std::int64_t seat; std::string token; Seats seats; bool started;
     nlohmann::json rules = nlohmann::json::object();
 };
-struct Lobby { std::string room; Seats seats; bool started; nlohmann::json rules = nlohmann::json::object(); };
+// online : qui est connecté, par siège (serveur 1.0.5 ; vide avant : inconnu).
+struct Lobby { std::string room; Seats seats; bool started; nlohmann::json rules = nlohmann::json::object(); std::vector<bool> online; };
 struct ActionMsg { nlohmann::json action; };  // {"_": "NomDeClasse", ...}
 struct GetState {};
+// Annulation du tour (docs/annulation.md) : son dernier coup du dieu en cours, ou tous (all).
+struct Undo { bool all = false; };
 struct Update { std::vector<nlohmann::json> events; nlohmann::json state; };
 using Message = std::variant<Ping, Pong, Error, GetBoard, BoardMsg, Join, Joined, Lobby, ActionMsg,
-                             GetState, Update>;
+                             GetState, Undo, Update>;
 
 inline nlohmann::json seats_json(const Seats& seats) {
     auto out = nlohmann::json::array();
@@ -66,9 +69,11 @@ inline std::vector<std::uint8_t> encode(const Message& msg) {
             else if constexpr (std::is_same_v<T, Lobby>) {
                 j["type"] = "lobby"; j["room"] = m.room; j["seats"] = seats_json(m.seats);
                 j["started"] = m.started; j["rules"] = m.rules;
+                if (!m.online.empty()) j["online"] = m.online;
             }
             else if constexpr (std::is_same_v<T, ActionMsg>) { j["type"] = "action"; j["action"] = m.action; }
             else if constexpr (std::is_same_v<T, GetState>) { j["type"] = "get_state"; }
+            else if constexpr (std::is_same_v<T, Undo>) { j["type"] = "undo"; j["all"] = m.all; }
             else {
                 j["type"] = "update"; j["events"] = m.events; j["state"] = m.state;
             }
@@ -114,11 +119,14 @@ inline std::optional<Message> decode(const std::uint8_t* data, std::size_t size)
             return Joined{j.at("room").get<std::string>(), j.at("seat").get<std::int64_t>(),
                           j.at("token").get<std::string>(), parse_seats(j.at("seats")),
                           j.at("started").get<bool>(), rules_of(j)};
-        if (type == "lobby" && j.at("seats").is_array())
-            return Lobby{j.at("room").get<std::string>(), parse_seats(j.at("seats")),
-                         j.at("started").get<bool>(), rules_of(j)};
+        if (type == "lobby" && j.at("seats").is_array()) {
+            Lobby l{j.at("room").get<std::string>(), parse_seats(j.at("seats")), j.at("started").get<bool>(), rules_of(j), {}};
+            if (j.contains("online")) l.online = j.at("online").get<std::vector<bool>>();  // non booléen : rejeté
+            return l;
+        }
         if (type == "action" && j.at("action").is_object()) return ActionMsg{j.at("action")};
         if (type == "get_state") return GetState{};
+        if (type == "undo") return Undo{j.value("all", false)};
         if (type == "update" && j.at("events").is_array() && j.at("state").is_object())
             return Update{j.at("events").get<std::vector<nlohmann::json>>(), j.at("state")};
     } catch (const nlohmann::json::exception&) {

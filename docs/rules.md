@@ -97,6 +97,21 @@ puis passe la main. Actions possibles : appeler des créatures, recruter, constr
   plusieurs îles, **4 PO s'il n'en a qu'une**. Le **premier** joueur d'Apollon du cycle place en plus
   un marqueur prospérité sur une île de son choix (+1 PO par cycle, définitif, cumulable).
 
+**Annulation du tour** (aide de jeu en ligne, pas une règle du livret ; conception :
+[annulation.md](annulation.md)). Pendant le tour d'un dieu, le joueur peut annuler ses coups un par
+un, jamais pendant les enchères ni après être passé au dieu suivant. Le cœur classe chaque coup
+(`undo_step`, `core/include/iraklia/undo.hpp`) :
+
+- **irréversible** s'il a révélé une information ou fait décider un autre joueur : tout combat (dés),
+  le Griffon (or de la cible), même copié par la Chimère, la carte retournée par Zeus, et toute décision
+  d'un autre joueur (retraite ou « tenir bon ») ou tout coup joué en plein combat ;
+- **fin de tour** s'il a fait passer au dieu suivant (ou fini le cycle, ou la partie) ;
+- **réversible** sinon, y compris le remélange de la Chimère (la vue d'un joueur ne donne que le nombre
+  de cartes de la pioche) et le Sphinx.
+
+On ne remonte jamais avant le dernier coup irréversible. Le hasard n'est pas sauvegardé : un remélange
+caché refait après une annulation peut différer, ce qui ne donne rien au joueur puisqu'il ne le voit pas.
+
 ### Effets des bâtiments et des cartes
 
 - **Port** : +1 au dé du défenseur dans les batailles navales sur les mers voisines de l'île, par Port.
