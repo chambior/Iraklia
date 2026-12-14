@@ -1,12 +1,17 @@
 // Fichiers que le client garde d'une fois sur l'autre, comme en natif : sa session (serveur, salon,
-// nom, jeton de place) et la disposition des fenêtres ImGui. Dans le navigateur, ils vivent dans
+// nom, jeton de place), ses préférences (menu F1 : son, toasts, affichage) et la disposition des
+// fenêtres ImGui. Un nouveau fichier de ce genre dans main.cpp doit être ajouté à `files`. Dans le navigateur, ils vivent dans
 // IndexedDB, chacun dans son propre point de montage : relus avant le démarrage du client, puis
 // enregistrés un par un quand ils ont changé. Un onglet qui ne modifie que ses fenêtres ImGui ne
 // repousse donc pas son ancienne session par-dessus celle qu'un autre onglet vient d'enregistrer.
 // (Inclus dans le module par --pre-js : FS et IDBFS y sont accessibles.)
 Module['preRun'] = Module['preRun'] || [];
 Module['preRun'].push(function persistFiles() {
-  var files = { 'iraklia-session.json': '/persist-session', 'imgui.ini': '/persist-imgui' };
+  var files = {
+    'iraklia-session.json': '/persist-session',
+    'iraklia-prefs.json': '/persist-prefs',
+    'imgui.ini': '/persist-imgui'
+  };
   var last = {};
   var read = function (f) {
     try { return FS.readFile(files[f] + '/' + f, { encoding: 'utf8' }); } catch (e) { return null; }
