@@ -135,6 +135,7 @@ set(IRAKLIA_ART "${CMAKE_CURRENT_SOURCE_DIR}/../assets/art" CACHE PATH "dossier 
 set(WEB_FONT /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf)
 set(PRELOAD
     "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts@/client/assets/fonts"
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../assets/sounds@/client/assets/sounds"
     # cartes et états de test : captures hors-ligne comparées au natif (check.sh)
     "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../../server/src/iraklia/maps@/server/src/iraklia/maps"
     "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/../tests/data@/client/tests/data"
@@ -155,6 +156,7 @@ target_link_options(iraklia-client PRIVATE ${PRELOAD}
     "SHELL:-sSTACK_SIZE=1048576")
 # fichiers préchargés du dépôt : une modification refait le paquet .data
 file(GLOB PRELOADED CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../tests/data/* ${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts/*
+    ${CMAKE_CURRENT_SOURCE_DIR}/../assets/sounds/*
     ${CMAKE_CURRENT_SOURCE_DIR}/fonts/*.ttf ${CMAKE_CURRENT_SOURCE_DIR}/../../server/src/iraklia/maps/*.json)
 set_property(TARGET iraklia-client APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell.html
     ${CMAKE_CURRENT_SOURCE_DIR}/persist.pre.js ${PRELOADED})
