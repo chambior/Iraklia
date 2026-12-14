@@ -6,12 +6,10 @@
 #include <random>
 #include <unordered_map>
 
-#ifndef __EMSCRIPTEN__
 #include <SFML/Audio/Sound.hpp>
 #include <SFML/Audio/SoundBuffer.hpp>
 
 #include <list>
-#endif
 
 namespace iraklia {
 
@@ -19,8 +17,8 @@ namespace {
 constexpr std::array<const char*, 3> kExtensions = {".wav", ".ogg", ".flac"};
 }
 
-#ifndef __EMSCRIPTEN__
-
+// Navigateur : le portage SFML de client/web fournit SoundBuffer et Sound sur Web Audio (son après le
+// premier geste de l'utilisateur ; avant, les sons restent « Stopped »), le même code y tourne.
 struct Audio::Impl {
     struct Pending {
         float at;  // secondes, sur l'horloge `now`
@@ -106,18 +104,5 @@ void Audio::update(float dt) {
 }
 
 void Audio::cancel_pending() { impl_->pending.clear(); }
-
-#else  // navigateur : muet, mais les instants restent calculés (animations)
-
-struct Audio::Impl {};
-Audio::Audio() : impl_(std::make_unique<Impl>()) {}
-Audio::~Audio() = default;
-int Audio::load(const std::string&) { return 0; }
-bool Audio::has(std::string_view) const { return false; }
-std::vector<float> Audio::play(const std::vector<snd::Cue>& cues) { return snd::cue_times(cues, [](std::size_t) { return 0.f; }); }
-void Audio::update(float) {}
-void Audio::cancel_pending() {}
-
-#endif
 
 }  // namespace iraklia

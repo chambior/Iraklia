@@ -75,8 +75,8 @@ Décisions de l'utilisateur pour la 1.0.5 (13/12/2026), à coder **après l'annu
       événements, rafales de pièces, animation des pièces de fin d'enchères (`docs/sons.md`).
 - [ ] **1.0.6 — Vrais sons** : présélection CC0, écoute et choix par l'utilisateur, puis remplacement des
       factices (`client/assets/sounds`, provenance dans son README) ; enregistrement « rappel spécial ».
-- [ ] **1.0.6 — Sons dans le navigateur** : partie audio du portage SFML de `client/web` (moteur muet
-      d'ici là).
+- [x] **1.0.6 — Sons dans le navigateur** : partie audio du portage SFML de `client/web` (branche
+      `web-audio`). Reste à vérifier le préchargement de `client/assets/sounds` dans le build web.
 - [ ] **1.0.6 — Citations** lues à l'achat d'un prêtre ou d'un philosophe (`docs/sons.md`).
 - [x] **Icône** de l'exécutable, de la fenêtre et de l'onglet web : en cours dans la session des
       illustrations.

@@ -26,8 +26,8 @@
   « c'est à vous », puis un seul rappel après 20 s sans clic ni touche, qui joue une fois sur 100
   `turn_reminder_special` (l'enregistrement de l'utilisateur).
 - **Qui entend quoi** : tout le monde entend tout, sauf les revenus du début de cycle (les siens).
-- **Navigateur** : moteur muet (`audio.cpp`, branche `__EMSCRIPTEN__`) tant que le portage SFML de
-  `client/web` n'a pas de partie audio.
+- **Navigateur** : le même `audio.cpp`, sur `client/web/sfml/Audio.cpp` (sf::SoundBuffer et sf::Sound
+  au-dessus de Web Audio, WAV seulement) ; aucun son avant le premier clic ou la première touche.
 
 ## Décisions (document de travail de la session des sons)
 

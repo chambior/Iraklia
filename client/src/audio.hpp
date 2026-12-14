@@ -1,6 +1,6 @@
 // Lecture des sons (1.0.6) : fichiers de client/assets/sounds, variantes tirées au hasard, hauteur, volume par
 // catégorie, et sons programmés (rafales, enchaînements). Ce qu'il faut jouer est décidé par sound_plan.hpp.
-// Navigateur : moteur muet en attendant la partie audio du portage SFML (client/web, voir docs/sons.md).
+// Navigateur : même code, sur le portage SFML de client/web (Web Audio, son après le premier geste).
 #pragma once
 
 #include "sound_plan.hpp"
