@@ -425,9 +425,13 @@ protected:
             release_own_figurines(after, me);
             PlayerState& self = after.player(me);
             self.gold = static_cast<std::uint16_t>(self.gold - std::min<unsigned>(self.gold, paid));
-            const double idle = judge(board, after, me);  // même position, aucun coup joué
+            // même position, aucun coup joué ; avec kPlanBidRisk, le risque de chaque position est retranché
+            // (un dieu qui met une garnison ou coupe un pont de flottes vaut le risque qu'il évite)
+            const bool risky = (plan_ & kPlanBidRisk) != 0;
+            const double idle = judge(board, after, me) - (risky ? risk(board, after, me, seed) : 0.0);
             play_turn(board, after, me, seed);
-            const double v = (judge(board, after, me) - idle) / gold_worth;  // gain du tour, en PO
+            const double end = judge(board, after, me) - (risky ? risk(board, after, me, seed) : 0.0);
+            const double v = (end - idle) / gold_worth;  // gain du tour, en PO
             played.emplace_back(god, paid, v);
             return v;
         };
@@ -881,6 +885,7 @@ public:
     static constexpr unsigned kPlanBids = 2;     // offrandes jugées en jouant le tour de chaque dieu
     static constexpr unsigned kPlanHorizon = 4;  // fins de tour jugées après notre tour suivant
     static constexpr unsigned kPlanRisk = 8;     // risques cherchés, estimés et pondérés (attaques adverses)
+    static constexpr unsigned kPlanBidRisk = 16; // offrandes : le tour simulé compte aussi le risque évité
     /// Bot « plan » : `budget` opérations (coups appliqués dans les recherches) par décision, sans dépendre de
     /// la machine ; `flags` : combinaison de kPlan*.
     void set_plan(unsigned budget, unsigned flags) {
@@ -1000,7 +1005,7 @@ std::unique_ptr<Bot> parse_plan(std::string_view text, const Weights& weights, c
         if (colon == std::string_view::npos) break;
         text.remove_prefix(colon + 1);
     }
-    if (numbers[1] == 0 || numbers[1] > 15) return nullptr;
+    if (numbers[1] == 0 || numbers[1] > 31) return nullptr;
     auto bot = std::make_unique<BeamBot>(6, 6, 6, weights, net);
     bot->set_plan(numbers[0], numbers[1]);
     return bot;

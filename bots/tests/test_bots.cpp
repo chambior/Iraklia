@@ -59,7 +59,8 @@ TEST_CASE("les bots connus se fabriquent, les autres non", "[bots]") {
     REQUIRE(make_bot("plan:5000"));
     REQUIRE(make_bot("plan:5000:7"));
     REQUIRE(make_bot("plan:5000:15"));
-    for (const char* bad : {"plan:", "plan:x", "plan:5000:0", "plan:5000:16", "plan:5000:3:1"}) {
+    REQUIRE(make_bot("plan:5000:31"));
+    for (const char* bad : {"plan:", "plan:x", "plan:5000:0", "plan:5000:32", "plan:5000:3:1"}) {
         INFO(bad);
         REQUIRE(make_bot(bad) == nullptr);
     }
@@ -124,7 +125,7 @@ TEST_CASE("les poids réglés par auto-jeu battent ceux écrits à la main", "[b
 TEST_CASE("bot plan (petit budget, toutes les options) : parties menées à leur terme", "[bots][plan]") {
     for (unsigned players = 2; players <= 5; ++players) {
         const Board board = board_for(players);
-        const auto bots = seats(players, "plan:3000:15", "look");
+        const auto bots = seats(players, "plan:3000:31", "look");
         for (std::uint64_t seed = 1; seed <= 2; ++seed) {
             const GameResult result = play_game(board, bots, seed, 20000);
             INFO(players << " joueurs, graine " << seed);

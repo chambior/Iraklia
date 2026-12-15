@@ -720,8 +720,24 @@ Apollon avant qu'un dieu soit disputé et posent Minotaure et Chiron chez les au
   notre jugement si l'île passe à cet adversaire. Le risque (somme des pertes pondérées) est retranché de la
   valeur de chaque fin de tour finaliste.
 
-Contre `look`, 200 parties à 2 joueurs : `plan:100000:3` 66,0 %, `plan:100000:11` (+ risques) **69,0 %**. Les mesures
-à 3 et 4 joueurs avec les risques restent à faire (interrompues : PC éteint).
+Contre `look` (même réseau v3, poids du nombre de joueurs) :
+
+| joueurs | parties | `plan:100000:3` | `plan:100000:11` (+ risques) | égalité |
+|---|---|---|---|---|
+| 2 | 200 | 66,0 % | **69,0 %** | 50 % |
+| 3 | 300 + 300 (graines 36000, 37000) | 32,7 % | **39,3 %, 41,7 %** | 33,3 % |
+| 4 | 200 | 21,5 % (autre série) | 27,0 % | 25 % |
+| 5 | 150 | 22,0 % | 22,7 % | 20 % |
+
+Premier changement qui fait gagner à 3 joueurs, où chercher plus loin ou mieux simuler les adversaires ne donnait
+rien : les bots perdaient surtout des îles qu'ils ne voyaient pas menacées. À 5 joueurs, pas de différence
+mesurable sur 150 parties.
+
+Drapeau 16 (`kPlanBidRisk`) : dans les offrandes simulées, le gain du tour retranche aussi le risque de la position
+avant et après le tour (un dieu qui met une garnison ou coupe un pont vaut le risque qu'il évite).
+Mesuré à 3 joueurs (300 parties, graine 36000) : `plan:100000:27` 33,3 %, contre 39,3 % pour `plan:100000:11` ;
+le risque, déjà retranché des fins de tour, compte deux fois et pousse vers les dieux défensifs. Option laissée
+désactivée.
 
 ## Annulation du tour (1.0.5)
 
