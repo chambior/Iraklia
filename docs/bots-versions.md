@@ -165,7 +165,12 @@ interdit d'y remiser : le blocage se joue à la première mise.
   quel que soit le nombre de joueurs ; un seul l'obtient par cycle. À 5 joueurs, quatre adversaires reliés donnent
   94 % de menace : le risque sature et ne distingue plus les îles exposées, ce qui pourrait expliquer l'absence de
   gain à 4-5 joueurs. Essai : chance d'Arès 1/(n−1) plafonnée à 1/2, Pégase partagé entre ceux qui peuvent le payer.
-  Premier essai (chances × 2/(n−1), 100 parties à 4 joueurs, graine 36000) : 24,0 %, pas de gain visible.
+  Essai (chances × 2/(n−1)) : 4 joueurs 24,0 % (100 parties, graine 36000 ; chances actuelles : 27,0 %) et 27,0 % (200, graine
+  37000 ; actuelles : 25,0 %), 5 joueurs 23,3 % (150 ; actuelles : 22,7 %) : aucun effet, non adopté.
+- **Dieux pas chers à 5 joueurs** (parties tests 1.0.6-1.0.7, 15/12) : les humains obtiennent 69 % de leurs dieux
+  à 1 PO ou moins, les bots 42 % ; les bots se délogent entre eux 72 fois, délogent un humain 2 fois (échantillon
+  petit). Pénalité du prix (`bid_cost`) du bot plan × 1,5 → 17,3 %, × 0,67 → 16,7 % (150 parties, actuel : 22,7 %) :
+  le réglage actuel reste ; le défaut tient plutôt à qui vise quel dieu qu'au prix accepté.
 - **Générations jouées par `plan`** (15/12) : quatre séances d'auto-jeu de `look` n'ont rien appris à 3-5 joueurs ;
   `plan:100000:11` bat `look` (71,5 % à 2 joueurs, 41,7 % à 3) et peut servir de professeur. Coût mesuré : 48 parties
   à 3 joueurs en 307 s sur 16 threads, environ 560 parties à l'heure (10 fois moins que `look`), soit une nuit par
