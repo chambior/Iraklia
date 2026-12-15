@@ -739,7 +739,7 @@ Contre `look` (même réseau v3, poids du nombre de joueurs) :
 
 | joueurs | parties | `plan:100000:3` | `plan:100000:11` (+ risques) | égalité |
 |---|---|---|---|---|
-| 2 | 200 | 66,0 % | **69,0 %** | 50 % |
+| 2 | 200 + 200 (graines d'avant, 37000) | 66,0 %, 62,0 % | **69,0 %, 71,5 %** | 50 % |
 | 3 | 300 + 300 (graines 36000, 37000) | 32,7 % | **39,3 %, 41,7 %** | 33,3 % |
 | 4 | 200 + 200 (graines 36000, 37000) | 27,8 % | 27,0 %, 25,0 % | 25 % |
 | 5 | 150 | 22,0 % | 22,7 % | 20 % |
@@ -753,6 +753,8 @@ avant et après le tour (un dieu qui met une garnison ou coupe un pont vaut le r
 Mesuré à 3 joueurs (300 parties, graine 36000) : `plan:100000:27` 33,3 %, contre 39,3 % pour `plan:100000:11` ;
 le risque, déjà retranché des fins de tour, compte deux fois et pousse vers les dieux défensifs. Option laissée
 désactivée.
+
+`iraklia-netbot` (parties contre des humains) joue désormais `plan:100000:11` à tous les nombres de joueurs.
 
 ## Annulation du tour (1.0.5)
 
