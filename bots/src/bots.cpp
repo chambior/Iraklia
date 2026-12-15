@@ -451,10 +451,26 @@ protected:
             const PlaceBid bid = action->get<PlaceBid>();
             if (bid.god == God::apollo) fallback = std::max(fallback, bid_score(board, state, bid, weights_));
         }
+        // Apollon tôt, quand un dieu est encore libre, laisse les dieux pas chers aux autres (remarque d'un joueur
+        // humain : en milieu de partie, prendre un dieu pas cher fait avancer vers la victoire). Apollon reste
+        // possible avec une seule île (4 PO), ou si aucun dieu libre n'apporte rien à notre tour.
+        unsigned islands = 0;
+        for (const IslandId island : board.island_ids) islands += state.island_owner[island] == me ? 1U : 0U;
+        // À 2 et 3 joueurs, Apollon reste bon (à 2, chaque pion Apollon rapporte : 42 % au lieu de 65,5 % contre
+        // `look` avec cette règle).
+        bool open_god = false;
+        if (islands > 1 && state.player_count >= 4) {
+            for (const God god : state.gods_visible) {
+                if (god == God::apollo || state.bids[static_cast<std::size_t>(god)].player != 0) continue;
+                if (state.player(me).gold < offering_cost(state.player(me), 1)) continue;
+                if (value_of(god, static_cast<std::uint16_t>(offering_cost(state.player(me), 1))) > 0.0) open_god = true;
+            }
+        }
         double best = -std::numeric_limits<double>::infinity();
         std::vector<const Action*> ties;
         for (const Action* action : order) {
             const PlaceBid bid = action->get<PlaceBid>();
+            if (bid.god == God::apollo && open_god) continue;
             if (bid.amount > lowest[static_cast<std::size_t>(bid.god)] + 2U) continue;
             // Se surenchérir avec un pion libre ne sert à rien (voir bid_score).
             if (bid.god != God::apollo && state.bids[static_cast<std::size_t>(bid.god)].player == me &&
@@ -531,6 +547,89 @@ protected:
             hold *= 1.0 / (1.0 + std::exp(outbid - alternative));
         }
         return hold;
+    }
+
+    /// Risques d'une fin de tour (bot « plan », drapeau 8), par facteurs, sans simuler les adversaires
+    /// (idée d'un joueur humain : chercher activement les risques, les estimer, les pondérer). Pour chacune de
+    /// nos îles : sa défense (troupes, Minotaure, +1 par Forteresse ou Métropole) ; pour chaque adversaire,
+    /// la plus forte attaque possible :
+    /// - par un pont de flottes (`reachable_islands` : une armée à lui reliée à l'île par ses flottes, dont le
+    ///   navire posé entre son île et la nôtre), s'il obtient Arès (chance 1/2 avec de quoi miser, 1/4 sinon),
+    ///   avec les troupes qu'Arès lui laisse recruter ;
+    /// - par Pégase (sa plus grosse armée, n'importe où), s'il est sur la piste (ou la Chimère avec Pégase en
+    ///   défausse) et payable, ou en pioche (chance de sortir 2 / cartes en pioche) ; Chiron sur l'île l'arrête.
+    /// Chance de prendre l'île : logistique de l'écart attaque − défense. Perte : notre jugement si l'île passe à
+    /// cet adversaire (une Métropole pèse bien plus qu'un rocher vide). Risque : somme sur nos îles de la perte
+    /// fois la chance qu'au moins un adversaire la prenne.
+    double risk(const Board& board, const State& end, PlayerId me, std::uint64_t) {
+        const double now = judge(board, end, me);
+        const auto troops_of = [&](IslandId island, PlayerId who) {
+            const UnitStack stack = end.troops[island];
+            return stack.owner() == who ? static_cast<unsigned>(stack.count()) : 0U;
+        };
+        // Pégase : visible et payable par qui ? sinon chance qu'il sorte bientôt.
+        std::array<bool, kMaxPlayers + 1> pegasus_buyable{};
+        bool pegasus_visible = false;
+        const bool pegasus_discarded = end.creature_discard.contains(Creature::pegasus);
+        for (std::uint8_t slot = 0; slot < end.creature_track.size(); ++slot) {
+            const Creature card = end.creature_track[slot];
+            if (card != Creature::pegasus && !(card == Creature::chimera && pegasus_discarded)) continue;
+            pegasus_visible = true;
+            for (PlayerId who = 1; who <= end.player_count; ++who) {
+                if (end.player(who).gold >= creature_cost(board, end, who, slot)) pegasus_buyable[who] = true;
+            }
+        }
+        const double pegasus_soon =
+            !pegasus_visible && end.creature_draw.contains(Creature::pegasus) && !end.creature_draw.empty()
+                ? std::min(0.5, 2.0 / static_cast<double>(end.creature_draw.size()))
+                : 0.0;
+
+        double total = 0.0;
+        for (const IslandId island : board.island_ids) {
+            if (end.island_owner[island] != me) continue;
+            const auto& slots = end.buildings[island];
+            const double defense = troops_of(island, me) + minotaur_units(end, island, me) +
+                                   static_cast<double>(std::ranges::count(slots, Building::fortress) +
+                                                       std::ranges::count(slots, Building::metropolis));
+            const bool chiron = figurine_on(end, Creature::chiron, island) != nullptr;
+            double safe = 1.0;   // chance que personne ne la prenne
+            PlayerId taker = 0;  // l'adversaire le plus dangereux, pour estimer la perte
+            double worst = 0.0;
+            for (PlayerId other = 1; other <= end.player_count; ++other) {
+                if (other == me) continue;
+                const unsigned gold = end.player(other).gold;
+                unsigned bridged = 0;
+                unsigned biggest = 0;
+                for (const IslandId from : board.island_ids) {
+                    const unsigned army = troops_of(from, other);
+                    if (army == 0) continue;
+                    biggest = std::max(biggest, army);
+                    if (((reachable_islands(board, end, other, from) >> island) & 1U) != 0) bridged = std::max(bridged, army);
+                }
+                const auto win = [&](double attack) { return attack <= 0.0 ? 0.0 : 1.0 / (1.0 + std::exp(-(attack - defense - 0.5))); };
+                double chance = 0.0;
+                if (bridged > 0) {
+                    const double recruits = std::min(2.0, std::floor(static_cast<double>(gold) / 2.0));
+                    chance = std::max(chance, (gold >= 2 ? 0.5 : 0.25) * win(bridged + recruits));
+                }
+                if (!chiron && biggest > 0) {
+                    const double pegasus = pegasus_buyable[other] ? 0.7 : (gold >= 2 ? pegasus_soon : 0.0);
+                    chance = std::max(chance, pegasus * win(biggest));
+                }
+                safe *= 1.0 - chance;
+                if (chance > worst) {
+                    worst = chance;
+                    taker = other;
+                }
+            }
+            if (taker == 0) continue;
+            State lost = end;
+            lost.island_owner[island] = taker;
+            lost.troops[island] = UnitStack(taker, 1);
+            const double loss = std::max(0.0, now - judge(board, lost, me));
+            total += (1.0 - safe) * loss;
+        }
+        return total;
     }
 
     /// Recherche élargie (bot « plan ») : tant que la suivante, estimée d'après le coût de la précédente,
@@ -781,6 +880,7 @@ public:
     static constexpr unsigned kPlanDeepen = 1;   // recherche élargie jusqu'au budget d'opérations
     static constexpr unsigned kPlanBids = 2;     // offrandes jugées en jouant le tour de chaque dieu
     static constexpr unsigned kPlanHorizon = 4;  // fins de tour jugées après notre tour suivant
+    static constexpr unsigned kPlanRisk = 8;     // risques cherchés, estimés et pondérés (attaques adverses)
     /// Bot « plan » : `budget` opérations (coups appliqués dans les recherches) par décision, sans dépendre de
     /// la machine ; `flags` : combinaison de kPlan*.
     void set_plan(unsigned budget, unsigned flags) {
@@ -831,6 +931,7 @@ private:
                 value += after_replies(board, after, me, sample_dice, rng);
             }
             value /= samples_;
+            if ((plan_ & kPlanRisk) != 0) value -= risk(board, after, me, seed);
             if (value > best_value) {
                 best_value = value;
                 best = finalist.first;
@@ -885,7 +986,7 @@ std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights
 
 /// `plan:BUDGET` ou `plan:BUDGET:DRAPEAUX` : `look` qui pense plus, avec un budget d'opérations par décision
 /// (indépendant de la machine). Drapeaux (défaut 3, le meilleur mesuré) : 1 recherche élargie, 2 offrandes
-/// simulées, 4 horizon de deux tours. `plan` seul : `plan:100000:3`.
+/// simulées, 4 horizon de deux tours, 8 risques pondérés. `plan` seul : `plan:100000:3`.
 std::unique_ptr<Bot> parse_plan(std::string_view text, const Weights& weights, const std::shared_ptr<const ValueNet>& net) {
     std::array<unsigned, 2> numbers{0, 3};
     std::size_t count = 0;
@@ -899,7 +1000,7 @@ std::unique_ptr<Bot> parse_plan(std::string_view text, const Weights& weights, c
         if (colon == std::string_view::npos) break;
         text.remove_prefix(colon + 1);
     }
-    if (numbers[1] == 0 || numbers[1] > 7) return nullptr;
+    if (numbers[1] == 0 || numbers[1] > 15) return nullptr;
     auto bot = std::make_unique<BeamBot>(6, 6, 6, weights, net);
     bot->set_plan(numbers[0], numbers[1]);
     return bot;

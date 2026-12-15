@@ -96,8 +96,49 @@ PolyphemusEffect best_polyphemus(const Board& board, const State& state, PlayerI
     return effect;
 }
 
+namespace {
+
+/// Minotaure et Chiron protègent l'île où on les pose : chez un adversaire, ils protègent l'adversaire. La
+/// seule raison d'en poser un chez lui est d'annuler sa figurine (sans la variante `figurines_coexist`).
+bool protects_someone_else(const Board& board, const State& state, const Action& action) {
+    if (action.kind() != ActionKind::buy_creature) return false;
+    const BuyCreature buy = action.get<BuyCreature>();
+    FigurineEffect figurine{};
+    if (buy.effect.kind() == EffectKind::figurine) {
+        figurine = buy.effect.get<FigurineEffect>();
+    } else if (buy.effect.kind() == EffectKind::chimera) {
+        const ChimeraEffect chimera = buy.effect.get<ChimeraEffect>();
+        if (chimera.effect.kind() != EffectKind::figurine) return false;
+        figurine = chimera.effect.get<FigurineEffect>();
+    } else {
+        return false;
+    }
+    if (figurine.creature != Creature::minotaur && figurine.creature != Creature::chiron) return false;
+    if (state.island_owner[figurine.island] == buy.player) return false;
+    if (!board.rules.figurines_coexist) {
+        for (const Figurine& other : state.figurines) {
+            if (other.island == figurine.island && other.player != buy.player) return false;  // annule la sienne
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
 void bot_actions(const Board& board, const State& state, ActionList& out) {
     legal_actions(board, state, out);
+    // Achats forcés (dernière île) : la liste du moteur telle quelle.
+    if (state.pending_clear_track == 0 &&
+        std::ranges::any_of(out, [&](const Action& a) { return protects_someone_else(board, state, a); }) &&
+        !std::ranges::all_of(out, [&](const Action& a) { return protects_someone_else(board, state, a); })) {
+        thread_local const auto kept = std::make_unique<ActionList>();
+        kept->clear();
+        for (const Action& action : out) {
+            if (!protects_someone_else(board, state, action)) kept->push(action);
+        }
+        out.clear();
+        for (const Action& action : *kept) out.push(action);
+    }
     const std::size_t count = out.size();
     for (std::size_t i = 0; i < count; ++i) {
         const Action& action = out[i];

@@ -702,6 +702,27 @@ artificielle, un seul joueur a joué) ; simuler une fois par dieu puis retirer l
 tout : une grosse mise paraissait gratuite) ; garder `hold_base`/`hold_slope` (0,95 : toujours la mise
 minimale, délogée). L'horizon de deux tours n'aide pas entre bots.
 
+### Après la partie test 1.0.7 à 4 joueurs (15/12)
+
+L'humain gagne en prenant deux Métropoles sans garnison, fondées à côté de ses troupes ; les bots partent sur
+Apollon avant qu'un dieu soit disputé et posent Minotaure et Chiron chez les autres. Corrections :
+- **Figurines** (`bot_actions`) : plus de Minotaure ni de Chiron chez un adversaire, sauf pour annuler sa figurine
+  (sans `figurines_coexist`) ; les achats forcés de la dernière île ne sont pas filtrés.
+- **Apollon** (bot plan, 4 et 5 joueurs) : pas d'Apollon tant qu'un dieu libre, à 1 PO, apporte quelque chose à
+  notre tour simulé, sauf avec une seule île. À 2 joueurs la même règle faisait tomber le bot de 65,5 % à 42 %
+  (chaque pion Apollon rapporte) : elle n'y s'applique pas.
+- **Risques** (drapeau 8), par facteurs, sans simuler les adversaires (idée de l'humain : chercher les risques,
+  les estimer, les pondérer). Pour chacune de nos îles, défense (troupes, Minotaure, +1 par Forteresse ou
+  Métropole) contre l'attaque la plus forte de chaque adversaire : armée reliée par ses flottes
+  (`reachable_islands`, dont le navire entre son île et la nôtre) s'il obtient Arès (1/2 avec de quoi miser,
+  1/4 sinon), plus 2 recrues au plus ; ou sa plus grosse armée par Pégase visible et payable (0,7), ou bientôt
+  en pioche (2 / cartes en pioche), sauf Chiron. Chance de prise : logistique de (attaque − défense − 0,5). Perte :
+  notre jugement si l'île passe à cet adversaire. Le risque (somme des pertes pondérées) est retranché de la
+  valeur de chaque fin de tour finaliste.
+
+Contre `look`, 200 parties à 2 joueurs : `plan:100000:3` 66,0 %, `plan:100000:11` (+ risques) **69,0 %**. Les mesures
+à 3 et 4 joueurs avec les risques restent à faire (interrompues : PC éteint).
+
 ## Annulation du tour (1.0.5)
 
 Un joueur peut reprendre ses coups réversibles pendant son tour de dieu. Côté bots :

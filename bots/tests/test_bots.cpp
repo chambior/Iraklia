@@ -58,7 +58,8 @@ TEST_CASE("les bots connus se fabriquent, les autres non", "[bots]") {
     REQUIRE(make_bot("plan"));
     REQUIRE(make_bot("plan:5000"));
     REQUIRE(make_bot("plan:5000:7"));
-    for (const char* bad : {"plan:", "plan:x", "plan:5000:0", "plan:5000:8", "plan:5000:3:1"}) {
+    REQUIRE(make_bot("plan:5000:15"));
+    for (const char* bad : {"plan:", "plan:x", "plan:5000:0", "plan:5000:16", "plan:5000:3:1"}) {
         INFO(bad);
         REQUIRE(make_bot(bad) == nullptr);
     }
@@ -123,7 +124,7 @@ TEST_CASE("les poids réglés par auto-jeu battent ceux écrits à la main", "[b
 TEST_CASE("bot plan (petit budget, toutes les options) : parties menées à leur terme", "[bots][plan]") {
     for (unsigned players = 2; players <= 5; ++players) {
         const Board board = board_for(players);
-        const auto bots = seats(players, "plan:3000:7", "look");
+        const auto bots = seats(players, "plan:3000:15", "look");
         for (std::uint64_t seed = 1; seed <= 2; ++seed) {
             const GameResult result = play_game(board, bots, seed, 20000);
             INFO(players << " joueurs, graine " << seed);
@@ -194,7 +195,7 @@ TEST_CASE("l'heuristique bat nettement le hasard", "[bots]") {
 }
 
 TEST_CASE("la recherche en faisceau bat l'heuristique à un coup", "[bots]") {
-    // mesuré : ≈ 57 % avant que les mises gardent l'or du coup décisif (eserve) ; depuis, l'heuristique
+    // mesuré : ≈ 57 % avant que les mises gardent l'or du coup décisif (`reserve`) ; depuis, l'heuristique
     // mise bien mieux et l'écart tombe à ≈ 51 % (arène, 2000 parties). La recherche ne doit pas faire pire.
     const Board board = board_for(2);
     unsigned wins = 0;
@@ -446,6 +447,10 @@ TEST_CASE("Polyphème : les poussées qui coincent les flottes adverses", "[bots
                 State probe = state;
                 const PlayerId me = current_player(probe);
                 probe.creature_track[0] = Creature::polyphemus;
+                // `bot_actions` retire Minotaure et Chiron posés chez un adversaire : hors de la piste ici, la
+                // liste du bot ne fait qu'ajouter les meilleurs Polyphème.
+                for (Creature& card : probe.creature_track)
+                    if (card == Creature::minotaur || card == Creature::chiron || card == Creature::chimera) card = Creature::none;
                 probe.player(me).gold = 30;
                 legal_actions(board, probe, moves);
                 const std::size_t plain_count = moves.size();
