@@ -691,6 +691,10 @@ int main(int argc, char** argv) {
         iraklia::Hex to{};
         bool eats = false;
         float start = 0.f, until = 0.f;
+        // Plongée puis chemin (1.0.7, si le serveur les donne) : il s'enfonce à son ancienne case, remonte à la
+        // première case de `route` et la suit case par case ; sinon il glisse de `from` à `to`.
+        std::vector<iraklia::Hex> route;
+        float glide = iraklia::snd::kKrakenGlide;
     };
     std::vector<KrakenAnim> kraken_anims;
     constexpr float kFleetStep = 0.3f, kTroopMove = 0.8f;
@@ -1673,6 +1677,18 @@ int main(int argc, char** argv) {
                                 k.to = iraklia::Hex{*x, *y};
                                 const auto comma = detail.rfind(", ");
                                 k.eats = comma != std::string::npos && iraklia::snd::leading_number(detail.substr(comma)) > 0;
+                                const auto hex_of = [](const json& j) -> std::optional<iraklia::Hex> {
+                                    if (!j.is_array() || j.size() != 2 || !j[0].is_number_integer() || !j[1].is_number_integer()) return std::nullopt;
+                                    return iraklia::Hex{j[0].get<int>(), j[1].get<int>()};
+                                };
+                                if (const auto first = ev.contains("start") ? hex_of(ev["start"]) : std::nullopt;
+                                    first && ev.contains("path") && ev["path"].is_array()) {
+                                    k.route.push_back(*first);
+                                    for (const auto& step : ev["path"])
+                                        if (const auto h = hex_of(step)) k.route.push_back(*h);
+                                    if (k.route.back() != k.to) k.route.clear();  // chemin incohérent : l'ancienne glissade
+                                    else k.glide = iraklia::snd::kraken_glide(ev);
+                                }
                                 lot_krakens.push_back({before_sounds, k});
                                 lot_kraken_at = k.to;
                             }
@@ -2037,7 +2053,7 @@ int main(int argc, char** argv) {
                         }
                         for (auto [k, kr] : lot_krakens) {
                             kr.start = anim_now + times[k];
-                            kr.until = std::max(kr.start + iraklia::snd::kKrakenGlide + (kr.eats ? 1.f : 0.f), hold_until);
+                            kr.until = std::max(kr.start + kr.glide + (kr.eats ? 1.f : 0.f), hold_until);
                             kraken_anims.push_back(kr);
                         }
                         for (std::size_t j = 0; j < lot_movers.size(); ++j) {
@@ -3805,11 +3821,33 @@ int main(int argc, char** argv) {
             for (const auto& k : kraken_anims) {
                 const float t = anim_now - k.start;
                 if (t < 0.f) continue;
-                const float glide = iraklia::snd::kKrakenGlide;
-                const float u = std::clamp(t / glide, 0.f, 1.f), e = u * u * (3.f - 2.f * u);
+                const float glide = k.glide;
+                const auto smooth = [](float x) { x = std::clamp(x, 0.f, 1.f); return x * x * (3.f - 2.f * x); };
                 const auto to = layout.to_screen(k.to);
-                sf::Vector2f at = k.from ? layout.to_screen(*k.from) + (to - layout.to_screen(*k.from)) * e : to;
-                const float scale = k.from ? 1.f : 0.35f + 0.65f * e, alpha = k.from ? 1.f : e;
+                sf::Vector2f at = to;
+                float scale = 1.f, alpha = 1.f;
+                if (!k.route.empty()) {  // plongée, remontée, puis le chemin case par case
+                    const float surf = iraklia::snd::kKrakenSurface, step = iraklia::snd::kKrakenStep;
+                    if (t < surf) {
+                        const float e = smooth(t / surf);
+                        if (k.from && *k.from != k.route.front())  // il s'enfonce à son ancienne case
+                            iraklia::draw_kraken(window, layout, layout.to_screen(*k.from), digits, 1.f - 0.65f * e, 1.f - e);
+                        at = layout.to_screen(k.route.front());
+                        scale = 0.35f + 0.65f * e;
+                        alpha = e;
+                    } else {
+                        const float p = (t - surf) / step;
+                        const std::size_t last = k.route.size() - 1;
+                        const std::size_t i = std::min(static_cast<std::size_t>(std::max(p, 0.f)), last);
+                        const auto a = layout.to_screen(k.route[i]);
+                        at = i < last ? a + (layout.to_screen(k.route[i + 1]) - a) * smooth(p - static_cast<float>(i)) : a;
+                    }
+                } else {
+                    const float e = smooth(t / glide);
+                    if (k.from) at = layout.to_screen(*k.from) + (to - layout.to_screen(*k.from)) * e;
+                    scale = k.from ? 1.f : 0.35f + 0.65f * e;
+                    alpha = k.from ? 1.f : e;
+                }
                 if (k.eats && t > glide) {  // la case tremble, des ondes s'échappent
                     const float v = (t - glide) / 0.9f;
                     if (v < 1.f) at += sf::Vector2f{std::sin(t * 70.f) * 4.f * (1.f - v), std::cos(t * 53.f) * 3.f * (1.f - v)};

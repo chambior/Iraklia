@@ -197,6 +197,14 @@ inline std::vector<int> split_payment(const std::vector<int>& amounts, int paid)
 
 // Le Kraken glisse de sa case à la nouvelle (ou surgit de la mer) en kKrakenGlide secondes.
 inline constexpr float kKrakenGlide = 0.9f;
+// Avec sa plongée et son chemin (champs `start` et `path` ajoutés par le serveur, 1.0.7) : il remonte à sa case de
+// plongée en kKrakenSurface secondes, puis avance d'une case toutes les kKrakenStep secondes.
+inline constexpr float kKrakenSurface = 0.5f, kKrakenStep = 0.4f;
+template <class Json>
+float kraken_glide(const Json& ev) {
+    if (!ev.contains("start") || !ev.contains("path") || !ev["path"].is_array()) return kKrakenGlide;
+    return kKrakenSurface + kKrakenStep * static_cast<float>(ev["path"].size());
+}
 
 // Ce qu'il faut savoir en plus de l'événement.
 struct Context {
@@ -269,8 +277,9 @@ inline std::vector<Cue> event_sounds(const nlohmann::json& ev, const Context& ct
             const int eaten = comma == std::string::npos ? 0 : leading_number(detail.substr(comma));
             // Le Kraken glisse (ou surgit) sur les vagues, puis, s'il dévore des flottes, le monstre à l'arrivée.
             out.push_back({"kraken_move"});
-            if (eaten > 0) out.push_back(revealing("kraken_eat", From::prev_start, kKrakenGlide));
-            else out.push_back({"", kKrakenGlide, From::prev_start, 1.f, true});  // arrivée : le plateau suit
+            const float glide = kraken_glide(ev);
+            if (eaten > 0) out.push_back(revealing("kraken_eat", From::prev_start, glide));
+            else out.push_back({"", glide, From::prev_start, 1.f, true});  // arrivée : le plateau suit
         } else if (c == "polyphemus" && detail.find("repoussées") != std::string::npos) out.push_back(revealing("polyphemus_push"));
     } else if (type == "TrackReplaced") out.push_back(revealing("card_flip"));
     else if (type == "FigurinesCancelled") out.push_back(revealing("figurines_cancel"));
