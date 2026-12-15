@@ -4,7 +4,7 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
-## 1.0.6 — 14/12/2026
+## 1.0.6 — 15/12/2026
 
 ### Son
 - **Sons du jeu** (`docs/sons.md`) : interface, notifications (tour, rappel, arrivée et départ des
