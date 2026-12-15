@@ -2545,8 +2545,10 @@ int main(int argc, char** argv) {
             movers.clear(); card_shows.clear(); flying_coins.clear(); fading_pawns.clear();
             audio.cancel_pending();
             sound_order.clear(); sound_cursor = -1;
+            kraken_anims.clear(); shuffling = false; flash = {};
             turn_dim = {}; show_history = false; pause_open = false;
-            toasts = {}; toasts.set_persistent(prefs.persistent_toasts);
+            was_my_turn = false; reminded = false;  // en reprenant sa place, notre tour est annoncé de nouveau
+            toasts = {}; toasts.set_persistent(prefs.persistent_toasts); last_toast_id = 0;  // les numéros repartent de 1
             window_title = "Iraklia";
             window.setTitle(window_title);
         };
@@ -3259,7 +3261,15 @@ int main(int argc, char** argv) {
                 showcase.current = load_slide(0);
             }
             showcase.t += frame_dt.asSeconds();
-            if (showcase.t > kShowcaseSlide - kShowcaseFade && !showcase.next) showcase.next = load_slide(showcase.index + 1);
+            if (showcase.t > kShowcaseSlide - kShowcaseFade && !showcase.next && showcase.files.size() > 1) {
+                showcase.next = load_slide(showcase.index + 1);
+                if (!showcase.next) {  // illisible : retirée du défilé, plutôt que relue à chaque image
+                    showcase.index %= showcase.files.size();
+                    const std::size_t bad = (showcase.index + 1) % showcase.files.size();
+                    showcase.files.erase(showcase.files.begin() + static_cast<std::ptrdiff_t>(bad));
+                    if (bad < showcase.index) --showcase.index;  // l'image affichée garde sa place
+                }
+            }
             if (showcase.t >= kShowcaseSlide && showcase.next) {  // la suivante continue son zoom : son âge = durée du fondu
                 showcase.current = std::move(showcase.next);
                 showcase.next.reset();
@@ -3934,7 +3944,7 @@ int main(int argc, char** argv) {
             card_shows.back().start = anim_now - (ui_shot_phase == "card" ? 0.9f : iraklia::snd::kChimeraTear + 0.22f);
         if (ui_shot_arg && ui_shot_phase == "quotes" && view && !toast_demo_done) {  // capture : deux toasts de citation
             toast_demo_done = true;
-            toasts = {};
+            toasts = {}; last_toast_id = 0;
             toasts.set_persistent(false);  // un toast persistant plafonne son âge : la capture l'attendrait sans fin
             std::mt19937 demo_rng(3);  // toujours les mêmes citations
             if (const auto* q = quotes.draw("priest", demo_rng)) toasts.push(iraklia::Toast::Kind::info, iraklia::quote_toast("priest", 1, *q), 600.f);
@@ -3943,7 +3953,7 @@ int main(int argc, char** argv) {
         if (ui_shot_arg && (ui_shot_phase == "toasts" || ui_shot_phase == "history") && view && board && !toast_demo_done) {  // démo pour les captures (une fois)
             toast_demo_done = true;
             if (ui_shot_phase == "history") show_history = true;  // et la fenêtre d'historique ouverte
-            toasts = {};
+            toasts = {}; last_toast_id = 0;
             toasts.set_persistent(prefs.persistent_toasts);
             toasts.push(iraklia::Toast::Kind::announce, "Le joueur 2 appelle le Griffon et vole 3 PO au joueur 1.");
             toasts.push(iraklia::Toast::Kind::error, "action refusée : l'effet de cette créature est possible : il est obligatoire");

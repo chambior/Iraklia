@@ -40,6 +40,8 @@ void Net::disconnect() {
     ws_.stop();
     connected_ = false;
     url_.clear();
+    std::lock_guard lock(mutex_);  // ce qui restait (dont la fermeture) ne concerne plus la partie quittée
+    inbox_.clear();
 }
 
 void Net::send(const protocol::Message& msg) {
