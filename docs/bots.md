@@ -668,6 +668,21 @@ v3 reste meilleur, surtout à 5 joueurs (écart de 2 écarts types). v3 avait vu
 par jeu de données, nous en avons ~6 000 à 5 joueurs : il faudrait de l'ordre de dix séances comme
 celle-ci pour l'égaler sur ce point.
 
+Séance du 15/12 (7 h 30, 12 threads) : `look` (v3) en auto-jeu, règles actuelles, 8 400 parties à 3 joueurs,
+6 800 à 4, 4 400 à 5 ; réseaux communs sur ces parties + night2, night3, night4 (validation 0,510 pour 64,
+0,508 pour 128). Contre v3 (graine 40000 ; 600, 400, 400 parties) :
+
+| réseau | 3 joueurs | 4 joueurs | 5 joueurs |
+|---|---|---|---|
+| 64 | 24,8 % | 19,8 % | 16,0 % |
+| 128 | 31,8 % | 23,5 % | 21,8 % (puis 14,4 % sur la graine 41000) |
+| égalité | 33,3 % | 25 % | 20 % |
+
+Quatrième séance sans gain à plusieurs joueurs : plus de parties de `look` n'apprennent rien de nouveau au réseau,
+parce que `look` ne joue pas mieux que ce que le réseau sait déjà évaluer. La suite proposée : des générations dont
+les parties sont jouées par un bot plus fort que le réseau seul (`plan` avec risques, qui bat `look` à 2 et
+3 joueurs), chaque réseau gardé seulement s'il bat le précédent.
+
 ## Bot « plan » : penser plus, sans réentraîner (14/12)
 
 Contre des humains, un bot peut prendre 2 à 4 s par coup ; un coup de `look` coûte environ 0,03 s. Le bot
@@ -726,12 +741,12 @@ Contre `look` (même réseau v3, poids du nombre de joueurs) :
 |---|---|---|---|---|
 | 2 | 200 | 66,0 % | **69,0 %** | 50 % |
 | 3 | 300 + 300 (graines 36000, 37000) | 32,7 % | **39,3 %, 41,7 %** | 33,3 % |
-| 4 | 200 | 21,5 % (autre série) | 27,0 % | 25 % |
+| 4 | 200 + 200 (graines 36000, 37000) | 27,8 % | 27,0 %, 25,0 % | 25 % |
 | 5 | 150 | 22,0 % | 22,7 % | 20 % |
 
 Premier changement qui fait gagner à 3 joueurs, où chercher plus loin ou mieux simuler les adversaires ne donnait
-rien : les bots perdaient surtout des îles qu'ils ne voyaient pas menacées. À 5 joueurs, pas de différence
-mesurable sur 150 parties.
+rien : les bots perdaient surtout des îles qu'ils ne voyaient pas menacées. À 4 et 5 joueurs, pas de différence
+mesurable (cause non établie ; les poids du risque n'ont été réglés qu'à l'œil).
 
 Drapeau 16 (`kPlanBidRisk`) : dans les offrandes simulées, le gain du tour retranche aussi le risque de la position
 avant et après le tour (un dieu qui met une garnison ou coupe un pont vaut le risque qu'il évite).
