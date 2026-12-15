@@ -306,9 +306,10 @@ def illustrations(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int
     """Portraits des dieux et cartes de créatures, recadrés ; planche-contact."""
     crops = json.loads(crops_file.read_text(encoding="utf-8")) if crops_file.exists() else {}
     cells: list[tuple[str, Image.Image, Image.Image]] = []
-    # Une seule source par illustration : la plus retouchée l'emporte (« _fixed », « _fixedborder »,
-    # puis « _nosun » sans halo solaire, puis « _corrected », puis la version de base).
-    best: dict[str, tuple[tuple[int, int, int], Path]] = {}
+    # Une seule source par illustration : la plus retouchée l'emporte (« _final », détourage final de la
+    # session des illustrations, 1.0.7 ; puis « _fixed », « _fixedborder », puis « _nosun » sans halo solaire,
+    # puis « _corrected », puis la version de base).
+    best: dict[str, tuple[tuple[bool, int, bool, bool], Path]] = {}
     for f in src.glob("*_x2*.png"):
         stem = f.name.removesuffix(".png")
         base, _, tail = stem.partition("_x2")
@@ -316,7 +317,7 @@ def illustrations(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int
         if key is None:
             print("ignoré :", f.name)
             continue
-        rank = (tail.count("fixed"), "nosun" in tail, "corrected" in tail)
+        rank = ("final" in tail, tail.count("fixed"), "nosun" in tail, "corrected" in tail)
         if key not in best or rank > best[key][0]:
             best[key] = (rank, f)
     for key, (_, f) in sorted(best.items()):
