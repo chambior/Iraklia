@@ -4,6 +4,30 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
+## 1.0.7 — 16/12/2026
+
+### Interface
+- **Nouveau thème des fenêtres** : nuit égéenne, pourpre et or, couleurs prises sur les illustrations.
+  L'ancien thème gris reste disponible (Réglages > Affichage, « Ancien thème des fenêtres (gris) »).
+- **Pièces gagnées** (revenus, Apollon, Griffon, Grées, Sphinx) : elles descendent dans la pièce de
+  votre réserve, chacune avec son tintement, et le compteur monte d'une à chaque arrivée.
+- **Kraken** : il s'enfonce à son ancienne case, remonte à sa case de plongée puis avance case par
+  case jusqu'à son arrivée, où il dévore les flottes.
+- Illustrations finales des dieux et des créatures (détourages retouchés).
+
+### Son
+- **Citations lues** : à l'achat de vos Prêtres et Philosophes, la citation est lue à voix haute (une
+  à la fois). Voix de synthèse (XTTS-v2, licence Coqui CPML non commerciale), crédits dans
+  `client/assets/sounds/CREDITS.md`. Nouvelle catégorie de volume **Voix**, à 50 % par défaut.
+- « C'est à vous » à 60 % par défaut.
+
+### Serveur
+- Le `CreatureEffect` du Kraken envoyé aux clients porte sa case de plongée et son chemin (`start`,
+  `path`, `docs/protocol.md`) ; le journal de partie garde l'événement du cœur.
+
+### Outils
+- `prepare_art.py` préfère les détourages `_final` et n'écrase plus la pièce de la 1.0.4.
+
 ## 1.0.6 — 15/12/2026
 
 ### Son
