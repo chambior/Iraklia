@@ -147,6 +147,7 @@ const char* kPrefsFile = "iraklia-prefs.json";
 struct Prefs {
     bool persistent_toasts = true;  // toasts persistants (façon Civilization 5), par défaut
     bool ingot_horns = false;       // cornes d'abondance dessinées en lingots d'or (menu F1)
+    bool classic_theme = false;     // fenêtres dans l'ancien thème gris (1.0.6) au lieu du thème Iraklia
     bool fullscreen = false;        // plein écran (F11 ou menu F1), repris au lancement
     std::string monitor;            // écran du plein écran (iraklia::Monitor::id) ; vide : celui de la fenêtre
     float master_volume = 0.8f;     // sons (1.0.6) : volume général et par catégorie (menu F1)
@@ -165,6 +166,7 @@ Prefs load_prefs() {
             const auto j = json::parse(in);
             p.persistent_toasts = j.value("persistent_toasts", p.persistent_toasts);
             p.ingot_horns = j.value("ingot_horns", p.ingot_horns);
+            p.classic_theme = j.value("classic_theme", p.classic_theme);
             p.fullscreen = j.value("fullscreen", p.fullscreen);
             p.monitor = j.value("monitor", p.monitor);
             p.master_volume = j.value("master_volume", p.master_volume);
@@ -190,7 +192,7 @@ void save_prefs(const Prefs& p) {
     for (const auto& [id, on] : p.sound_enabled) if (on != iraklia::snd::on_by_default(id)) sound_enabled[id] = on;
     for (int c = 0; c < iraklia::snd::kCategories; ++c)
         volumes[iraklia::snd::kCategoryNames[static_cast<std::size_t>(c)]] = p.volumes[static_cast<std::size_t>(c)];
-    out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}, {"fullscreen", p.fullscreen},
+    out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}, {"classic_theme", p.classic_theme}, {"fullscreen", p.fullscreen},
                 {"monitor", p.monitor}, {"master_volume", p.master_volume}, {"volumes", volumes},
                 {"gameboy_sounds", p.gameboy_sounds}, {"quotes", p.quotes}, {"sound_volumes", sound_volumes},
                 {"sound_enabled", sound_enabled}}.dump(1);
@@ -244,8 +246,75 @@ void load_imgui_font() {
         }
 }
 
-// Thème sombre sobre pour les fenêtres ImGui : gris neutres, un seul accent (or sourd, comme la piste des dieux).
-void apply_theme() {
+// Thème Iraklia (1.0.7) : nuit égéenne, pourpre et or, couleurs prises sur les illustrations (session des
+// illustrations, theme_imgui/theme_iraklia.cpp) ; mêmes marges que l'ancien thème, pour que tout tienne.
+void apply_iraklia_theme(ImGuiStyle& st) {
+    st.WindowRounding = 8.f; st.ChildRounding = 6.f; st.FrameRounding = 5.f; st.PopupRounding = 6.f;
+    st.GrabRounding = 5.f; st.ScrollbarRounding = 6.f; st.TabRounding = 5.f;
+    st.WindowBorderSize = 1.5f; st.FrameBorderSize = 0.f; st.PopupBorderSize = 1.f;
+    const auto h = [](unsigned rgb, float a = 1.f) {
+        return ImVec4(((rgb >> 16) & 0xFF) / 255.f, ((rgb >> 8) & 0xFF) / 255.f, (rgb & 0xFF) / 255.f, a);
+    };
+    constexpr unsigned kNuit = 0x14163A, kNuit2 = 0x1C1F4A, kCadre = 0x262A5C, kCadreSurvol = 0x323772, kCadreActif = 0x3D4389;
+    constexpr unsigned kPourpre = 0x482D6E, kPourpreSurvol = 0x5C3A8C, kPourpreActif = 0x6E47A6;
+    constexpr unsigned kBronze = 0x8A5D2B, kBronzeSurvol = 0xA8743A, kOr = 0xC9923D, kOrClair = 0xF4D580;
+    constexpr unsigned kParchemin = 0xF0EDE5, kPierre = 0x8B8A88, kMer = 0x3494B6, kMerClaire = 0x49B2E7;
+    auto* c = st.Colors;
+    c[ImGuiCol_Text] = h(kParchemin);
+    c[ImGuiCol_TextDisabled] = h(kPierre);
+    c[ImGuiCol_WindowBg] = h(kNuit, 0.96f);
+    c[ImGuiCol_ChildBg] = h(kNuit2, 0.f);
+    c[ImGuiCol_PopupBg] = h(kNuit2, 0.98f);
+    c[ImGuiCol_Border] = h(kOr, 0.7f);
+    c[ImGuiCol_BorderShadow] = h(0, 0.f);
+    c[ImGuiCol_FrameBg] = h(kCadre);
+    c[ImGuiCol_FrameBgHovered] = h(kCadreSurvol);
+    c[ImGuiCol_FrameBgActive] = h(kCadreActif);
+    c[ImGuiCol_TitleBg] = h(kPourpre);
+    c[ImGuiCol_TitleBgActive] = h(kPourpreSurvol);
+    c[ImGuiCol_TitleBgCollapsed] = h(kPourpre, 0.75f);
+    c[ImGuiCol_MenuBarBg] = h(kNuit2);
+    c[ImGuiCol_ScrollbarBg] = h(kNuit, 0.6f);
+    c[ImGuiCol_ScrollbarGrab] = h(kBronze);
+    c[ImGuiCol_ScrollbarGrabHovered] = h(kBronzeSurvol);
+    c[ImGuiCol_ScrollbarGrabActive] = h(kOr);
+    c[ImGuiCol_CheckMark] = h(kMerClaire);
+    c[ImGuiCol_SliderGrab] = h(kMer);
+    c[ImGuiCol_SliderGrabActive] = h(kMerClaire);
+    c[ImGuiCol_Button] = h(kPourpre);
+    c[ImGuiCol_ButtonHovered] = h(kPourpreSurvol);
+    c[ImGuiCol_ButtonActive] = h(kPourpreActif);
+    c[ImGuiCol_Header] = h(kBronze, 0.85f);
+    c[ImGuiCol_HeaderHovered] = h(kBronzeSurvol, 0.9f);
+    c[ImGuiCol_HeaderActive] = h(kOr);
+    c[ImGuiCol_Separator] = h(kOr, 0.55f);
+    c[ImGuiCol_SeparatorHovered] = h(kOr, 0.8f);
+    c[ImGuiCol_SeparatorActive] = h(kOrClair);
+    c[ImGuiCol_ResizeGrip] = h(kOr, 0.3f);
+    c[ImGuiCol_ResizeGripHovered] = h(kOr, 0.6f);
+    c[ImGuiCol_ResizeGripActive] = h(kOrClair);
+    c[ImGuiCol_Tab] = h(kCadre);
+    c[ImGuiCol_TabHovered] = h(kPourpreSurvol);
+    c[ImGuiCol_TabSelected] = h(kPourpreSurvol);
+    c[ImGuiCol_TabSelectedOverline] = h(kOr);
+    c[ImGuiCol_TabDimmed] = h(kNuit2);
+    c[ImGuiCol_TabDimmedSelected] = h(kPourpre);
+    c[ImGuiCol_PlotLines] = h(kMerClaire);
+    c[ImGuiCol_PlotHistogram] = h(kMer);
+    c[ImGuiCol_PlotHistogramHovered] = h(kMerClaire);
+    c[ImGuiCol_TableHeaderBg] = h(kPourpre);
+    c[ImGuiCol_TableBorderStrong] = h(kOr, 0.6f);
+    c[ImGuiCol_TableBorderLight] = h(kOr, 0.25f);
+    c[ImGuiCol_TableRowBgAlt] = h(0xFFFFFF, 0.03f);
+    c[ImGuiCol_TextSelectedBg] = h(kMer, 0.45f);
+    c[ImGuiCol_DragDropTarget] = h(kOrClair);
+    c[ImGuiCol_NavCursor] = h(kOrClair);
+    c[ImGuiCol_ModalWindowDimBg] = h(kNuit, 0.65f);
+}
+
+// Thème des fenêtres ImGui : Iraklia, ou l'ancien thème sombre sobre (`classic`, réglage Affichage) : gris
+// neutres, un seul accent (or sourd, comme la piste des dieux).
+void apply_theme(bool classic = true) {
     ImGui::StyleColorsDark();
     ImGuiStyle& st = ImGui::GetStyle();
     st.WindowRounding = 4.f; st.ChildRounding = 3.f; st.FrameRounding = 3.f; st.PopupRounding = 4.f;
@@ -294,6 +363,7 @@ void apply_theme() {
     col[ImGuiCol_TextSelectedBg] = c(150, 128, 80, 0.35f);
     col[ImGuiCol_NavCursor] = accent;
     col[ImGuiCol_ModalWindowDimBg] = c(0, 0, 0, 0.55f);
+    if (!classic) apply_iraklia_theme(st);
 }
 
 int main(int argc, char** argv) {
@@ -553,6 +623,8 @@ int main(int argc, char** argv) {
     Prefs prefs = load_prefs();
     toasts.set_persistent(prefs.persistent_toasts);
     iraklia::set_prosperity_ingots(prefs.ingot_horns);
+    apply_theme(prefs.classic_theme);
+    bool theme_changed = false;  // appliqué avant l'image suivante (pas au milieu d'une image ImGui)
     // Sons (1.0.6, docs/sons.md) : muets pendant les captures automatiques.
     // Vrais sons dans client/assets/sounds, sons « Gameboy » (synthétiques) dans son sous-dossier gameboy : en
     // secours de tout son qui n'a pas encore de vrai fichier, ou pour tout le jeu (case du menu F1).
@@ -1334,6 +1406,7 @@ int main(int argc, char** argv) {
         card_shows.erase(std::remove_if(card_shows.begin(), card_shows.end(), [&](const CardShow& c) {
             return anim_now > c.start + (c.creature == "chimera" ? iraklia::snd::kChimeraShow : iraklia::snd::kCardShow);
         }), card_shows.end());
+        if (theme_changed) { apply_theme(prefs.classic_theme); theme_changed = false; }
         ImGui::SFML::Update(window, frame_dt);
         flash.t += frame_dt.asSeconds();
         bad_click.t += frame_dt.asSeconds();
@@ -2065,6 +2138,11 @@ int main(int argc, char** argv) {
                 save_prefs(prefs);
             }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Sur le plateau et la case d'Apollon : des lingots d'or au lieu de la corne.");
+            if (ImGui::Checkbox("Ancien thème des fenêtres (gris)", &prefs.classic_theme)) {
+                theme_changed = true;
+                save_prefs(prefs);
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Les fenêtres et les menus en gris sobre, comme avant la 1.0.7, au lieu de la nuit, du pourpre et de l'or.");
             if (ImGui::Checkbox("Citations (prêtres et philosophes)", &prefs.quotes)) save_prefs(prefs);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("À l'achat d'un prêtre : un passage d'Homère ou d'Hésiode ; d'un philosophe : une citation.\nTraductions du domaine public (Wikisource), source dans le toast.");
 #ifndef __EMSCRIPTEN__
