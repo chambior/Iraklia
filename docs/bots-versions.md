@@ -161,6 +161,10 @@ interdit d'y remiser : le blocage se joue à la première mise.
 
 ## Idées notées pour plus tard
 
+- **Risques à 4-5 joueurs** (15/12) : chaque adversaire relié compte 1/2 d'avoir Arès (0,7 pour un Pégase payable),
+  quel que soit le nombre de joueurs ; un seul l'obtient par cycle. À 5 joueurs, quatre adversaires reliés donnent
+  94 % de menace : le risque sature et ne distingue plus les îles exposées, ce qui pourrait expliquer l'absence de
+  gain à 4-5 joueurs. Essai : chance d'Arès 1/(n−1) plafonnée à 1/2, Pégase partagé entre ceux qui peuvent le payer.
 - **Générations jouées par `plan`** (15/12) : quatre séances d'auto-jeu de `look` n'ont rien appris à 3-5 joueurs ;
   `plan:100000:11` bat `look` (71,5 % à 2 joueurs, 41,7 % à 3) et peut servir de professeur. Coût mesuré : 48 parties
   à 3 joueurs en 307 s sur 16 threads, environ 560 parties à l'heure (10 fois moins que `look`), soit une nuit par
