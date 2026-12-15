@@ -14,6 +14,7 @@ Nom : `bot[:paramètres]@poids.json#réseau.bin`.
 | `heuristic` | un coup d'avance : le coup qui améliore le plus l'évaluation ; offrandes par `bid_score`, combats par règle |
 | `beam[:L:P]` | recherche en faisceau sur son tour (6 positions × 6 coups), refaite à chaque action |
 | `look[:L:P:F]` | `beam` + les 6 meilleures fins de tour jouées jusqu'à son tour suivant (adversaires joués par l'heuristique, sans réseau), jugées au même moment du jeu. **C'est le bot de référence.** |
+| `plan[:BUDGET[:DRAPEAUX]]` | `look` qui pense plus (pour jouer contre des humains, 1 à 2 s par coup), budget compté en opérations (même coup sur toute machine). Drapeaux : 1 recherche élargie, 2 offrandes jugées par le tour simulé (+ pas d'Apollon tôt à 4-5 joueurs), 4 horizon de deux tours (n'aide pas), 8 risques par facteurs (armée reliée par des flottes, Pégase, défense de l'île). `plan` = `plan:100000:3`. Contre `look` à 2 joueurs : 65,5 % (3), 69 % (11). Voir docs/bots.md. |
 
 Évaluation (`judge`) : le réseau s'il y en a un (`net_scale` × logit de la part de victoire), sinon
 l'avantage de l'évaluation écrite à la main (`evaluation.hpp`, poids `Weights`). Les offrandes
