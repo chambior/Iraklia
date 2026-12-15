@@ -83,6 +83,18 @@ void Net::connect(const std::string& url) {
     emscripten_websocket_set_onmessage_callback(ws, this, on_message);
 }
 
+void Net::disconnect() {
+    if (ws_ > 0) {
+        emscripten_websocket_close(ws_, 1000, "partie quittée");
+        emscripten_websocket_delete(ws_);
+        ws_ = 0;
+    }
+    connected_ = false;
+    url_.clear();
+    std::lock_guard lock(mutex_);  // ce qui restait ne concerne plus la partie quittée
+    inbox_.clear();
+}
+
 void Net::on_web_event(WebEvent kind, const std::uint8_t* data, std::size_t size) {
     switch (kind) {
         case WebEvent::Open: connected_ = true; push({"connecté", std::nullopt}); break;

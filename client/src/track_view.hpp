@@ -51,6 +51,8 @@ void draw_gallery(sf::RenderTarget& target, sf::Vector2f window, const std::vect
 sf::FloatRect gods_area(sf::FloatRect area);
 // Ligne d'un dieu (portrait, cases et aides ; Apollon : sa case) ; vide si le dieu n'a pas de ligne.
 sf::FloatRect god_row(const GameView& view, sf::FloatRect area, const std::string& god);
+// Centre du pion d'offrande posé sur `god` (sa case numérotée), s'il y en a un ; jamais pour Apollon.
+std::optional<sf::Vector2f> bid_pawn_center(const GameView& view, sf::FloatRect area, const std::string& god);
 
 // `seat` : notre joueur (sa réserve s'affiche en bas). `hover` : case survolée. `can_bid` : c'est
 // à nous de miser (les cases impossibles sont alors grisées). `plus10_god` : dieu dont on a armé
@@ -73,6 +75,10 @@ bool plus10_available(const GameView& view, int seat, const std::string& god, in
 // dans core/src/engine.cpp : dieu qu'on vient de perdre, mise à dépasser, offrandes payables, prêtres
 // déduits) ; rien si elle est permise. Apollon (`amount` 0) est toujours permis à celui qui mise.
 std::optional<std::string> bid_refusal(const GameView& view, int seat, const std::string& god, int amount);
+
+// Ce que coûterait de miser `amount` sur `god` : Prêtres déduits du total de nos offrandes (partagés à 2 joueurs
+// avec notre autre mise), jamais moins de 1 PO par offrande ; comme le moteur (offerings_cost).
+int offering_cost(const GameView& v, int seat, const std::string& god, int amount);
 
 // Mise que donne un clic sur la case numérotée `n`, la case « +10 » étant armée `tens` fois.
 inline int bid_amount(int n, int tens) { return 10 * tens + n; }

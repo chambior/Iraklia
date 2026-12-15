@@ -287,6 +287,21 @@ def extras(src: Path, dst: Path) -> None:
                 im.convert("RGB").resize((512, 512), Image.LANCZOS).save(dst / f"{out}.png", optimize=True)
 
 
+# Défilé de l'écran d'attente (avant le début d'une partie) : l'image entière, détourée, posée sur le fond sombre
+# de cet écran (FULL_BG, le même que le client) et réduite à FULL_H de haut, en JPEG (léger, sans transparence).
+FULL_H = 1600
+FULL_BG = (16, 12, 10)
+
+
+def save_full(im: Image.Image, out: Path) -> None:
+    out.parent.mkdir(exist_ok=True)
+    rgba = im.convert("RGBA")
+    if rgba.height > FULL_H:
+        rgba = rgba.resize((round(rgba.width * FULL_H / rgba.height), FULL_H), Image.LANCZOS)
+    flat_im = Image.alpha_composite(Image.new("RGBA", rgba.size, (*FULL_BG, 255)), rgba).convert("RGB")
+    flat_im.save(out, quality=90, optimize=True)
+
+
 def illustrations(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
     """Portraits des dieux et cartes de créatures, recadrés ; planche-contact."""
     crops = json.loads(crops_file.read_text(encoding="utf-8")) if crops_file.exists() else {}
@@ -314,6 +329,7 @@ def illustrations(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int
                 w = OUT_W[kind]
                 im.crop(tuple(round(v) for v in box)).resize((w, round(w / ASPECT[kind])), Image.LANCZOS).save(
                     dst / f"{key}.png", optimize=True)
+                save_full(im, dst / "full" / f"{key}.jpg")
             thumb = flat(im).resize((160, round(160 * im.height / im.width)))
             k = 160 / im.width
             ImageDraw.Draw(thumb).rectangle([v * k for v in box], outline=(255, 40, 40), width=2)

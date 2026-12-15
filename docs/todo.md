@@ -69,9 +69,19 @@ Décisions de l'utilisateur pour la 1.0.5 (13/12/2026), à coder **après l'annu
       - Cause trouvée : après une reconnexion automatique, le client ne renvoyait pas son jeton (le serveur
         ne savait plus à quel siège le rattacher) ; le client navigateur ne se reconnectait pas du tout.
         Corrigé (1.0.5).
-- [ ] **1.0.6 — Son « c'est ton tour »** (avec les bruitages ; sons, animations de pièces et citations
-      vont dans la 1.0.6) : un signal discret au début du tour,
-      un second plus insistant après 20 s d'inactivité, jamais plus de deux.
+- [x] **1.0.6 — Son « c'est ton tour »** : un signal discret au début du tour, un second plus insistant
+      après 20 s d'inactivité, jamais plus de deux (fait avec le moteur des sons, `docs/sons.md`).
+- [x] **1.0.6 — Moteur des sons** sur des fichiers factices : catégories et volumes (menu F1), sons des
+      événements, rafales de pièces, animation des pièces de fin d'enchères (`docs/sons.md`).
+- [x] **1.0.6 — Vrais sons** intégrés (`client/assets/sounds`, `sounds.json`, `CREDITS.md`). Tous les sons
+      sont tranchés. L'OGG est lu dans le navigateur aussi.
+- [x] **1.0.6 — Sons dans le navigateur** : partie audio du portage SFML de `client/web` (branche
+      `web-audio`). Reste à vérifier le préchargement de `client/assets/sounds` dans le build web.
+- [x] **1.0.6 — Citations** à l'achat d'un prêtre ou d'un philosophe : texte seul dans un toast, avec sa
+      source (`client/assets/quotes.json` : 24 extraits d'Homère et d'Hésiode, 20 citations de philosophes,
+      traductions du domaine public recopiées de Wikisource et revérifiées mot pour mot). Case dans F1 › Affichage.
+- [ ] **Plus tard — Citations lues à voix haute** (avis de la session des sons : enregistrement de l'auteur
+      plutôt qu'une synthèse ; seulement pour ses propres achats, jamais deux à la fois ; case à part).
 - [x] **Icône** de l'exécutable, de la fenêtre et de l'onglet web : en cours dans la session des
       illustrations.
 

@@ -4,6 +4,56 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
+## 1.0.6 — 15/12/2026
+
+### Son
+- **Sons du jeu** (`docs/sons.md`) : interface, notifications (tour, rappel, arrivée et départ des
+  joueurs), enchères (pièces une à une, signature de chaque dieu), cartes, combats (dés, choc,
+  résultat), bâtiments, flottes, troupes, Kraken, victoire. Sons libres (CC0, MIT) ou composés pour
+  Iraklia, crédits dans `client/assets/sounds/CREDITS.md`.
+- **Réglages du son** : volume général, par catégorie, par sous-catégorie et par son, avec un bouton
+  d'écoute ; survol à 5 %, signatures des dieux, Prêtre, Philosophe et pion délogé coupés par défaut ;
+  « Rétablir les réglages par défaut ». Le jeu **« Sons Gameboy »** garde les sons synthétiques des
+  débuts.
+- Les animations attendent leurs sons : remélange avec le bruit des cartes, zone de combat avec les
+  dés, toasts d'une action avec son résultat. À 2 joueurs, chaque dieu sonne son propre prix à la fin
+  des enchères.
+- Dans le navigateur aussi (Web Audio, OGG décodé par libvorbis), préférences gardées d'une visite à
+  l'autre.
+
+### Interface
+- **Créature appelée** : sa carte en grand au milieu du plateau, pour tous ; la Chimère se déchire
+  sur la créature qu'elle rejoue, dont on entend le cri. Le plateau attend la fin.
+- **Déplacements progressifs** : les flottes avancent case par case le long de leur chemin (Zéphyr
+  compris), les troupes en arc ; les dés attendent l'arrivée.
+- **Kraken** : il glisse vers sa case (ou surgit de la mer), la case tremble s'il dévore des flottes.
+- **Résumé de chaque combat** dans un toast : lieu, adversaires, assauts, pertes, retraite,
+  vainqueur ; si l'attaquant prend une île, ses bâtiments et son nouveau nombre de Métropoles.
+- **Citations** : à l'achat d'un Prêtre ou d'un Philosophe, un extrait d'Homère, d'Hésiode ou d'un
+  philosophe grec (traductions du domaine public, Wikisource).
+- **Écran de victoire** : « avec trois Métropoles en même temps ! » (ou plus) sous le vainqueur.
+- **Menus** : accueil dans le tiers gauche (Jouer, Réglages, Quitter le jeu), défilé des dieux et
+  des créatures en grand pendant l'attente ; fenêtre de réglages (Affichage, Son) ; menu **Échap** en
+  partie (reprendre, réglages, historique, quitter la partie). Panneau F1 et journal fermés par
+  défaut.
+- **Enchères à 2 joueurs** : le coût affiché d'une mise tient compte de l'autre mise (Prêtres
+  partagés entre les deux offrandes, 1 PO minimum par offrande).
+
+### Corrections
+- **Dernière île** : vérifier l'effet d'un Pégase encore sur la piste le comptait aussi dans la
+  défausse ; avec une pioche vide, la défausse débordait et le serveur s'arrêtait.
+- Le Prêtre ou le Philosophe gratuit de Zeus ou d'Athéna revient après une annulation ; Ctrl+Z
+  maintenu n'annule plus qu'un coup.
+- `--remember` enregistre la place de la partie rejointe, même si une autre partie était notée.
+- Texte du bouton « Recruter un philosophe » qui débordait.
+
+### Outils
+- `tools/deploy_dev_client.sh` : client de développement à un endroit fixe, mis à jour après chaque
+  compilation.
+- `tools/prepare_art.py` : illustrations en grand (`art/full`) pour l'écran d'attente.
+- `tools/make_placeholder_sounds.py` : le jeu « Sons Gameboy ».
+- Linux : le son du client demande `libogg-dev libvorbis-dev libflac-dev` (README).
+
 ## 1.0.5 — 14/12/2026
 
 ### Interface

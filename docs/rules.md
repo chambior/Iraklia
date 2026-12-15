@@ -70,8 +70,11 @@ n'accorde ses faveurs qu'à la plus haute mise.
 - **À 2 joueurs** (livret p. 6) : chacun a 2 pions Offrande ; les 4 pions sont mélangés dans
   l'ordre du tour ; on joue comme à 4 joueurs (3 dieux visibles, le 4e face cachée et en tête au
   cycle suivant). Un joueur peut déloger son propre pion. Il doit pouvoir payer **la totalité** de
-  ses offrandes ; chaque Prêtre économise 1 PO sur ce total (dans le code : jamais moins de 1 PO par
-  offrande payée — interprétation). Chaque pion sur Apollon rapporte son revenu, mais seul le
+  ses offrandes ; chaque Prêtre économise 1 PO sur ce total, et chaque offrande coûte au moins 1 PO
+  (deux offrandes : 2 PO au moins, même avec beaucoup de Prêtres). Sources (recherche du 14/12/2026) :
+  règle française de 2009 p. 6 (« Un Prêtre permet d'économiser 1PO sur la totalité des offrandes »),
+  FAQ de BoardGameGeek revue par l'auteur, lue dans sa traduction italienne (« si deve pagare almeno
+  1 GP per offerta »). La règle anglaise (« save 1 GP on each offering ») est une traduction trompeuse. Chaque pion sur Apollon rapporte son revenu, mais seul le
   premier pion Apollon du cycle pose le marqueur de prospérité. La partie se termine à
   **3 Métropoles** au lieu de 2.
 
@@ -318,8 +321,9 @@ Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`,
 - **Apollon à 2 joueurs** : chaque pion Apollon rapporte son revenu (c'est un tour d'action
   distinct) ; un seul marqueur de prospérité par cycle. Le livret ne précise pas le cas d'un joueur
   qui poserait ses deux pions sur Apollon : on le laisse autorisé. À confirmer au jeu physique.
-- **Prêtres à 2 joueurs** : le livret ne donne pas de minimum ; le moteur garde 1 PO par offrande
-  payée (interprétation, à confirmer au jeu physique).
+- **Prêtres à 2 joueurs** : réduction sur le total, 1 PO minimum par offrande (§4 ; confirmé par la FAQ
+  revue par l'auteur). La Legendary Edition supprime ce minimum et ne fait plus jouer deux offrandes
+  par joueur (deux factions par joueur) : autre règle, non suivie ici.
 - **Plateaux 2/3/4 joueurs** : reconstitués d'après les plans du livret (voir `docs/board.md`).
 
 ## 8. Variantes

@@ -819,8 +819,12 @@ ErrorCode check_last_island(const Board& board, const State& state, PlayerId pla
         after.troops[destination] = UnitStack(player, landing.count);
     }
     // Pégase va à la défausse ; avec la Chimère, la défausse est remélangée : la garder pleine est prudent.
-    if (landing.pegasus && !after.creature_discard.contains(Creature::pegasus)) {
-        after.creature_discard.push_back(Creature::pegasus);
+    // `effect_possible` vérifie avant l'achat : la carte quitte alors la piste (sinon elle serait aux deux endroits).
+    if (landing.pegasus) {
+        for (Creature& card : after.creature_track) {
+            if (card == Creature::pegasus) card = Creature::none;
+        }
+        if (!after.creature_discard.contains(Creature::pegasus)) after.creature_discard.push_back(Creature::pegasus);
     }
     PlayerState& me = after.player(player);
     me.gold = static_cast<std::uint16_t>(me.gold > landing.cost ? me.gold - landing.cost : 0);
