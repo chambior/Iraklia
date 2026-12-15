@@ -87,7 +87,9 @@ def main() -> None:
     rows = np.concatenate([part[:cut] for part, cut in zip(parts, cuts)] + [part[cut:] for part, cut in zip(parts, cuts)])
     features = rows[:, :-3]
     split = sum(cuts)
-    x = torch.from_numpy(features).to(device)
+    # Demi-précision sur la carte : les valeurs sont des petits entiers ou des fractions simples, et le jeu de
+    # données entier tient deux fois mieux dans la mémoire du GPU ; chaque lot repasse en float32.
+    x = torch.from_numpy(features).to(device, dtype=torch.float16)
     y = torch.from_numpy(rows[:, -3].copy()).to(device)
     n = torch.from_numpy(rows[:, -2].copy()).to(device)
     hand = torch.from_numpy(rows[:, -1].copy()).to(device)
@@ -119,7 +121,7 @@ def main() -> None:
         total = 0.0
         for i in range(0, split, args.batch):
             batch = order[i : i + args.batch]
-            loss = loss_fn(model(x[batch]).squeeze(1), y[batch])
+            loss = loss_fn(model(x[batch].float()).squeeze(1), y[batch])
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
@@ -127,7 +129,7 @@ def main() -> None:
         schedule.step()
         model.eval()
         with torch.no_grad():
-            logits = model(x[split:]).squeeze(1)
+            logits = model(x[split:].float()).squeeze(1)
             valid = float(loss_fn(logits, y[split:]))
         mark = ""
         if valid < best_loss:  # arrêt précoce : on garde la meilleure époque en validation
@@ -137,7 +139,7 @@ def main() -> None:
     print(f"meilleure validation : {best_loss:.4f}")
     model.eval()
     with torch.no_grad():
-        logits = model(x[split:]).squeeze(1)
+        logits = model(x[split:].float()).squeeze(1)
         print("validation par nombre de joueurs (réseau / évaluation à la main / constante) :")
         for players in (2, 3, 4, 5):
             mask = n[split:] == players
