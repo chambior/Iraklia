@@ -754,6 +754,9 @@ Mesuré à 3 joueurs (300 parties, graine 36000) : `plan:100000:27` 33,3 %, cont
 le risque, déjà retranché des fins de tour, compte deux fois et pousse vers les dieux défensifs. Option laissée
 désactivée.
 
+Poids du risque (essai hors dépôt, 3 joueurs, graine 36000, 300 parties) : × 0,5 → 38,0 %, × 1 → 39,3 %, × 2 → 39,3 % ;
+peu sensible, le poids 1 reste.
+
 `iraklia-netbot` (parties contre des humains) joue désormais `plan:100000:11` à tous les nombres de joueurs.
 
 ## Annulation du tour (1.0.5)
