@@ -161,6 +161,14 @@ interdit d'y remiser : le blocage se joue à la première mise.
 
 ## Idées notées pour plus tard
 
+- **Générations jouées par `plan`** (15/12) : quatre séances d'auto-jeu de `look` n'ont rien appris à 3-5 joueurs ;
+  `plan:100000:11` bat `look` (71,5 % à 2 joueurs, 41,7 % à 3) et peut servir de professeur. Coût mesuré : 48 parties
+  à 3 joueurs en 307 s sur 16 threads, environ 560 parties à l'heure (10 fois moins que `look`), soit une nuit par
+  génération d'environ 5 000 parties ; monter `--sample` (0,05 → 0,2) pour garder plus de positions par partie.
+  Garder chaque réseau seulement s'il bat le précédent ; ajouter plus tard le coup choisi (tête de politique).
+- **Deux réseaux, enchères et jeu** (idée d'un collègue, 15/12) : `plan` simule déjà la valeur en PO de chaque dieu ;
+  un petit réseau apprendrait la chance qu'une mise tienne (à la place de `hold_chance`), et l'effet d'Apollon
+  sur le prix des dieux pour toute la table.
 - **Valeur d'un dieu par le tour qu'il permet** (partie test 1.0.6 à 2 joueurs, 14/12) : le bot reprend
   Arès à 1 en boucle sans flottes (aucune île adverse atteignable) pendant que l'humain prend six îles.
   Estimer chaque dieu aux offrandes par la recherche du tour joué avec lui (comme `play_turn` du veto),
