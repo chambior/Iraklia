@@ -83,7 +83,9 @@ Décisions de l'utilisateur pour la 1.0.5 (13/12/2026), à coder **après l'annu
 - [ ] **1.0.7 — Citations lues à voix haute** (avis de la session des sons : enregistrement de l'auteur
       plutôt qu'une synthèse ; seulement pour ses propres achats, jamais deux à la fois ; case à part).
       Code prêt : champ `voice` d'une citation (`quotes.json`), fichier dans `client/assets/sounds/citations/`,
-      lu quand son toast apparaît (`Audio::narrate`), catégorie « Voix » du menu Son. Reste : les enregistrements.
+      lu quand son toast apparaît (`Audio::narrate`), catégorie « Voix » du menu Son. Reste : les enregistrements,
+      en voix de synthèse (décision du 15/12), faits par la session des sons : `sounds/citations/priest_01.ogg`…
+      `philosopher_20.ogg` dans l'ordre de `quotes.json`, OGG mono ~64 kb/s, licence du modèle dans CREDITS.md.
 - [x] **Icône** de l'exécutable, de la fenêtre et de l'onglet web : en cours dans la session des
       illustrations.
 
