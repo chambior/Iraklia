@@ -350,6 +350,11 @@ compare les joueurs au bot :
   sens, puis tous les tours.
 - **Suivi :** la part de victoire estimée de chaque joueur au début de chaque cycle, ainsi que les
   coups refusés par le moteur.
+- **Réseau du bot rejoué :** `--bot look@poids.json` sans `#réseau` jugeait à la main jusqu'au 15/12, alors
+  que le bot de la partie jugeait avec son réseau : sur la partie test du 15/12 à 4 joueurs, il ne
+  retrouvait que 25 % des mises des bots (3 Apollon au lieu de 16). Depuis, un bot `look`, `beam` ou
+  `plan` sans `#` prend le réseau de `--net` (70 % des mises, les 16 Apollon). Les relectures des
+  parties tests 1.0.6 et 1.0.7 faites avant ont été faites sans réseau.
 
 Les journaux contiennent les pseudonymes des joueurs : ils restent hors du dépôt (`nn/data/`, ignoré
 par git), comme les rapports.

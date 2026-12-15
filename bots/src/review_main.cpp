@@ -159,6 +159,12 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "réseau : %s\n", net.error().c_str());
         return 1;
     }
+    // Un bot à recherche sans réseau dans son nom juge avec `--net`, comme le bot qui a joué la partie
+    // (sinon il jugerait à la main et ne retrouverait pas ses propres coups : 25 % des mises au lieu de 70 %).
+    if (options.bot.find('#') == std::string::npos &&
+        (options.bot.starts_with("look") || options.bot.starts_with("beam") || options.bot.starts_with("plan"))) {
+        options.bot += "#" + options.net.generic_string();
+    }
     auto bot = make_bot(options.bot);
     if (!bot) {
         std::fprintf(stderr, "bot inconnu : %s\n", options.bot.c_str());
