@@ -31,6 +31,8 @@ int main() {
         std::set<std::string_view> seen;
         for (const auto& s : kSounds) CHECK(seen.insert(s.id).second);
         CHECK(kCategoryDefaults[static_cast<int>(Category::toasts)] == 0.f);
+        CHECK(kCategoryDefaults[static_cast<int>(Category::voices)] == 0.5f);
+        CHECK(default_sound_volume("turn_start") == 0.6f && default_sound_volume("ui_hover") == 0.05f);
         CHECK(find_sound("toast_open")->category == Category::toasts && find_sound("toast_close")->category == Category::toasts);
         CHECK(find_sound("coin")->variants == 3 && find_sound("dice")->variants == 2 && find_sound("card")->variants == 4);
         CHECK(find_sound("coin")->pitch_jitter > 0.f && find_sound("kraken_move") && find_sound("kraken_eat"));

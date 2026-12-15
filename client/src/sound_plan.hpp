@@ -18,7 +18,7 @@ namespace iraklia::snd {
 enum class Category { interface_, notifications, game, toasts, voices };
 inline constexpr int kCategories = 5;
 inline constexpr std::array<const char*, kCategories> kCategoryNames = {"Interface", "Notifications", "Jeu", "Toasts", "Voix"};
-inline constexpr std::array<float, kCategories> kCategoryDefaults = {0.8f, 1.f, 0.9f, 0.f, 1.f};
+inline constexpr std::array<float, kCategories> kCategoryDefaults = {0.8f, 1.f, 0.9f, 0.f, 0.5f};  // Voix à 50 % (1.0.7)
 
 struct SoundDef {
     std::string_view id;
@@ -99,7 +99,11 @@ inline constexpr std::array<std::string_view, 8> kOffByDefault = {"god_zeus", "g
                                                                    "god_apollo", "priest", "philosopher", "bid_outbid"};
 inline bool on_by_default(std::string_view id) { return std::ranges::find(kOffByDefault, id) == kOffByDefault.end(); }
 // Volume propre de départ d'un son (curseur du menu F1 › Son) : le survol des boutons, très discret, à 5 %.
-inline float default_sound_volume(std::string_view id) { return id == "ui_hover" ? 0.05f : 1.f; }
+inline float default_sound_volume(std::string_view id) {
+    if (id == "ui_hover") return 0.05f;
+    if (id == "turn_start") return 0.6f;  // « C'est à vous » : 60 % (1.0.7)
+    return 1.f;
+}
 
 inline const SoundDef* find_sound(std::string_view id) {
     for (const auto& s : kSounds)
