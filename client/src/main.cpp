@@ -632,6 +632,9 @@ int main(int argc, char** argv) {
     ImGuiID last_hovered = 0;      // survol des boutons : un son par nouvel élément survolé
     float hover_cooldown = 0.f;
     std::uint64_t last_toast_id = 0;
+    // Citation lue (1.0.7) : le toast qui la montre et le fichier, lancé quand le toast apparaît.
+    struct PendingNarration { std::uint64_t toast = 0; std::string path; };
+    std::optional<PendingNarration> pending_narration;
     bool was_my_turn = false;  // pour annoncer le début de notre tour une seule fois
     bool open_spawn = false, show_discard = false, open_creature_ctx = false;
     std::optional<iraklia::Toast> spotlight;  // toast (ou entrée d'historique) survolé à l'image précédente : illustré
@@ -1319,6 +1322,11 @@ int main(int argc, char** argv) {
         }
         for (const auto& t : toasts.items())  // un toast qui apparaît
             if (t.id > last_toast_id) { last_toast_id = t.id; audio.play("toast_open"); }
+        if (pending_narration) {  // la citation lue part avec son toast (âge négatif : pas encore affiché)
+            const auto it = std::ranges::find_if(toasts.items(), [&](const iraklia::Toast& t) { return t.id == pending_narration->toast; });
+            if (it == toasts.items().end()) pending_narration.reset();
+            else if (it->age >= 0.f) { audio.narrate(pending_narration->path); pending_narration.reset(); }
+        }
         flying_coins.erase(std::remove_if(flying_coins.begin(), flying_coins.end(), [&](const FlyingCoin& c) { return anim_now > c.start + kCoinFlight; }), flying_coins.end());
         fading_pawns.erase(std::remove_if(fading_pawns.begin(), fading_pawns.end(), [&](const FadingPawn& f) { return anim_now > f.until + 0.3f; }), fading_pawns.end());
         movers.erase(std::remove_if(movers.begin(), movers.end(), [&](const Mover& m) { return anim_now > m.until; }), movers.end());
@@ -1632,6 +1640,8 @@ int main(int argc, char** argv) {
                                 if (const auto* q = quotes.draw(unit, sound_rng)) {
                                     auto& t = toasts.push(iraklia::Toast::Kind::info, iraklia::quote_toast(unit, ev.value("count", 1), *q), 10.f);
                                     t.cycle = view->cycle;
+                                    if (!q->voice.empty() && !sounds_dir.empty() && !audio.narrating())  // jamais deux à la fois
+                                        pending_narration = PendingNarration{t.id, sounds_dir + "/citations/" + q->voice};
                                 }
                         }
                         if (type == "CreatureBought") sound_ctx.creature = ev.value("creature", "");
@@ -2093,7 +2103,8 @@ int main(int argc, char** argv) {
                 "Survol et clic des boutons, refus.",
                 "« C'est à vous », rappel après 20 s, arrivées et départs des joueurs, début et fin de partie.",
                 "Pièces, pions, cartes, dieux, troupes, flottes, combats, bâtiments, créatures.",
-                "Apparition et fermeture des toasts (coupés par défaut : chaque toast suit un événement qui a déjà son son)."};
+                "Apparition et fermeture des toasts (coupés par défaut : chaque toast suit un événement qui a déjà son son).",
+                "Citations lues à l'achat de vos prêtres et philosophes (une à la fois)."};
             // Chaque catégorie : son curseur, puis ses sous-catégories, et dans chacune un curseur par son (avec
             // un bouton pour l'écouter).
             for (int c = 0; c < iraklia::snd::kCategories; ++c) {
@@ -2543,7 +2554,7 @@ int main(int argc, char** argv) {
             combat = {}; pending = {}; figurine_confirm.reset(); metro = {};
             clear_selection(); reset_input();
             movers.clear(); card_shows.clear(); flying_coins.clear(); fading_pawns.clear();
-            audio.cancel_pending();
+            audio.cancel_pending(); audio.stop_narration(); pending_narration.reset();
             sound_order.clear(); sound_cursor = -1;
             kraken_anims.clear(); shuffling = false; flash = {};
             turn_dim = {}; show_history = false; pause_open = false;

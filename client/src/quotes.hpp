@@ -17,6 +17,7 @@ namespace iraklia {
 struct Quote {
     std::string text;
     std::string source;  // « Homère, Iliade, chant I, trad. Leconte de Lisle »
+    std::string voice;   // fichier de la citation lue (1.0.7), dans sounds/citations ; vide : texte seul
 };
 
 // Les citations par sorte de pion (« priest », « philosopher »), tirées sans répétition : chacune une fois avant
@@ -28,7 +29,7 @@ public:
         for (const char* kind : {"priest", "philosopher"}) {
             if (!j.contains(kind) || !j[kind].is_array()) continue;
             for (const auto& q : j[kind])
-                if (q.is_object() && q.contains("text")) book_[kind].push_back({q.value("text", ""), q.value("source", "")});
+                if (q.is_object() && q.contains("text")) book_[kind].push_back({q.value("text", ""), q.value("source", ""), q.value("voice", "")});
         }
         reset();
     }

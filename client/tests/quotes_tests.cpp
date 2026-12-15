@@ -28,6 +28,13 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 3; ++i) seen.insert(deck.draw("priest", rng)->text);
         CHECK(seen.size() == 3);
     }
+    {  // citation lue (1.0.7) : fichier facultatif
+        QuoteDeck deck;
+        deck.load(json{{"priest", json::array({{{"text", "a"}, {"voice", "pretre_01.ogg"}}})}, {"philosopher", json::array({{{"text", "b"}}})}});
+        std::mt19937 rng(1);
+        CHECK(deck.draw("priest", rng)->voice == "pretre_01.ogg");
+        CHECK(deck.draw("philosopher", rng)->voice.empty());
+    }
     // Toast : l'achat, la citation entre guillemets, sa source.
     {
         const Quote q{"Texte.", "Homère, Iliade, chant I, trad. Leconte de Lisle"};

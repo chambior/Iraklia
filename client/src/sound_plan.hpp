@@ -14,10 +14,11 @@
 namespace iraklia::snd {
 
 // Catégories, chacune avec son curseur de volume (menu F1). Les toasts sont coupés par défaut.
-enum class Category { interface_, notifications, game, toasts };
-inline constexpr int kCategories = 4;
-inline constexpr std::array<const char*, kCategories> kCategoryNames = {"Interface", "Notifications", "Jeu", "Toasts"};
-inline constexpr std::array<float, kCategories> kCategoryDefaults = {0.8f, 1.f, 0.9f, 0.f};
+// voices (1.0.7) : citations lues à l'achat d'un prêtre ou d'un philosophe (Audio::narrate), hors catalogue.
+enum class Category { interface_, notifications, game, toasts, voices };
+inline constexpr int kCategories = 5;
+inline constexpr std::array<const char*, kCategories> kCategoryNames = {"Interface", "Notifications", "Jeu", "Toasts", "Voix"};
+inline constexpr std::array<float, kCategories> kCategoryDefaults = {0.8f, 1.f, 0.9f, 0.f, 1.f};
 
 struct SoundDef {
     std::string_view id;
