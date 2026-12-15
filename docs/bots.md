@@ -755,7 +755,7 @@ le risque, déjà retranché des fins de tour, compte deux fois et pousse vers l
 désactivée.
 
 Poids du risque (essai hors dépôt, 3 joueurs, graine 36000, 300 parties) : × 0,5 → 38,0 %, × 1 → 39,3 %, × 2 → 39,3 % ;
-peu sensible, le poids 1 reste.
+peu sensible, le poids 1 reste. À 4 joueurs (200 parties, même graine), × 2 → 28,5 % : dans le bruit, comme × 1.
 
 `iraklia-netbot` (parties contre des humains) joue désormais `plan:100000:11` à tous les nombres de joueurs.
 
