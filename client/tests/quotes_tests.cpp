@@ -2,6 +2,7 @@
 #include "quotes.hpp"
 
 #include <cstdio>
+#include <filesystem>
 #include <cstdlib>
 #include <fstream>
 #include <set>
@@ -59,6 +60,8 @@ int main(int argc, char** argv) {
                 CHECK(!q.value("text", "").empty() && !q.value("source", "").empty());
                 CHECK(q.value("url", "").rfind("https://", 0) == 0);
                 CHECK(q.value("text", "").size() <= 320);  // une phrase, pas un paragraphe
+                if (const std::string voice = q.value("voice", ""); !voice.empty())  // citation lue (1.0.7)
+                    CHECK(std::filesystem::exists(std::filesystem::path(argv[1]).parent_path() / "sounds" / "citations" / voice));
             }
     }
     std::printf("quotes : ok\n");

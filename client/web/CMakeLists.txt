@@ -161,7 +161,7 @@ target_link_options(iraklia-client PRIVATE ${PRELOAD}
     "SHELL:-sSTACK_SIZE=1048576")
 # fichiers préchargés du dépôt : une modification refait le paquet .data
 file(GLOB PRELOADED CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../tests/data/* ${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts/*
-    ${CMAKE_CURRENT_SOURCE_DIR}/../assets/sounds/* ${CMAKE_CURRENT_SOURCE_DIR}/../assets/sounds/gameboy/* ${CMAKE_CURRENT_SOURCE_DIR}/../assets/quotes.json
+    ${CMAKE_CURRENT_SOURCE_DIR}/../assets/sounds/* ${CMAKE_CURRENT_SOURCE_DIR}/../assets/sounds/gameboy/* ${CMAKE_CURRENT_SOURCE_DIR}/../assets/sounds/citations/* ${CMAKE_CURRENT_SOURCE_DIR}/../assets/quotes.json
     ${CMAKE_CURRENT_SOURCE_DIR}/fonts/*.ttf ${CMAKE_CURRENT_SOURCE_DIR}/../../server/src/iraklia/maps/*.json)
 set_property(TARGET iraklia-client APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shell.html
     ${CMAKE_CURRENT_SOURCE_DIR}/persist.pre.js ${PRELOADED} ${ART_FILES})
