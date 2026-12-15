@@ -194,7 +194,9 @@ def extras(src: Path, dst: Path) -> None:
         split_helmet(icons / "casque_corinthien_zimage.png", dst)
     if (icons / "trireme_cote_zimage_seed1.png").exists():
         split_ship(icons / "trireme_cote_zimage_seed1.png", dst)
-    if (icons / "piece_athena_zimage_seed2.png").exists():
+    # La pièce de la 1.0.4 (retouchée sans liseré blanc le 14/12) n'a pas de source ici : on ne l'écrase pas avec
+    # l'ancienne pièce, qui ne sert que si art/ n'en a pas encore.
+    if (icons / "piece_athena_zimage_seed2.png").exists() and not (dst / "icon_coin.png").exists():
         with Image.open(icons / "piece_athena_zimage_seed2.png") as im:
             im = im.convert("RGBA")
             im.crop(square_box(im.getchannel("A"))).resize((256, 256), Image.LANCZOS).save(dst / "icon_coin.png", optimize=True)
