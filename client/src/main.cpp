@@ -747,6 +747,7 @@ int main(int argc, char** argv) {
         if (log.size() > 200) log.erase(log.begin());
         if (logfile) { logfile << s << '\n'; logfile.flush(); }
     };
+    auto trace = [&](const std::string& s) { if (logfile) { logfile << "# " << s << '\n'; logfile.flush(); } };  // diagnostic, journal seul
     // Refus d'un clic sur le plateau : visible sur la case (plus seulement dans le journal).
     auto refuse = [&](iraklia::Hex h, const std::string& s) {
         bad_click = {h, s, 0.f};
@@ -917,10 +918,12 @@ int main(int argc, char** argv) {
         return std::max(1, base - std::max(0, temples - view->turn_temple_used));
     };
     // Kraken : peut-on encore payer un pas (1 PO) en plus de la carte et des pas déjà tracés ?
+    constexpr std::size_t kKrakenMaxPath = 16;  // le cœur refuse un chemin plus long (KrakenEffect::path, « chemin du Kraken trop long »)
     auto kraken_can_step = [&]() {
         const auto* me = view ? view->player(seat) : nullptr;
         const int gold = me && me->gold ? *me->gold : 0;
-        return gold >= creature_price(pending.slot) + static_cast<int>(pending.syl_steps.size()) + 1;
+        return pending.syl_steps.size() < kKrakenMaxPath &&
+               gold >= creature_price(pending.slot) + static_cast<int>(pending.syl_steps.size()) + 1;
     };
     auto creature_supported = [](const std::string& id) {
         for (const char* ok : {"fates", "griffin", "dryad", "satyr", "harpy", "giant", "minotaur", "medusa", "chiron", "pegasus", "siren", "kraken", "cyclops", "sphinx", "sylph", "chimera", "polyphemus"})
@@ -1118,7 +1121,8 @@ int main(int argc, char** argv) {
                 for (int i = 0; i < 6; ++i) adjacent = adjacent || iraklia::Hex{pending.syl_pos.x + kNx[i], pending.syl_pos.y + kNy[i]} == h;
             if (!t || t->land) refuse(h, "Le Kraken va en mer : cliquez une case de mer.");
             else if (!pending.syl_has_origin) { pending.syl_has_origin = true; pending.syl_origin = pending.syl_pos = h; }
-            else if (adjacent && !kraken_can_step()) refuse(h, "Plus assez d'or pour avancer : « Plonger ici » pour finir.");
+            else if (adjacent && !kraken_can_step()) refuse(h, pending.syl_steps.size() >= kKrakenMaxPath ? "Le Kraken avance de 16 cases au plus : « Plonger ici » pour finir."
+                                                                                                : "Plus assez d'or pour avancer : « Plonger ici » pour finir.");
             else if (adjacent) { pending.syl_steps.push_back({h, 0, 0}); pending.syl_pos = h; }
             else refuse(h, "Cliquez une case voisine (en vert) pour avancer d'une case (1 PO).");
         } else if (id == "cyclops") {
@@ -1405,8 +1409,14 @@ int main(int argc, char** argv) {
             if (t.id > last_toast_id) { last_toast_id = t.id; audio.play("toast_open"); }
         if (pending_narration) {  // la citation lue part avec son toast (âge négatif : pas encore affiché)
             const auto it = std::ranges::find_if(toasts.items(), [&](const iraklia::Toast& t) { return t.id == pending_narration->toast; });
-            if (it == toasts.items().end()) pending_narration.reset();
-            else if (it->age >= 0.f) { audio.narrate(pending_narration->path); pending_narration.reset(); }
+            if (it == toasts.items().end()) {
+                trace("voix abandonnée (toast disparu) : " + pending_narration->path);
+                pending_narration.reset();
+            } else if (it->age >= 0.f) {
+                const bool busy = audio.narrating(), ok = audio.narrate(pending_narration->path);
+                trace("voix " + pending_narration->path + (ok ? " : lue" : busy ? " : refusée (une autre voix)" : " : refusée (volume nul ou fichier illisible)"));
+                pending_narration.reset();
+            }
         }
         flying_coins.erase(std::remove_if(flying_coins.begin(), flying_coins.end(), [&](const FlyingCoin& c) { return anim_now > c.start + kCoinFlight; }), flying_coins.end());
         std::erase_if(incoming_coins, [&](const IncomingCoin& c) { return anim_now > c.start + kCoinFall; });
@@ -1747,6 +1757,7 @@ int main(int argc, char** argv) {
                                     t.cycle = view->cycle;
                                     if (!q->voice.empty() && !sounds_dir.empty() && !audio.narrating())  // jamais deux à la fois
                                         pending_narration = PendingNarration{t.id, sounds_dir + "/citations/" + q->voice};
+                                    else trace("citation sans voix (" + std::string(q->voice.empty() ? "pas de fichier" : sounds_dir.empty() ? "pas de sons" : "une voix déjà lue") + ")");
                                 }
                         }
                         if (type == "CreatureBought") sound_ctx.creature = ev.value("creature", "");
@@ -2919,7 +2930,8 @@ int main(int argc, char** argv) {
                     if (kraken_can_step())
                         ImGui::TextDisabled("Cliquez une case voisine pour avancer ; les flottes de toutes les cases traversées sont détruites.");
                     else
-                        ImGui::TextColored({1.f, 0.6f, 0.5f, 1.f}, "Plus assez d'or pour avancer : plongez ici.");
+                        ImGui::TextColored({1.f, 0.6f, 0.5f, 1.f}, pending.syl_steps.size() >= kKrakenMaxPath ? "16 cases au plus : plongez ici."
+                                                                                                                   : "Plus assez d'or pour avancer : plongez ici.");
                     std::vector<iraklia::Hex> path;
                     for (const auto& st : pending.syl_steps) path.push_back(st.to);
                     if (ImGui::Button("Plonger ici")) buy(act::kraken_effect(pending.syl_origin, path));
@@ -3371,6 +3383,15 @@ int main(int argc, char** argv) {
         const bool holding = held_view && view && anim_now < hold_until;
         if (!holding) held_view.reset();
         if (holding) std::swap(view, held_view);
+        // Nos PO affichées : celles de l'état réel (pas du plateau retenu) moins les pièces gagnées encore en vol
+        // (les arrivées sont retirées de incoming_coins), pour que le compteur monte d'une à chaque arrivée.
+        const auto gold_shown = [&]() -> std::optional<int> {
+            if (incoming_coins.empty()) return std::nullopt;
+            const auto& live = holding ? held_view : view;
+            const auto* me = live ? live->player(seat) : nullptr;
+            if (!me || !me->gold) return std::nullopt;
+            return std::max(0, *me->gold - static_cast<int>(incoming_coins.size()));
+        };
         window.clear(sf::Color(18, 52, 86));  // mer
         iraklia::hover_spots().clear();
         const bool waiting_screen = !view && !art_dir.empty();
@@ -3746,7 +3767,7 @@ int main(int argc, char** argv) {
             iraklia::draw_track(window, *view, seat, track_area(), digits, my_bid(), track_hover, plus10_god, creature_hover,
                                 board ? std::optional<int>(iraklia::income(*board, *view, seat)) : std::nullopt, plus_tens,
                                 shuffling && anim_now >= shuffle_at ? (anim_now - shuffle_at) / kShuffleSeconds : -1.f,
-                                static_cast<int>(incoming_coins.size()));  // pas encore arrivées (les arrivées sont retirées)
+                                gold_shown());
             if (shuffling && anim_now - shuffle_at > kShuffleSeconds) shuffling = false;
         }
         // Fin des enchères : pions des offrandes, puis leurs pièces qui s'envolent.

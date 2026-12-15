@@ -196,6 +196,8 @@ inline std::vector<int> split_payment(const std::vector<int>& amounts, int paid)
 }
 
 // Le Kraken glisse de sa case à la nouvelle (ou surgit de la mer) en kKrakenGlide secondes.
+// Sphinx : chaque pion revendu rapporte 2 PO (core/src/engine.cpp, kSphinxPrice) ; une pièce qui tinte par PO.
+inline constexpr int kSphinxPrice = 2;
 inline constexpr float kKrakenGlide = 0.9f;
 // Avec sa plongée et son chemin (champs `start` et `path` ajoutés par le serveur, 1.0.7) : il remonte à sa case de
 // plongée en kKrakenSurface secondes, puis avance d'une case toutes les kKrakenStep secondes.
@@ -271,7 +273,8 @@ inline std::vector<Cue> event_sounds(const nlohmann::json& ev, const Context& ct
         if (c != "chimera") out.push_back(revealing("creature_" + c, after_any(out)));
     } else if (type == "CreatureEffect") {
         const std::string c = ev.value("creature", ""), detail = ev.value("detail", "");
-        if (c == "griffin" || c == "fates" || c == "sphinx") append_coins(out, leading_number(detail));  // PO volés, revenus, pions revendus
+        if (c == "griffin" || c == "fates") append_coins(out, leading_number(detail));  // PO volés, revenus
+        else if (c == "sphinx") append_coins(out, kSphinxPrice * leading_number(detail));  // pions revendus, 2 PO chacun
         else if (c == "kraken") {
             const auto comma = detail.rfind(", ");
             const int eaten = comma == std::string::npos ? 0 : leading_number(detail.substr(comma));

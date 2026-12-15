@@ -1009,7 +1009,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 const sf::Font* font, bool can_bid, std::optional<TrackHit> hover,
                 const std::optional<std::string>& plus10_god,
                 const std::optional<CreatureHit>& creature_hover,
-                std::optional<int> income, int plus_tens, float shuffle, int gold_incoming)
+                std::optional<int> income, int plus_tens, float shuffle, std::optional<int> gold_shown)
 {
     const Geo g = geometry(area);
     const sf::Color wood(44, 32, 26), wood2(62, 46, 36), gold(222, 180, 64);
@@ -1306,7 +1306,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     int temples_owned = 0;
     const int temples_left = temple_discounts_left(v, seat, &temples_owned);
     const std::array<Item, 6> items = {{
-        {"PO", me && me->gold ? std::to_string(std::max(0, *me->gold - gold_incoming)) : "?", gold},
+        {"PO", me && me->gold ? std::to_string(gold_shown ? *gold_shown : *me->gold) : "?", gold},
         {"Flottes", std::to_string(res.fleets) + "/" + std::to_string(kMaxFleets), player_color(seat)},
         {"Troupes", std::to_string(res.troops) + "/" + std::to_string(kMaxTroops), player_color(seat)},
         {"Prêtres", me ? std::to_string(me->priests) : "?", {170, 120, 220}},
