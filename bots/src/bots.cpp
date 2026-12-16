@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <charconv>
 #include <cmath>
 #include <filesystem>
@@ -236,6 +237,9 @@ protected:
     static constexpr std::array<IslandId, 15> kIslands{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 
     virtual Action choose_bid(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
+        if (weights_.win_watch > 0.5) {
+            if (const auto bid = win_block_bid(board, state, me, rng)) return Action::make(*bid);
+        }
         if (weights_.veto > 0.5) {
             if (const auto bid = veto_bid(board, state, me, rng)) return Action::make(*bid);
         }
@@ -253,6 +257,129 @@ protected:
             if (value >= best - 1e-9) ties.push_back(&action);
         }
         return *ties[rng.below(static_cast<std::uint32_t>(ties.size()))];
+    }
+
+    /// Victoire en un tour (`win_watch`, remarque d'un joueur humain qui gagnait ainsi : deux Métropoles en un tour,
+    /// une volée et une bâtie, ou Sphinx puis Pégase). Pour chaque adversaire et chaque dieu qu'il peut encore obtenir,
+    /// on cherche s'il gagne avec : si oui, on mise sur ce dieu assez haut pour qu'il ne puisse plus surenchérir (la
+    /// moins chère de ces mises). Si aucune mise ne le bloque, rien de spécial (une surenchère qu'il peut couvrir ne
+    /// sert qu'à nous ruiner).
+    std::optional<PlaceBid> win_block_bid(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
+        if (state.player_count < 3) return std::nullopt;
+        const std::uint64_t seed = rng.next();
+        std::array<bool, 8> threatened{};
+        std::array<std::uint16_t, 8> their_gold{};  // l'or du plus riche des adversaires qui gagnent avec ce dieu
+        bool any = false;
+        for (PlayerId who = 1; who <= state.player_count; ++who) {
+            if (who == me) continue;
+            if (std::ranges::find(state.apollo_order, who) != state.apollo_order.end()) continue;
+            std::optional<God> held;
+            for (std::size_t g = 0; g < state.bids.size(); ++g)
+                if (state.bids[g].player == who) held = static_cast<God>(g);
+            for (const God god : state.gods_visible) {
+                if (god == God::apollo || (held && *held != god)) continue;
+                const Bid& bid = state.bids[static_cast<std::size_t>(god)];
+                const auto amount = static_cast<std::uint8_t>(bid.player == who ? bid.amount : bid.player == 0 ? 1U : bid.amount + 1U);
+                if (offering_cost(state.player(who), amount) > state.player(who).gold) continue;
+                if (!wins_this_turn(board, state, who, god, amount, seed)) continue;
+                const auto g = static_cast<std::size_t>(god);
+                threatened[g] = true;
+                their_gold[g] = std::max(their_gold[g], state.player(who).gold);
+                any = true;
+            }
+        }
+        if (!any) return std::nullopt;
+        std::optional<PlaceBid> best;
+        for (const Action& action : *list_) {
+            const PlaceBid bid = action.get<PlaceBid>();
+            const auto g = static_cast<std::size_t>(bid.god);
+            if (bid.god == God::apollo || !threatened[g]) continue;
+            // Il ne peut plus surenchérir : la mise suivante lui coûterait plus que son or (Prêtres comptés au plus
+            // large : on suppose qu'il en a assez pour la réduire de son maximum).
+            bool blocks = true;
+            for (PlayerId who = 1; who <= state.player_count; ++who) {
+                if (who == me) continue;
+                if (offering_cost(state.player(who), static_cast<std::uint16_t>(bid.amount + 1U)) <= their_gold[g] &&
+                    state.player(who).gold == their_gold[g]) {
+                    blocks = false;
+                }
+            }
+            if (blocks && (!best || bid.amount < best->amount)) best = bid;
+        }
+        return best;
+    }
+
+    /// `who` gagne-t-il dans son tour avec `god` (payé `amount`) ? Recherche en faisceau tournée vers la victoire
+    /// (Métropoles, puis Philosophes, types de bâtiments, évaluation à la main), sans les coups de flottes (ils ne
+    /// prennent pas d'île) ; dés différents d'une branche à l'autre, les branches heureuses restent dans le faisceau.
+    bool wins_this_turn(const Board& board, const State& state, PlayerId who, God god, std::uint8_t amount,
+                        std::uint64_t seed) const {
+        const unsigned target = 2U;
+        State base = state;
+        base.phase = Phase::actions;
+        base.action_order.clear();
+        base.action_order.push_back({who, god});
+        base.action_cursor = 0;
+        base.turn = {};
+        base.displaced = {};
+        PlayerState& them = base.player(who);
+        them.gold = static_cast<std::uint16_t>(them.gold - std::min<unsigned>(them.gold, offering_cost(them, amount)));
+        release_own_figurines(base, who);
+        if (metropolis_count(board, base, who) >= target) return true;
+        const auto progress = [&](const State& s) {
+            return 1000.0 * metropolis_count(board, s, who) + 60.0 * s.player(who).philosophers +
+                   evaluate(board, s, weights_).score[who - 1U];
+        };
+        struct Node {
+            State state;
+            double score;
+        };
+        std::vector<Node> beam{{base, progress(base)}};
+        std::vector<Node> next;
+        std::vector<std::uint64_t> seen;
+        ActionList actions;
+        NullSink sink;
+        std::uint64_t branch = 0;
+        constexpr std::size_t kWidth = 24;
+        for (unsigned depth = 0; depth < 12 && !beam.empty(); ++depth) {
+            next.clear();
+            for (const Node& node : beam) {
+                bot_actions(board, node.state, actions);
+                for (const Action& action : actions) {
+                    const ActionKind kind = action.kind();
+                    if (kind == ActionKind::end_turn || kind == ActionKind::move_fleets || kind == ActionKind::recruit_fleets) continue;
+                    State child = node.state;
+                    Pcg32Rng dice(seed ^ (0x9E3779B97F4A7C15ULL * ++branch));
+                    if (apply(board, child, action, dice, sink) != ErrorCode::ok) continue;
+                    // Les décisions des autres pendant son tour (combat : tenir) se prennent sans chercher.
+                    for (unsigned guard = 0; guard < 20 && child.phase == Phase::actions && current_player(child) != who; ++guard) {
+                        ActionList replies;
+                        legal_actions(board, child, replies);
+                        if (replies.size() == 0) break;
+                        Action reply = replies[0];
+                        for (const Action& r : replies)
+                            if (r.kind() == ActionKind::stand) reply = r;
+                        if (apply(board, child, reply, dice, sink) != ErrorCode::ok) break;
+                    }
+                    if (metropolis_count(board, child, who) >= target) return true;
+                    if (child.phase != Phase::actions || current_player(child) != who) continue;
+                    next.push_back({std::move(child), 0.0});
+                    next.back().score = progress(next.back().state);
+                }
+            }
+            std::ranges::sort(next, [](const Node& a, const Node& b) { return a.score > b.score; });
+            beam.clear();
+            seen.clear();
+            for (Node& node : next) {
+                if (beam.size() == kWidth) break;
+                // Deux positions de même score sont presque toujours la même, atteinte dans un autre ordre.
+                const auto hash = std::bit_cast<std::uint64_t>(node.score);
+                if (std::ranges::find(seen, hash) != seen.end()) continue;
+                seen.push_back(hash);
+                beam.push_back(std::move(node));
+            }
+        }
+        return false;
     }
 
     /// Veto (`veto`) : un adversaire tient un dieu. Si son tour avec ce dieu nous laisse dans une position
@@ -480,6 +607,9 @@ protected:
     /// délogée : probabilité de la garder `hold` (poids), sinon on se rabat sur Apollon.
     Action choose_bid(const Board& board, const State& real, PlayerId me, Pcg32Rng& rng) override {
         if ((plan_ & kPlanBids) == 0) return HeuristicBot::choose_bid(board, real, me, rng);
+        if (weights_.win_watch > 0.5) {
+            if (const auto bid = win_block_bid(board, real, me, rng)) return Action::make(*bid);
+        }
         if (weights_.veto > 0.5) {
             if (const auto bid = veto_bid(board, real, me, rng)) return Action::make(*bid);
         }

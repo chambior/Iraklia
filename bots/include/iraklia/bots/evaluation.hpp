@@ -54,12 +54,14 @@ struct Weights {
     double rotation = 0.0;       // 1 : Zeus fait tourner la piste en jugeant la suite (arrêt optimal sur la pioche)
     double hostility = 0.0;      // avec un réseau, à 3 joueurs et plus : la baisse de la part de victoire du joueur en
                                  // tête (s'il nous devance) compte en plus de ce qu'elle nous rapporte (1 : deux fois)
+    double win_watch = 0.0;      // 1 : aux offrandes (3 joueurs et plus), bloquer le dieu avec lequel un adversaire
+                                 // gagnerait dans son tour (recherche de sa victoire, combats supposés heureux)
 
     // Avec un réseau de valeur : jugement = net_scale x logit(réseau) + hand_mix x avantage écrit à la main.
     double net_scale = 10.0;
     double hand_mix = 0.0;
 
-    static constexpr std::size_t kCount = 30;
+    static constexpr std::size_t kCount = 31;
     /// Les champs, dans l'ordre de `kNames`.
     static constexpr std::array<double Weights::*, kCount> kFields{
         &Weights::metropolis, &Weights::building_type, &Weights::building, &Weights::philosopher,
@@ -69,13 +71,13 @@ struct Weights {
         &Weights::denial,     &Weights::creature_pull, &Weights::early,     &Weights::late,
         &Weights::rich,       &Weights::net_scale,     &Weights::hand_mix,  &Weights::grab,
         &Weights::apollo_tempo, &Weights::blocking, &Weights::reserve,
-        &Weights::type_progress, &Weights::rotation, &Weights::veto, &Weights::hostility};
+        &Weights::type_progress, &Weights::rotation, &Weights::veto, &Weights::hostility, &Weights::win_watch};
     static constexpr std::array<std::string_view, kCount> kNames{
         "metropolis", "building_type", "building", "philosopher", "island", "income",
         "gold",       "gold_cap",      "troop",    "fleet",       "priest",
         "smart_bids", "bid_cost",      "hold_base", "hold_slope",  "denial",
         "creature_pull", "early",      "late",     "rich",        "net_scale",
-        "hand_mix", "grab", "apollo_tempo", "blocking", "reserve", "type_progress", "rotation", "veto", "hostility"};
+        "hand_mix", "grab", "apollo_tempo", "blocking", "reserve", "type_progress", "rotation", "veto", "hostility", "win_watch"};
 
     [[nodiscard]] double& at(std::size_t index) { return this->*kFields[index]; }
     [[nodiscard]] double at(std::size_t index) const { return this->*kFields[index]; }
