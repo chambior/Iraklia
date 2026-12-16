@@ -10,6 +10,7 @@
 #include <map>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace iraklia {
@@ -26,7 +27,7 @@ class QuoteDeck {
 public:
     void load(const nlohmann::json& j) {
         book_.clear();
-        for (const char* kind : {"priest", "philosopher"}) {
+        for (const char* kind : {"priest", "philosopher", "virtue"}) {
             if (!j.contains(kind) || !j[kind].is_array()) continue;
             for (const auto& q : j[kind])
                 if (q.is_object() && q.contains("text")) book_[kind].push_back({q.value("text", ""), q.value("source", ""), q.value("voice", "")});
@@ -58,11 +59,8 @@ private:
     std::map<std::string, std::vector<std::size_t>> drawn_;
 };
 
-// Texte du toast : « Vous avez obtenu un prêtre. », la citation entre guillemets, puis sa source.
-inline std::string quote_toast(const std::string& kind, int count, const Quote& q) {
-    const bool priest = kind == "priest";
-    std::string head = count > 1 ? "Vous avez obtenu " + std::to_string(count) + (priest ? " prêtres." : " philosophes.")
-                                 : std::string(priest ? "Vous avez obtenu un prêtre." : "Vous avez obtenu un philosophe.");
+// La citation entre guillemets sous `head`, puis sa source.
+inline std::string quote_text(const std::string& head, const Quote& q) {
     // Extrait d'une phrase plus longue (commence par une minuscule) : « … » devant, le texte reste tel quel ; sans
     // ponctuation finale, « … » derrière aussi.
     const bool cut_start = !q.text.empty() && q.text[0] >= 'a' && q.text[0] <= 'z';
@@ -72,5 +70,31 @@ inline std::string quote_toast(const std::string& kind, int count, const Quote& 
     if (!q.source.empty()) out += "\n— " + q.source;
     return out;
 }
+
+// Texte du toast : « Vous avez obtenu un prêtre. », la citation entre guillemets, puis sa source.
+inline std::string quote_toast(const std::string& kind, int count, const Quote& q) {
+    const bool priest = kind == "priest";
+    return quote_text(count > 1 ? "Vous avez obtenu " + std::to_string(count) + (priest ? " prêtres." : " philosophes.")
+                                : std::string(priest ? "Vous avez obtenu un prêtre." : "Vous avez obtenu un philosophe."),
+                      q);
+}
+
+// Code Konami (1.0.7) : haut haut bas bas gauche droite gauche droite B A, donné touche par touche
+// ('U', 'D', 'L', 'R', 'B', 'A' ; toute autre touche : 0). Vrai à la dernière touche de la suite ; le client
+// montre alors une citation « virtue » (la triche et la vertu).
+class KonamiCode {
+public:
+    bool feed(char k) {
+        static constexpr std::string_view kSeq = "UUDDLRLRBA";
+        if (k == kSeq[pos_]) ++pos_;
+        else pos_ = k == 'U' ? (pos_ == 2 ? 2 : 1) : 0;  // « haut haut haut » : les deux derniers comptent encore
+        if (pos_ < kSeq.size()) return false;
+        pos_ = 0;
+        return true;
+    }
+
+private:
+    std::size_t pos_ = 0;
+};
 
 }  // namespace iraklia

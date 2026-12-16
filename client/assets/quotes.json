@@ -1,5 +1,5 @@
 {
- "_": "Citations à l'achat d'un prêtre (Homère, Hésiode) ou d'un philosophe (philosophes grecs), dans des traductions du domaine public (traducteurs morts avant 1956), recopiées mot pour mot de fr.wikisource.org le 14/12/2026 ; url : la page d'où vient le texte. Un texte qui commence en minuscule est un extrait de phrase. voice : la citation lue (voix de synthèse XTTS-v2, session des sons), dans sounds/citations.",
+ "_": "Citations à l'achat d'un prêtre (Homère, Hésiode) ou d'un philosophe (philosophes grecs), dans des traductions du domaine public (traducteurs morts avant 1956), recopiées mot pour mot de fr.wikisource.org le 14/12/2026 ; url : la page d'où vient le texte. Un texte qui commence en minuscule est un extrait de phrase. voice : la citation lue (voix de synthèse XTTS-v2, session des sons), dans sounds/citations. « virtue » : citations du code Konami (1.0.7), sur la triche et la vertu, sans voix.",
  "priest": [
   {
    "text": "Si jamais j’ai orné ton beau temple, si jamais j’ai brûlé pour toi les cuisses grasses des taureaux et des chèvres, exauce mon vœu : que les Danaens expient mes larmes sous tes flèches !",
@@ -266,6 +266,23 @@
    "source": "Épicure, Maximes, dans Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre X",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_X/Épicure",
    "voice": "philosopher_20.ogg"
+  }
+ ],
+ "virtue": [
+  {
+   "text": "Je ne voudrais ni l’un ni l’autre ; mais s’il fallait absolument commettre une injustice ou la souffrir, j’aimerais mieux la souffrir que la commettre.",
+   "source": "Platon, Gorgias, trad. Victor Cousin",
+   "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue"
+  },
+  {
+   "text": "C’est que le plus grand de tous les maux est de commettre l’injustice.",
+   "source": "Platon, Gorgias, trad. Victor Cousin",
+   "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue"
+  },
+  {
+   "text": "J’ai dit tout-à-l’heure que commettre une injustice est un plus grand mal que la souffrir.",
+   "source": "Platon, Gorgias, trad. Victor Cousin",
+   "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue"
   }
  ]
 }

@@ -716,6 +716,7 @@ int main(int argc, char** argv) {
     // Citation lue (1.0.7) : le toast qui la montre et le fichier, lancé quand le toast apparaît.
     struct PendingNarration { std::uint64_t toast = 0; std::string path; };
     std::optional<PendingNarration> pending_narration;
+    iraklia::KonamiCode konami;
     bool was_my_turn = false;  // pour annoncer le début de notre tour une seule fois
     bool open_spawn = false, show_discard = false, open_creature_ctx = false;
     std::optional<iraklia::Toast> spotlight;  // toast (ou entrée d'historique) survolé à l'image précédente : illustré
@@ -1267,6 +1268,14 @@ int main(int argc, char** argv) {
                 request_undo(false);  // Ctrl+Z : le dernier coup (tout le tour : bouton « Recommencer le tour »)
             }
             if (const auto* up = event->getIf<sf::Event::KeyReleased>(); up && up->code == sf::Keyboard::Key::Z) undo_key_held = false;
+            if (const auto* key = event->getIf<sf::Event::KeyPressed>(); key && !ImGui::GetIO().WantTextInput) {
+                using K = sf::Keyboard::Key;  // code Konami : une citation sur la triche et la vertu
+                const char c = key->code == K::Up ? 'U' : key->code == K::Down ? 'D' : key->code == K::Left ? 'L'
+                             : key->code == K::Right ? 'R' : key->code == K::B ? 'B' : key->code == K::A ? 'A' : '\0';
+                if (konami.feed(c))
+                    if (const auto* q = quotes.draw("virtue", sound_rng))
+                        toasts.push(iraklia::Toast::Kind::info, iraklia::quote_text("Code Konami : à Iraklia, on ne triche pas.", *q), 14.f);
+            }
             if (const auto* key = event->getIf<sf::Event::KeyPressed>();
                 key && key->code == sf::Keyboard::Key::H && !key->control && !key->alt && !key->system &&
                 !ImGui::GetIO().WantTextInput && view) {
