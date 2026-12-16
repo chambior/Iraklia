@@ -12,7 +12,12 @@ les outils).
 - **Pièces gagnées** (revenus, Apollon, Griffon, Grées, Sphinx) : elles descendent dans la pièce de
   votre réserve, chacune avec son tintement, et le compteur monte d'une à chaque arrivée.
 - **Kraken** : il s'enfonce à son ancienne case, remonte à sa case de plongée puis avance case par
-  case jusqu'à son arrivée, où il dévore les flottes.
+  case jusqu'à son arrivée, où il dévore les flottes. Son chemin se trace sur 16 cases au plus (le
+  serveur refusait les chemins plus longs).
+- Le Sphinx rapporte bien 2 pièces par pion vendu dans l'animation des gains.
+- **Connexion** : un serveur injoignable n'est plus retenté en boucle ; l'erreur s'affiche une fois
+  et on réessaie soi-même. La reconnexion automatique en pleine partie ne change pas.
+- Un code caché, pour les tricheurs repentis.
 - Illustrations finales des dieux et des créatures (détourages retouchés).
 
 ### Son
