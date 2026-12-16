@@ -28,6 +28,7 @@ les outils).
 - **Citations lues** : à l'achat de vos Prêtres et Philosophes, la citation est lue à voix haute (une
   à la fois). Voix de synthèse (XTTS-v2, licence Coqui CPML non commerciale), crédits dans
   `client/assets/sounds/CREDITS.md`. Nouvelle catégorie de volume **Voix**, à 50 % par défaut.
+  Un test (`voices_tests`) vérifie que chaque citation se charge.
 - « C'est à vous » à 60 % par défaut.
 
 ### Serveur
