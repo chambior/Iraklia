@@ -4,7 +4,7 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
-## 1.0.7 — 16/12/2026
+## 1.0.7 — 17/12/2026
 
 ### Interface
 - **Nouveau thème des fenêtres** : nuit égéenne, pourpre et or, couleurs prises sur les illustrations.
