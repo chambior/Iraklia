@@ -40,6 +40,8 @@ struct Options {
     std::vector<PlayerId> seats;  // vide : tous les humains
     std::filesystem::path maps = MAPS_DIR;
     std::filesystem::path out;  // vide : sortie standard
+    std::filesystem::path bids;  // non vide : chaque mise d'un siège de bot, jouée et rejouée (TSV)
+    std::vector<PlayerId> bot_seats;  // sièges des bots pour `--bids` (vide : ceux que le journal marque)
     std::uint64_t seed = 1;     // hasard de réflexion du bot
     unsigned top = 15;
 };
@@ -58,9 +60,14 @@ bool parse(int argc, char** argv, Options& options) {
         else if (flag == "--net") options.net = text;
         else if (flag == "--maps") options.maps = text;
         else if (flag == "--out") options.out = text;
+        else if (flag == "--bids") options.bids = text;
         else if (flag == "--seed") options.seed = std::strtoull(text, nullptr, 10);
         else if (flag == "--top") options.top = static_cast<unsigned>(std::strtoul(text, nullptr, 10));
-        else if (flag == "--seats") {
+        else if (flag == "--bot-seats") {
+            std::stringstream stream(text);
+            for (std::string item; std::getline(stream, item, ',');)
+                options.bot_seats.push_back(static_cast<PlayerId>(std::strtoul(item.c_str(), nullptr, 10)));
+        } else if (flag == "--seats") {
             std::stringstream stream(text);
             for (std::string item; std::getline(stream, item, ',');)
                 options.seats.push_back(static_cast<PlayerId>(std::strtoul(item.c_str(), nullptr, 10)));
@@ -130,7 +137,7 @@ int main(int argc, char** argv) {
     if (!parse(argc, argv, options)) {
         std::fprintf(stderr,
                      "usage : iraklia-review partie.jsonl [--seats 1,3] [--bot nom] [--net réseau.bin] "
-                     "[--out rapport.md] [--top 15] [--maps dossier] [--seed n]\n");
+                     "[--out rapport.md] [--top 15] [--maps dossier] [--seed n] [--bids mises.tsv] [--bot-seats 1,2]\n");
         return 2;
     }
     std::ifstream in(options.log);
@@ -197,6 +204,34 @@ int main(int argc, char** argv) {
         ++kind.second;
         seat.first += same ? 1U : 0U;
         ++seat.second;
+    }
+
+    // Mises des sièges de bots : le dieu joué et celui du bot rejoué, avec qui le tenait (h : un humain).
+    if (!options.bids.empty()) {
+        std::ofstream tsv(options.bids);
+        tsv << "seq\tcycle\tjoueur\tjoue\tjoue_tenu_par\tbot\tbot_tenu_par\n";
+        const auto is_bot = [&](PlayerId seat) {
+            return options.bot_seats.empty() ? game->bots[seat - 1U] : std::ranges::find(options.bot_seats, seat) != options.bot_seats.end();
+        };
+        const auto describe = [&](const State& state, const Action& action, std::string& holder) {
+            const PlaceBid bid = action.get<PlaceBid>();
+            const PlayerId held = state.bids[static_cast<std::size_t>(bid.god)].player;
+            holder = held == 0 ? "-" : (is_bot(held) ? "b" : "h");
+            return std::string(to_string(bid.god)) + ":" + std::to_string(bid.amount);
+        };
+        for (std::size_t i = 0; i < steps.size(); ++i) {
+            const ReplayStep& step = steps[i];
+            if (step.action.kind() != ActionKind::place_bid) continue;
+            const PlayerId player = current_player(step.state);
+            if (!is_bot(player)) continue;
+            const Action chosen = bot->choose(*board, step.state, thinking);
+            if (chosen.kind() != ActionKind::place_bid) continue;
+            std::string played_holder, bot_holder;
+            const std::string played = describe(step.state, step.action, played_holder);
+            const std::string mine = describe(step.state, chosen, bot_holder);
+            tsv << i << '\t' << step.state.cycle << '\t' << unsigned{player} << '\t' << played << '\t' << played_holder << '\t'
+                << mine << '\t' << bot_holder << '\n';
+        }
     }
 
     // Tours : le bot rejoue chaque tour humain depuis la même position, avec les mêmes dés.

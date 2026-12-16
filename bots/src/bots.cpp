@@ -77,6 +77,7 @@ public:
         bot_actions(board, real, *list_);
         if (list_->size() == 1) return (*list_)[0];
         const PlayerId me = current_player(real);
+        aim_hostility(board, real, me);
         if (real.phase == Phase::offerings) return choose_bid(board, real, me, rng);
         if (real.battle.kind != BattleKind::none) return choose_in_battle(board, real, me);
         // Un joueur ne connaît pas l'ordre de la pioche des créatures ni celui des dieux cachés : le bot
@@ -84,7 +85,10 @@ public:
         State state = real;
         shuffle(rng, state.creature_draw.span());
         shuffle(rng, state.gods_hidden.span());
-        return choose_move(board, state, me, rng);
+        drop_second_fleet_moves(real, me);
+        const Action action = choose_move(board, state, me, rng);
+        note_fleet_move(action);
+        return action;
     }
     std::string_view name() const noexcept override { return "heuristic"; }
 
@@ -95,8 +99,9 @@ protected:
     /// Ce que vaut la position pour `me` : le réseau (part de victoire estimée), sinon l'avantage
     /// de l'évaluation écrite à la main. Partie finie : le résultat.
     double judge(const Board& board, const State& state, PlayerId me) const {
-        const double value = judge_position(board, state, me);
+        double value = judge_position(board, state, me);
         if (state.phase == Phase::finished) return value;
+        if (me == hostile_me_) value -= hostile_coef_ * win_share(board, state, hostile_target_);
         // Victoire en cours de cycle : si le cycle finissait maintenant, qui gagnerait (Métropoles, puis
         // or, comme le moteur) ? Une telle position vaut ±kWinScore / 2 : au-delà de toute position sans
         // vainqueur (le réseau ne dépasse pas ±net_scale × 14), en deçà d'une partie finie (un joueur qui
@@ -116,6 +121,81 @@ protected:
         const double scale = 0.1 * value;  // garde l'ordre entre deux positions du même côté
         if (((projected >> (me - 1U)) & 1U) != 0) return kWinScore / 2.0 / std::popcount(projected) + scale;
         return -kWinScore / 2.0 + scale;
+    }
+
+    /// Une flotte déjà déplacée dans le tour ne repart pas : chaque déplacement coûte 1 PO, et le chemin direct
+    /// (jusqu'à 3 cases) atteint le même endroit pour 1 PO. Sans cela, la recherche, refaite à chaque action, pouvait
+    /// déplacer une flotte puis la redéplacer depuis sa nouvelle case (partie test du 16/12). Les flottes qui
+    /// étaient déjà sur la case peuvent partir.
+    std::array<std::uint8_t, kMaxSea> arrived_{};
+    std::tuple<std::uint16_t, PlayerId, std::uint8_t> arrived_turn_{};
+    /// Seul le bot qui joue vraiment s'en souvient (les bots des simulations jouent des tours sans suite).
+    virtual bool remembers_fleets() const { return false; }
+    void drop_second_fleet_moves(const State& state, PlayerId me) {
+        if (!remembers_fleets()) return;
+        const auto turn = std::tuple{state.cycle, me, state.action_cursor};
+        if (turn != arrived_turn_) {
+            arrived_.fill(0);
+            arrived_turn_ = turn;
+            return;
+        }
+        thread_local const auto kept = std::make_unique<ActionList>();
+        kept->clear();
+        for (const Action& action : *list_) {
+            if (action.kind() == ActionKind::move_fleets) {
+                const MoveFleets move = action.get<MoveFleets>();
+                if (arrived_[move.origin] > 0 && move.count + arrived_[move.origin] > state.fleets[move.origin].count()) continue;
+            }
+            kept->push(action);
+        }
+        if (kept->size() == list_->size() || kept->size() == 0) return;
+        list_->clear();
+        for (const Action& action : *kept) list_->push(action);
+    }
+    void note_fleet_move(const Action& action) {
+        if (!remembers_fleets() || action.kind() != ActionKind::move_fleets) return;
+        const MoveFleets move = action.get<MoveFleets>();
+        if (move.steps.empty()) return;
+        arrived_[move.steps[move.steps.size() - 1].to] =
+            static_cast<std::uint8_t>(arrived_[move.steps[move.steps.size() - 1].to] + move.count);
+    }
+
+    /// Part de victoire de `player` selon le réseau.
+    double win_share(const Board& board, const State& state, PlayerId player) const {
+        Features features;
+        encode(board, state, player, features);
+        return std::clamp(net_->predict(features), 1e-6, 1.0 - 1e-6);
+    }
+
+    /// Hostilité (`hostility`, idée d'un joueur humain : « me détester plus » quand il mène). Fixée au début de
+    /// chaque décision : le joueur en tête aux yeux du réseau, s'il nous devance. Une baisse δ de sa part de
+    /// victoire, répartie entre les autres, nous rapporte environ δ / ((n − 1) p (1 − p)) en logit ; le jugement
+    /// la compte `hostility` fois en plus. Les jugements du point de vue d'un autre joueur n'en tiennent pas compte.
+    PlayerId hostile_me_ = 0;
+    PlayerId hostile_target_ = 0;
+    double hostile_coef_ = 0.0;
+    void aim_hostility(const Board& board, const State& state, PlayerId me) {
+        hostile_me_ = 0;
+        hostile_target_ = 0;
+        hostile_coef_ = 0.0;
+        if (!net_ || weights_.hostility <= 0.0 || state.player_count < 3 || state.phase == Phase::finished) return;
+        double best = 0.0;
+        for (PlayerId id = 1; id <= state.player_count; ++id) {
+            if (id == me) continue;
+            const double share = win_share(board, state, id);
+            if (share > best) {
+                best = share;
+                hostile_target_ = id;
+            }
+        }
+        const double mine = win_share(board, state, me);
+        if (best <= mine) {
+            hostile_target_ = 0;
+            return;
+        }
+        hostile_me_ = me;
+        hostile_coef_ = weights_.hostility * weights_.net_scale /
+                        (static_cast<double>(state.player_count - 1U) * std::max(0.1, mine * (1.0 - mine)));
     }
 
     double judge_position(const Board& board, const State& state, PlayerId me) const {
@@ -369,6 +449,7 @@ public:
         : HeuristicBot(weights, net), width_(width), depth_(depth), finalists_(finalists), reply_width_(reply_width),
           reply_depth_(reply_depth), samples_(samples), opponents_(weights) {}
     std::string_view name() const noexcept override { return plan_ != 0 ? "plan" : finalists_ > 0 ? "look" : "beam"; }
+    bool remembers_fleets() const override { return true; }
 
 protected:
     Action choose_move(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) override {
@@ -435,6 +516,30 @@ protected:
             played.emplace_back(god, paid, v);
             return v;
         };
+        // Ce que perd le joueur en tête (hostilité) si on le déloge de `god` : son tour avec ce dieu, joué par la
+        // même recherche de son point de vue, compté comme la baisse de sa part de victoire dans notre jugement.
+        std::array<double, 8> lost;
+        lost.fill(-1.0);
+        const auto leader_loss = [&](God god) {
+            double& cached = lost[static_cast<std::size_t>(god)];
+            if (cached >= 0.0) return cached;
+            const PlayerId leader = hostile_target_;
+            const Bid& held = state.bids[static_cast<std::size_t>(god)];
+            State turn = state;
+            turn.phase = Phase::actions;
+            turn.action_order.clear();
+            turn.action_order.push_back({leader, god});
+            turn.action_cursor = 0;
+            turn.turn = {};
+            turn.displaced = {};
+            release_own_figurines(turn, leader);
+            PlayerState& them = turn.player(leader);
+            them.gold = static_cast<std::uint16_t>(them.gold - std::min<unsigned>(them.gold, offering_cost(them, held.amount)));
+            const double idle = win_share(board, turn, leader);
+            play_turn(board, turn, leader, seed);
+            cached = std::max(0.0, hostile_coef_ * (win_share(board, turn, leader) - idle));
+            return cached;
+        };
         // Seules la plus petite mise de chaque dieu et les deux suivantes sont jugées (le blocage cher est
         // l'affaire du veto).
         std::array<unsigned, 8> lowest;
@@ -493,7 +598,11 @@ protected:
                 no_denial.denial = 0.0;
                 const double denial = iraklia::bots::god_value(board, state, me, bid.god, weights_) -
                                       iraklia::bots::god_value(board, state, me, bid.god, no_denial);
-                const double kept = weights_.gold * value_of(bid.god, paid) + denial;
+                double kept = weights_.gold * value_of(bid.god, paid) + denial;
+                // Hostilité : déloger le joueur en tête lui retire le tour qu'il jouerait avec ce dieu.
+                if (hostile_me_ == me && state.bids[static_cast<std::size_t>(bid.god)].player == hostile_target_) {
+                    kept += weights_.gold * leader_loss(bid.god) / gold_worth;
+                }
                 value = hold * kept + (1.0 - hold) * (std::isfinite(fallback) ? fallback : 0.0) -
                         weights_.bid_cost * weights_.gold * paid;
             }
