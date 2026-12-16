@@ -688,6 +688,21 @@ parce que `look` ne joue pas mieux que ce que le réseau sait déjà évaluer. L
 les parties sont jouées par un bot plus fort que le réseau seul (`plan` avec risques, qui bat `look` à 2 et
 3 joueurs), chaque réseau gardé seulement s'il bat le précédent.
 
+Génération 1 (16/12, 7 h, 8 threads) : professeur `plan:100000:11` (réseau v3) en auto-jeu, 960 parties
+(480 à 3 joueurs, 480 à 4, dix fois plus lent que `look`) ; réseaux entraînés sur ces parties comptées trois fois
++ night2 à night5 (validation 0,522 pour 64 et 128). Contre v3 (graine 40000) :
+
+| réseau | 3 joueurs, `look` (600) | 4 joueurs, `look` (400) | 3 joueurs, `plan:100000:11` (150) |
+|---|---|---|---|
+| 64 | 26,7 % | 19,5 % | |
+| 128 | 30,8 % | 21,8 % | 29,3 % |
+| égalité | 33,3 % | 25 % | 33,3 % |
+
+Pas d'adoption. 960 parties pèsent peu face aux ~20 000 de `look` qui les entourent, et un professeur
+qui juge avec v3 apprend surtout au réseau à imiter v3. Pistes : plus de parties de `plan` sur plusieurs séances
+(gungnir, 2 threads, ou nuits), réseau affiné à partir de v3 plutôt que réentraîné de zéro, ou cibles
+de la recherche (valeur trouvée par `plan`) au lieu du seul résultat de la partie.
+
 ## Bot « plan » : penser plus, sans réentraîner (14/12)
 
 Contre des humains, un bot peut prendre 2 à 4 s par coup ; un coup de `look` coûte environ 0,03 s. Le bot
