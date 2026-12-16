@@ -23,6 +23,7 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -670,6 +671,11 @@ int main(int argc, char** argv) {
     struct LostCoin { float start = 0.f; };
     std::vector<LostCoin> lost_coins;
     constexpr float kCoinVanish = 0.8f;
+    // Cyclope : le bâtiment remplacé (le moteur n'envoie aucun événement, on compare les états) ; l'ancien
+    // s'efface en tournant, le nouveau surgit, sur un anneau d'or.
+    struct BuildingSwap { int island = 0; std::size_t slot = 0; std::string from, to; float start = 0.f; };
+    std::vector<BuildingSwap> building_swaps;
+    constexpr float kSwapTime = 1.4f;
     constexpr float kCoinFall = 0.55f;
     // Créature appelée : sa carte au milieu du plateau, pour tous ; la Chimère se déchire sur la créature rejouée.
     struct CardShow { std::string creature, under; float start = 0.f; };
@@ -710,9 +716,10 @@ int main(int argc, char** argv) {
     int sound_cursor = -1;
     // Le plateau et la piste suivent les sons : pendant ceux d'une action, ils gardent l'état d'avant, jusqu'au son
     // qui en montre le résultat (l'unité qui apparaît, les coques brisées après les dés). Le serveur n'envoie que
-    // l'état final.
-    std::optional<iraklia::GameView> held_view;
-    float hold_until = 0.f;
+    // l'état final. Plusieurs coups à la suite (un bot qui enchaîne) : une étape par mise à jour, chacune
+    // montrée jusqu'au résultat du coup suivant ; le plateau avance coup par coup avec les animations.
+    struct HeldStep { float until = 0.f; std::optional<iraklia::GameView> view; };
+    std::deque<HeldStep> held_steps;
     sf::Clock idle_clock;          // rappel après 20 s sans rien faire pendant son tour
     bool reminded = false;
     ImGuiID last_hovered = 0;      // survol des boutons : un son par nouvel élément survolé
@@ -1435,6 +1442,7 @@ int main(int argc, char** argv) {
         flying_coins.erase(std::remove_if(flying_coins.begin(), flying_coins.end(), [&](const FlyingCoin& c) { return anim_now > c.start + kCoinFlight; }), flying_coins.end());
         std::erase_if(incoming_coins, [&](const IncomingCoin& c) { return anim_now > c.start + kCoinFall; });
         std::erase_if(lost_coins, [&](const LostCoin& c) { return anim_now > c.start + kCoinVanish; });
+        std::erase_if(building_swaps, [&](const BuildingSwap& b) { return anim_now > b.start + kSwapTime; });
         fading_pawns.erase(std::remove_if(fading_pawns.begin(), fading_pawns.end(), [&](const FadingPawn& f) { return anim_now > f.until + 0.3f; }), fading_pawns.end());
         movers.erase(std::remove_if(movers.begin(), movers.end(), [&](const Mover& m) { return anim_now > m.until; }), movers.end());
         kraken_anims.erase(std::remove_if(kraken_anims.begin(), kraken_anims.end(), [&](const KrakenAnim& k) { return anim_now > k.until; }), kraken_anims.end());
@@ -1539,6 +1547,16 @@ int main(int argc, char** argv) {
                     std::vector<std::pair<std::size_t, KrakenAnim>> lot_krakens;  // Kraken : indice du son des vagues
                     std::optional<iraklia::Hex> lot_kraken_at = prev_view ? prev_view->kraken : std::nullopt;  // sa case, au fil du lot
                     std::uint64_t toast_mark = 0;                                 // les toasts de ce lot ont un identifiant plus grand
+                    std::vector<BuildingSwap> lot_swaps;  // un bâtiment devenu un autre : seul le Cyclope fait ça
+                    if (prev_view && view)
+                        for (const auto& [isl, slots] : view->buildings) {
+                            const auto old = prev_view->buildings.find(isl);
+                            if (old == prev_view->buildings.end()) continue;
+                            for (std::size_t i = 0; i < slots.size() && i < old->second.size(); ++i)
+                                if (slots[i] && old->second[i] && *slots[i] != *old->second[i] && *slots[i] != "metropolis" &&
+                                    *old->second[i] != "metropolis")
+                                    lot_swaps.push_back({isl, i, *old->second[i], *slots[i], 0.f});
+                        }
                     for (const auto& t : toasts.items()) toast_mark = std::max(toast_mark, t.id);
                     // Carte d'une créature appelée : elle apparaît avec `at` (son cri, ou un repère muet pour la Chimère) ;
                     // une pause muette qui « révèle » à la fin tient le plateau et les sons suivants jusque-là.
@@ -1636,8 +1654,8 @@ int main(int argc, char** argv) {
                         if (type == "TurnRewound") {  // les sons des coups annulés qui n'ont pas encore sonné se taisent
                             audio.cancel_pending();
                             lot.clear(); lot_coins.clear(); lot_gains.clear(); lot_losses.clear(); lot_pawns.clear(); lot_cards.clear(); chimera_card.reset(); lot_movers.clear(); lot_krakens.clear();
-                            flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); fading_pawns.clear(); card_shows.clear(); movers.clear(); kraken_anims.clear();
-                            held_view.reset(); hold_until = 0.f;
+                            flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); building_swaps.clear(); fading_pawns.clear(); card_shows.clear(); movers.clear(); kraken_anims.clear();
+                            held_steps.clear();
                         }
                         if (type == "BidPlaced") lot_bids[ev.value("god", "")] = {ev.value("player", 0), ev.value("amount", 0)};
                         if (type == "OfferingsPaid" && prev_view) {
@@ -2063,39 +2081,40 @@ int main(int argc, char** argv) {
                                     : "À vous de jouer" + (god ? " (" + std::string(god_label(*god)) + ")" : std::string()) +
                                           " : clic droit sur le plateau pour agir, « Fin de tour » quand vous avez fini.");
                     }
+                    if (!lot_swaps.empty()) chimera_copied("cyclops");  // la Chimère a rejoué le Cyclope (aucun autre indice)
                     if (!lot.empty()) {
                         const auto times = audio.play(lot, true);
                         float reveal = -1.f;  // départ du dernier son qui montre un résultat (+ 0,2 s : l'impact)
                         for (std::size_t k = 0; k < lot.size(); ++k) if (lot[k].reveal) reveal = std::max(reveal, times[k] + 0.2f);
+                        float lot_until = 0.f;  // fin de l'étape de ce lot : le plateau montre son résultat
                         if (reveal > 0.05f && prev_view) {
-                            const bool fresh = !held_view || anim_now >= hold_until;
-                            if (fresh) held_view = prev_view;  // déjà retenu : on garde le plus ancien
-                            hold_until = std::max(hold_until, anim_now + reveal);
-                            if (fresh && !lot_krakens.empty()) held_view->kraken.reset();  // le Kraken animé le remplace
+                            // l'état d'avant ce coup, jusqu'à son résultat (après les étapes déjà en attente)
+                            lot_until = std::max(anim_now + reveal, held_steps.empty() ? 0.f : held_steps.back().until);
+                            auto& held_view = held_steps.emplace_back(HeldStep{lot_until, prev_view}).view;
+                            if (!lot_krakens.empty()) held_view->kraken.reset();  // le Kraken animé le remplace
                             // les unités qui partent quittent leur case de départ pendant le trajet
-                            if (fresh)
-                                for (const auto& [k, mv] : lot_movers) {
-                                    if (!mv.ease_in) continue;  // pas enchaîné : sa flotte est déjà partie au pas d'avant
-                                    if (mv.fleet) {
-                                        if (const auto f = held_view->fleets.find(mv.path.front()); f != held_view->fleets.end() && f->second.first == mv.player) {
-                                            f->second.second -= mv.count;
-                                            if (f->second.second <= 0) held_view->fleets.erase(f);
-                                        }
-                                    } else if (const auto a = held_view->troops.find(mv.from_island); a != held_view->troops.end() && a->second.first == mv.player) {
-                                        a->second.second -= mv.count;
-                                        if (a->second.second <= 0) held_view->troops.erase(a);
+                            for (const auto& [k, mv] : lot_movers) {
+                                if (!mv.ease_in) continue;  // pas enchaîné : sa flotte est déjà partie au pas d'avant
+                                if (mv.fleet) {
+                                    if (const auto f = held_view->fleets.find(mv.path.front()); f != held_view->fleets.end() && f->second.first == mv.player) {
+                                        f->second.second -= mv.count;
+                                        if (f->second.second <= 0) held_view->fleets.erase(f);
                                     }
+                                } else if (const auto a = held_view->troops.find(mv.from_island); a != held_view->troops.end() && a->second.first == mv.player) {
+                                    a->second.second -= mv.count;
+                                    if (a->second.second <= 0) held_view->troops.erase(a);
                                 }
+                            }
                         }
                         for (auto [k, kr] : lot_krakens) {
                             kr.start = anim_now + times[k];
-                            kr.until = std::max(kr.start + kr.glide + (kr.eats ? 1.f : 0.f), hold_until);
+                            kr.until = std::max(kr.start + kr.glide + (kr.eats ? 1.f : 0.f), lot_until);
                             kraken_anims.push_back(kr);
                         }
                         for (std::size_t j = 0; j < lot_movers.size(); ++j) {
                             auto mv = lot_movers[j].second;
                             mv.start = anim_now + times[lot_movers[j].first];
-                            mv.until = std::max(mv.start + mv.duration, hold_until);
+                            mv.until = std::max(mv.start + mv.duration, lot_until);
                             if (mv.successor >= 0)  // la flotte passe au pas suivant : celui-ci s'efface à son départ
                                 mv.until = anim_now + times[lot_movers[static_cast<std::size_t>(mv.successor)].first];
                             movers.push_back(mv);
@@ -2107,6 +2126,10 @@ int main(int argc, char** argv) {
                         for (const auto k : lot_gains)  // la pièce entre dans la réserve avec son tintement
                             incoming_coins.push_back({anim_now + std::max(0.f, times[k] - kCoinFall)});
                         for (const auto k : lot_losses) lost_coins.push_back({anim_now + times[k]});
+                        for (auto sw : lot_swaps) {  // avec le résultat (le cri), quand le plateau change
+                            sw.start = std::max(anim_now, lot_until > 0.f ? lot_until - 0.2f : anim_now);
+                            building_swaps.push_back(std::move(sw));
+                        }
                         for (auto [k, pawn] : lot_pawns) { pawn.until = anim_now + times[k] + 0.3f; fading_pawns.push_back(pawn); }
                         for (auto [k, card] : lot_cards) { card.start = anim_now + times[k]; card_shows.push_back(card); }
                         if (shuffle_cue && *shuffle_cue < times.size()) shuffle_at = anim_now + times[*shuffle_cue];
@@ -2698,11 +2721,11 @@ int main(int argc, char** argv) {
         const auto leave_game = [&] {
             net.disconnect();
             in_room = false; started = false; connexion_closed = false; connection_lost = false; join_when_connected = false;
-            view.reset(); board.reset(); held_view.reset(); hold_until = 0.f;
+            view.reset(); board.reset(); held_steps.clear();
             seats.clear(); online.clear();
             combat = {}; pending = {}; figurine_confirm.reset(); metro = {};
             clear_selection(); reset_input();
-            movers.clear(); card_shows.clear(); flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); fading_pawns.clear();
+            movers.clear(); card_shows.clear(); flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); building_swaps.clear(); fading_pawns.clear();
             audio.cancel_pending(); audio.stop_narration(); pending_narration.reset();
             sound_order.clear(); sound_cursor = -1;
             kraken_anims.clear(); shuffling = false; flash = {};
@@ -3409,8 +3432,10 @@ int main(int argc, char** argv) {
         }
 
         // Plateau et piste : l'état d'avant tant que le son du résultat n'est pas parti (voir held_view).
-        const bool holding = held_view && view && anim_now < hold_until;
-        if (!holding) held_view.reset();
+        while (!held_steps.empty() && anim_now >= held_steps.front().until) held_steps.pop_front();
+        const bool holding = !held_steps.empty() && held_steps.front().view && view;
+        std::optional<iraklia::GameView> no_view;
+        auto& held_view = holding ? held_steps.front().view : no_view;  // l'étape montrée (après l'échange : l'état réel)
         if (holding) std::swap(view, held_view);
         // Nos PO affichées : celles de l'état réel (pas du plateau retenu) moins les pièces gagnées encore en vol
         // (les arrivées sont retirées de incoming_coins), pour que le compteur monte d'une à chaque arrivée.
@@ -3504,8 +3529,39 @@ int main(int argc, char** argv) {
             }
         }
         if (board && !waiting_screen) {
-            if (view) iraklia::draw_game(window, *board, *view, layout, digits, sel_hex);
+            if (view && !building_swaps.empty()) {  // la case transformée est dessinée par l'animation
+                auto shown = *view;
+                for (const auto& sw : building_swaps)
+                    if (anim_now >= sw.start)
+                        if (auto it = shown.buildings.find(sw.island); it != shown.buildings.end() && sw.slot < it->second.size())
+                            it->second[sw.slot].reset();
+                iraklia::draw_game(window, *board, shown, layout, digits, sel_hex);
+            } else if (view) iraklia::draw_game(window, *board, *view, layout, digits, sel_hex);
             else iraklia::draw_board(window, *board, layout, hovered);
+            for (const auto& sw : building_swaps) {
+                const float t = anim_now - sw.start;
+                const auto isl = board->islands.find(sw.island);
+                if (t < 0.f || isl == board->islands.end() || sw.slot >= isl->second.tiles.size()) continue;
+                const iraklia::Hex tile = isl->second.tiles[sw.slot];
+                const float u = t / kSwapTime;
+                {   // anneau d'or qui s'ouvre et s'éteint
+                    const float rr = layout.size * (0.45f + 0.55f * u);
+                    sf::CircleShape ring(rr, 48);
+                    ring.setOrigin({rr, rr});
+                    ring.setPosition(layout.to_screen(tile) + sf::Vector2f{0.f, layout.size * 0.12f});
+                    ring.setFillColor(sf::Color(255, 210, 90, static_cast<std::uint8_t>(60.f * (1.f - u))));
+                    ring.setOutlineColor(sf::Color(255, 220, 120, static_cast<std::uint8_t>(230.f * (1.f - u))));
+                    ring.setOutlineThickness(3.f);
+                    window.draw(ring);
+                }
+                const float out = std::clamp(t / 0.5f, 0.f, 1.f);  // l'ancien : tourne, rétrécit, s'efface
+                if (out < 1.f) iraklia::draw_building(window, layout, tile, sw.from, 1.f - 0.8f * out, 1.f - out, 180.f * out * out);
+                const float in = std::clamp((t - 0.4f) / 0.6f, 0.f, 1.f);  // le nouveau : surgit, dépasse un peu, se pose
+                if (in > 0.f) {
+                    const float pop = in < 0.7f ? in / 0.7f * 1.2f : 1.2f - 0.2f * (in - 0.7f) / 0.3f;
+                    iraklia::draw_building(window, layout, tile, sw.to, pop, std::min(1.f, in * 2.f));
+                }
+            }
             auto glow = [&](iraklia::Hex h, sf::Color c, float r) {
                 sf::CircleShape dot(layout.size * r, 48);
                 dot.setOrigin({layout.size * r, layout.size * r});

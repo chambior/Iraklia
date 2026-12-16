@@ -60,6 +60,11 @@ inline sf::Vector2f army_spot(const Board& board, const HexLayout& layout, int i
 
 sf::Color player_color(int player);
 
+// Icône d'un bâtiment (port, fortress, temple, university, metropolis) sur la case `tile`, comme draw_game ;
+// `scale`, `alpha` et `degrees` pour les animations. Faux si l'illustration manque.
+bool draw_building(sf::RenderTarget& target, const HexLayout& layout, Hex tile, const std::string& kind,
+                   float scale = 1.f, float alpha = 1.f, float degrees = 0.f);
+
 // Fond des médaillons d'armée et de flotte : sombre, ou clair pour une couleur très sombre.
 sf::Color emblem_back(sf::Color c);
 

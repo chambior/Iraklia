@@ -15,6 +15,10 @@ les outils).
   case jusqu'à son arrivée, où il dévore les flottes. Son chemin se trace sur 16 cases au plus (le
   serveur refusait les chemins plus longs).
 - Le Sphinx rapporte bien 2 pièces par pion vendu dans l'animation des gains.
+- **Coups enchaînés** (un bot qui joue vite) : le plateau avance coup par coup avec les animations, au
+  lieu de rester figé jusqu'à la fin de la série puis de tout montrer d'un coup.
+- **Cyclope** : le bâtiment remplacé s'efface en tournant et le nouveau surgit, sur un anneau d'or (la
+  Chimère qui rejoue le Cyclope est reconnue).
 - **Pièces volées** par le Griffon : elles s'envolent de votre réserve en ternissant, et le compteur
   baisse d'une à chaque tintement du voleur.
 - La fenêtre d'un combat terminé se ferme seule quelques secondes après le résultat, dès que la partie
