@@ -21,6 +21,8 @@ les outils).
   Chimère qui rejoue le Cyclope est reconnue).
 - **Pièces volées** par le Griffon : elles s'envolent de votre réserve en ternissant, et le compteur
   baisse d'une à chaque tintement du voleur.
+- **Pièces dépensées** (recrutement, construction, créature, offrandes) : le compteur baisse d'une à
+  chaque tintement, et la pièce s'envole de la réserve (des pions de mise pour les offrandes).
 - La fenêtre d'un combat terminé se ferme seule quelques secondes après le résultat, dès que la partie
   continue (fin de tour, autre coup).
 - **Connexion** : un serveur injoignable n'est plus retenté en boucle ; l'erreur s'affiche une fois

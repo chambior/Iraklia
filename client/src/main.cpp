@@ -668,7 +668,10 @@ int main(int argc, char** argv) {
     struct IncomingCoin { float start = 0.f; };
     std::vector<IncomingCoin> incoming_coins;
     // Pièces qu'on nous prend (Griffon) : elles s'envolent de la réserve en se dissipant.
-    struct LostCoin { float start = 0.f; };
+    // Nos dépenses aussi (recrutement, construction, créature) : la pièce monte de la réserve et s'efface ; les
+    // offrandes ne dessinent rien ici (la pièce part déjà du pion de la mise), seul le compteur suit.
+    enum class Loss { stolen, spent, offering };
+    struct LostCoin { float start = 0.f; Loss kind = Loss::stolen; };
     std::vector<LostCoin> lost_coins;
     constexpr float kCoinVanish = 0.8f;
     // Cyclope : le bâtiment remplacé (le moteur n'envoie aucun événement, on compare les états) ; l'ancien
@@ -1538,7 +1541,7 @@ int main(int argc, char** argv) {
                     std::vector<iraklia::snd::Cue> lot;
                     std::vector<std::pair<std::size_t, sf::Vector2f>> lot_coins;  // pièce de l'animation : indice du son, départ
                     std::vector<std::size_t> lot_gains;  // pièces que nous gagnons : indice de leur son
-                    std::vector<std::size_t> lot_losses;  // pièces qu'on nous vole : le tintement du voleur
+                    std::vector<std::pair<std::size_t, Loss>> lot_losses;  // pièces qui nous quittent : indice de leur son
                     std::vector<std::pair<std::size_t, FadingPawn>> lot_pawns;    // pion affiché jusqu'à la fin de ses pièces
                     std::vector<std::pair<std::size_t, CardShow>> lot_cards;      // carte montrée : indice du son où elle apparaît
                     std::optional<std::size_t> chimera_card;                      // la Chimère dont on attend la copie (lot_cards)
@@ -1688,7 +1691,10 @@ int main(int argc, char** argv) {
                                 iraklia::snd::append_coins(coins, cost, !lot.empty(), lot.empty() ? 0.f : 0.3f);
                                 const std::size_t first = lot.size();
                                 lot.insert(lot.end(), coins.begin(), coins.end());
-                                for (std::size_t k = first; k < lot.size(); ++k) lot_coins.emplace_back(k, *pawn);
+                                for (std::size_t k = first; k < lot.size(); ++k) {
+                                    lot_coins.emplace_back(k, *pawn);
+                                    if (bid->second.player == seat) lot_losses.emplace_back(k, Loss::offering);
+                                }
                                 lot_pawns.emplace_back(lot.size() - 1, FadingPawn{*pawn, bid->second.player, 0.f});
                             }
                         }
@@ -1718,7 +1724,11 @@ int main(int argc, char** argv) {
                             if (type == "CreatureEffect" && cr == "griffin" && ev.value("player", 0) != seat)
                                 if (const auto g = griffin_theft(ev.value("detail", "")); g && (*g)[1] == seat)
                                     for (std::size_t k = before_sounds; k < lot.size(); ++k)
-                                        if (lot[k].id == "coin") lot_losses.push_back(k);
+                                        if (lot[k].id == "coin") lot_losses.emplace_back(k, Loss::stolen);
+                            // nos achats : une pièce quitte la réserve à chaque tintement
+                            if (ev.value("player", 0) == seat && (type == "Recruited" || type == "Built" || type == "CreatureBought"))
+                                for (std::size_t k = before_sounds; k < lot.size(); ++k)
+                                    if (lot[k].id == "coin") lot_losses.emplace_back(k, Loss::spent);
                         }
                         if (type == "CreatureBought") show_card(ev.value("creature", ""));
                         if (type == "CreatureEffect" && ev.value("creature", "") == "kraken") {
@@ -2125,7 +2135,7 @@ int main(int argc, char** argv) {
                         for (const auto& [k, from] : lot_coins) flying_coins.push_back({from, anim_now + times[k]});
                         for (const auto k : lot_gains)  // la pièce entre dans la réserve avec son tintement
                             incoming_coins.push_back({anim_now + std::max(0.f, times[k] - kCoinFall)});
-                        for (const auto k : lot_losses) lost_coins.push_back({anim_now + times[k]});
+                        for (const auto& [k, kind] : lot_losses) lost_coins.push_back({anim_now + times[k], kind});
                         for (auto sw : lot_swaps) {  // avec le résultat (le cri), quand le plateau change
                             sw.start = std::max(anim_now, lot_until > 0.f ? lot_until - 0.2f : anim_now);
                             building_swaps.push_back(std::move(sw));
@@ -3903,7 +3913,19 @@ int main(int argc, char** argv) {
                 const sf::Vector2f from = iraklia::reserve_coin_center(track_area());
                 for (std::size_t i = 0; i < lost_coins.size(); ++i) {
                     const float u = (anim_now - lost_coins[i].start) / kCoinVanish;
-                    if (u < 0.f || u > 1.f) continue;
+                    if (u < 0.f || u > 1.f || lost_coins[i].kind == Loss::offering) continue;
+                    if (lost_coins[i].kind == Loss::spent) {  // dépense : l'inverse d'un gain, elle monte vite et s'efface
+                        const float rise = 1.f - (1.f - u) * (1.f - u);
+                        const float size = 26.f * (1.f + 0.45f * u);
+                        sf::Sprite sprite(*coin_tex);
+                        const auto ts = sf::Vector2f(coin_tex->getSize());
+                        sprite.setOrigin(ts / 2.f);
+                        sprite.setScale({size / ts.x, size / ts.y});
+                        sprite.setPosition({from.x, from.y - 70.f * rise});
+                        sprite.setColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * (1.f - u))));
+                        window.draw(sprite);
+                        continue;
+                    }
                     const float size = 26.f * (1.f + 0.6f * u);  // se dilate en se dissipant
                     const float sway = 7.f * std::sin(u * 9.f + static_cast<float>(i) * 1.7f) * u;
                     sf::Sprite sprite(*coin_tex);
