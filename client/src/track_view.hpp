@@ -63,7 +63,11 @@ void draw_track(sf::RenderTarget& target, const GameView& view, int seat, sf::Fl
                 const std::optional<CreatureHit>& creature_hover = std::nullopt,
                 std::optional<int> income = std::nullopt,  // revenu attendu au prochain cycle, affiché à droite des PO
                 int plus_tens = 1,
-                float shuffle = -1.f);  // 0..1 : animation du remélange (défausse -> pioche) ; < 0 : aucune
+                float shuffle = -1.f,   // 0..1 : animation du remélange (défausse -> pioche) ; < 0 : aucune
+                std::optional<int> gold_shown = std::nullopt);  // PO affichées si elles diffèrent de l'état (pièces gagnées en vol)
+
+// Centre de la pièce de notre réserve (en bas de la piste), où atterrissent les pièces gagnées.
+sf::Vector2f reserve_coin_center(sf::FloatRect area);
 
 // Armer la case « +10 » d'un dieu pour la `tens`-ième fois (mises de 10 x tens + 1 à 10 x tens + 10)
 // n'a de sens que si c'est à nous de miser, que le plafond de la partie (view.rules.bid_cap)

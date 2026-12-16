@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <list>
+#include <optional>
 #include <random>
 #include <unordered_map>
 
@@ -45,6 +46,9 @@ struct Audio::Impl {
     std::list<sf::Sound> voices;  // sons en cours (une liste : les sf::Sound ne doivent pas bouger)
     std::mt19937 rng{std::random_device{}()};
     float now = 0.f;
+    // citation lue : son tampon d'abord (le son tient une référence dessus, détruit avant lui)
+    std::unique_ptr<sf::SoundBuffer> narration_buffer;
+    std::optional<sf::Sound> narration;
 };
 
 Audio::Audio() : impl_(std::make_unique<Impl>()) {}
@@ -155,6 +159,7 @@ std::vector<float> Audio::play(const std::vector<snd::Cue>& cues, bool in_turn) 
 
 void Audio::update(float dt) {
     impl_->now += dt;
+    if (impl_->narration) impl_->narration->setVolume(std::min(100.f, master_ * volume(snd::Category::voices) * 100.f));
     impl_->voices.remove_if([](const sf::Sound& s) { return s.getStatus() == sf::Sound::Status::Stopped; });
     auto& p = impl_->pending;
     for (auto it = p.begin(); it != p.end();) {
@@ -171,5 +176,27 @@ void Audio::update(float dt) {
 }
 
 void Audio::cancel_pending() { impl_->pending.clear(); }
+
+bool Audio::narrating() const {
+    return impl_->narration && impl_->narration->getStatus() != sf::Sound::Status::Stopped;
+}
+
+void Audio::stop_narration() {
+    impl_->narration.reset();
+    impl_->narration_buffer.reset();
+}
+
+bool Audio::narrate(const std::string& path) {
+    const float v = master_ * volume(snd::Category::voices);
+    if (narrating() || v <= 0.001f || !std::filesystem::exists(path)) return false;
+    stop_narration();
+    auto buffer = std::make_unique<sf::SoundBuffer>();
+    if (!buffer->loadFromFile(path)) return false;
+    impl_->narration_buffer = std::move(buffer);
+    impl_->narration.emplace(*impl_->narration_buffer);
+    impl_->narration->setVolume(std::min(100.f, v * 100.f));
+    impl_->narration->play();
+    return true;
+}
 
 }  // namespace iraklia

@@ -4,6 +4,46 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
+## 1.0.7 — 17/12/2026
+
+### Interface
+- **Nouveau thème des fenêtres** : nuit égéenne, pourpre et or, couleurs prises sur les illustrations.
+  L'ancien thème gris reste disponible (Réglages > Affichage, « Ancien thème des fenêtres (gris) »).
+- **Pièces gagnées** (revenus, Apollon, Griffon, Grées, Sphinx) : elles descendent dans la pièce de
+  votre réserve, chacune avec son tintement, et le compteur monte d'une à chaque arrivée.
+- **Kraken** : il s'enfonce à son ancienne case, remonte à sa case de plongée puis avance case par
+  case jusqu'à son arrivée, où il dévore les flottes. Son chemin se trace sur 16 cases au plus (le
+  serveur refusait les chemins plus longs).
+- Le Sphinx rapporte bien 2 pièces par pion vendu dans l'animation des gains.
+- **Coups enchaînés** (un bot qui joue vite) : le plateau avance coup par coup avec les animations, au
+  lieu de rester figé jusqu'à la fin de la série puis de tout montrer d'un coup.
+- **Cyclope** : le bâtiment remplacé s'efface en tournant et le nouveau surgit, sur un anneau d'or (la
+  Chimère qui rejoue le Cyclope est reconnue).
+- **Pièces volées** par le Griffon : elles s'envolent de votre réserve en ternissant, et le compteur
+  baisse d'une à chaque tintement du voleur.
+- **Pièces dépensées** (recrutement, construction, créature, offrandes) : le compteur baisse d'une à
+  chaque tintement, et la pièce s'envole de la réserve (des pions de mise pour les offrandes).
+- La fenêtre d'un combat terminé se ferme seule quelques secondes après le résultat, dès que la partie
+  continue (fin de tour, autre coup).
+- **Connexion** : un serveur injoignable n'est plus retenté en boucle ; l'erreur s'affiche une fois
+  et on réessaie soi-même. La reconnexion automatique en pleine partie ne change pas.
+- Un code caché, pour les tricheurs repentis.
+- Illustrations finales des dieux et des créatures (détourages retouchés).
+
+### Son
+- **Citations lues** : à l'achat de vos Prêtres et Philosophes, la citation est lue à voix haute (une
+  à la fois). Voix de synthèse (XTTS-v2, licence Coqui CPML non commerciale), crédits dans
+  `client/assets/sounds/CREDITS.md`. Nouvelle catégorie de volume **Voix**, à 50 % par défaut.
+  Un test (`voices_tests`) vérifie que chaque citation se charge.
+- « C'est à vous » à 60 % par défaut.
+
+### Serveur
+- Le `CreatureEffect` du Kraken envoyé aux clients porte sa case de plongée et son chemin (`start`,
+  `path`, `docs/protocol.md`) ; le journal de partie garde l'événement du cœur.
+
+### Outils
+- `prepare_art.py` préfère les détourages `_final` et n'écrase plus la pièce de la 1.0.4.
+
 ## 1.0.6 — 15/12/2026
 
 ### Son

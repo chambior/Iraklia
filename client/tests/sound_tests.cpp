@@ -31,6 +31,8 @@ int main() {
         std::set<std::string_view> seen;
         for (const auto& s : kSounds) CHECK(seen.insert(s.id).second);
         CHECK(kCategoryDefaults[static_cast<int>(Category::toasts)] == 0.f);
+        CHECK(kCategoryDefaults[static_cast<int>(Category::voices)] == 0.5f);
+        CHECK(default_sound_volume("turn_start") == 0.6f && default_sound_volume("ui_hover") == 0.05f);
         CHECK(find_sound("toast_open")->category == Category::toasts && find_sound("toast_close")->category == Category::toasts);
         CHECK(find_sound("coin")->variants == 3 && find_sound("dice")->variants == 2 && find_sound("card")->variants == 4);
         CHECK(find_sound("coin")->pitch_jitter > 0.f && find_sound("kraken_move") && find_sound("kraken_eat"));
@@ -135,6 +137,10 @@ int main() {
         CHECK(eats[1].reveal && eats[1].from == From::prev_start && near(eats[1].at, kKrakenGlide));
         const auto moves = event_sounds({{"_", "CreatureEffect"}, {"creature", "kraken"}, {"detail", "Kraken en Hex(x=1, y=2), 0 flotte(s) détruite(s)"}}, me);
         CHECK(moves[0].id == "kraken_move" && moves.back().reveal && near(moves.back().at, kKrakenGlide));
+        // Plongée et chemin connus (1.0.7) : le monstre mange à l'arrivée, après la remontée et les deux pas.
+        const auto walk = event_sounds({{"_", "CreatureEffect"}, {"creature", "kraken"}, {"detail", "Kraken en Hex(x=1, y=2), 1 flotte(s) détruite(s)"},
+                                        {"start", {3, 2}}, {"path", {{2, 2}, {1, 2}}}}, me);
+        CHECK(near(walk[1].at, kKrakenSurface + 2.f * kKrakenStep));
         CHECK(ids(event_sounds({{"_", "CreatureEffect"}, {"creature", "polyphemus"}, {"detail", "flottes repoussées de l'île 3, 1 détruite(s)"}}, me)) ==
               std::vector<std::string>{"polyphemus_push"});
         CHECK(event_sounds({{"_", "CreatureEffect"}, {"creature", "polyphemus"}, {"detail", "annulé par une autre figurine"}}, me).empty());

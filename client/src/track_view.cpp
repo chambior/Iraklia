@@ -1009,7 +1009,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                 const sf::Font* font, bool can_bid, std::optional<TrackHit> hover,
                 const std::optional<std::string>& plus10_god,
                 const std::optional<CreatureHit>& creature_hover,
-                std::optional<int> income, int plus_tens, float shuffle)
+                std::optional<int> income, int plus_tens, float shuffle, std::optional<int> gold_shown)
 {
     const Geo g = geometry(area);
     const sf::Color wood(44, 32, 26), wood2(62, 46, 36), gold(222, 180, 64);
@@ -1306,7 +1306,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     int temples_owned = 0;
     const int temples_left = temple_discounts_left(v, seat, &temples_owned);
     const std::array<Item, 6> items = {{
-        {"PO", me && me->gold ? std::to_string(*me->gold) : "?", gold},
+        {"PO", me && me->gold ? std::to_string(gold_shown ? *gold_shown : *me->gold) : "?", gold},
         {"Flottes", std::to_string(res.fleets) + "/" + std::to_string(kMaxFleets), player_color(seat)},
         {"Troupes", std::to_string(res.troops) + "/" + std::to_string(kMaxTroops), player_color(seat)},
         {"Prêtres", me ? std::to_string(me->priests) : "?", {170, 120, 220}},
@@ -1377,6 +1377,13 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         else if (i == 4) hover_spots().explain(t, zone, kPhilosopherHelp);
         else hover_spots().explain(t, zone, "Réductions de Temple qui vous restent ce cycle / vos Temples (Métropoles comprises).\n" + std::string(kTempleHelp));
     }
+}
+
+sf::Vector2f reserve_coin_center(sf::FloatRect area) {  // mêmes calculs que la réserve de draw_track (case 0 sur 6)
+    const Geo g = geometry(area);
+    const float slot_w = (area.size.x - 16.f) / 6.f;
+    const float s = std::clamp(slot_w / 118.f, 0.6f, 1.f);
+    return {area.position.x + 8.f + 2.f + 22.f * s, g.reserve_y + 26.f};
 }
 
 std::vector<sf::FloatRect> gallery_layout(sf::Vector2f window, std::size_t count) {

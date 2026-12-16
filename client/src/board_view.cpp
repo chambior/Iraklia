@@ -608,6 +608,22 @@ void draw_fleet(sf::RenderTarget& target, sf::Vector2f c, float r, int player, i
     }
 }
 
+bool draw_building(sf::RenderTarget& target, const HexLayout& layout, Hex tile, const std::string& kind, float scale,
+                   float alpha, float degrees) {
+    const auto it = g_building_tex.find(kind);
+    if (it == g_building_tex.end() || scale <= 0.f || alpha <= 0.f) return it != g_building_tex.end();
+    const float r = layout.size;
+    const float side = r * (kind == "metropolis" ? 1.5f : 1.25f) * scale;
+    sf::RectangleShape icon({side, side});
+    icon.setOrigin({side / 2.f, side / 2.f});
+    icon.setPosition(layout.to_screen(tile) + sf::Vector2f{0.f, r * 0.12f});
+    icon.setRotation(sf::degrees(degrees));
+    icon.setTexture(it->second.get());
+    icon.setFillColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * std::clamp(alpha, 0.f, 1.f))));
+    target.draw(icon);
+    return true;
+}
+
 void draw_game(sf::RenderTarget& target, const Board& board, const GameView& view,
                const HexLayout& layout, const sf::Font* font, std::optional<Hex> highlight) {
     draw_board(target, board, layout, std::nullopt, false, false);

@@ -194,7 +194,9 @@ def extras(src: Path, dst: Path) -> None:
         split_helmet(icons / "casque_corinthien_zimage.png", dst)
     if (icons / "trireme_cote_zimage_seed1.png").exists():
         split_ship(icons / "trireme_cote_zimage_seed1.png", dst)
-    if (icons / "piece_athena_zimage_seed2.png").exists():
+    # La pièce de la 1.0.4 (retouchée sans liseré blanc le 14/12) n'a pas de source ici : on ne l'écrase pas avec
+    # l'ancienne pièce, qui ne sert que si art/ n'en a pas encore.
+    if (icons / "piece_athena_zimage_seed2.png").exists() and not (dst / "icon_coin.png").exists():
         with Image.open(icons / "piece_athena_zimage_seed2.png") as im:
             im = im.convert("RGBA")
             im.crop(square_box(im.getchannel("A"))).resize((256, 256), Image.LANCZOS).save(dst / "icon_coin.png", optimize=True)
@@ -306,9 +308,10 @@ def illustrations(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int
     """Portraits des dieux et cartes de créatures, recadrés ; planche-contact."""
     crops = json.loads(crops_file.read_text(encoding="utf-8")) if crops_file.exists() else {}
     cells: list[tuple[str, Image.Image, Image.Image]] = []
-    # Une seule source par illustration : la plus retouchée l'emporte (« _fixed », « _fixedborder »,
-    # puis « _nosun » sans halo solaire, puis « _corrected », puis la version de base).
-    best: dict[str, tuple[tuple[int, int, int], Path]] = {}
+    # Une seule source par illustration : la plus retouchée l'emporte (« _final », détourage final de la
+    # session des illustrations, 1.0.7 ; puis « _fixed », « _fixedborder », puis « _nosun » sans halo solaire,
+    # puis « _corrected », puis la version de base).
+    best: dict[str, tuple[tuple[bool, int, bool, bool], Path]] = {}
     for f in src.glob("*_x2*.png"):
         stem = f.name.removesuffix(".png")
         base, _, tail = stem.partition("_x2")
@@ -316,7 +319,7 @@ def illustrations(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int
         if key is None:
             print("ignoré :", f.name)
             continue
-        rank = (tail.count("fixed"), "nosun" in tail, "corrected" in tail)
+        rank = ("final" in tail, tail.count("fixed"), "nosun" in tail, "corrected" in tail)
         if key not in best or rank > best[key][0]:
             best[key] = (rank, f)
     for key, (_, f) in sorted(best.items()):

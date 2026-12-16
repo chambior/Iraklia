@@ -59,3 +59,62 @@ Fichiers de ce dossier (copiés de la session « Sons dans Iraklia », `Cyclades
 - `sphinx.ogg` : « whisper trail 2.ogg » par sleepCircle, Freesound 22329 (https://freesound.org/people/sleepCircle/sounds/22329/), CC0
 - `zephyr.ogg` : « Wind Gust » par crashoverride6, Freesound 146932 (https://freesound.org/people/crashoverride6/sounds/146932/), CC0
 - `rappel_special.wav` : enregistrement de l'auteur du jeu (Audacity, 14/12/2026), joué une fois sur 100 à la place du rappel après 20 s
+
+## Citations lues (`citations/`, 1.0.7)
+
+Voix de synthèse générée localement avec **XTTS-v2** (Coqui), sous la **Coqui Public Model License 1.0.0** : usage non commercial seulement (accepté : le jeu est gratuit, jamais vendu). Si le jeu devenait payant ou rapportait de l'argent, ces fichiers seraient à remplacer.
+
+Voix de référence imitée : « fabieng » du dépôt Kyutai tts-voices (unmute-prod-website/fabieng-enhanced-v2.wav), licence **CC0**.
+
+Textes : `client/assets/quotes.json` (branche dev) ; traductions du domaine public recopiées de fr.wikisource.org. Le nom de l'auteur n'est pas lu, le point final non plus.
+
+Traitement : légère réverbération de pièce, silence de tête retiré, sonie -20 LUFS (±1,5), 24 kHz mono, Ogg Vorbis 64 kb/s.
+
+#### Fichiers (dans `citations/`)
+
+| Fichier | Prise | Durée | Source du texte |
+|---|---|---|---|
+| `priest_01.ogg` | C | 11.4 s | Homère, Iliade, chant I, trad. Leconte de Lisle |
+| `priest_02.ogg` | B | 7.5 s | Homère, Iliade, chant I, trad. Leconte de Lisle |
+| `priest_03.ogg` | A | 4.2 s | Homère, Iliade, chant I, trad. Leconte de Lisle |
+| `priest_04.ogg` | A | 4.0 s | Homère, Iliade, chant I, trad. Leconte de Lisle |
+| `priest_05.ogg` | A | 9.7 s | Homère, Iliade, chant I, trad. Leconte de Lisle |
+| `priest_06.ogg` | A | 7.1 s | Homère, Iliade, chant II, trad. Leconte de Lisle |
+| `priest_07.ogg` | A | 8.1 s | Homère, Iliade, chant II, trad. Leconte de Lisle |
+| `priest_08.ogg` | B | 7.6 s | Homère, Iliade, chant II, trad. Leconte de Lisle |
+| `priest_09.ogg` | A | 4.3 s | Homère, Iliade, chant IX, trad. Leconte de Lisle |
+| `priest_10.ogg` | A | 6.3 s | Homère, Iliade, chant IX, trad. Leconte de Lisle |
+| `priest_11.ogg` | B | 3.7 s | Homère, Iliade, chant XXIV, trad. Leconte de Lisle |
+| `priest_12.ogg` | B | 11.7 s | Homère, Iliade, chant XXIV, trad. Leconte de Lisle |
+| `priest_13.ogg` | E | 9.0 s | Homère, Iliade, chant XXIV, trad. Leconte de Lisle |
+| `priest_14.ogg` | A | 5.0 s | Homère, Iliade, chant XXIV, trad. Leconte de Lisle |
+| `priest_15.ogg` | B | 12.2 s | Homère, Odyssée, chant I, trad. Leconte de Lisle |
+| `priest_16.ogg` | A | 2.1 s | Homère, Odyssée, chant III, trad. Leconte de Lisle |
+| `priest_17.ogg` | A | 3.3 s | Homère, Odyssée, chant III, trad. Leconte de Lisle |
+| `priest_18.ogg` | B | 7.4 s | Homère, Odyssée, chant III, trad. Leconte de Lisle |
+| `priest_19.ogg` | A | 10.8 s | Homère, Odyssée, chant VI, trad. Leconte de Lisle |
+| `priest_20.ogg` | A | 7.0 s | Homère, Odyssée, chant XIV, trad. Leconte de Lisle |
+| `priest_21.ogg` | A | 4.5 s | Homère, Odyssée, chant XIV, trad. Leconte de Lisle |
+| `priest_22.ogg` | A | 6.8 s | Hésiode, Théogonie, trad. Leconte de Lisle |
+| `priest_23.ogg` | C | 8.8 s | Hésiode, Théogonie, trad. Leconte de Lisle |
+| `priest_24.ogg` | C | 3.8 s | Hésiode, Théogonie, trad. Leconte de Lisle |
+| `philosopher_01.ogg` | A | 5.5 s | Diogène, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VI |
+| `philosopher_02.ogg` | B | 11.5 s | Diogène, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VI |
+| `philosopher_03.ogg` | B | 5.5 s | Diogène, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VI |
+| `philosopher_04.ogg` | B | 9.4 s | Antisthène, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VI |
+| `philosopher_05.ogg` | A | 10.6 s | Thalès, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre I |
+| `philosopher_06.ogg` | E | 3.2 s | Solon, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre I |
+| `philosopher_07.ogg` | A | 8.3 s | Solon, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre I |
+| `philosopher_08.ogg` | A | 7.8 s | Bias, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre I |
+| `philosopher_09.ogg` | A | 3.2 s | Socrate, d’après Platon, Apologie de Socrate, trad. Victor Cousin |
+| `philosopher_10.ogg` | B | 5.0 s | Socrate, d’après Platon, Apologie de Socrate, trad. Victor Cousin |
+| `philosopher_11.ogg` | B | 5.0 s | Platon, Gorgias, trad. Victor Cousin |
+| `philosopher_12.ogg` | B | 6.6 s | Platon, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre III (Platon citant les Lois) |
+| `philosopher_13.ogg` | B | 5.1 s | Aristote, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre V |
+| `philosopher_14.ogg` | E | 5.6 s | Aristote, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre V |
+| `philosopher_15.ogg` | A | 4.4 s | Aristote, Morale à Nicomaque, livre I, trad. Jules Barthélemy-Saint-Hilaire |
+| `philosopher_16.ogg` | A | 2.9 s | Héraclite, Fragments (fr. 21), dans Pour l’histoire de la science hellène, trad. Paul Tannery |
+| `philosopher_17.ogg` | A | 2.5 s | Héraclite, Fragments (fr. 33), dans Pour l’histoire de la science hellène, trad. Paul Tannery |
+| `philosopher_18.ogg` | B | 8.5 s | Pythagore, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VIII |
+| `philosopher_19.ogg` | A | 9.3 s | Épicure, Lettre à Ménécée, dans Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre X |
+| `philosopher_20.ogg` | B | 6.7 s | Épicure, Maximes, dans Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre X |

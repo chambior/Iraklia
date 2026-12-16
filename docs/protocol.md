@@ -91,6 +91,10 @@ dépôt) est encore lu, pour les traces figées, et récrit en pas d'une case.
 `FigurinesCancelled` (règles 1.0.4) : `{"player": n, "island": île, "placed": créature, "removed": créature}`,
 quand la figurine que `player` vient de poser annule celle qui était sur l'île (les deux cartes vont à la
 défausse ; pas avec la variante `figurines_coexist`). Il précède le `CreatureEffect` de la figurine posée.
+Kraken (1.0.7) : dans les `update` envoyés, le serveur ajoute au `CreatureEffect` du Kraken (acheté ou rejoué par
+la Chimère) `"start": [x, y]` (case de plongée) et `"path": [[x, y], …]` (les cases avancées, dans l'ordre), tirés
+du `KrakenEffect` de l'action, pour que les clients montrent le trajet. Le cœur ne les émet pas et le journal de
+partie garde l'événement du cœur (sans ces champs) ; un client doit accepter leur absence.
 
 **Annulation du tour** (1.0.5, `docs/annulation.md`) : pendant son tour de dieu, le joueur qui agit
 envoie `{"type": "undo"}` (son dernier coup) ou `{"type": "undo", "all": true}` (tous ceux du dieu en
