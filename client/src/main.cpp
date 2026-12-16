@@ -587,6 +587,7 @@ int main(int argc, char** argv) {
         std::vector<json> options;
         std::string result;
         float result_at = 0.f;  // le résultat s'affiche après les sons de l'assaut
+        bool dismiss = false;   // combat fini et la partie continue : la fenêtre se ferme peu après le résultat
         int retreat_player = 0;  // qui a battu en retraite, et vers où (case de mer [x, y] ou île)
         json retreat_to;
         bool pending(float now) const { return std::ranges::any_of(lines, [&](const CombatLine& l) { return l.reveal > now; }) || result_at > now; }
@@ -665,6 +666,10 @@ int main(int argc, char** argv) {
     // la pièce de notre réserve, descendent en rapetissant et y entrent ; le compteur monte d'une à chaque arrivée.
     struct IncomingCoin { float start = 0.f; };
     std::vector<IncomingCoin> incoming_coins;
+    // Pièces qu'on nous prend (Griffon) : elles s'envolent de la réserve en se dissipant.
+    struct LostCoin { float start = 0.f; };
+    std::vector<LostCoin> lost_coins;
+    constexpr float kCoinVanish = 0.8f;
     constexpr float kCoinFall = 0.55f;
     // Créature appelée : sa carte au milieu du plateau, pour tous ; la Chimère se déchire sur la créature rejouée.
     struct CardShow { std::string creature, under; float start = 0.f; };
@@ -1429,6 +1434,7 @@ int main(int argc, char** argv) {
         }
         flying_coins.erase(std::remove_if(flying_coins.begin(), flying_coins.end(), [&](const FlyingCoin& c) { return anim_now > c.start + kCoinFlight; }), flying_coins.end());
         std::erase_if(incoming_coins, [&](const IncomingCoin& c) { return anim_now > c.start + kCoinFall; });
+        std::erase_if(lost_coins, [&](const LostCoin& c) { return anim_now > c.start + kCoinVanish; });
         fading_pawns.erase(std::remove_if(fading_pawns.begin(), fading_pawns.end(), [&](const FadingPawn& f) { return anim_now > f.until + 0.3f; }), fading_pawns.end());
         movers.erase(std::remove_if(movers.begin(), movers.end(), [&](const Mover& m) { return anim_now > m.until; }), movers.end());
         kraken_anims.erase(std::remove_if(kraken_anims.begin(), kraken_anims.end(), [&](const KrakenAnim& k) { return anim_now > k.until; }), kraken_anims.end());
@@ -1524,6 +1530,7 @@ int main(int argc, char** argv) {
                     std::vector<iraklia::snd::Cue> lot;
                     std::vector<std::pair<std::size_t, sf::Vector2f>> lot_coins;  // pièce de l'animation : indice du son, départ
                     std::vector<std::size_t> lot_gains;  // pièces que nous gagnons : indice de leur son
+                    std::vector<std::size_t> lot_losses;  // pièces qu'on nous vole : le tintement du voleur
                     std::vector<std::pair<std::size_t, FadingPawn>> lot_pawns;    // pion affiché jusqu'à la fin de ses pièces
                     std::vector<std::pair<std::size_t, CardShow>> lot_cards;      // carte montrée : indice du son où elle apparaît
                     std::optional<std::size_t> chimera_card;                      // la Chimère dont on attend la copie (lot_cards)
@@ -1622,10 +1629,14 @@ int main(int argc, char** argv) {
                         log.push_back(describe_event(ev));
                         if (log.size() > 200) log.erase(log.begin());
                         const std::string type = ev.value("_", "");
+                        // Combat terminé puis autre chose (fin de tour, autre coup) : sa fenêtre se ferme toute seule.
+                        if (!combat.result.empty() && type != "BattleEnded" && type != "Retreated" && type != "AssaultResolved" &&
+                            type != "RetreatOffered")
+                            combat.dismiss = true;
                         if (type == "TurnRewound") {  // les sons des coups annulés qui n'ont pas encore sonné se taisent
                             audio.cancel_pending();
-                            lot.clear(); lot_coins.clear(); lot_gains.clear(); lot_pawns.clear(); lot_cards.clear(); chimera_card.reset(); lot_movers.clear(); lot_krakens.clear();
-                            flying_coins.clear(); incoming_coins.clear(); fading_pawns.clear(); card_shows.clear(); movers.clear(); kraken_anims.clear();
+                            lot.clear(); lot_coins.clear(); lot_gains.clear(); lot_losses.clear(); lot_pawns.clear(); lot_cards.clear(); chimera_card.reset(); lot_movers.clear(); lot_krakens.clear();
+                            flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); fading_pawns.clear(); card_shows.clear(); movers.clear(); kraken_anims.clear();
                             held_view.reset(); hold_until = 0.f;
                         }
                         if (type == "BidPlaced") lot_bids[ev.value("god", "")] = {ev.value("player", 0), ev.value("amount", 0)};
@@ -1685,6 +1696,11 @@ int main(int argc, char** argv) {
                             if (gain)
                                 for (std::size_t k = before_sounds; k < lot.size(); ++k)
                                     if (lot[k].id == "coin") lot_gains.push_back(k);
+                            // le Griffon d'un autre nous vole : chaque pièce part de notre réserve à son tintement
+                            if (type == "CreatureEffect" && cr == "griffin" && ev.value("player", 0) != seat)
+                                if (const auto g = griffin_theft(ev.value("detail", "")); g && (*g)[1] == seat)
+                                    for (std::size_t k = before_sounds; k < lot.size(); ++k)
+                                        if (lot[k].id == "coin") lot_losses.push_back(k);
                         }
                         if (type == "CreatureBought") show_card(ev.value("creature", ""));
                         if (type == "CreatureEffect" && ev.value("creature", "") == "kraken") {
@@ -2090,6 +2106,7 @@ int main(int argc, char** argv) {
                         for (const auto& [k, from] : lot_coins) flying_coins.push_back({from, anim_now + times[k]});
                         for (const auto k : lot_gains)  // la pièce entre dans la réserve avec son tintement
                             incoming_coins.push_back({anim_now + std::max(0.f, times[k] - kCoinFall)});
+                        for (const auto k : lot_losses) lost_coins.push_back({anim_now + times[k]});
                         for (auto [k, pawn] : lot_pawns) { pawn.until = anim_now + times[k] + 0.3f; fading_pawns.push_back(pawn); }
                         for (auto [k, card] : lot_cards) { card.start = anim_now + times[k]; card_shows.push_back(card); }
                         if (shuffle_cue && *shuffle_cue < times.size()) shuffle_at = anim_now + times[*shuffle_cue];
@@ -2685,7 +2702,7 @@ int main(int argc, char** argv) {
             seats.clear(); online.clear();
             combat = {}; pending = {}; figurine_confirm.reset(); metro = {};
             clear_selection(); reset_input();
-            movers.clear(); card_shows.clear(); flying_coins.clear(); incoming_coins.clear(); fading_pawns.clear();
+            movers.clear(); card_shows.clear(); flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); fading_pawns.clear();
             audio.cancel_pending(); audio.stop_narration(); pending_narration.reset();
             sound_order.clear(); sound_cursor = -1;
             kraken_anims.clear(); shuffling = false; flash = {};
@@ -2773,6 +2790,9 @@ int main(int argc, char** argv) {
 
         // --- Fenêtre « Combat » : détail des assauts et choix de retraite -----------------------------
         if (view && !view->battle && combat.result.empty()) combat.show = false;
+        constexpr float kCombatLinger = 3.f;  // le temps de lire le résultat
+        if (combat.dismiss && !(view && view->battle) && combat.result_at >= 0.f && anim_now > combat.result_at + kCombatLinger)
+            combat = {};
         if (view && view->battle && !combat.show) {  // reconnexion en plein combat : on reconstruit l'essentiel
             const auto& b = *view->battle;
             combat.show = true;
@@ -3394,12 +3414,14 @@ int main(int argc, char** argv) {
         if (holding) std::swap(view, held_view);
         // Nos PO affichées : celles de l'état réel (pas du plateau retenu) moins les pièces gagnées encore en vol
         // (les arrivées sont retirées de incoming_coins), pour que le compteur monte d'une à chaque arrivée.
+        // Pièces volées : comptées tant qu'elles ne sont pas parties, le compteur baisse d'une à chaque départ.
         const auto gold_shown = [&]() -> std::optional<int> {
-            if (incoming_coins.empty()) return std::nullopt;
+            if (incoming_coins.empty() && lost_coins.empty()) return std::nullopt;
             const auto& live = holding ? held_view : view;
             const auto* me = live ? live->player(seat) : nullptr;
             if (!me || !me->gold) return std::nullopt;
-            return std::max(0, *me->gold - static_cast<int>(incoming_coins.size()));
+            const auto leaving = std::ranges::count_if(lost_coins, [&](const LostCoin& c) { return anim_now < c.start; });
+            return std::max(0, *me->gold - static_cast<int>(incoming_coins.size()) + static_cast<int>(leaving));
         };
         window.clear(sf::Color(18, 52, 86));  // mer
         iraklia::hover_spots().clear();
@@ -3818,6 +3840,24 @@ int main(int argc, char** argv) {
                     sprite.setScale({size / ts.x, size / ts.y});
                     sprite.setPosition({to.x, to.y - 70.f * (1.f - u * u)});
                     sprite.setColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * std::min(1.f, u * 4.f))));
+                    window.draw(sprite);
+                }
+            }
+            if (view && !lost_coins.empty()) {  // vol : la pièce monte en tremblant, pâlit et s'évapore
+                const sf::Vector2f from = iraklia::reserve_coin_center(track_area());
+                for (std::size_t i = 0; i < lost_coins.size(); ++i) {
+                    const float u = (anim_now - lost_coins[i].start) / kCoinVanish;
+                    if (u < 0.f || u > 1.f) continue;
+                    const float size = 26.f * (1.f + 0.6f * u);  // se dilate en se dissipant
+                    const float sway = 7.f * std::sin(u * 9.f + static_cast<float>(i) * 1.7f) * u;
+                    sf::Sprite sprite(*coin_tex);
+                    const auto ts = sf::Vector2f(coin_tex->getSize());
+                    sprite.setOrigin(ts / 2.f);
+                    sprite.setScale({size / ts.x, size / ts.y});
+                    sprite.setRotation(sf::degrees(25.f * u * (i % 2 ? 1.f : -1.f)));
+                    sprite.setPosition({from.x + sway, from.y - 60.f * u});
+                    const auto grey = static_cast<std::uint8_t>(255.f - 110.f * u);  // l'or ternit
+                    sprite.setColor(sf::Color(grey, grey, grey, static_cast<std::uint8_t>(255.f * (1.f - u) * (1.f - u))));
                     window.draw(sprite);
                 }
             }

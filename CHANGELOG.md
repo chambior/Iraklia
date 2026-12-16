@@ -15,6 +15,10 @@ les outils).
   case jusqu'à son arrivée, où il dévore les flottes. Son chemin se trace sur 16 cases au plus (le
   serveur refusait les chemins plus longs).
 - Le Sphinx rapporte bien 2 pièces par pion vendu dans l'animation des gains.
+- **Pièces volées** par le Griffon : elles s'envolent de votre réserve en ternissant, et le compteur
+  baisse d'une à chaque tintement du voleur.
+- La fenêtre d'un combat terminé se ferme seule quelques secondes après le résultat, dès que la partie
+  continue (fin de tour, autre coup).
 - **Connexion** : un serveur injoignable n'est plus retenté en boucle ; l'erreur s'affiche une fois
   et on réessaie soi-même. La reconnexion automatique en pleine partie ne change pas.
 - Un code caché, pour les tricheurs repentis.
