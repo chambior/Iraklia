@@ -698,7 +698,7 @@ protected:
         // À 2 et 3 joueurs, Apollon reste bon (à 2, chaque pion Apollon rapporte : 42 % au lieu de 65,5 % contre
         // `look` avec cette règle).
         bool open_god = false;
-        if (islands > 1 && state.player_count >= 4) {
+        if (islands > 1 && state.player_count >= apollo_players()) {
             for (const God god : state.gods_visible) {
                 if (god == God::apollo || state.bids[static_cast<std::size_t>(god)].player != 0) continue;
                 if (state.player(me).gold < offering_cost(state.player(me), 1)) continue;
@@ -751,7 +751,7 @@ protected:
     /// aux autres »). 2 PO par adversaire au-delà du premier. Les bots exploitent mal un dieu bon marché :
     /// l'arène ne mesure pas ce coût, d'où un réglage à la main.
     double apollo_gift(const State& state, PlayerId me) const {
-        if (state.player_count < 4) return 0.0;
+        if (state.player_count < apollo_players()) return 0.0;
         unsigned waiting = 0;
         for (PlayerId other = 1; other <= state.player_count; ++other) {
             if (other == me) continue;
@@ -761,6 +761,11 @@ protected:
         }
         return waiting > 1 ? 2.0 * weights_.gold * (waiting - 1U) : 0.0;
     }
+
+    /// Nombre de joueurs à partir duquel Apollon est retenu (`apollo_gift`, dieu libre utile) : 4, ou 3 avec
+    /// kPlanApollo3 (partie humaine à 3 du 17/12 : les humains misent là où le bot prend Apollon, et le réseau
+    /// leur donne raison, +5 points en moyenne sur 15 cas).
+    unsigned apollo_players() const { return (plan_ & kPlanApollo3) != 0 ? 3U : 4U; }
 
     /// Probabilité de garder la mise : chaque adversaire qui a encore un pion à poser et l'or pour surenchérir
     /// le fait si, à ses propres yeux (`bid_score`, évaluation à la main), surenchérir vaut mieux que sa
@@ -954,6 +959,7 @@ private:
             std::uint64_t hash;
             bool done;
             std::size_t order;
+            std::uint8_t sample;  // kNoSample : un seul tirage ; sinon le tirage représentatif du combat
         };
         std::vector<Node> beam;
         beam.push_back({state, (*list_)[0], false});
@@ -980,10 +986,16 @@ private:
                     if (apply(board, next, action, dice, sink) != ErrorCode::ok) continue;
                     // Après un remplacement, la carte tirée n'est qu'une supposition : on ne prolonge pas la
                     // séquence (on rechoisira une fois la vraie carte connue).
-                    const double score = replace ? judge_replace(board, node.state, action, me, seed) : judge(board, next, me);
+                    double score = 0.0;
+                    std::uint8_t sample = kNoSample;
+                    if (!replace && (plan_ & kPlanOdds) != 0 && rolls_dice(board, node.state, action, next, seed)) {
+                        sample = odds(board, node.state, action, me, seed, next, score);
+                    } else {
+                        score = replace ? judge_replace(board, node.state, action, me, seed) : judge(board, next, me);
+                    }
                     const bool done = next.phase != Phase::actions || current_player(next) != me;
                     const std::uint64_t hash = hash_of(next);
-                    candidates.push_back({index, action, score, hash, done || replace, candidates.size()});
+                    candidates.push_back({index, action, score, hash, done || replace, candidates.size(), sample});
                     if (finals != nullptr && (done || depth == depth_max)) {
                         finals->push_back({next, node.has_first ? node.first : action, score, hash, done});
                     }
@@ -1008,16 +1020,84 @@ private:
                 seen.push_back(candidate.hash);
                 Node node{beam[candidate.parent].state, candidate.action, true};
                 if (beam[candidate.parent].has_first) node.first = beam[candidate.parent].first;
-                Pcg32Rng dice(seed);
-                NullSink sink;
-                ++ops_;
-                (void)apply(board, node.state, candidate.action, dice, sink);
+                if (candidate.sample != kNoSample) {
+                    (void)outcome(board, beam[candidate.parent].state, candidate.action, seed, candidate.sample, node.state);
+                } else {
+                    Pcg32Rng dice(seed);
+                    NullSink sink;
+                    ++ops_;
+                    (void)apply(board, node.state, candidate.action, dice, sink);
+                }
                 next_beam.push_back(node);
             }
             beam.swap(next_beam);
         }
         if (best_score == -std::numeric_limits<double>::infinity()) best_score = judge(board, state, me);
         return {best, best_score};
+    }
+
+    /// Combats jugés sur les dés (kPlanOdds) : un seul tirage fait croire aux bonnes séries (la recherche
+    /// garde le coup que ce tirage-là favorise). Un coup dont l'issue dépend des dés est joué sur
+    /// kOddsSamples tirages, combat mené à son terme (décisions de chacun : l'heuristique), et jugé sur la
+    /// moyenne ; la séquence continue depuis le tirage le plus proche de cette moyenne.
+    static constexpr unsigned kOddsSamples = 6;
+    static constexpr std::uint8_t kNoSample = 0xFF;
+
+    /// L'issue de `action` dépend-elle des dés ? (`next` : son issue avec `seed`.)
+    bool rolls_dice(const Board& board, const State& from, const Action& action, const State& next, std::uint64_t seed) {
+        const ActionKind kind = action.kind();
+        if (kind != ActionKind::move_troops && kind != ActionKind::move_fleets && kind != ActionKind::buy_creature) return false;
+        if (next.battle.kind != BattleKind::none) return true;
+        State other = from;
+        Pcg32Rng dice(seed + 7919ULL);
+        NullSink sink;
+        ++ops_;
+        if (apply(board, other, action, dice, sink) != ErrorCode::ok) return false;
+        return hash_of(other) != hash_of(next);
+    }
+
+    /// Le tirage `k` de `action`, combat mené à son terme.
+    bool outcome(const Board& board, const State& from, const Action& action, std::uint64_t seed, unsigned k, State& out) {
+        out = from;
+        Pcg32Rng dice(seed + 7919ULL * k);
+        NullSink sink;
+        ++ops_;
+        if (apply(board, out, action, dice, sink) != ErrorCode::ok) return false;
+        for (unsigned guard = 0; guard < 40 && out.battle.kind != BattleKind::none && out.phase == Phase::actions; ++guard) {
+            Pcg32Rng thinking(seed + guard);
+            const Action decision = opponents_.choose(board, out, thinking);
+            ++ops_;
+            if (apply(board, out, decision, dice, sink) != ErrorCode::ok) break;
+        }
+        return true;
+    }
+
+    /// Moyenne des tirages dans `score`, le tirage représentatif dans `next` ; renvoie son numéro.
+    std::uint8_t odds(const Board& board, const State& from, const Action& action, PlayerId me, std::uint64_t seed, State& next,
+                      double& score) {
+        std::array<double, kOddsSamples> values{};
+        std::array<bool, kOddsSamples> ok{};
+        double total = 0.0;
+        unsigned count = 0;
+        State sample;
+        for (unsigned k = 0; k < kOddsSamples; ++k) {
+            if (!outcome(board, from, action, seed, k, sample)) continue;
+            values[k] = judge(board, sample, me);
+            ok[k] = true;
+            total += values[k];
+            ++count;
+        }
+        score = count > 0 ? total / count : judge(board, next, me);
+        unsigned pick = 0;
+        double gap = std::numeric_limits<double>::infinity();
+        for (unsigned k = 0; k < kOddsSamples; ++k) {
+            if (ok[k] && std::abs(values[k] - score) < gap) {
+                gap = std::abs(values[k] - score);
+                pick = k;
+            }
+        }
+        if (count > 0) (void)outcome(board, from, action, seed, pick, next);
+        return static_cast<std::uint8_t>(pick);
     }
 
     /// Faut-il faire tourner une case de la piste (Zeus), et laquelle ? Pour chaque case, on cherche le
@@ -1124,6 +1204,8 @@ public:
     static constexpr unsigned kPlanBids = 2;     // offrandes jugées en jouant le tour de chaque dieu
     static constexpr unsigned kPlanHorizon = 4;  // fins de tour jugées après notre tour suivant
     static constexpr unsigned kPlanRisk = 8;     // risques cherchés, estimés et pondérés (attaques adverses)
+    static constexpr unsigned kPlanOdds = 32;    // combats jugés en moyenne sur plusieurs tirages de dés
+    static constexpr unsigned kPlanApollo3 = 64; // Apollon retenu dès 3 joueurs (sinon dès 4)
     static constexpr unsigned kPlanBidRisk = 16; // offrandes : le tour simulé compte aussi le risque évité
     /// Bot « plan » : `budget` opérations (coups appliqués dans les recherches) par décision, sans dépendre de
     /// la machine ; `flags` : combinaison de kPlan*.
@@ -1230,7 +1312,7 @@ std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights
 
 /// `plan:BUDGET` ou `plan:BUDGET:DRAPEAUX` : `look` qui pense plus, avec un budget d'opérations par décision
 /// (indépendant de la machine). Drapeaux (défaut 3, le meilleur mesuré) : 1 recherche élargie, 2 offrandes
-/// simulées, 4 horizon de deux tours, 8 risques pondérés. `plan` seul : `plan:100000:3`.
+/// simulées, 4 horizon de deux tours, 8 risques pondérés, 16 risque compté dans les offrandes, 32 combats jugés en moyenne sur les dés, 64 Apollon retenu dès 3 joueurs. `plan` seul : `plan:100000:3`.
 std::unique_ptr<Bot> parse_plan(std::string_view text, const Weights& weights, const std::shared_ptr<const ValueNet>& net) {
     std::array<unsigned, 2> numbers{0, 3};
     std::size_t count = 0;
@@ -1244,7 +1326,7 @@ std::unique_ptr<Bot> parse_plan(std::string_view text, const Weights& weights, c
         if (colon == std::string_view::npos) break;
         text.remove_prefix(colon + 1);
     }
-    if (numbers[1] == 0 || numbers[1] > 31) return nullptr;
+    if (numbers[1] == 0 || numbers[1] > 127) return nullptr;
     auto bot = std::make_unique<BeamBot>(6, 6, 6, weights, net);
     bot->set_plan(numbers[0], numbers[1]);
     return bot;
