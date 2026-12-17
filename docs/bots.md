@@ -832,3 +832,52 @@ La dernière ligne est le dilemme du prisonnier : celui qui ne bloque jamais pro
 autres. Entre bots, ça ne se tranche pas ; contre un humain qui attend son coup sûr, il faut que
 quelqu'un bloque. Décision de l'utilisateur : le veto est activé à tous les nombres de joueurs
 (tuned-n2, tuned-n3, tuned-v3).
+
+## Hostilité, combats en moyenne (17/12)
+
+Après les parties tests 1.0.7, le reproche principal : les bots laissaient passer les coups gagnants
+d'un adversaire (deux Métropoles en un tour, conquête d'une ville non défendue), et ne voyaient pas
+qui était vraiment devant. Ce qu'il faut punir, ce sont les saisies d'opportunités, pas un joueur
+particulier : rien ici ne distingue un humain d'un bot.
+
+- **`hostility`** (poids, 0 = désactivé ; avec un réseau, 3 joueurs et plus) : la baisse de la part de
+  victoire du joueur en tête (s'il nous devance) compte en plus de ce qu'elle nous rapporte
+  (`hostility` fois en plus ; le leader est fixé au début de la décision). Mesuré à 0,5, 1, 2 et 4 ;
+  2 retenu.
+- **`win_watch`** (poids, 0 ou 1 ; 3 joueurs et plus) : aux offrandes, le bot cherche si un adversaire
+  gagnerait dans son tour avec le dieu qu'il tient (combats supposés heureux) et, si oui, bloque ce dieu.
+- **Garde des flottes** (moteur des bots) : une flotte déplacée ne repart pas dans le même tour (la
+  recherche faisait des allers-retours inutiles).
+
+| mesure (`look`, `tuned-*` + h2 + win_watch contre sans) | parties | résultat | égalité |
+|---|---|---|---|
+| 3 joueurs | 600 | 34,5 % | 33,3 % |
+| 4 joueurs | 400 | 27,9 % | 25 % |
+| 5 joueurs | 400 | 19,2 % | 20 % |
+
+Entre bots, c'est dans le bruit (aucun bot ne joue les coups que ça punit) ; l'intérêt est contre les
+joueurs qui les cherchent. Les poids sont dans tuned-n3 et tuned-v3 depuis le 17/12.
+
+**Drapeaux de plan 32 et 64** (`plan:N:F`, F jusqu'à 127) :
+- **32, combats en moyenne** : un coup qui lance des dés (déplacement de troupes ou de flottes, achat
+  d'une créature qui attaque) est jugé sur la moyenne de six tirages, au lieu d'un seul ; le faisceau
+  garde le tirage le plus proche de la moyenne. Avant, un coup pouvait être choisi pour un tirage
+  chanceux.
+- **64, Apollon dès 3 joueurs** : la restriction d'Apollon (Apollon seulement si aucun dieu ne vaut
+  mieux que son don) s'applique dès 3 joueurs au lieu de 4.
+
+| mesure (`plan:100000`, un bot contre `:11`) | parties | résultat | égalité |
+|---|---|---|---|
+| 43 (32), 3 joueurs | 150 + 150 | 35,3 %, 34,0 % (34,7 %) | 33,3 % |
+| 43 (32), 4 joueurs | 100 | 29,5 % | 25 % |
+| 75 (64), 3 joueurs | 150 | 30,0 % | 33,3 % |
+
+Le drapeau 32 est adopté à 3, 4 et 5 joueurs (`plan:100000:43`). Le 64 n'est pas adopté : neutre ou
+négatif entre bots, alors que la relecture d'une partie humaine à 3 joueurs (`iraklia-review --bids`)
+montre qu'un humain qui prend un dieu là où le bot prend Apollon gagne en moyenne 5 points de valeur
+(15 cas) ; à revoir avec une partie test. Même partie : le bot joue le coup de l'humain gagnant 43 %
+du temps ; le réseau donnait un autre joueur gagnant (58 %) au cycle 16, celui de la victoire.
+
+**Reprise d'une partie par le serveur** : `netbot.py --token` reprend un siège. Après une reprise, le
+compteur d'or d'un adversaire repart de 5 PO ; pendant les offrandes, son or est désormais au moins le
+coût de ses offrandes en cours (sinon le bot simulait des offrandes impayables et le moteur s'arrêtait).
