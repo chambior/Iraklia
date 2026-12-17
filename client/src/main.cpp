@@ -3792,6 +3792,16 @@ int main(int argc, char** argv) {
                         hx.setPosition(layout.to_screen(h));
                         hx.setFillColor(sf::Color::White);
                         veil.draw(hx, erase);
+                        // bord adouci : une couronne du bord de la case (voile ôté) vers l'extérieur (voile entier)
+                        const sf::Vector2f c0 = layout.to_screen(h);
+                        sf::VertexArray ring(sf::PrimitiveType::TriangleStrip, 14);
+                        for (int k = 0; k <= 6; ++k) {
+                            const float ang = (-90.f + 60.f * static_cast<float>(k % 6)) * 3.14159265f / 180.f;
+                            const sf::Vector2f dir{std::cos(ang), std::sin(ang)};
+                            ring[static_cast<std::size_t>(2 * k)] = {c0 + dir * hr, sf::Color(255, 255, 255, 255)};
+                            ring[static_cast<std::size_t>(2 * k + 1)] = {c0 + dir * (hr * 1.55f), sf::Color(255, 255, 255, 0)};
+                        }
+                        veil.draw(ring, erase);
                     };
                     if (sea && combat.where.is_array()) hole({combat.where.at(0).get<int>(), combat.where.at(1).get<int>()});
                     else if (const auto it = combat.where.is_number() ? board->islands.find(combat.where.get<int>()) : board->islands.end();
