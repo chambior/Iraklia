@@ -3722,6 +3722,10 @@ int main(int argc, char** argv) {
                 // Scène du combat, au-dessus de sa case : les deux camps (emblème et effectif), les dés de chaque
                 // assaut en roulette jusqu'au choc, l'armée qui perd tremble, celle qui n'a plus personne s'efface.
                 const bool sea = combat.kind == "sea";
+                // L'état réel : le plateau peut montrer un état retenu d'avant le combat (held_steps), sans combat.
+                const auto& live_view = holding ? held_view : view;
+                const iraklia::BattleInfo* live_battle = live_view && live_view->battle ? &*live_view->battle : nullptr;
+                const bool over = !combat.result.empty() && combat.result_at >= 0.f;  // combat fini (résultat programmé)
                 sf::Vector2f c{0.f, 0.f};
                 if (sea && combat.where.is_array()) c = layout.to_screen({combat.where.at(0).get<int>(), combat.where.at(1).get<int>()});
                 else if (const auto it = combat.where.is_number() ? board->islands.find(combat.where.get<int>()) : board->islands.end();
@@ -3732,7 +3736,7 @@ int main(int argc, char** argv) {
                 // assaut en cours ou dernier montré, et les effectifs d'avant le premier
                 const CombatLine* cur = nullptr;
                 for (const auto& l : combat.lines) if (l.cue < 0 && l.roll_at >= 0.f && l.roll_at <= anim_now) cur = &l;
-                int a_count = combat.attackers0 > 0 ? combat.attackers0 : (view->battle ? view->battle->attackers : 0);
+                int a_count = combat.attackers0 > 0 ? combat.attackers0 : (live_battle ? live_battle->attackers : 0);
                 int d_count = 0;
                 if (!combat.lines.empty()) d_count = combat.lines.front().d_before;
                 else if (sea && combat.where.is_array()) {
@@ -3744,7 +3748,7 @@ int main(int argc, char** argv) {
                 if (cur) { a_count = rolling ? cur->a_before : cur->a_left; d_count = rolling ? cur->d_before : cur->d_left; }
                 // fondu de toute la scène à la fin, après le résultat
                 float stage_alpha = std::clamp((anim_now - combat.appear_at) / iraklia::snd::kCombatAppear, 0.f, 1.f);  // fondu d'entrée
-                if (!view->battle && combat.result_at >= 0.f)
+                if (over)
                     stage_alpha *= std::clamp(1.f - (anim_now - (combat.result_at + kCombatLinger - 0.6f)) / 0.6f, 0.f, 1.f);
                 const float R = std::max(18.f, layout.size * 0.95f);
                 const float gap = R * 2.1f;
@@ -3895,7 +3899,7 @@ int main(int argc, char** argv) {
                     }
                 }
                 // le résultat, sous la scène
-                if (!view->battle && !combat.result.empty() && combat.result_at >= 0.f && anim_now >= combat.result_at) {
+                if (over && anim_now >= combat.result_at) {
                     sf::Text rt(font, sf::String::fromUtf8(combat.result.begin(), combat.result.end()), static_cast<unsigned>(std::max(14.f, R * 0.55f)));
                     rt.setFillColor(sf::Color(255, 230, 120, static_cast<std::uint8_t>(255.f * stage_alpha)));
                     rt.setOutlineColor(sf::Color(15, 10, 10, static_cast<std::uint8_t>(230.f * stage_alpha)));
@@ -3904,9 +3908,9 @@ int main(int argc, char** argv) {
                     rt.setPosition({c.x - rb.position.x - rb.size.x / 2.f, top_y - R * 1.3f - rb.size.y - rb.position.y});
                     window.draw(rt);
                 }
-                if (view->battle && view->battle->deciding && *view->battle->deciding != seat && !combat.pending(anim_now)) {
+                if (live_battle && live_battle->deciding && *live_battle->deciding != seat && !combat.pending(anim_now)) {
                     // un autre décide : « hésite… » sous son armée
-                    const sf::Vector2f his = *view->battle->deciding == combat.attacker ? a_pos : d_pos;
+                    const sf::Vector2f his = *live_battle->deciding == combat.attacker ? a_pos : d_pos;
                     sf::Text wt(font, sf::String::fromUtf8(std::string("hésite…").begin(), std::string("hésite…").end()), static_cast<unsigned>(std::max(13.f, R * 0.5f)));
                     wt.setStyle(sf::Text::Italic);
                     const float pulse = 0.6f + 0.4f * std::sin(anim_now * 4.f);
@@ -3918,7 +3922,7 @@ int main(int argc, char** argv) {
                     window.draw(wt);
                 }
                 // notre décision : « Fuir » et « Combattre » sous notre armée
-                if (view->battle && view->battle->deciding == seat && !combat.pending(anim_now)) {
+                if (live_battle && live_battle->deciding == seat && !combat.pending(anim_now)) {
                     const sf::Vector2f mine = seat == combat.attacker ? a_pos : d_pos;
                     ImGui::SetNextWindowPos({mine.x, mine.y + R * (cur ? 3.f : 1.25f)}, ImGuiCond_Always, {0.5f, 0.f});
                     ImGui::Begin("##decision", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
