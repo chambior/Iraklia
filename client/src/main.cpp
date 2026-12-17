@@ -3517,7 +3517,18 @@ int main(int argc, char** argv) {
         if (board && !waiting_screen) {
             // Combat en cours d'animation : la case montre l'emblème des deux camps, même si l'état reçu n'a déjà
             // plus de combat (un combat commencé et fini dans la même mise à jour : fuite immédiate, élimination).
-            const bool combat_mark = view && !combat.kind.empty() && !combat.where.is_null() && anim_now >= combat.appear_at &&
+            // dès que l'unité qui attaque arrive sur la case (sans déplacement animé : avec la scène du combat)
+            const auto combat_arrived = [&] {
+                const Mover* last = nullptr;  // le déplacement le plus récent vers la case du combat
+                for (const auto& mv : movers) {
+                    const bool here = mv.fleet ? (combat.where.is_array() && !mv.path.empty() &&
+                                                  mv.path.back() == iraklia::Hex{combat.where.at(0).get<int>(), combat.where.at(1).get<int>()})
+                                               : (combat.where.is_number() && mv.to_island == combat.where.get<int>());
+                    if (here && (!last || mv.start > last->start)) last = &mv;
+                }
+                return last ? anim_now >= last->start + last->duration : anim_now >= combat.appear_at;
+            };
+            const bool combat_mark = view && !combat.kind.empty() && !combat.where.is_null() && combat_arrived() &&
                                      !(!combat.result.empty() && combat.result_at >= 0.f && anim_now >= combat.result_at);
             if (view && (!building_swaps.empty() || (combat_mark && !view->battle))) {
                 auto shown = *view;
@@ -4097,6 +4108,14 @@ int main(int argc, char** argv) {
             for (const auto& mv : movers) {
                 const float u = std::clamp((anim_now - mv.start) / std::max(mv.duration, 0.01f), 0.f, 1.f);
                 if (anim_now < mv.start) continue;
+                // arrivée sur la case d'un combat : l'emblème des deux camps la remplace (draw_game)
+                if (u >= 1.f && !combat.kind.empty() && !combat.where.is_null() &&
+                    !(!combat.result.empty() && combat.result_at >= 0.f && anim_now >= combat.result_at)) {
+                    const bool here = mv.fleet ? (combat.where.is_array() && !mv.path.empty() &&
+                                                  mv.path.back() == iraklia::Hex{combat.where.at(0).get<int>(), combat.where.at(1).get<int>()})
+                                               : (combat.where.is_number() && mv.to_island == combat.where.get<int>());
+                    if (here) continue;
+                }
                 sf::Vector2f at;
                 if (mv.fleet) {
                     // tout le trajet d'un seul mouvement, adouci au départ et à l'arrivée seulement (pas aux jonctions
