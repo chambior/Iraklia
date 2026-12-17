@@ -641,6 +641,12 @@ void draw_battle_emblem(sf::RenderTarget& target, sf::Vector2f c, float r, int a
         icon.setPosition(c);
         icon.setTexture(tex);
         target.draw(icon);
+        // voile ou crête : claires, aucun des deux camps (sinon on voit le fond à travers)
+        if (const sf::Texture* over = sea ? g_sail_tex.get() : g_crest_tex.get()) {
+            icon.setTexture(over);
+            icon.setFillColor({240, 236, 225});
+            target.draw(icon);
+        }
     }
 }
 
