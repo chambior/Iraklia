@@ -17,6 +17,8 @@ les outils).
 - Pendant un combat, tout le plateau s'assombrit sauf son lieu.
 - Sur la case du combat, un emblème coupé en diagonale aux couleurs des deux camps (attaquant en haut à
   gauche), sans effectif, remplace celui du défenseur.
+- **Aides des dieux** (sous la piste) : les recrues déjà achetées ce tour se grisent ; à chaque recrutement,
+  les pièces du prix partent de l'aide une par une, au rythme de leur tintement (le compteur de PO suit).
 - Poséidon : le « Déplacement avancé… » est proposé aussi pour un navire seul (case par case, il ramasse
   d'autres navires en chemin).
 - **Adresse du serveur** : `ws://` est facultatif (`127.0.0.1:8765` suffit) ; sans port, `wss://`

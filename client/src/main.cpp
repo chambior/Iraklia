@@ -701,6 +701,11 @@ int main(int argc, char** argv) {
     struct LostCoin { float start = 0.f; Loss kind = Loss::stolen; };
     std::vector<LostCoin> lost_coins;
     constexpr float kCoinVanish = 0.8f;
+    // Recrutement : les pièces du prix partent de l'aide du dieu sur la piste (une par tintement) ; l'aide ne les
+    // dessine plus (iraklia::RecapCoins) le temps que la recrue y soit grisée.
+    struct RecapCoin { std::string god; int cell = 0; sf::Vector2f from; float size = 0.f; float start = 0.f; };
+    std::vector<RecapCoin> recap_coins;
+    constexpr float kRecapKeep = 3.f;
     // Cyclope : le bâtiment remplacé (le moteur n'envoie aucun événement, on compare les états) ; l'ancien
     // s'efface en tournant, le nouveau surgit, sur un anneau d'or.
     struct BuildingSwap { int island = 0; std::size_t slot = 0; std::string from, to; float start = 0.f; };
@@ -1487,6 +1492,7 @@ int main(int argc, char** argv) {
         flying_coins.erase(std::remove_if(flying_coins.begin(), flying_coins.end(), [&](const FlyingCoin& c) { return anim_now > c.start + kCoinFlight; }), flying_coins.end());
         std::erase_if(incoming_coins, [&](const IncomingCoin& c) { return anim_now > c.start + kCoinFall; });
         std::erase_if(lost_coins, [&](const LostCoin& c) { return anim_now > c.start + kCoinVanish; });
+        std::erase_if(recap_coins, [&](const RecapCoin& c) { return anim_now > c.start + kRecapKeep; });
         std::erase_if(building_swaps, [&](const BuildingSwap& b) { return anim_now > b.start + kSwapTime; });
         fading_pawns.erase(std::remove_if(fading_pawns.begin(), fading_pawns.end(), [&](const FadingPawn& f) { return anim_now > f.until + 0.3f; }), fading_pawns.end());
         movers.erase(std::remove_if(movers.begin(), movers.end(), [&](const Mover& m) { return anim_now > m.until; }), movers.end());
@@ -1584,6 +1590,9 @@ int main(int argc, char** argv) {
                     std::vector<std::pair<std::size_t, sf::Vector2f>> lot_coins;  // pièce de l'animation : indice du son, départ
                     std::vector<std::size_t> lot_gains;  // pièces que nous gagnons : indice de leur son
                     std::vector<std::pair<std::size_t, Loss>> lot_losses;  // pièces qui nous quittent : indice de leur son
+                    std::vector<std::pair<std::size_t, RecapCoin>> lot_recap;  // pièces qui partent d'une aide de dieu
+                    std::map<std::string, int> lot_recruited;  // recrues du tour par dieu, au fil du lot
+                    bool lot_new_turn = false;                 // un tour a fini dans ce lot : on repart de 0
                     std::vector<std::pair<std::size_t, FadingPawn>> lot_pawns;    // pion affiché jusqu'à la fin de ses pièces
                     std::vector<std::pair<std::size_t, CardShow>> lot_cards;      // carte montrée : indice du son où elle apparaît
                     std::optional<std::size_t> chimera_card;                      // la Chimère dont on attend la copie (lot_cards)
@@ -1695,7 +1704,7 @@ int main(int argc, char** argv) {
                         if (type == "TurnRewound") {  // les sons des coups annulés qui n'ont pas encore sonné se taisent
                             audio.cancel_pending();
                             lot.clear(); lot_coins.clear(); lot_gains.clear(); lot_losses.clear(); lot_pawns.clear(); lot_cards.clear(); chimera_card.reset(); lot_movers.clear(); lot_krakens.clear();
-                            flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); building_swaps.clear(); fading_pawns.clear(); card_shows.clear(); movers.clear(); kraken_anims.clear();
+                            flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); recap_coins.clear(); building_swaps.clear(); fading_pawns.clear(); card_shows.clear(); movers.clear(); kraken_anims.clear();
                             held_steps.clear();
                         }
                         if (type == "BidPlaced") lot_bids[ev.value("god", "")] = {ev.value("player", 0), ev.value("amount", 0)};
@@ -1763,10 +1772,28 @@ int main(int argc, char** argv) {
                                 if (const auto g = griffin_theft(ev.value("detail", "")); g && (*g)[1] == seat)
                                     for (std::size_t k = before_sounds; k < lot.size(); ++k)
                                         if (lot[k].id == "coin") lot_losses.emplace_back(k, Loss::stolen);
-                            // nos achats : une pièce quitte la réserve à chaque tintement
+                            // nos achats : une pièce quitte la réserve à chaque tintement (un recrutement : de l'aide du dieu,
+                            // dessinée plus bas ; ici seul le compteur)
                             if (ev.value("player", 0) == seat && (type == "Recruited" || type == "Built" || type == "CreatureBought"))
                                 for (std::size_t k = before_sounds; k < lot.size(); ++k)
-                                    if (lot[k].id == "coin") lot_losses.emplace_back(k, Loss::spent);
+                                    if (lot[k].id == "coin") lot_losses.emplace_back(k, type == "Recruited" ? Loss::offering : Loss::spent);
+                            if (type == "TurnEnded") { lot_recruited.clear(); lot_new_turn = true; }
+                            if (type == "Recruited" && (prev_view || view)) {  // pièces du prix, depuis l'aide du dieu
+                                const std::string unit = ev.value("unit", "");
+                                const std::string g = unit == "fleet" ? "poseidon" : unit == "troop" ? "ares" : unit == "priest" ? "zeus" : "athena";
+                                const iraklia::GameView& at = prev_view ? *prev_view : *view;
+                                if (!lot_recruited.contains(g))
+                                    lot_recruited[g] = !lot_new_turn && at.acting_god() == std::optional<std::string>(g) ? at.turn_recruited : 0;
+                                std::vector<std::size_t> coins;
+                                for (std::size_t k = before_sounds; k < lot.size(); ++k) if (lot[k].id == "coin") coins.push_back(k);
+                                std::size_t next = 0;
+                                for (int u = 0; u < std::max(1, ev.value("count", 1)); ++u) {
+                                    const int cell = lot_recruited[g]++;
+                                    float size = 0.f;
+                                    for (const auto& pos : iraklia::recruit_coin_centers(at, track_area(), g, cell, &size))
+                                        if (next < coins.size()) lot_recap.emplace_back(coins[next++], RecapCoin{g, cell, pos, size, 0.f});
+                                }
+                            }
                         }
                         if (type == "CreatureBought") show_card(ev.value("creature", ""));
                         if (type == "CreatureEffect" && ev.value("creature", "") == "kraken") {
@@ -2189,6 +2216,7 @@ int main(int argc, char** argv) {
                         for (const auto k : lot_gains)  // la pièce entre dans la réserve avec son tintement
                             incoming_coins.push_back({anim_now + std::max(0.f, times[k] - kCoinFall)});
                         for (const auto& [k, kind] : lot_losses) lost_coins.push_back({anim_now + times[k], kind});
+                        for (auto [k, rc] : lot_recap) { rc.start = anim_now + times[k]; recap_coins.push_back(std::move(rc)); }
                         for (auto sw : lot_swaps) {  // avec le résultat (le cri), quand le plateau change
                             sw.start = std::max(anim_now, lot_until > 0.f ? lot_until - 0.2f : anim_now);
                             building_swaps.push_back(std::move(sw));
@@ -2795,7 +2823,7 @@ int main(int argc, char** argv) {
             seats.clear(); online.clear();
             combat = {}; pending = {}; figurine_confirm.reset(); metro = {};
             clear_selection(); reset_input();
-            movers.clear(); card_shows.clear(); flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); building_swaps.clear(); fading_pawns.clear();
+            movers.clear(); card_shows.clear(); flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); recap_coins.clear(); building_swaps.clear(); fading_pawns.clear();
             audio.cancel_pending(); audio.stop_narration(); pending_narration.reset();
             sound_order.clear(); sound_cursor = -1;
             kraken_anims.clear(); shuffling = false; flash = {};
@@ -4100,7 +4128,16 @@ int main(int argc, char** argv) {
             iraklia::draw_track(window, *view, seat, track_area(), digits, my_bid(), track_hover, plus10_god, creature_hover,
                                 board ? std::optional<int>(iraklia::income(*board, *view, seat)) : std::nullopt, plus_tens,
                                 shuffling && anim_now >= shuffle_at ? (anim_now - shuffle_at) / kShuffleSeconds : -1.f,
-                                gold_shown());
+                                gold_shown(), [&] {
+                                    std::vector<iraklia::RecapCoins> out;  // pièces déjà parties de chaque recrue en paiement
+                                    for (const auto& c : recap_coins) {
+                                        if (anim_now < c.start) continue;
+                                        auto it = std::ranges::find_if(out, [&](const iraklia::RecapCoins& r) { return r.god == c.god && r.cell == c.cell; });
+                                        if (it == out.end()) out.push_back({c.god, c.cell, 1});
+                                        else ++it->hidden;
+                                    }
+                                    return out;
+                                }());
             if (shuffling && anim_now - shuffle_at > kShuffleSeconds) shuffling = false;
         }
         // Fin des enchères : pions des offrandes, puis leurs pièces qui s'envolent.
@@ -4144,6 +4181,19 @@ int main(int argc, char** argv) {
                     sprite.setColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * std::min(1.f, u * 4.f))));
                     window.draw(sprite);
                 }
+            }
+            for (const auto& c : recap_coins) {  // recrutement : la pièce quitte l'aide du dieu, monte et s'efface
+                const float u = (anim_now - c.start) / kCoinVanish;
+                if (u < 0.f || u > 1.f) continue;
+                const float rise = 1.f - (1.f - u) * (1.f - u);
+                const float size = c.size * (1.f + 0.4f * u);
+                sf::Sprite sprite(*coin_tex);
+                const auto ts = sf::Vector2f(coin_tex->getSize());
+                sprite.setOrigin(ts / 2.f);
+                sprite.setScale({size / ts.x, size / ts.y});
+                sprite.setPosition({c.from.x, c.from.y - 45.f * rise});
+                sprite.setColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * (1.f - u))));
+                window.draw(sprite);
             }
             if (view && !lost_coins.empty()) {  // vol : la pièce monte en tremblant, pâlit et s'évapore
                 const sf::Vector2f from = iraklia::reserve_coin_center(track_area());
