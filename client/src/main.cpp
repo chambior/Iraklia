@@ -2600,12 +2600,16 @@ int main(int argc, char** argv) {
         // --- Déplacement avancé (flotte) : combien de navires, et laisser / ramasser en chemin ? -------------------------
         if (open_part) { ImGui::OpenPopup("Déplacement avancé##flotte"); open_part = false; }
         if (ImGui::BeginPopupModal("Déplacement avancé##flotte", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::Text("La flotte compte %d navires. Combien en emmener ? (tous, ou une partie : les autres restent)", part_total);
-            ImGui::SetNextItemWidth(120);
-            if (ImGui::BeginCombo("Navires", std::to_string(part_n).c_str())) {
-                for (int k = 1; k <= part_total; ++k)
-                    if (ImGui::Selectable(std::to_string(k).c_str(), k == part_n)) part_n = k;
-                ImGui::EndCombo();
+            if (part_total > 1) {
+                ImGui::Text("La flotte compte %d navires. Combien en emmener ? (tous, ou une partie : les autres restent)", part_total);
+                ImGui::SetNextItemWidth(120);
+                if (ImGui::BeginCombo("Navires", std::to_string(part_n).c_str())) {
+                    for (int k = 1; k <= part_total; ++k)
+                        if (ImGui::Selectable(std::to_string(k).c_str(), k == part_n)) part_n = k;
+                    ImGui::EndCombo();
+                }
+            } else {
+                ImGui::TextUnformatted("Un seul navire : case par case, il peut ramasser d'autres navires en chemin.");
             }
             if (ImGui::Button("Déplacer jusqu'à la case choisie (1 PO)")) {
                 send_action(act::move_fleets(seat, part_origin, part_n, part_steps));
@@ -3240,7 +3244,8 @@ int main(int argc, char** argv) {
                             for (const auto& c : it->second) steps.push_back({c, 0, 0});
                             if (n > 0 && item("Déplacer" + move_price, can_move))
                                 send_action(act::move_fleets(seat, *fleet_origin, n, steps));
-                            if (n > 1 && item("Déplacement avancé…" + move_price, can_move)) {
+                            // un navire seul aussi : case par case, il peut ramasser d'autres navires en chemin
+                            if (n > 0 && item("Déplacement avancé…" + move_price, can_move)) {
                                 part_origin = *fleet_origin; part_total = n; part_n = 1; part_steps = steps; open_part = true;
                             }
                         }
