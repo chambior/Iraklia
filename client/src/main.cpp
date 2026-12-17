@@ -3935,7 +3935,8 @@ int main(int argc, char** argv) {
                 if (live_battle && live_battle->deciding && *live_battle->deciding != seat && !combat.pending(anim_now)) {
                     // un autre décide : « hésite… » sous son armée
                     const sf::Vector2f his = *live_battle->deciding == combat.attacker ? a_pos : d_pos;
-                    sf::Text wt(font, sf::String::fromUtf8(std::string("hésite…").begin(), std::string("hésite…").end()), static_cast<unsigned>(std::max(13.f, R * 0.5f)));
+                    static const std::string kHesitates = "hésite…";
+                    sf::Text wt(font, sf::String::fromUtf8(kHesitates.begin(), kHesitates.end()), static_cast<unsigned>(std::max(13.f, R * 0.5f)));
                     wt.setStyle(sf::Text::Italic);
                     const float pulse = 0.6f + 0.4f * std::sin(anim_now * 4.f);
                     wt.setFillColor(sf::Color(235, 225, 200, static_cast<std::uint8_t>(255.f * pulse * stage_alpha)));
