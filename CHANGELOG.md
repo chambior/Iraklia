@@ -14,6 +14,8 @@ les outils).
   roulent. Tous les joueurs voient la scène, pas seulement les deux camps. L'armée qui perd une unité tremble (« −1 » en rouge), celle qui n'a plus
   personne s'efface. Pour décider, « Fuir » et « Combattre » apparaissent sous votre armée ; « Fuir » ne
   laisse que le plateau pour cliquer la destination (Annuler pour revenir).
+- Sur la case du combat, un emblème coupé en diagonale aux couleurs des deux camps (attaquant en haut à
+  gauche), sans effectif, remplace celui du défenseur.
 - **Adresse du serveur** : `ws://` est facultatif (`127.0.0.1:8765` suffit) ; sans port, `wss://`
   (serveur public), et `http(s)://` devient `ws(s)://`.
 
