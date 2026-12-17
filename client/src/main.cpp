@@ -3515,8 +3515,21 @@ int main(int argc, char** argv) {
             }
         }
         if (board && !waiting_screen) {
-            if (view && !building_swaps.empty()) {  // la case transformée est dessinée par l'animation
+            // Combat en cours d'animation : la case montre l'emblème des deux camps, même si l'état reçu n'a déjà
+            // plus de combat (un combat commencé et fini dans la même mise à jour : fuite immédiate, élimination).
+            const bool combat_mark = view && !combat.kind.empty() && !combat.where.is_null() && anim_now >= combat.appear_at &&
+                                     !(!combat.result.empty() && combat.result_at >= 0.f && anim_now >= combat.result_at);
+            if (view && (!building_swaps.empty() || (combat_mark && !view->battle))) {
                 auto shown = *view;
+                if (combat_mark && !shown.battle) {
+                    iraklia::BattleInfo b;
+                    b.kind = combat.kind;
+                    if (combat.kind == "sea" && combat.where.is_array()) b.sea_where = iraklia::Hex{combat.where.at(0).get<int>(), combat.where.at(1).get<int>()};
+                    else if (combat.where.is_number()) b.island = combat.where.get<int>();
+                    b.attacker = combat.attacker;
+                    b.defender = combat.defender;
+                    shown.battle = b;
+                }
                 for (const auto& sw : building_swaps)
                     if (anim_now >= sw.start)
                         if (auto it = shown.buildings.find(sw.island); it != shown.buildings.end() && sw.slot < it->second.size())
