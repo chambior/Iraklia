@@ -3780,7 +3780,21 @@ int main(int argc, char** argv) {
                 if (top_y < R * 1.5f) top_y = c.y + layout.size * 1.4f + R;  // trop haut : sous la case
                 const sf::Vector2f a_pos{c.x - gap, top_y}, d_pos{c.x + gap, top_y};
                 // un camp : emblème (fondu par une texture), tremblement s'il vient de perdre, effacé s'il est vide
-                static sf::RenderTexture med;
+                // dé : carré aux coins arrondis, origine au centre
+                const auto rounded_die = [](float side) {
+                    const float rad = side * 0.2f;
+                    constexpr int kArc = 8;
+                    sf::ConvexShape sh(4 * (kArc + 1));
+                    const std::array<sf::Vector2f, 4> centers{sf::Vector2f{side - rad, rad}, {side - rad, side - rad}, {rad, side - rad}, {rad, rad}};
+                    for (int q = 0; q < 4; ++q)
+                        for (int k = 0; k <= kArc; ++k) {
+                            const float a = (-90.f + 90.f * static_cast<float>(q) + 90.f * static_cast<float>(k) / kArc) * 3.14159265f / 180.f;
+                            sh.setPoint(static_cast<std::size_t>(q * (kArc + 1) + k), centers[static_cast<std::size_t>(q)] + sf::Vector2f{std::cos(a), std::sin(a)} * rad);
+                        }
+                    sh.setOrigin({side / 2.f, side / 2.f});
+                    return sh;
+                };
+                static sf::RenderTexture med;  // emblème d'un camp, pour le fondre (lissé comme la fenêtre)
                 const auto side = [&](sf::Vector2f at, int player, int count, int before, bool retreated) {
                     float alpha = stage_alpha, dx = 0.f;
                     if (cur && !rolling) {
@@ -3791,22 +3805,28 @@ int main(int argc, char** argv) {
                     if (retreated && combat.result_at >= 0.f && anim_now >= combat.result_at)
                         alpha *= std::clamp(1.f - (anim_now - combat.result_at) / 0.7f, 0.f, 1.f);
                     if (alpha <= 0.f) return;
-                    const auto px = static_cast<unsigned>(std::ceil(R * 3.f));
-                    if (med.getSize().x < px) (void)med.resize({px, px});
+                    auto px = static_cast<unsigned>(std::ceil(R * 3.f));
+                    px += px % 2;  // centre sur un pixel entier : rien de rééchantillonné
+                    if (med.getSize().x != px) {
+                        sf::ContextSettings aa;
+                        aa.antiAliasingLevel = 8;
+                        (void)med.resize({px, px}, aa);
+                    }
                     med.clear(sf::Color::Transparent);
-                    const sf::Vector2f mid{static_cast<float>(med.getSize().x) / 2.f, static_cast<float>(med.getSize().y) / 2.f};
-                    if (sea) iraklia::draw_fleet(med, mid, R, player, std::max(count, 0), &font);
-                    else iraklia::draw_army(med, mid, R, player, std::max(count, 0), &font);
+                    const sf::Vector2f mid{static_cast<float>(px / 2), static_cast<float>(px / 2)};
+                    const sf::Font* numbers = digits ? digits : &font;  // la police des effectifs du plateau
+                    if (sea) iraklia::draw_fleet(med, mid, R, player, std::max(count, 0), numbers);
+                    else iraklia::draw_army(med, mid, R, player, std::max(count, 0), numbers);
                     med.display();
                     sf::Sprite sp(med.getTexture());
                     sp.setOrigin(mid);
-                    sp.setPosition({at.x + dx, at.y});
+                    sp.setPosition({std::round(at.x + dx), std::round(at.y)});
                     sp.setColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * alpha)));
                     window.draw(sp);
                     if (cur && !rolling && before > count) {  // « −1 » rouge qui monte
                         const float t = anim_now - cur->reveal;
                         if (t < 1.f) {
-                            sf::Text lost(font, "-" + std::to_string(before - count), static_cast<unsigned>(R * 0.8f));
+                            sf::Text lost(digits ? *digits : font, "-" + std::to_string(before - count), static_cast<unsigned>(R * 0.8f));
                             lost.setStyle(sf::Text::Bold);
                             lost.setFillColor(sf::Color(255, 80, 60, static_cast<std::uint8_t>(255.f * (1.f - t) * stage_alpha)));
                             lost.setOutlineColor(sf::Color(30, 10, 10, static_cast<std::uint8_t>(200.f * (1.f - t) * stage_alpha)));
@@ -3835,8 +3855,7 @@ int main(int argc, char** argv) {
                 if (!cur)  // avant le premier assaut : les dés, vides, apparaissent avec la scène
                     for (const auto& [at, player] : {std::pair{a_pos, combat.attacker}, std::pair{d_pos, combat.defender}}) {
                         const float s = R * 0.95f;
-                        sf::RectangleShape sq({s, s});
-                        sq.setOrigin({s / 2.f, s / 2.f});
+                        auto sq = rounded_die(s);
                         sq.setPosition({at.x, at.y + R * 1.55f});
                         sq.setFillColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * stage_alpha)));
                         const auto pc = iraklia::player_color(player);
@@ -3865,8 +3884,7 @@ int main(int argc, char** argv) {
                         const float travel = static_cast<float>(last + 1);  // en faces : la face `last` finit au centre
                         const float prog = std::clamp((anim_now - cur->roll_at) / std::max(dur, 0.01f), 0.f, 1.f) * travel;
                         const sf::Vector2f p{at.x, at.y + R * 1.55f};
-                        sf::RectangleShape sq({s, s});
-                        sq.setOrigin({s / 2.f, s / 2.f});
+                        auto sq = rounded_die(s);
                         sq.setPosition(p);
                         sq.setFillColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * stage_alpha)));
                         const auto pc = iraklia::player_color(player);
@@ -3874,32 +3892,37 @@ int main(int argc, char** argv) {
                         sq.setOutlineThickness(3.f);
                         window.draw(sq);
                         static sf::RenderTexture reel;  // l'intérieur du dé : les chiffres coupés à ses bords
-                        const auto px = static_cast<unsigned>(std::ceil(s));
-                        if (reel.getSize().x != px) (void)reel.resize({px, px});
+                        auto px = static_cast<unsigned>(std::ceil(s));
+                        px += px % 2;
+                        if (reel.getSize().x != px) {
+                            sf::ContextSettings aa;
+                            aa.antiAliasingLevel = 8;
+                            (void)reel.resize({px, px}, aa);
+                        }
+                        const float half_px = static_cast<float>(px / 2);
                         reel.clear(sf::Color::Transparent);
                         const unsigned glyph = static_cast<unsigned>(s * 0.7f);
                         for (int k = static_cast<int>(prog) - 2; k <= static_cast<int>(prog) + 1; ++k) {
                             if (k < 0 || k > static_cast<int>(last)) continue;
                             const float y = (prog - static_cast<float>(k) - 1.f) * s;  // 0 : au centre ; négatif : au-dessus
                             if (std::abs(y) >= s) continue;
-                            sf::Text d(font, std::to_string(kFaces[(start + static_cast<std::size_t>(k)) % kFaces.size()]), glyph);
-                            d.setStyle(sf::Text::Bold);
+                            sf::Text d(digits ? *digits : font, std::to_string(kFaces[(start + static_cast<std::size_t>(k)) % kFaces.size()]), glyph);
                             d.setFillColor(sf::Color(20, 20, 20));
                             const auto db = d.getLocalBounds();
-                            d.setOrigin({db.position.x + db.size.x / 2.f, db.position.y + db.size.y / 2.f});
-                            d.setPosition({s / 2.f, s / 2.f + y});
+                            d.setOrigin({std::round(db.position.x + db.size.x / 2.f), std::round(db.position.y + db.size.y / 2.f)});
+                            d.setPosition({half_px, std::round(half_px + y)});
                             reel.draw(d);
                         }
                         reel.display();
                         sf::Sprite face_sp(reel.getTexture());
-                        face_sp.setOrigin({s / 2.f, s / 2.f});
-                        face_sp.setPosition(p);
+                        face_sp.setOrigin({half_px, half_px});
+                        face_sp.setPosition({std::round(p.x), std::round(p.y)});
                         face_sp.setColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * stage_alpha)));
                         window.draw(face_sp);
                         if (!rolling) {  // total : or pour le vainqueur de l'assaut, rouge pour le perdant
                             const float t = std::clamp((anim_now - cur->reveal) / 0.25f, 0.f, 1.f);
                             const sf::Color col = total > other ? sf::Color(255, 215, 90) : total < other ? sf::Color(255, 110, 90) : sf::Color(235, 235, 235);
-                            sf::Text tt(font, "= " + std::to_string(total), static_cast<unsigned>(R * 0.6f));
+                            sf::Text tt(digits ? *digits : font, "= " + std::to_string(total), static_cast<unsigned>(R * 0.6f));
                             tt.setStyle(sf::Text::Bold);
                             tt.setFillColor(sf::Color(col.r, col.g, col.b, static_cast<std::uint8_t>(255.f * t * stage_alpha)));
                             tt.setOutlineColor(sf::Color(15, 10, 10, static_cast<std::uint8_t>(220.f * t * stage_alpha)));
