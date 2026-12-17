@@ -95,11 +95,24 @@ std::expected<State, std::string> state_from_view(const Board& board, const json
         s["cycle"] = view.at("cycle");
         s["phase"] = view.at("phase");
 
+        // Pendant les offrandes, un adversaire peut payer celles qu'il a en cours : c'est un minimum pour son
+        // or (le suivi peut être bas, par exemple après la reprise d'une partie, où il repart de l'or de
+        // départ). Coût comme `offerings_cost` : les Prêtres économisent, au moins 1 PO par offrande.
+        std::array<int, kMaxPlayers + 1> bid_sum{}, bid_count{};
+        if (view.at("phase") == "offerings" && view.at("bids").is_object()) {
+            for (const auto& [god, bid] : view.at("bids").items()) {
+                const int who = bid.at("player").get<int>();
+                if (god == "apollo" || who < 1 || who > static_cast<int>(kMaxPlayers)) continue;
+                bid_sum[who] += bid.at("amount").get<int>();
+                ++bid_count[who];
+            }
+        }
         json players = json::array();
         for (const json& p : view.at("players")) {
             const auto id = static_cast<PlayerId>(p.at("id").get<int>());
             const json& g = p.at("gold");
-            const int coins = id == seat && !g.is_null() ? g.get<int>() : gold.gold(id);
+            const int owed = bid_count[id] == 0 ? 0 : std::max(bid_count[id], bid_sum[id] - p.at("priests").get<int>());
+            const int coins = id == seat && !g.is_null() ? g.get<int>() : std::max<int>(gold.gold(id), owed);
             players.push_back(json::array({coins, p.at("priests"), p.at("philosophers")}));
         }
         s["players"] = players;

@@ -97,7 +97,7 @@ async def play(args: argparse.Namespace) -> None:
         return action
 
     async with connect(args.url) as ws:
-        await ws.send(encode(Join(args.room, args.name, args.players)))
+        await ws.send(encode(Join(args.room, args.name, args.players, args.token)))
         await ws.send(encode(GetBoard(args.players)))
         async for raw in ws:
             if not isinstance(raw, bytes):
@@ -140,6 +140,7 @@ def main() -> None:
     parser.add_argument("--room", default="duel1")
     parser.add_argument("--players", type=int, default=2)
     parser.add_argument("--name", default="robot-look")
+    parser.add_argument("--token", default=None, help="jeton du siège à reprendre (partie reprise par le serveur)")
     parser.add_argument("--bot", default=None, help="nom du bot (make_bot), défaut selon le nombre de joueurs")
     parser.add_argument("--delay", type=float, default=1.0, help="durée minimale d'un coup (s)")
     parser.add_argument(
