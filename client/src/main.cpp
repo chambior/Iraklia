@@ -3799,31 +3799,52 @@ int main(int argc, char** argv) {
                     const int a_total = cur->a_roll + cur->a_before, d_total = cur->d_roll + cur->d_before + cur->bonus;
                     const float s = R * 0.95f;
                     const auto die = [&](sf::Vector2f at, int player, int value, int salt, int total, int other) {
-                        float rot = 0.f, lift = 0.f;
-                        int face = value;
-                        if (rolling) {
-                            const float t = anim_now - cur->roll_at;
-                            face = kFaces[static_cast<std::size_t>(static_cast<int>(t * 16.f) + salt * 3) % kFaces.size()];
-                            rot = std::sin(t * 31.f + static_cast<float>(salt)) * 18.f;
-                            lift = std::abs(std::sin(t * 13.f + static_cast<float>(salt))) * R * 0.25f;
-                        }
-                        const sf::Vector2f p{at.x, at.y + R * 1.55f - lift};
+                        // Rouleau : les six faces défilent de haut en bas à vitesse constante, la première entre par
+                        // le haut ; le départ est tiré au hasard (fixe pour cet assaut) et le rouleau s'arrête sur la
+                        // vraie valeur au moment du choc.
+                        const float roll_end = std::max(cur->roll_at + 0.3f, cur->reveal - 0.2f);
+                        // vitesse constante : la durée fixe le nombre de faces parcourues, le départ s'en déduit
+                        constexpr float kFacesPerSecond = 11.f;
+                        const float dur = roll_end - cur->roll_at;
+                        const auto last = static_cast<std::size_t>(std::max(6.f, std::round(kFacesPerSecond * dur) - 1.f));
+                        std::vector<std::size_t> targets;  // faces qui portent la valeur (deux pour 0 et 1)
+                        for (std::size_t f = 0; f < kFaces.size(); ++f) if (kFaces[f] == value) targets.push_back(f);
+                        if (targets.empty()) targets.push_back(0);
+                        const std::size_t target = targets[(static_cast<unsigned>(cur->roll_at * 997.f) + static_cast<unsigned>(salt)) % targets.size()];
+                        const std::size_t start = (target + kFaces.size() * 8 - last % kFaces.size()) % kFaces.size();
+                        const float travel = static_cast<float>(last + 1);  // en faces : la face `last` finit au centre
+                        const float prog = std::clamp((anim_now - cur->roll_at) / std::max(dur, 0.01f), 0.f, 1.f) * travel;
+                        const sf::Vector2f p{at.x, at.y + R * 1.55f};
                         sf::RectangleShape sq({s, s});
                         sq.setOrigin({s / 2.f, s / 2.f});
                         sq.setPosition(p);
-                        sq.setRotation(sf::degrees(rot));
-                        sq.setFillColor(sf::Color(240, 238, 228, static_cast<std::uint8_t>(255.f * stage_alpha)));
+                        sq.setFillColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * stage_alpha)));
                         sq.setOutlineColor(iraklia::player_color(player));
                         sq.setOutlineThickness(3.f);
                         window.draw(sq);
-                        sf::Text d(font, std::to_string(face), static_cast<unsigned>(s * 0.7f));
-                        d.setStyle(sf::Text::Bold);
-                        d.setFillColor(sf::Color(20, 20, 20, static_cast<std::uint8_t>(255.f * stage_alpha)));
-                        const auto db = d.getLocalBounds();
-                        d.setOrigin({db.position.x + db.size.x / 2.f, db.position.y + db.size.y / 2.f});
-                        d.setPosition(p);
-                        d.setRotation(sf::degrees(rot));
-                        window.draw(d);
+                        static sf::RenderTexture reel;  // l'intérieur du dé : les chiffres coupés à ses bords
+                        const auto px = static_cast<unsigned>(std::ceil(s));
+                        if (reel.getSize().x != px) (void)reel.resize({px, px});
+                        reel.clear(sf::Color::Transparent);
+                        const unsigned glyph = static_cast<unsigned>(s * 0.7f);
+                        for (int k = static_cast<int>(prog) - 2; k <= static_cast<int>(prog) + 1; ++k) {
+                            if (k < 0 || k > static_cast<int>(last)) continue;
+                            const float y = (prog - static_cast<float>(k) - 1.f) * s;  // 0 : au centre ; négatif : au-dessus
+                            if (std::abs(y) >= s) continue;
+                            sf::Text d(font, std::to_string(kFaces[(start + static_cast<std::size_t>(k)) % kFaces.size()]), glyph);
+                            d.setStyle(sf::Text::Bold);
+                            d.setFillColor(sf::Color(20, 20, 20));
+                            const auto db = d.getLocalBounds();
+                            d.setOrigin({db.position.x + db.size.x / 2.f, db.position.y + db.size.y / 2.f});
+                            d.setPosition({s / 2.f, s / 2.f + y});
+                            reel.draw(d);
+                        }
+                        reel.display();
+                        sf::Sprite face_sp(reel.getTexture());
+                        face_sp.setOrigin({s / 2.f, s / 2.f});
+                        face_sp.setPosition(p);
+                        face_sp.setColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * stage_alpha)));
+                        window.draw(face_sp);
                         if (!rolling) {  // total : or pour le vainqueur de l'assaut, rouge pour le perdant
                             const float t = std::clamp((anim_now - cur->reveal) / 0.25f, 0.f, 1.f);
                             const sf::Color col = total > other ? sf::Color(255, 215, 90) : total < other ? sf::Color(255, 110, 90) : sf::Color(235, 235, 235);
