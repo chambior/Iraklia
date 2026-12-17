@@ -576,7 +576,9 @@ int main(int argc, char** argv) {
     // Combat : détail des assauts, retraites possibles (alimenté par les événements du serveur).
     struct CombatLine {
         int attacker = 0, defender = 0, a_roll = 0, d_roll = 0, bonus = 0, a_before = 0, d_before = 0, a_left = 0, d_left = 0;
-        float reveal = 0.f;  // affichée à partir de cet instant (anim_now) : après les dés et le choc
+        float reveal = 0.f;  // résultat montré à partir de cet instant (anim_now) : après les dés et le choc
+        float roll_at = 0.f;  // les dés roulent à partir de cet instant (négatif : pas encore programmé)
+        int cue = -1;         // son des dés dans le lot en cours (le choc suit), le temps d'être programmé
     };
     struct Combat {
         bool show = false;
@@ -588,12 +590,12 @@ int main(int argc, char** argv) {
         std::vector<json> options;
         std::string result;
         float result_at = 0.f;  // le résultat s'affiche après les sons de l'assaut
-        bool dismiss = false;   // combat fini et la partie continue : la fenêtre se ferme peu après le résultat
         int retreat_player = 0;  // qui a battu en retraite, et vers où (case de mer [x, y] ou île)
         json retreat_to;
         bool pending(float now) const { return std::ranges::any_of(lines, [&](const CombatLine& l) { return l.reveal > now; }) || result_at > now; }
     } combat;
     int hover_option = -1;
+    bool retreat_pick = false;  // « Fuir » : on choisit la destination sur le plateau (le reste du combat s'efface)
     // Zone rouge qui apparaît puis s'efface à chaque round de combat (durée en secondes depuis le dernier round).
     struct Flash { std::string kind; json where; float t = 99.f; } flash;
     constexpr float kFlashSeconds = 1.6f;
@@ -1356,7 +1358,22 @@ int main(int argc, char** argv) {
             }
             if (click && click->button == sf::Mouse::Button::Left && board && !ImGui::GetIO().WantCaptureMouse) {
                 const auto h = layout.from_screen(*board, sf::Vector2f(click->position));
-                if (h && metro.active) {
+                if (retreat_pick) {  // « Fuir » : un clic sur une destination, ailleurs rien
+                    const auto* t = h ? board->tile_at(*h) : nullptr;
+                    for (const auto& o : combat.options) {
+                        if (!h) break;
+                        if (o.is_array() && iraklia::Hex{o.at(0).get<int>(), o.at(1).get<int>()} == *h) {
+                            send_action(act::retreat_sea(seat, {o.at(0).get<int>(), o.at(1).get<int>()}));
+                            retreat_pick = false;
+                            break;
+                        }
+                        if (!o.is_array() && t && t->land && t->island == o.get<int>()) {
+                            send_action(act::retreat_land(seat, o.get<int>()));
+                            retreat_pick = false;
+                            break;
+                        }
+                    }
+                } else if (h && metro.active) {
                     const auto* mt = board->tile_at(*h);
                     const auto ok = metro_islands();
                     if (mt && mt->land && std::find(ok.begin(), ok.end(), mt->island) != ok.end()) metro.target = mt->island;
@@ -1650,10 +1667,6 @@ int main(int argc, char** argv) {
                         log.push_back(describe_event(ev));
                         if (log.size() > 200) log.erase(log.begin());
                         const std::string type = ev.value("_", "");
-                        // Combat terminé puis autre chose (fin de tour, autre coup) : sa fenêtre se ferme toute seule.
-                        if (!combat.result.empty() && type != "BattleEnded" && type != "Retreated" && type != "AssaultResolved" &&
-                            type != "RetreatOffered")
-                            combat.dismiss = true;
                         if (type == "TurnRewound") {  // les sons des coups annulés qui n'ont pas encore sonné se taisent
                             audio.cancel_pending();
                             lot.clear(); lot_coins.clear(); lot_gains.clear(); lot_losses.clear(); lot_pawns.clear(); lot_cards.clear(); chimera_card.reset(); lot_movers.clear(); lot_krakens.clear();
@@ -1944,6 +1957,7 @@ int main(int argc, char** argv) {
                             combat.lines.push_back({ev.value("attacker", 0), ev.value("defender", 0), ev.value("attacker_roll", 0), ev.value("defender_roll", 0),
                                                     ev.value("defense_bonus", 0), ev.value("attackers_before", 0), ev.value("defenders_before", 0),
                                                     ev.value("attackers_left", 0), ev.value("defenders_left", 0), -1.f});
+                            if (lot.size() >= 2) { combat.lines.back().cue = static_cast<int>(lot.size() - 2); combat.lines.back().roll_at = -1.f; }
                         } else if (type == "RetreatOffered") {
                             combat.options_player = ev.value("player", 0);
                             combat.options.clear();
@@ -2130,7 +2144,13 @@ int main(int argc, char** argv) {
                             movers.push_back(mv);
                         }
                         const float at = reveal > 0.f ? anim_now + reveal : 0.f;
-                        for (auto& l : combat.lines) if (l.reveal < 0.f) l.reveal = at;
+                        for (auto& l : combat.lines)  // chaque assaut à son tour : ses dés, puis son choc
+                            if (l.cue >= 0 && static_cast<std::size_t>(l.cue) + 1 < times.size()) {
+                                l.roll_at = anim_now + times[static_cast<std::size_t>(l.cue)];
+                                l.reveal = anim_now + times[static_cast<std::size_t>(l.cue) + 1] + 0.2f;
+                                l.cue = -1;
+                            }
+                        for (auto& l : combat.lines) if (l.reveal < 0.f) { l.reveal = at; l.cue = -1; if (l.roll_at < 0.f) l.roll_at = std::max(0.f, at - 0.6f); }
                         if (combat.result_at < 0.f) combat.result_at = at;
                         for (const auto& [k, from] : lot_coins) flying_coins.push_back({from, anim_now + times[k]});
                         for (const auto k : lot_gains)  // la pièce entre dans la réserve avec son tintement
@@ -2822,94 +2842,35 @@ int main(int argc, char** argv) {
         }
 
         // --- Fenêtre « Combat » : détail des assauts et choix de retraite -----------------------------
-        if (view && !view->battle && combat.result.empty()) combat.show = false;
-        constexpr float kCombatLinger = 3.f;  // le temps de lire le résultat
-        if (combat.dismiss && !(view && view->battle) && combat.result_at >= 0.f && anim_now > combat.result_at + kCombatLinger)
+        constexpr float kCombatLinger = 3.f;  // la scène du combat reste le temps de lire le résultat, puis s'efface
+        if (view && !view->battle && !combat.pending(anim_now) &&
+            (combat.result.empty() || (combat.result_at >= 0.f && anim_now > combat.result_at + kCombatLinger)))
             combat = {};
-        if (view && view->battle && !combat.show) {  // reconnexion en plein combat : on reconstruit l'essentiel
+        if (view && view->battle && combat.kind.empty()) {  // reconnexion en plein combat : on reconstruit l'essentiel
             const auto& b = *view->battle;
             combat.show = true;
             combat.kind = b.kind;
             combat.where = b.kind == "sea" && b.sea_where ? json::array({b.sea_where->x, b.sea_where->y}) : json(b.island);
             combat.attacker = b.attacker;
             combat.defender = b.defender;
+            combat.attackers0 = b.attackers;
         }
+        if (!(view && view->battle && view->battle->deciding == seat)) retreat_pick = false;
         hover_option = -1;
-        if (combat.show && view) {
-            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 12.f, 12.f}, ImGuiCond_Appearing, {1.f, 0.f});
-            ImGui::SetNextWindowSize({440.f, 0.f});
-            bool open = true;
-            ImGui::Begin("Combat", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
-            const bool sea = combat.kind == "sea";
-            if (sea) ImGui::TextColored({1.f, 0.5f, 0.4f, 1.f}, "Combat naval en (%d, %d)", combat.where.at(0).get<int>(), combat.where.at(1).get<int>());
-            else ImGui::TextColored({1.f, 0.5f, 0.4f, 1.f}, "Combat terrestre : île %d", combat.where.get<int>());
-            ImGui::TextColored(imcolor(combat.attacker), "Attaquant : joueur %d", combat.attacker);
+        if (retreat_pick && hovered && board)  // la destination survolée s'éclaire en blanc
+            for (std::size_t i = 0; i < combat.options.size(); ++i) {
+                const auto& o = combat.options[i];
+                const auto* t = board->tile_at(*hovered);
+                if (o.is_array() ? iraklia::Hex{o.at(0).get<int>(), o.at(1).get<int>()} == *hovered : (t && t->land && t->island == o.get<int>()))
+                    hover_option = static_cast<int>(i);
+            }
+        if (retreat_pick) {  // bandeau du choix de la retraite, seul à l'écran avec le plateau
+            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) / 2.f, 70.f}, ImGuiCond_Always, {0.5f, 0.f});
+            ImGui::Begin("##fuir", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+            ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Fuir : cliquez la destination, éclairée en jaune.");
             ImGui::SameLine();
-            ImGui::TextUnformatted("contre");
-            ImGui::SameLine();
-            ImGui::TextColored(imcolor(combat.defender), "défenseur : joueur %d", combat.defender);
-            auto die = [&](int value, ImVec4 color) {
-                const ImVec2 p0 = ImGui::GetCursorScreenPos();
-                ImDrawList* dl = ImGui::GetWindowDrawList();
-                dl->AddRectFilled(p0, {p0.x + 26.f, p0.y + 26.f}, ImGui::ColorConvertFloat4ToU32({0.95f, 0.95f, 0.9f, 1.f}), 4.f);
-                dl->AddRect(p0, {p0.x + 26.f, p0.y + 26.f}, ImGui::ColorConvertFloat4ToU32(color), 4.f, 0, 2.5f);
-                const std::string t = std::to_string(value);
-                dl->AddText({p0.x + 9.f, p0.y + 5.f}, IM_COL32(20, 20, 20, 255), t.c_str());
-                ImGui::Dummy({28.f, 26.f});
-            };
-            int k = 0;
-            for (const auto& l : combat.lines) {
-                if (l.reveal > anim_now) break;  // pas encore : les dés et le choc d'abord
-                ++k;
-                const int a_total = l.a_roll + l.a_before, d_total = l.d_roll + l.d_before + l.bonus;
-                ImGui::Separator();
-                ImGui::Text("Assaut %d", k);
-                ImGui::TextColored(imcolor(l.attacker), "Attaquant ");
-                ImGui::SameLine();
-                die(l.a_roll, imcolor(l.attacker));
-                ImGui::SameLine();
-                ImGui::AlignTextToFramePadding();
-                ImGui::Text("+ %d unité(s) = %d", l.a_before, a_total);
-                ImGui::TextColored(imcolor(l.defender), "Défenseur ");
-                ImGui::SameLine();
-                die(l.d_roll, imcolor(l.defender));
-                ImGui::SameLine();
-                ImGui::AlignTextToFramePadding();
-                ImGui::Text("+ %d unité(s)%s = %d", l.d_before, l.bonus ? (" + " + std::to_string(l.bonus) + " (défense)").c_str() : "", d_total);
-                const int a_lost = l.a_before - l.a_left, d_lost = l.d_before - l.d_left;
-                if (a_total > d_total) ImGui::TextColored({0.5f, 1.f, 0.5f, 1.f}, "L'attaquant l'emporte : le défenseur perd %d unité(s).", d_lost);
-                else if (d_total > a_total) ImGui::TextColored({0.5f, 0.8f, 1.f, 1.f}, "Le défenseur l'emporte : l'attaquant perd %d unité(s).", a_lost);
-                else ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Égalité : chacun perd une unité.");
-                ImGui::TextDisabled("Il reste %d attaquant(s) et %d défenseur(s).", l.a_left, l.d_left);
-            }
-            if (view->battle && view->battle->deciding && !combat.pending(anim_now)) {
-                ImGui::Separator();
-                const int who = *view->battle->deciding;
-                const char* role = who == view->battle->defender ? "défenseur" : "attaquant";
-                if (who == seat) {
-                    ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "À vous (%s) : battre en retraite ou tenir bon ?", role);
-                    if (ImGui::Button("Tenir bon")) send_action(act::stand(seat));
-                    if (combat.options.empty()) ImGui::TextDisabled("Aucune retraite possible.");
-                    for (std::size_t i = 0; i < combat.options.size(); ++i) {
-                        const auto& o = combat.options[i];
-                        const std::string label = o.is_array() ? "Retraite vers (" + std::to_string(o.at(0).get<int>()) + ", " + std::to_string(o.at(1).get<int>()) + ")##r" + std::to_string(i)
-                                                               : "Retraite vers l'île " + std::to_string(o.get<int>()) + "##r" + std::to_string(i);
-                        if (ImGui::Button(label.c_str())) {
-                            if (o.is_array()) send_action(act::retreat_sea(seat, {o.at(0).get<int>(), o.at(1).get<int>()}));
-                            else send_action(act::retreat_land(seat, o.get<int>()));
-                        }
-                        if (ImGui::IsItemHovered()) hover_option = static_cast<int>(i);
-                    }
-                } else {
-                    ImGui::TextDisabled("En attente du joueur %d (%s) : retraite ou nouvel assaut ?", who, role);
-                }
-            }
-            if (!combat.result.empty() && !(view->battle) && combat.result_at <= anim_now) {
-                ImGui::Separator();
-                ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "%s", combat.result.c_str());
-            }
+            if (ImGui::Button("Annuler")) retreat_pick = false;
             ImGui::End();
-            if (!open) { combat.show = false; combat.result.clear(); }
         }
 
         // --- Dernière île prise : acheter les créatures restantes (docs/derniere-ile.md §6) ------------
@@ -3742,61 +3703,186 @@ int main(int argc, char** argv) {
                             for (const auto& t : it->second.tiles) glow(t, c, 0.5f);
                     }
             }
-            if (view && view->battle && have_font) {  // forces en présence et derniers dés, au-dessus de la case de combat
-                const auto& b = *view->battle;
+            if (view && have_font && !combat.kind.empty() && !combat.where.is_null() && !retreat_pick) {
+                // Scène du combat, au-dessus de sa case : les deux camps (emblème et effectif), les dés de chaque
+                // assaut en roulette jusqu'au choc, l'armée qui perd tremble, celle qui n'a plus personne s'efface.
+                const bool sea = combat.kind == "sea";
                 sf::Vector2f c{0.f, 0.f};
-                int defenders = 0;
-                if (b.kind == "sea" && b.sea_where) {
-                    c = layout.to_screen(*b.sea_where);
-                    if (const auto f = view->fleets.find(*b.sea_where); f != view->fleets.end()) defenders = f->second.second;
-                } else if (const auto it = board->islands.find(b.island); it != board->islands.end() && !it->second.tiles.empty()) {
+                if (sea && combat.where.is_array()) c = layout.to_screen({combat.where.at(0).get<int>(), combat.where.at(1).get<int>()});
+                else if (const auto it = combat.where.is_number() ? board->islands.find(combat.where.get<int>()) : board->islands.end();
+                         it != board->islands.end() && !it->second.tiles.empty()) {
                     for (const auto& t : it->second.tiles) c += layout.to_screen(t);
                     c /= static_cast<float>(it->second.tiles.size());
-                    if (const auto tr = view->troops.find(b.island); tr != view->troops.end()) defenders = tr->second.second;
                 }
-                const CombatLine* shown = nullptr;  // dernier assaut déjà montré
-                for (const auto& l : combat.lines) if (l.reveal <= anim_now) shown = &l;
-                const bool have_die = shown != nullptr;
-                const float rad = std::max(16.f, layout.size * 0.6f);
-                const auto badge = [&](sf::Vector2f at, int player, int count, int die) {
-                    sf::CircleShape disc(rad);
-                    disc.setOrigin({rad, rad});
-                    disc.setPosition(at);
-                    disc.setFillColor(iraklia::emblem_back(iraklia::player_color(player)));
-                    disc.setOutlineColor(iraklia::player_color(player));
-                    disc.setOutlineThickness(3.f);
-                    window.draw(disc);
-                    sf::Text n(font, std::to_string(count), static_cast<unsigned>(rad * 1.1f));
-                    n.setStyle(sf::Text::Bold);
-                    n.setFillColor(sf::Color::White);
-                    if (iraklia::emblem_back(iraklia::player_color(player)).r > 150) n.setFillColor(sf::Color(30, 26, 24));
-                    const auto nb = n.getLocalBounds();
-                    n.setPosition({at.x - nb.position.x - nb.size.x / 2.f, at.y - nb.position.y - nb.size.y / 2.f});
-                    window.draw(n);
-                    if (die > 0) {  // dé du dernier assaut sous le disque
-                        sf::RectangleShape sq({rad * 0.9f, rad * 0.9f});
-                        sq.setOrigin({rad * 0.45f, rad * 0.45f});
-                        sq.setPosition({at.x, at.y + rad * 1.25f});
-                        sq.setFillColor(sf::Color(240, 238, 228));
-                        sq.setOutlineColor(iraklia::player_color(player));
-                        sq.setOutlineThickness(2.5f);
-                        window.draw(sq);
-                        sf::Text d(font, std::to_string(die), static_cast<unsigned>(rad * 0.75f));
-                        d.setFillColor(sf::Color(20, 20, 20));
-                        const auto db = d.getLocalBounds();
-                        d.setPosition({at.x - db.position.x - db.size.x / 2.f, at.y + rad * 1.25f - db.position.y - db.size.y / 2.f});
-                        window.draw(d);
+                // assaut en cours ou dernier montré, et les effectifs d'avant le premier
+                const CombatLine* cur = nullptr;
+                for (const auto& l : combat.lines) if (l.cue < 0 && l.roll_at >= 0.f && l.roll_at <= anim_now) cur = &l;
+                int a_count = combat.attackers0 > 0 ? combat.attackers0 : (view->battle ? view->battle->attackers : 0);
+                int d_count = 0;
+                if (!combat.lines.empty()) d_count = combat.lines.front().d_before;
+                else if (sea && combat.where.is_array()) {
+                    if (const auto f = view->fleets.find({combat.where.at(0).get<int>(), combat.where.at(1).get<int>()}); f != view->fleets.end()) d_count = f->second.second;
+                } else if (combat.where.is_number())
+                    if (const auto tr = view->troops.find(combat.where.get<int>()); tr != view->troops.end()) d_count = tr->second.second;
+                if (!combat.lines.empty() && !cur) a_count = combat.lines.front().a_before;
+                const bool rolling = cur && anim_now < cur->reveal;
+                if (cur) { a_count = rolling ? cur->a_before : cur->a_left; d_count = rolling ? cur->d_before : cur->d_left; }
+                // fondu de toute la scène à la fin, après le résultat
+                float stage_alpha = 1.f;
+                if (!view->battle && combat.result_at >= 0.f)
+                    stage_alpha = std::clamp(1.f - (anim_now - (combat.result_at + kCombatLinger - 0.6f)) / 0.6f, 0.f, 1.f);
+                const float R = std::max(18.f, layout.size * 0.95f);
+                const float gap = R * 2.1f;
+                float top_y = c.y - layout.size * 1.4f - R * 1.6f;
+                if (top_y < R * 1.5f) top_y = c.y + layout.size * 1.4f + R;  // trop haut : sous la case
+                const sf::Vector2f a_pos{c.x - gap, top_y}, d_pos{c.x + gap, top_y};
+                // un camp : emblème (fondu par une texture), tremblement s'il vient de perdre, effacé s'il est vide
+                static sf::RenderTexture med;
+                const auto side = [&](sf::Vector2f at, int player, int count, int before, bool retreated) {
+                    float alpha = stage_alpha, dx = 0.f;
+                    if (cur && !rolling) {
+                        const float t = anim_now - cur->reveal;
+                        if (before > count && t < 0.5f) dx = std::sin(t * 70.f) * R * 0.14f * (1.f - t / 0.5f);  // il vient de perdre
+                        if (count <= 0) alpha *= std::clamp(1.f - (t - 0.35f) / 0.7f, 0.f, 1.f);                   // plus personne
+                    }
+                    if (retreated && combat.result_at >= 0.f && anim_now >= combat.result_at)
+                        alpha *= std::clamp(1.f - (anim_now - combat.result_at) / 0.7f, 0.f, 1.f);
+                    if (alpha <= 0.f) return;
+                    const auto px = static_cast<unsigned>(std::ceil(R * 3.f));
+                    if (med.getSize().x < px) (void)med.resize({px, px});
+                    med.clear(sf::Color::Transparent);
+                    const sf::Vector2f mid{static_cast<float>(med.getSize().x) / 2.f, static_cast<float>(med.getSize().y) / 2.f};
+                    if (sea) iraklia::draw_fleet(med, mid, R, player, std::max(count, 0), &font);
+                    else iraklia::draw_army(med, mid, R, player, std::max(count, 0), &font);
+                    med.display();
+                    sf::Sprite sp(med.getTexture());
+                    sp.setOrigin(mid);
+                    sp.setPosition({at.x + dx, at.y});
+                    sp.setColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * alpha)));
+                    window.draw(sp);
+                    if (cur && !rolling && before > count) {  // « −1 » rouge qui monte
+                        const float t = anim_now - cur->reveal;
+                        if (t < 1.f) {
+                            sf::Text lost(font, "-" + std::to_string(before - count), static_cast<unsigned>(R * 0.8f));
+                            lost.setStyle(sf::Text::Bold);
+                            lost.setFillColor(sf::Color(255, 80, 60, static_cast<std::uint8_t>(255.f * (1.f - t) * stage_alpha)));
+                            lost.setOutlineColor(sf::Color(30, 10, 10, static_cast<std::uint8_t>(200.f * (1.f - t) * stage_alpha)));
+                            lost.setOutlineThickness(2.f);
+                            const auto lb = lost.getLocalBounds();
+                            lost.setPosition({at.x + R * 0.9f - lb.position.x, at.y - R * 1.1f - 30.f * t - lb.position.y});
+                            window.draw(lost);
+                        }
                     }
                 };
-                const sf::Vector2f top{c.x, c.y - layout.size * 1.5f - rad};
-                badge({top.x - rad * 1.7f, top.y}, b.attacker, b.attackers, have_die ? shown->a_roll : 0);
-                badge({top.x + rad * 1.7f, top.y}, b.defender, defenders, have_die ? shown->d_roll : 0);
-                sf::Text vs(font, "VS", static_cast<unsigned>(rad * 0.6f));
-                vs.setFillColor(sf::Color(255, 120, 100));
-                vs.setStyle(sf::Text::Bold);
-                const auto vb = vs.getLocalBounds();
-                vs.setPosition({top.x - vb.position.x - vb.size.x / 2.f, top.y - vb.position.y - vb.size.y / 2.f});
-                window.draw(vs);
+                const bool a_fled = combat.retreat_player != 0 && combat.retreat_player == combat.attacker;
+                const bool d_fled = combat.retreat_player != 0 && combat.retreat_player == combat.defender;
+                side(a_pos, combat.attacker, a_count, cur ? cur->a_before : a_count, a_fled);
+                side(d_pos, combat.defender, d_count, cur ? cur->d_before : d_count, d_fled);
+                {
+                    sf::Text vs(font, "VS", static_cast<unsigned>(R * 0.7f));
+                    vs.setFillColor(sf::Color(255, 120, 100, static_cast<std::uint8_t>(255.f * stage_alpha)));
+                    vs.setOutlineColor(sf::Color(20, 10, 10, static_cast<std::uint8_t>(200.f * stage_alpha)));
+                    vs.setOutlineThickness(2.f);
+                    vs.setStyle(sf::Text::Bold);
+                    const auto vb = vs.getLocalBounds();
+                    vs.setPosition({c.x - vb.position.x - vb.size.x / 2.f, top_y - vb.position.y - vb.size.y / 2.f});
+                    window.draw(vs);
+                }
+                // les dés : roulette (faces 0, 0, 1, 1, 2, 3) pendant leur son, puis la vraie valeur et le total
+                if (cur) {
+                    static constexpr std::array<int, 6> kFaces{0, 0, 1, 1, 2, 3};
+                    const int a_total = cur->a_roll + cur->a_before, d_total = cur->d_roll + cur->d_before + cur->bonus;
+                    const float s = R * 0.95f;
+                    const auto die = [&](sf::Vector2f at, int player, int value, int salt, int total, int other) {
+                        float rot = 0.f, lift = 0.f;
+                        int face = value;
+                        if (rolling) {
+                            const float t = anim_now - cur->roll_at;
+                            face = kFaces[static_cast<std::size_t>(static_cast<int>(t * 16.f) + salt * 3) % kFaces.size()];
+                            rot = std::sin(t * 31.f + static_cast<float>(salt)) * 18.f;
+                            lift = std::abs(std::sin(t * 13.f + static_cast<float>(salt))) * R * 0.25f;
+                        }
+                        const sf::Vector2f p{at.x, at.y + R * 1.55f - lift};
+                        sf::RectangleShape sq({s, s});
+                        sq.setOrigin({s / 2.f, s / 2.f});
+                        sq.setPosition(p);
+                        sq.setRotation(sf::degrees(rot));
+                        sq.setFillColor(sf::Color(240, 238, 228, static_cast<std::uint8_t>(255.f * stage_alpha)));
+                        sq.setOutlineColor(iraklia::player_color(player));
+                        sq.setOutlineThickness(3.f);
+                        window.draw(sq);
+                        sf::Text d(font, std::to_string(face), static_cast<unsigned>(s * 0.7f));
+                        d.setStyle(sf::Text::Bold);
+                        d.setFillColor(sf::Color(20, 20, 20, static_cast<std::uint8_t>(255.f * stage_alpha)));
+                        const auto db = d.getLocalBounds();
+                        d.setOrigin({db.position.x + db.size.x / 2.f, db.position.y + db.size.y / 2.f});
+                        d.setPosition(p);
+                        d.setRotation(sf::degrees(rot));
+                        window.draw(d);
+                        if (!rolling) {  // total : or pour le vainqueur de l'assaut, rouge pour le perdant
+                            const float t = std::clamp((anim_now - cur->reveal) / 0.25f, 0.f, 1.f);
+                            const sf::Color col = total > other ? sf::Color(255, 215, 90) : total < other ? sf::Color(255, 110, 90) : sf::Color(235, 235, 235);
+                            sf::Text tt(font, "= " + std::to_string(total), static_cast<unsigned>(R * 0.6f));
+                            tt.setStyle(sf::Text::Bold);
+                            tt.setFillColor(sf::Color(col.r, col.g, col.b, static_cast<std::uint8_t>(255.f * t * stage_alpha)));
+                            tt.setOutlineColor(sf::Color(15, 10, 10, static_cast<std::uint8_t>(220.f * t * stage_alpha)));
+                            tt.setOutlineThickness(2.f);
+                            const auto tb = tt.getLocalBounds();
+                            tt.setPosition({p.x - tb.position.x - tb.size.x / 2.f, p.y + s * 0.65f - tb.position.y});
+                            window.draw(tt);
+                        }
+                    };
+                    die(a_pos, combat.attacker, cur->a_roll, 0, a_total, d_total);
+                    die(d_pos, combat.defender, cur->d_roll, 1, d_total, a_total);
+                    if (cur->bonus > 0) {  // défense de l'île (forteresse…) : « +N » à côté du dé du défenseur
+                        sf::Text bt(font, "+" + std::to_string(cur->bonus), static_cast<unsigned>(R * 0.5f));
+                        bt.setStyle(sf::Text::Bold);
+                        bt.setFillColor(sf::Color(150, 200, 255, static_cast<std::uint8_t>(255.f * stage_alpha)));
+                        bt.setOutlineColor(sf::Color(10, 10, 20, static_cast<std::uint8_t>(200.f * stage_alpha)));
+                        bt.setOutlineThickness(2.f);
+                        const auto bb = bt.getLocalBounds();
+                        bt.setPosition({d_pos.x + s * 0.65f - bb.position.x, d_pos.y + R * 1.55f - bb.position.y - bb.size.y / 2.f});
+                        window.draw(bt);
+                    }
+                }
+                // le résultat, sous la scène
+                if (!view->battle && !combat.result.empty() && combat.result_at >= 0.f && anim_now >= combat.result_at) {
+                    sf::Text rt(font, sf::String::fromUtf8(combat.result.begin(), combat.result.end()), static_cast<unsigned>(std::max(14.f, R * 0.55f)));
+                    rt.setFillColor(sf::Color(255, 230, 120, static_cast<std::uint8_t>(255.f * stage_alpha)));
+                    rt.setOutlineColor(sf::Color(15, 10, 10, static_cast<std::uint8_t>(230.f * stage_alpha)));
+                    rt.setOutlineThickness(2.f);
+                    const auto rb = rt.getLocalBounds();
+                    rt.setPosition({c.x - rb.position.x - rb.size.x / 2.f, top_y - R * 1.3f - rb.size.y - rb.position.y});
+                    window.draw(rt);
+                }
+                if (view->battle && view->battle->deciding && *view->battle->deciding != seat && !combat.pending(anim_now)) {
+                    // un autre décide : « hésite… » sous son armée
+                    const sf::Vector2f his = *view->battle->deciding == combat.attacker ? a_pos : d_pos;
+                    sf::Text wt(font, sf::String::fromUtf8(std::string("hésite…").begin(), std::string("hésite…").end()), static_cast<unsigned>(std::max(13.f, R * 0.5f)));
+                    wt.setStyle(sf::Text::Italic);
+                    const float pulse = 0.6f + 0.4f * std::sin(anim_now * 4.f);
+                    wt.setFillColor(sf::Color(235, 225, 200, static_cast<std::uint8_t>(255.f * pulse * stage_alpha)));
+                    wt.setOutlineColor(sf::Color(15, 10, 10, static_cast<std::uint8_t>(200.f * stage_alpha)));
+                    wt.setOutlineThickness(2.f);
+                    const auto wb = wt.getLocalBounds();
+                    wt.setPosition({his.x - wb.position.x - wb.size.x / 2.f, his.y + R * (cur ? 3.f : 1.25f) - wb.position.y});
+                    window.draw(wt);
+                }
+                // notre décision : « Fuir » et « Combattre » sous notre armée
+                if (view->battle && view->battle->deciding == seat && !combat.pending(anim_now)) {
+                    const sf::Vector2f mine = seat == combat.attacker ? a_pos : d_pos;
+                    ImGui::SetNextWindowPos({mine.x, mine.y + R * (cur ? 3.f : 1.25f)}, ImGuiCond_Always, {0.5f, 0.f});
+                    ImGui::Begin("##decision", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                                            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+                    ImGui::BeginDisabled(combat.options.empty());
+                    if (ImGui::Button("Fuir")) retreat_pick = true;
+                    ImGui::EndDisabled();
+                    if (combat.options.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                        ImGui::SetTooltip("Aucune retraite possible.");
+                    ImGui::SameLine();
+                    if (ImGui::Button("Combattre")) send_action(act::stand(seat));
+                    ImGui::End();
+                }
             }
             if (fleet_origin) glow(*fleet_origin, sf::Color(255, 255, 255, 90), 0.62f);
             if (session.active) {  // chemin déjà parcouru : points et trait

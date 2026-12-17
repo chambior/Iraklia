@@ -4,6 +4,15 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
+## 1.0.8 — en cours
+
+### Interface
+- **Combats sur le plateau** : plus de fenêtre « Combat ». Au-dessus du lieu du combat, chaque camp a son
+  emblème et son effectif ; à chaque assaut les dés tournent en roulette pendant leur son, puis s'arrêtent
+  sur leur valeur avec le total. L'armée qui perd une unité tremble (« −1 » en rouge), celle qui n'a plus
+  personne s'efface. Pour décider, « Fuir » et « Combattre » apparaissent sous votre armée ; « Fuir » ne
+  laisse que le plateau pour cliquer la destination (Annuler pour revenir).
+
 ## 1.0.7 — 17/12/2026
 
 ### Interface
