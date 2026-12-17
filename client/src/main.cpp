@@ -592,6 +592,8 @@ int main(int argc, char** argv) {
         std::vector<json> options;
         std::string result;
         float result_at = 0.f;  // le résultat s'affiche après les sons de l'assaut
+        float appear_at = 0.f;  // la scène apparaît à cet instant, en fondu (snd::kCombatAppear), avant les premiers dés
+        int appear_cue = -1;    // son muet de son apparition dans le lot en cours, le temps d'être programmé
         int retreat_player = 0;  // qui a battu en retraite, et vers où (case de mer [x, y] ou île)
         json retreat_to;
         bool pending(float now) const { return std::ranges::any_of(lines, [&](const CombatLine& l) { return l.reveal > now; }) || result_at > now; }
@@ -1950,6 +1952,10 @@ int main(int argc, char** argv) {
                             combat.attacker = ev.value("attacker", 0);
                             combat.defender = ev.value("defender", 0);
                             combat.attackers0 = ev.value("attackers", 0);
+                            if (lot.size() >= 2) {  // les deux repères muets de BattleStarted : apparition, puis les dés
+                                combat.appear_cue = static_cast<int>(lot.size() - 2);
+                                combat.appear_at = 1e9f;  // cachée jusqu'à son repère
+                            }
                             flash = {combat.kind, combat.where, 0.f};
                         } else if (type == "AssaultResolved") {
                             combat.show = true;
@@ -2146,6 +2152,10 @@ int main(int argc, char** argv) {
                             movers.push_back(mv);
                         }
                         const float at = reveal > 0.f ? anim_now + reveal : 0.f;
+                        if (combat.appear_cue >= 0 && static_cast<std::size_t>(combat.appear_cue) < times.size()) {
+                            combat.appear_at = anim_now + times[static_cast<std::size_t>(combat.appear_cue)];
+                            combat.appear_cue = -1;
+                        }
                         for (auto& l : combat.lines)  // chaque assaut à son tour : ses dés, puis son choc
                             if (l.cue >= 0 && static_cast<std::size_t>(l.cue) + 1 < times.size()) {
                                 l.roll_at = anim_now + times[static_cast<std::size_t>(l.cue)];
@@ -3708,7 +3718,7 @@ int main(int argc, char** argv) {
                             for (const auto& t : it->second.tiles) glow(t, c, 0.5f);
                     }
             }
-            if (view && have_font && !combat.kind.empty() && !combat.where.is_null() && !retreat_pick) {
+            if (view && have_font && !combat.kind.empty() && !combat.where.is_null() && !retreat_pick && anim_now >= combat.appear_at) {
                 // Scène du combat, au-dessus de sa case : les deux camps (emblème et effectif), les dés de chaque
                 // assaut en roulette jusqu'au choc, l'armée qui perd tremble, celle qui n'a plus personne s'efface.
                 const bool sea = combat.kind == "sea";
@@ -3733,9 +3743,9 @@ int main(int argc, char** argv) {
                 const bool rolling = cur && anim_now < cur->reveal;
                 if (cur) { a_count = rolling ? cur->a_before : cur->a_left; d_count = rolling ? cur->d_before : cur->d_left; }
                 // fondu de toute la scène à la fin, après le résultat
-                float stage_alpha = 1.f;
+                float stage_alpha = std::clamp((anim_now - combat.appear_at) / iraklia::snd::kCombatAppear, 0.f, 1.f);  // fondu d'entrée
                 if (!view->battle && combat.result_at >= 0.f)
-                    stage_alpha = std::clamp(1.f - (anim_now - (combat.result_at + kCombatLinger - 0.6f)) / 0.6f, 0.f, 1.f);
+                    stage_alpha *= std::clamp(1.f - (anim_now - (combat.result_at + kCombatLinger - 0.6f)) / 0.6f, 0.f, 1.f);
                 const float R = std::max(18.f, layout.size * 0.95f);
                 const float gap = R * 2.1f;
                 float top_y = c.y - layout.size * 1.4f - R * 1.6f;
@@ -3794,6 +3804,18 @@ int main(int argc, char** argv) {
                     window.draw(vs);
                 }
                 // les dés : roulette (faces 0, 0, 1, 1, 2, 3) pendant leur son, puis la vraie valeur et le total
+                if (!cur)  // avant le premier assaut : les dés, vides, apparaissent avec la scène
+                    for (const auto& [at, player] : {std::pair{a_pos, combat.attacker}, std::pair{d_pos, combat.defender}}) {
+                        const float s = R * 0.95f;
+                        sf::RectangleShape sq({s, s});
+                        sq.setOrigin({s / 2.f, s / 2.f});
+                        sq.setPosition({at.x, at.y + R * 1.55f});
+                        sq.setFillColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * stage_alpha)));
+                        const auto pc = iraklia::player_color(player);
+                        sq.setOutlineColor(sf::Color(pc.r, pc.g, pc.b, static_cast<std::uint8_t>(255.f * stage_alpha)));
+                        sq.setOutlineThickness(3.f);
+                        window.draw(sq);
+                    }
                 if (cur) {
                     static constexpr std::array<int, 6> kFaces{0, 0, 1, 1, 2, 3};
                     const int a_total = cur->a_roll + cur->a_before, d_total = cur->d_roll + cur->d_before + cur->bonus;
@@ -3819,7 +3841,8 @@ int main(int argc, char** argv) {
                         sq.setOrigin({s / 2.f, s / 2.f});
                         sq.setPosition(p);
                         sq.setFillColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * stage_alpha)));
-                        sq.setOutlineColor(iraklia::player_color(player));
+                        const auto pc = iraklia::player_color(player);
+                        sq.setOutlineColor(sf::Color(pc.r, pc.g, pc.b, static_cast<std::uint8_t>(255.f * stage_alpha)));
                         sq.setOutlineThickness(3.f);
                         window.draw(sq);
                         static sf::RenderTexture reel;  // l'intérieur du dé : les chiffres coupés à ses bords

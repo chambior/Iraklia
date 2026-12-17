@@ -10,7 +10,8 @@ les outils).
 - **Combats sur le plateau** : plus de fenêtre « Combat ». Au-dessus du lieu du combat, chaque camp a son
   emblème et son effectif ; à chaque assaut, sur chaque dé (fond blanc, bord à la couleur du joueur), les
   six faces défilent comme un rouleau à vitesse constante pendant le son des dés, puis s'arrêtent sur la
-  valeur tirée, avec le total. Tous les joueurs voient la scène, pas seulement les deux camps. L'armée qui perd une unité tremble (« −1 » en rouge), celle qui n'a plus
+  valeur tirée, avec le total. La scène apparaît d'abord en fondu (300 ms, dés vides), puis les dés
+  roulent. Tous les joueurs voient la scène, pas seulement les deux camps. L'armée qui perd une unité tremble (« −1 » en rouge), celle qui n'a plus
   personne s'efface. Pour décider, « Fuir » et « Combattre » apparaissent sous votre armée ; « Fuir » ne
   laisse que le plateau pour cliquer la destination (Annuler pour revenir).
 - **Adresse du serveur** : `ws://` est facultatif (`127.0.0.1:8765` suffit) ; sans port, `wss://`

@@ -113,11 +113,20 @@ int main() {
         CHECK(event_sounds({{"_", "TroopsMoved"}}, Context{2, "pegasus", {}}).empty());  // Pégase : son cri suffit
         CHECK(ids(event_sounds({{"_", "FleetsMoved"}}, me)) == std::vector<std::string>{"fleet_sail"});
         CHECK(event_sounds({{"_", "FleetsMoved"}}, Context{2, "sylph", {}}).empty());
-        // Combat : rien au début (sauf le Minotaure) ; à chaque assaut, les dés puis le choc, qui révèle le résultat.
-        CHECK(event_sounds({{"_", "BattleStarted"}, {"kind", "sea"}, {"where", json::array({1, 2})}}, me).empty());
-        CHECK(event_sounds({{"_", "BattleStarted"}, {"kind", "land"}, {"where", 4}}, me).empty());
+        // Combat : au début, deux repères muets (la scène apparaît, kCombatAppear plus tard les dés roulent), et
+        // le Minotaure avant eux ; à chaque assaut, les dés puis le choc, qui révèle le résultat.
+        const auto start = event_sounds({{"_", "BattleStarted"}, {"kind", "sea"}, {"where", json::array({1, 2})}}, me);
+        CHECK(ids(start) == (std::vector<std::string>{"", ""}));
+        {
+            auto lot = start;
+            const auto first = event_sounds({{"_", "AssaultResolved"}, {"kind", "sea"}}, me);
+            lot.push_back(first[0]);
+            lot.back().from = From::prev_end;
+            const auto t = cue_times(lot, [](std::size_t) { return 0.f; });
+            CHECK(std::abs(t[2] - t[0] - kCombatAppear) < 1e-4f);  // les dés partent à la fin du fondu
+        }
         const Context mino{2, "", {4}};
-        CHECK(ids(event_sounds({{"_", "BattleStarted"}, {"kind", "land"}, {"where", 4}}, mino)) == std::vector<std::string>{"creature_minotaur"});
+        CHECK(ids(event_sounds({{"_", "BattleStarted"}, {"kind", "land"}, {"where", 4}}, mino)) == (std::vector<std::string>{"creature_minotaur", "", ""}));
         const auto sea_assault = event_sounds({{"_", "AssaultResolved"}, {"kind", "sea"}}, me);
         CHECK(ids(sea_assault) == (std::vector<std::string>{"dice", "fleet_battle"}));
         CHECK(!sea_assault[0].reveal && sea_assault[1].reveal && sea_assault[1].from == From::prev_end);
