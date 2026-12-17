@@ -3779,6 +3779,27 @@ int main(int argc, char** argv) {
                 float top_y = c.y - layout.size * 1.4f - R * 1.6f;
                 if (top_y < R * 1.5f) top_y = c.y + layout.size * 1.4f + R;  // trop haut : sous la case
                 const sf::Vector2f a_pos{c.x - gap, top_y}, d_pos{c.x + gap, top_y};
+                {   // tout le plateau s'assombrit, sauf le lieu du combat (en fondu avec la scène)
+                    static sf::RenderTexture veil;
+                    if (veil.getSize() != window.getSize()) (void)veil.resize(window.getSize());
+                    veil.clear(sf::Color(8, 6, 14, static_cast<std::uint8_t>(175.f * stage_alpha)));
+                    const sf::BlendMode erase(sf::BlendMode::Factor::Zero, sf::BlendMode::Factor::OneMinusSrcAlpha, sf::BlendMode::Equation::Add,
+                                              sf::BlendMode::Factor::Zero, sf::BlendMode::Factor::OneMinusSrcAlpha, sf::BlendMode::Equation::Add);
+                    const float hr = layout.size * 1.03f;
+                    const auto hole = [&](iraklia::Hex h) {
+                        sf::CircleShape hx(hr, 6);
+                        hx.setOrigin({hr, hr});
+                        hx.setPosition(layout.to_screen(h));
+                        hx.setFillColor(sf::Color::White);
+                        veil.draw(hx, erase);
+                    };
+                    if (sea && combat.where.is_array()) hole({combat.where.at(0).get<int>(), combat.where.at(1).get<int>()});
+                    else if (const auto it = combat.where.is_number() ? board->islands.find(combat.where.get<int>()) : board->islands.end();
+                             it != board->islands.end())
+                        for (const auto& t : it->second.tiles) hole(t);
+                    veil.display();
+                    window.draw(sf::Sprite(veil.getTexture()));
+                }
                 // un camp : emblème (fondu par une texture), tremblement s'il vient de perdre, effacé s'il est vide
                 // dé : carré aux coins arrondis, origine au centre
                 const auto rounded_die = [](float side) {
