@@ -9,6 +9,7 @@
 #include "hover_info.hpp"
 #include "net.hpp"
 #include "pathfinding.hpp"
+#include "server_url.hpp"
 #include "notify.hpp"
 #include "toasts.hpp"
 #include "track_view.hpp"
@@ -472,6 +473,7 @@ int main(int argc, char** argv) {
         std::snprintf(room, sizeof room, "%s", (*auto_join)[1].c_str());
         std::snprintf(name, sizeof name, "%s", (*auto_join)[2].c_str());
         join_when_connected = true;
+        std::snprintf(url, sizeof url, "%s", iraklia::normalize_server_url(url).c_str());
         net.connect(url);
     }
     int frames_since_my_turn = 0;
@@ -2192,6 +2194,7 @@ int main(int argc, char** argv) {
         const auto draw_connection_form = [&] {
             ImGui::BeginDisabled(in_room);
             ImGui::InputText("Serveur", url, sizeof url);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("ws:// est facultatif : 127.0.0.1:8765 suffit (sans port : wss://, serveur public).");
             ImGui::InputText("Salon", room, sizeof room);
             ImGui::InputText("Nom", name, sizeof name);
             ImGui::SetNextItemWidth(80);
@@ -2216,6 +2219,8 @@ int main(int argc, char** argv) {
             }
             if (ImGui::Button("Rejoindre")) {
                 join_token.reset();
+                // ws:// implicite : le champ montre l'adresse complète utilisée
+                std::snprintf(url, sizeof url, "%s", iraklia::normalize_server_url(url).c_str());
                 if (net.connected() && net.url() == url) net.send(proto::Join{room, name, players, std::nullopt, chosen_rules()});
                 else { join_when_connected = true; net.connect(url); }
             }

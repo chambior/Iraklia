@@ -12,6 +12,8 @@ les outils).
   sur leur valeur avec le total. L'armée qui perd une unité tremble (« −1 » en rouge), celle qui n'a plus
   personne s'efface. Pour décider, « Fuir » et « Combattre » apparaissent sous votre armée ; « Fuir » ne
   laisse que le plateau pour cliquer la destination (Annuler pour revenir).
+- **Adresse du serveur** : `ws://` est facultatif (`127.0.0.1:8765` suffit) ; sans port, `wss://`
+  (serveur public), et `http(s)://` devient `ws(s)://`.
 
 ## 1.0.7 — 17/12/2026
 
