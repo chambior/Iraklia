@@ -4900,7 +4900,10 @@ int main(int argc, char** argv) {
         }
         // Assombrissement « c'est ton tour » : monte en 0,25 s, tient, puis s'efface vers 1,6 s. Délogé : une
         // seconde de plus (tenu jusqu'à 1,9 s, effacé vers 2,6 s) et plus sombre.
-        if (turn_dim.active && view) {
+        if (turn_dim.active && !combat.kind.empty()) {  // la scène d'un combat d'abord : le voile tombe après elle
+            turn_dim.clock.restart();
+            turn_dim.delay = 0.f;
+        } else if (turn_dim.active && view) {
             const bool outbid_dim = turn_dim.focus == TurnDim::Focus::outbid;
             const float kIn = 0.25f, kHold = outbid_dim ? 1.9f : 0.9f, kOut = outbid_dim ? 2.6f : 1.6f, kMax = outbid_dim ? 0.74f : 0.62f;
             const float t = turn_dim.clock.getElapsedTime().asSeconds() - turn_dim.delay;
