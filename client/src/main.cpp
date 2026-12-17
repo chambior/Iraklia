@@ -209,6 +209,27 @@ const char* god_label(const std::string& g) {
     return g.c_str();
 }
 
+// Texture intermédiaire lissée (multi-échantillonnage, comme la fenêtre). Certains pilotes (Mesa llvmpipe, machines
+// virtuelles) la créent mais la résolvent mal : elle reste vide. On vérifie donc qu'un carré dessiné s'y voit, et
+// sinon on la recrée sans lissage.
+void smooth_render_texture(sf::RenderTexture& rt, unsigned px) {
+#ifdef __EMSCRIPTEN__
+    (void)rt.resize({px, px});  // navigateur : pas de multi-échantillonnage des textures (portage WebGL)
+#else
+    sf::ContextSettings aa;
+    aa.antiAliasingLevel = std::min(8u, sf::RenderTexture::getMaximumAntiAliasingLevel());
+    if (aa.antiAliasingLevel > 0 && rt.resize({px, px}, aa)) {
+        rt.clear(sf::Color::Transparent);
+        sf::RectangleShape probe({static_cast<float>(px), static_cast<float>(px)});
+        probe.setFillColor(sf::Color::White);
+        rt.draw(probe);
+        rt.display();
+        if (rt.getTexture().copyToImage().getPixel({px / 2, px / 2}).a > 200) return;
+    }
+    (void)rt.resize({px, px});
+#endif
+}
+
 const char* player_name(int p) {
     static const char* names[] = {"?", "violet", "jaune", "bleu", "rouge", "vert"};
     return p >= 1 && p <= 5 ? names[p] : names[0];
@@ -3843,11 +3864,7 @@ int main(int argc, char** argv) {
                     if (alpha <= 0.f) return;
                     auto px = static_cast<unsigned>(std::ceil(R * 3.f));
                     px += px % 2;  // centre sur un pixel entier : rien de rééchantillonné
-                    if (med.getSize().x != px) {
-                        sf::ContextSettings aa;
-                        aa.antiAliasingLevel = 8;
-                        (void)med.resize({px, px}, aa);
-                    }
+                    if (med.getSize().x != px) smooth_render_texture(med, px);
                     med.clear(sf::Color::Transparent);
                     const sf::Vector2f mid{static_cast<float>(px / 2), static_cast<float>(px / 2)};
                     const sf::Font* numbers = digits ? digits : &font;  // la police des effectifs du plateau
@@ -3930,11 +3947,7 @@ int main(int argc, char** argv) {
                         static sf::RenderTexture reel;  // l'intérieur du dé : les chiffres coupés à ses bords
                         auto px = static_cast<unsigned>(std::ceil(s));
                         px += px % 2;
-                        if (reel.getSize().x != px) {
-                            sf::ContextSettings aa;
-                            aa.antiAliasingLevel = 8;
-                            (void)reel.resize({px, px}, aa);
-                        }
+                        if (reel.getSize().x != px) smooth_render_texture(reel, px);
                         const float half_px = static_cast<float>(px / 2);
                         reel.clear(sf::Color::Transparent);
                         const unsigned glyph = static_cast<unsigned>(s * 0.7f);
