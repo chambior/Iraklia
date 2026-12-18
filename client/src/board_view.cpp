@@ -749,6 +749,9 @@ void draw_city_hint(sf::RenderTarget& target, const HexLayout& layout, const Boa
     std::vector<sf::Vector2f> centers{layout.to_screen(tiles[0])};
     if (tiles.size() >= 2) centers.push_back(layout.to_screen(tiles[1]));
     const sf::Vector2f shared = centers.size() == 2 ? (centers[0] + centers[1]) / 2.f : sf::Vector2f{1e9f, 1e9f};
+    // à la taille de la cité dessinée (kCityScale de draw_city), autour du milieu de ses cases
+    const sf::Vector2f pivot = centers.size() == 2 ? shared : centers[0];
+    const auto shrink = [&](sf::Vector2f p) { return pivot + (p - pivot) * 0.75f; };
     const auto a = static_cast<std::uint8_t>(230.f * std::clamp(alpha, 0.f, 1.f));
     const float dash = r * 0.16f, gap = r * 0.11f, w = std::max(1.5f, r * 0.045f);
     sf::VertexArray quads(sf::PrimitiveType::Triangles);
@@ -766,9 +769,9 @@ void draw_city_hint(sf::RenderTarget& target, const HexLayout& layout, const Boa
                 const float ang = (-90.f + 60.f * static_cast<float>(i % 6)) * 3.14159265f / 180.f;
                 return c + sf::Vector2f{std::cos(ang), std::sin(ang)} * (r * 0.97f);
             };
-            const sf::Vector2f p = corner(k), q = corner(k + 1);
-            const sf::Vector2f mid = (p + q) / 2.f - shared;
+            const sf::Vector2f mid = (corner(k) + corner(k + 1)) / 2.f - shared;
             if (std::hypot(mid.x, mid.y) < r * 0.2f) continue;  // côté commun aux deux cases : à l'intérieur
+            const sf::Vector2f p = shrink(corner(k)), q = shrink(corner(k + 1));
             const sf::Vector2f d = q - p;
             const float len = std::hypot(d.x, d.y);
             for (float t = 0.f; t < len; t += dash + gap) segment(p + d * (t / len), p + d * (std::min(t + dash, len) / len));
