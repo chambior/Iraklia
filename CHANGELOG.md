@@ -17,8 +17,9 @@ les outils).
 - Pendant un combat, tout le plateau s'assombrit sauf son lieu.
 - Sur la case du combat, un emblème coupé en diagonale aux couleurs des deux camps (attaquant en haut à
   gauche), sans effectif, remplace celui du défenseur.
-- **Aides des dieux** (sous la piste) : les recrues déjà achetées ce tour se grisent ; à chaque recrutement,
-  les pièces du prix partent de l'aide une par une, au rythme de leur tintement (le compteur de PO suit).
+- **Aides des dieux** (sous la piste) : les recrues déjà achetées ce tour se grisent en fondu ; à chaque
+  recrutement, les pièces du prix partent de l'aide une par une, au rythme de leur tintement (le compteur de PO
+  suit). À la fin du tour, elles reviennent une à une, en fondu et en grossissant.
 - Poséidon : le « Déplacement avancé… » est proposé aussi pour un navire seul (case par case, il ramasse
   d'autres navires en chemin).
 - **Piste des créatures** : au début du cycle, les cases libres se remplissent de la moins chère à la plus
