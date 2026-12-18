@@ -710,7 +710,7 @@ int main(int argc, char** argv) {
     // et les pièces du prix reviennent une à une (kCoinReturnGap entre deux), en fondu et en grossissant.
     struct RecruitMark { std::string god; int cell = 0; float bought_at = 0.f; float released_at = -1.f; float coins_at = 0.f; };
     std::vector<RecruitMark> recruit_marks;
-    constexpr float kGreyFade = 0.3f, kCoinReturnGap = 0.15f, kCoinReturn = 0.25f;
+    constexpr float kGreyFade = 0.3f, kCoinReturnGap = 0.15f, kCoinReturn = 0.5f;
     // Cyclope : le bâtiment remplacé (le moteur n'envoie aucun événement, on compare les états) ; l'ancien
     // s'efface en tournant, le nouveau surgit, sur un anneau d'or.
     struct BuildingSwap { int island = 0; std::size_t slot = 0; std::string from, to; float start = 0.f; };

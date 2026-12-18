@@ -694,8 +694,8 @@ void coin_faded(sf::RenderTarget& t, sf::Vector2f c, float size, float alpha) {
 void coin_return(sf::RenderTarget& t, sf::Vector2f c, float size, float u) {
     if (u <= 0.f) return;
     if (u >= 1.f) { coin(t, c, size); return; }
-    const float e = 1.f - (1.f - u) * (1.f - u);
-    coin_faded(t, c, size * (0.4f + 0.6f * e), e);
+    const float e = 1.f - (1.f - u) * (1.f - u);  // taille : vite au début, puis se pose
+    coin_faded(t, c, size * (0.5f + 0.5f * e), u * u * (3.f - 2.f * u));  // opacité : fondu doux sur toute la durée
 }
 
 // `n` pièces qui se chevauchent de gauche à droite, à partir de `left` ; rend le bord droit.
