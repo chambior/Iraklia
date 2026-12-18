@@ -90,6 +90,13 @@ traiter, par ordre d'intérêt :
 - Tests manquants : `player_color`, `emblem_back` (5 couleurs distinctes, fond lisible) et la
   capture hors-ligne.
 
+## Crédits
+
+- **Illustrations** (`client/assets/art/`) : générées localement avec Animagine XL 4.0, Illustrious XL v2.0 et Z-Image
+  Turbo ; détourage SAM 2.1 et ViTMatte. Provenance de chaque série, licences et droits : `client/assets/art/README.md`.
+- **Sons et voix** : `client/assets/sounds/CREDITS.md` (les voix des citations, XTTS-v2, sont sous licence Coqui CPML,
+  non commerciale).
+
 ## Principes
 
 1. La logique de jeu (le cœur C++, `core/`) est pure — `apply(state, action)` — sans I/O, et testée.

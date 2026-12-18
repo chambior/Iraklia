@@ -1,0 +1,241 @@
+{
+ "hex_radius_px": 160,
+ "water_tile_hex_radii": 10.0,
+ "orientation": "écran (plateau tourné de 60° comme le client)",
+ "biomes": [
+  "olive"
+ ],
+ "shapes": {
+  "n1_0.0": {
+   "tiles": [
+    [
+     0,
+     0
+    ]
+   ],
+   "files": {
+    "olive": "islands/island_n1_0.0_olive.png"
+   },
+   "size_px": [
+    454,
+    496
+   ],
+   "origin_px": [
+    226.6,
+    248.0
+   ]
+  },
+  "n2_0.0-0.1": {
+   "tiles": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     1
+    ]
+   ],
+   "files": {
+    "olive": "islands/island_n2_0.0-0.1_olive.png"
+   },
+   "size_px": [
+    592,
+    736
+   ],
+   "origin_px": [
+    226.6,
+    248.0
+   ]
+  },
+  "n2_0.0-1.0": {
+   "tiles": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "files": {
+    "olive": "islands/island_n2_0.0-1.0_olive.png"
+   },
+   "size_px": [
+    592,
+    736
+   ],
+   "origin_px": [
+    226.6,
+    488.0
+   ]
+  },
+  "n2_0.0-1.1": {
+   "tiles": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "files": {
+    "olive": "islands/island_n2_0.0-1.1_olive.png"
+   },
+   "size_px": [
+    731,
+    497
+   ],
+   "origin_px": [
+    226.6,
+    248.0
+   ]
+  },
+  "n3_0.0-0.1-0.2": {
+   "tiles": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     2
+    ]
+   ],
+   "files": {
+    "olive": "islands/island_n3_0.0-0.1-0.2_olive.png"
+   },
+   "size_px": [
+    731,
+    976
+   ],
+   "origin_px": [
+    226.6,
+    248.0
+   ]
+  },
+  "n3_0.0-0.1-1.2": {
+   "tiles": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "files": {
+    "olive": "islands/island_n3_0.0-0.1-1.2_olive.png"
+   },
+   "size_px": [
+    869,
+    736
+   ],
+   "origin_px": [
+    226.6,
+    248.0
+   ]
+  },
+  "n3_0.0-1.0-1.1": {
+   "tiles": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "files": {
+    "olive": "islands/island_n3_0.0-1.0-1.1_olive.png"
+   },
+   "size_px": [
+    731,
+    736
+   ],
+   "origin_px": [
+    226.6,
+    488.0
+   ]
+  },
+  "n4_0.0-1.0-1.1-2.1": {
+   "tiles": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ]
+   ],
+   "files": {
+    "olive": "islands/island_n4_0.0-1.0-1.1-2.1_olive.png"
+   },
+   "size_px": [
+    869,
+    736
+   ],
+   "origin_px": [
+    226.6,
+    488.0
+   ]
+  },
+  "n4_0.0-1.0-2.0-3.0": {
+   "tiles": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     3,
+     0
+    ]
+   ],
+   "files": {
+    "olive": "islands/island_n4_0.0-1.0-2.0-3.0_olive.png"
+   },
+   "size_px": [
+    869,
+    1216
+   ],
+   "origin_px": [
+    226.6,
+    968.0
+   ]
+  }
+ }
+}
