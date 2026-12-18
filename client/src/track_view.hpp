@@ -54,9 +54,19 @@ sf::FloatRect god_row(const GameView& view, sf::FloatRect area, const std::strin
 // Centre du pion d'offrande posé sur `god` (sa case numérotée), s'il y en a un ; jamais pour Apollon.
 std::optional<sf::Vector2f> bid_pawn_center(const GameView& view, sf::FloatRect area, const std::string& god);
 
-// Recrue en train d'être payée (main.cpp) : les `hidden` premières pièces du prix de la case `cell` de l'aide de
-// `god` sont parties (elles s'envolent ailleurs) et ne sont plus dessinées.
-struct RecapCoins { std::string god; int cell = 0; int hidden = 0; };
+// Animation d'une recrue de l'aide de `god` (main.cpp), case `cell`.
+// - `hidden` : les premières pièces du prix déjà parties (elles s'envolent ailleurs), plus dessinées ;
+// - `pending` : pièces suivantes encore dessinées sur une recrue achetée, en attente de leur départ ;
+// - `grey` : opacité du gris posé sur la recrue (0..1) ; négatif : gris plein si achetée, rien sinon ;
+// - `appear` : fin du tour, progression (0..1) du retour de chaque pièce du prix, en fondu et en grossissant.
+struct RecapCoins {
+    std::string god;
+    int cell = 0;
+    int hidden = 0;
+    int pending = 0;
+    float grey = -1.f;
+    std::vector<float> appear;
+};
 // Centres des pièces du prix de la recrue `cell` (0 : la 1re du tour) dans l'aide de `god`, et leur taille.
 std::vector<sf::Vector2f> recruit_coin_centers(const GameView& view, sf::FloatRect area, const std::string& god, int cell,
                                                float* size = nullptr);

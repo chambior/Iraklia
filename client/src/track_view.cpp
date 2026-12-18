@@ -201,7 +201,7 @@ bool icon_fit(sf::RenderTarget& t, const std::string& id, sf::Vector2f c, float 
 }
 
 // Dessine le haut de l'illustration (le visage) dans `r`, sans déformation.
-void draw_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r, bool circle, float dim = 1.f) {  // cadrage centré : l'image est déjà recadrée par prepare_art
+void draw_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r, bool circle, float dim = 1.f, std::uint8_t alpha = 255) {  // cadrage centré : l'image est déjà recadrée par prepare_art
     const auto ts = tex.getSize();
     const int w = std::min(static_cast<int>(ts.x), static_cast<int>(static_cast<float>(ts.y) * r.size.x / r.size.y));
     const int h = std::min(static_cast<int>(ts.y), static_cast<int>(static_cast<float>(w) * r.size.y / r.size.x));
@@ -212,14 +212,14 @@ void draw_art(sf::RenderTarget& t, const sf::Texture& tex, sf::FloatRect r, bool
         c.setPosition(r.position);
         c.setTexture(&tex);
         c.setTextureRect(crop);
-        c.setFillColor({shade, shade, shade});
+        c.setFillColor({shade, shade, shade, alpha});
         t.draw(c);
     } else {
         sf::RectangleShape q(r.size);
         q.setPosition(r.position);
         q.setTexture(&tex);
         q.setTextureRect(crop);
-        q.setFillColor({shade, shade, shade});
+        q.setFillColor({shade, shade, shade, alpha});
         t.draw(q);
     }
 }
@@ -684,6 +684,20 @@ void coin(sf::RenderTarget& t, sf::Vector2f c, float size, bool purple = false) 
     if (purple) disc(t, c, size / 2.f - 1.f, sf::Color(kPurple.r, kPurple.g, kPurple.b, 140), sf::Color(215, 170, 255), 1.5f);
 }
 
+// Pièce d'opacité `alpha` (0..1).
+void coin_faded(sf::RenderTarget& t, sf::Vector2f c, float size, float alpha) {
+    const auto a = static_cast<std::uint8_t>(255.f * std::clamp(alpha, 0.f, 1.f));
+    if (const auto* tex = art("icon_coin")) draw_art(t, *tex, {{c.x - size / 2.f, c.y - size / 2.f}, {size, size}}, false, 1.f, a);
+    else disc(t, c, size / 2.f - 1.f, {222, 180, 64, a}, {150, 110, 30, a}, 1.f);
+}
+// Pièce qui revient (fin du tour) : fondu en grossissant, `u` de 0 à 1 ; rien avant 0.
+void coin_return(sf::RenderTarget& t, sf::Vector2f c, float size, float u) {
+    if (u <= 0.f) return;
+    if (u >= 1.f) { coin(t, c, size); return; }
+    const float e = 1.f - (1.f - u) * (1.f - u);
+    coin_faded(t, c, size * (0.4f + 0.6f * e), e);
+}
+
 // `n` pièces qui se chevauchent de gauche à droite, à partir de `left` ; rend le bord droit.
 float coin_row(sf::RenderTarget& t, sf::Vector2f left, float size, int n) {
     const float step = size * 0.42f;
@@ -839,30 +853,58 @@ std::vector<sf::Vector2f> recruit_coins_at(sf::FloatRect box, int price, float* 
     for (int k = 0; k < price; ++k) out.push_back({left + cs / 2.f + static_cast<float>(k) * cs * 0.42f, b.cy});
     return out;
 }
-// Voile gris d'une recrue déjà achetée ce tour.
-void bought_veil(sf::RenderTarget& t, sf::FloatRect box) {
-    sf::RectangleShape veil(box.size);
-    veil.setPosition(box.position);
-    veil.setFillColor({22, 20, 24, 175});
-    t.draw(veil);
+// Gris d'une recrue déjà achetée, posé sur l'icône seule (pas sur le fond), d'opacité `a` (0..1).
+void grey_icon(sf::RenderTarget& t, const std::string& unit, sf::Vector2f c, float size, float a) {
+    if (a <= 0.f) return;
+    const auto al = static_cast<std::uint8_t>(235.f * std::min(a, 1.f));
+    const bool fleet = unit == "fleet";
+    const char* body_id = fleet ? "icon_ship_body" : "icon_soldier_body";
+    const char* paint_id = fleet ? "icon_ship_sail" : "icon_soldier_crest";
+    const sf::FloatRect box{{c.x - size / 2.f, c.y - size / 2.f}, {size, size}};
+    if ((unit == "fleet" || unit == "troop") && art(body_id)) {
+        const sf::IntRect src = trim_union({body_id, paint_id});
+        draw_fit(t, *art(body_id), src, box, {70, 68, 74, al});
+        if (const auto* paint = art(paint_id)) draw_fit(t, *paint, src, box, {125, 123, 128, al});
+    } else {
+        disc(t, c, size / 2.f, {60, 58, 64, al}, sf::Color::Transparent, 0.f);
+    }
+}
+sf::Color greyed(sf::Color c, float a) {
+    const float k = std::clamp(a, 0.f, 1.f) * 0.75f;
+    const auto mix = [&](std::uint8_t v) { return static_cast<std::uint8_t>(static_cast<float>(v) * (1.f - k) + 105.f * k); };
+    return {mix(c.r), mix(c.g), mix(c.b), c.a};
 }
 
-// `bought` : déjà achetée ce tour (grisée, sans prix) ; `hidden` : pièces du prix déjà parties.
+// `bought` : déjà achetée ce tour (grisée, prix parti) ; `anim` : pièces en partance ou de retour, gris en fondu.
+float grey_of(bool bought, const RecapCoins* anim) { return anim && anim->grey >= 0.f ? anim->grey : bought ? 1.f : 0.f; }
+// Pièces du prix aux centres `at` : achetée, seules celles en attente de départ ; de retour, en fondu ; sinon
+// toutes sauf celles déjà parties.
+void price_coins(sf::RenderTarget& t, const std::vector<sf::Vector2f>& at, float cs, bool bought, const RecapCoins* anim) {
+    const int hidden = anim ? std::max(anim->hidden, 0) : 0;
+    const int last = bought ? (anim ? hidden + anim->pending : 0) : static_cast<int>(at.size());
+    for (int k = hidden; k < std::min(last, static_cast<int>(at.size())); ++k) {
+        const auto i = static_cast<std::size_t>(k);
+        if (!bought && anim && i < anim->appear.size()) coin_return(t, at[i], cs, anim->appear[i]);
+        else coin(t, at[i], cs);
+    }
+}
 void recruit_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, const std::string& unit, int price, sf::Color player,
-                  bool bought = false, int hidden = 0) {
+                  bool bought = false, const RecapCoins* anim = nullptr) {
     const RecruitBox b = recruit_box(box);
     const float s = b.s, x = b.x, cy = b.cy;
     constexpr float kPlus = 14.f;
-    text(t, font, "+", {x + kPlus / 2.f, cy - 1.f}, static_cast<unsigned>(std::clamp(s * 0.55f, 10.f, 20.f)), {225, 210, 180});
+    const float grey = grey_of(bought, anim);
+    text(t, font, "+", {x + kPlus / 2.f, cy - 1.f}, static_cast<unsigned>(std::clamp(s * 0.55f, 10.f, 20.f)), greyed({225, 210, 180}, grey));
     hint_icon(t, unit, {x + kPlus + s / 2.f, cy}, s, player);
+    grey_icon(t, unit, {x + kPlus + s / 2.f, cy}, s, grey);
     const float cx = x + kPlus + s + 4.f;
-    if (bought) { bought_veil(t, box); return; }
-    if (price == 0) text(t, font, "gratuit", {cx, cy}, static_cast<unsigned>(std::clamp(s * 0.42f, 9.f, 15.f)), {150, 220, 130}, true);
-    else {
-        float cs = 0.f;
-        const auto at = recruit_coins_at(box, price, &cs);
-        for (std::size_t k = static_cast<std::size_t>(std::max(hidden, 0)); k < at.size(); ++k) coin(t, at[k], cs);
+    if (price == 0) {
+        if (!bought) text(t, font, "gratuit", {cx, cy}, static_cast<unsigned>(std::clamp(s * 0.42f, 9.f, 15.f)), greyed({150, 220, 130}, grey), true);
+        return;
     }
+    float cs = 0.f;
+    const auto at = recruit_coins_at(box, price, &cs);
+    price_coins(t, at, cs, bought, anim);
 }
 
 // Prêtre ou Philosophe en grand dans `box` : « + », buste (torse et tête, fondu vers le bas, toute la
@@ -896,9 +938,10 @@ std::vector<sf::Vector2f> bust_coins_at(sf::FloatRect box, int price, float* siz
 }
 
 void bust_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, const std::string& bust, const std::string& unit, int price, sf::Color player,
-               bool bought = false, int hidden = 0) {
+               bool bought = false, const RecapCoins* anim = nullptr) {
     const auto* tex = art(bust);
-    if (!tex) { recruit_hint(t, font, box, unit, price, player, bought, hidden); return; }
+    if (!tex) { recruit_hint(t, font, box, unit, price, player, bought, anim); return; }
+    const float grey = grey_of(bought, anim);
     // « + » au niveau des épaules, buste sur toute la hauteur ; le prix (« gratuit » ou les pièces) dans le
     // buste, centré, un peu sous les épaules, sur un ovale sombre qui s'estompe de tous les côtés.
     constexpr float kPlus = 14.f, kAspect = 400.f / 480.f, kStep = 0.55f;
@@ -907,11 +950,14 @@ void bust_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, con
     const float bw = bh * kAspect;
     const float x = box.position.x + std::max(0.f, (box.size.x - kPlus - bw) / 2.f);
     const float top = box.position.y + box.size.y - bh;
-    text(t, font, "+", {x + kPlus / 2.f, top + bh * 0.62f - 1.f}, static_cast<unsigned>(std::clamp(bh * 0.25f, 10.f, 20.f)), {225, 210, 180});
+    text(t, font, "+", {x + kPlus / 2.f, top + bh * 0.62f - 1.f}, static_cast<unsigned>(std::clamp(bh * 0.25f, 10.f, 20.f)),
+         greyed({225, 210, 180}, grey));
     draw_art(t, *tex, {{x + kPlus, top}, {bw, bh}}, false);
+    if (grey > 0.f)  // gris sur le buste seul (son fond est transparent)
+        draw_art(t, *tex, {{x + kPlus, top}, {bw, bh}}, false, 0.35f, static_cast<std::uint8_t>(235.f * std::min(grey, 1.f)));
     const sf::Vector2f mid{x + kPlus + bw / 2.f, top + bh * 0.74f};  // sous les épaules, au milieu
-    if (bought) { bought_veil(t, box); return; }
     if (price == 0) {
+        if (bought) return;
         const sf::Font* f = g_text_font ? g_text_font : font;
         if (!f) return;
         sf::Text txt(*f, "gratuit", static_cast<unsigned>(std::clamp(cs * 0.7f, 9.f, 15.f)));
@@ -924,9 +970,9 @@ void bust_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, con
     } else {
         // pièces en rangée, chacune posée à demi sur la précédente, de gauche à droite
         const float w = cs * (1.f + kStep * static_cast<float>(price - 1));
-        soft_oval(t, mid, {w * 0.5f + 10.f, cs * 0.5f + 8.f}, 200);
-        for (int k = std::max(hidden, 0); k < price; ++k)
-            coin(t, {mid.x - w / 2.f + cs / 2.f + static_cast<float>(k) * cs * kStep, mid.y}, cs);
+        const bool shown = !bought || (anim && anim->pending > 0);
+        if (shown) soft_oval(t, mid, {w * 0.5f + 10.f, cs * 0.5f + 8.f}, static_cast<std::uint8_t>(200.f * (1.f - 0.6f * grey)));
+        price_coins(t, bust_coins_at(box, price, nullptr), cs, bought, anim);
     }
 }
 // Pouvoir du dieu dans `box` (Poséidon, Arès : déplacement ; Zeus : rotation des créatures).
@@ -994,9 +1040,9 @@ void draw_god_hints(sf::RenderTarget& t, const GameView& v, int seat, const std:
     if (h.size.y < 14.f) return;
     // recrues déjà achetées ce tour (le dieu qui joue) : grisées ; pièces déjà parties d'une recrue en cours de paiement
     const int bought = v.acting_god() == std::optional<std::string>(god) ? v.turn_recruited : 0;
-    const auto hidden_of = [&](std::size_t k) {
-        for (const auto& r : recap) if (r.god == god && r.cell == static_cast<int>(k)) return r.hidden;
-        return 0;
+    const auto hidden_of = [&](std::size_t k) -> const RecapCoins* {
+        for (const auto& r : recap) if (r.god == god && r.cell == static_cast<int>(k)) return &r;
+        return nullptr;
     };
     auto& spots = hover_spots();
     const sf::Color pc = player_color(seat);
