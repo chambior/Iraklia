@@ -138,6 +138,43 @@ TEST_CASE("bot plan (petit budget, toutes les options) : parties menées à leur
     }
 }
 
+TEST_CASE("une flotte arrivée dans le tour ne repart pas (bots look et plan)", "[bots][moves]") {
+    // Le bot « plan » refait la liste des coups dans sa recherche : la garde doit y être aussi (partie test
+    // 1.0.8 à 5 joueurs : deux flottes recrutées, déplacées de 3 cases, puis l'une redéplacée de 2).
+    unsigned moves = 0;
+    for (const unsigned players : {2U, 3U}) {
+        const Board board = board_for(players);
+        const auto bots = seats(players, "plan:3000:43", "look");
+        for (std::uint64_t seed = 1; seed <= 3; ++seed) {
+            Pcg32Rng rng(seed), thinking(seed + 100);
+            NullSink sink;
+            auto created = new_game(board, rng, sink);
+            REQUIRE(created.has_value());
+            State state = *created;
+            std::array<unsigned, kMaxSea> arrived{};
+            std::tuple<unsigned, PlayerId, unsigned> turn{};
+            for (unsigned count = 0; state.phase != Phase::finished && count < 4000; ++count) {
+                const PlayerId me = current_player(state);
+                const Action action = bots[me - 1U]->choose(board, state, thinking);
+                if (action.kind() == ActionKind::move_fleets && state.phase == Phase::actions) {
+                    const auto now = std::tuple<unsigned, PlayerId, unsigned>{state.cycle, me, state.action_cursor};
+                    if (now != turn) {
+                        arrived.fill(0);
+                        turn = now;
+                    }
+                    const MoveFleets move = action.get<MoveFleets>();
+                    INFO(players << " joueurs, graine " << seed << ", cycle " << state.cycle << ", joueur " << int(me));
+                    CHECK(move.count + arrived[move.origin] <= state.fleets[move.origin].count());
+                    arrived[move.steps[move.steps.size() - 1].to] += move.count;
+                    ++moves;
+                }
+                REQUIRE(apply(board, state, action, rng, sink) == ErrorCode::ok);
+            }
+        }
+    }
+    CHECK(moves > 20);
+}
+
 TEST_CASE("chaque bot mène des parties à leur terme à 2, 3, 4 et 5 joueurs", "[bots]") {
     for (unsigned players = 2; players <= 5; ++players) {
         const Board board = board_for(players);

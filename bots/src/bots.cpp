@@ -143,15 +143,22 @@ protected:
         thread_local const auto kept = std::make_unique<ActionList>();
         kept->clear();
         for (const Action& action : *list_) {
-            if (action.kind() == ActionKind::move_fleets) {
-                const MoveFleets move = action.get<MoveFleets>();
-                if (arrived_[move.origin] > 0 && move.count + arrived_[move.origin] > state.fleets[move.origin].count()) continue;
-            }
+            if (moved_again(state, me, action)) continue;
             kept->push(action);
         }
         if (kept->size() == list_->size() || kept->size() == 0) return;
         list_->clear();
         for (const Action& action : *kept) list_->push(action);
+    }
+    /// `action` redéplacerait-elle une flotte arrivée plus tôt dans ce tour réel du bot ? Aussi consulté par la
+    /// recherche du bot « plan » à sa racine, qui refait elle-même la liste des coups (sans cela, la garde ne
+    /// protégeait que le bot heuristique : partie test 1.0.8 à 5 joueurs du 18/12). Les recherches faites pour
+    /// un autre joueur, ou pour un autre tour, ne sont pas concernées.
+    [[nodiscard]] bool moved_again(const State& state, PlayerId me, const Action& action) const {
+        if (!remembers_fleets() || action.kind() != ActionKind::move_fleets) return false;
+        if (std::tuple{state.cycle, me, state.action_cursor} != arrived_turn_) return false;
+        const MoveFleets move = action.get<MoveFleets>();
+        return arrived_[move.origin] > 0 && move.count + arrived_[move.origin] > state.fleets[move.origin].count();
     }
     void note_fleet_move(const Action& action) {
         if (!remembers_fleets() || action.kind() != ActionKind::move_fleets) return;
@@ -979,6 +986,7 @@ private:
                 for (const Action& action : actions) {
                     const bool replace = action.kind() == ActionKind::replace_creature;
                     if (replace && !replaces) continue;
+                    if (depth == 1 && moved_again(node.state, me, action)) continue;
                     State next = node.state;
                     Pcg32Rng dice(seed);
                     NullSink sink;
