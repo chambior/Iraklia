@@ -341,7 +341,7 @@ par `rules_to_json` / `rules_from_json` (`"version"` : `"1.0.9"`, ou `"1.0.0"` /
 | Variante | Champ JSON | Par défaut (officiel) | Variante |
 |---|---|---|---|
 | Plafond d'offrande | `bid_cap` | `0` : aucun | `20` (nos versions 1.0.0 à 1.0.2), `25` (Legendary Edition), `10` (règle maison à 2 joueurs) |
-| Matériel | `priests`, `philosophers` | `18`, `17` (édition de l'auteur) | `16`, `0` = sans limite (1.0.0) |
+| Matériel | `priests`, `philosophers` | `0`, `0` : sans limite (depuis la 1.0.9) | `18`, `17` (édition de l'auteur ; défaut de la 1.0.1 à la 1.0.8), `16`, `0` (1.0.0) |
 | Zéphyr en un seul déplacement | `zephyr_jump` | `false` : 10 pas d'une case (§7) | tout ou partie d'une flotte, un seul déplacement jusqu'à 10 cases ; chemin le plus court vérifié par le moteur (ni Kraken, ni flotte adverse traversée, ni rivage d'un Polyphème ; finir sur une flotte adverse ouvre un combat) |
 | Remélange par la Chimère | `chimera_reshuffle` | `true` | `false` : la carte copiée et la Chimère vont à la défausse ; la pioche n'est remélangée que vide |
 | Ramassage de navires | `fleet_pickup` | `true` | `false` : en route, une flotte peut laisser des navires, pas en ramasser |

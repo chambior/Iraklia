@@ -14,6 +14,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace iraklia {
 
@@ -24,13 +25,15 @@ public:
     Net(const Net&) = delete;
     Net& operator=(const Net&) = delete;
 
-    void connect(const std::string& url);
+    // `address` : l'hôte tapé par le joueur (server_url.hpp) ; on essaie wss:// puis ws://. Si aucun ne répond,
+    // un seul message d'erreur, et plus de tentative tant que le joueur ne relance pas.
+    void connect(const std::string& address);
     // Ferme la connexion sans en rouvrir (quitter la partie) ; aucune reconnexion automatique ne suit.
     void disconnect();
     void send(const protocol::Message& msg);
     bool connected() const { return connected_; }
-    // Adresse de la connexion en cours ou en attente : le jeton de place n'est envoyé qu'au serveur
-    // qui l'a donné (main.cpp), quel que soit le texte du champ « Serveur ».
+    // Adresse (sans protocole) de la connexion en cours ou en attente : le jeton de place n'est envoyé qu'au
+    // serveur qui l'a donné (main.cpp), quel que soit le texte du champ « Serveur ».
     const std::string& url() const { return url_; }
 
     // Vide la file ; chaque entrée est un message décodé ou un évènement texte.
@@ -45,6 +48,12 @@ public:
 
 private:
     void push(Event e);
+    void start_attempt();  // ouvre candidates_[attempt_]
+    std::vector<std::string> candidates_;  // wss://, puis ws://
+    std::size_t attempt_ = 0;
+    std::atomic<bool> opened_{false};      // la connexion a abouti une fois : les erreurs suivantes se disent
+    std::atomic<int> failed_{-1};          // tentative qui a échoué avant d'aboutir (traitée par poll)
+    std::string last_reason_;
 #ifdef __EMSCRIPTEN__
     int ws_ = 0;  // EMSCRIPTEN_WEBSOCKET_T
 #else

@@ -43,7 +43,11 @@ TEST_CASE("règles : JSON, versions et refus") {
     CHECK(variant.bid_cap == 25);
     CHECK_FALSE(variant.chimera_reshuffle);
     CHECK_FALSE(variant.fleet_pickup);
-    CHECK(variant.priests == 18);
+    CHECK(variant.priests == 0);  // 1.0.9 : Prêtres et Philosophes sans limite par défaut
+    CHECK(variant.philosophers == 0);
+    CHECK(kRules_1_0_8.priests == 18);
+    CHECK(kRules_1_0_8.philosophers == 17);
+    CHECK(kRules_1_0_4.priests == 18);
 
     CHECK_FALSE(rules_from_json(json::array()).has_value());
     CHECK_FALSE(rules_from_json({{"dragons", true}}).has_value());

@@ -47,8 +47,10 @@ struct Island {
 /// officielles ; JSON : `rules_to_json` / `rules_from_json` (json_io.hpp).
 struct Rules {
     // Matériel limité (cartes communes à tous les joueurs) ; 0 : pas de limite.
-    std::uint8_t priests = 18;       // édition de l'auteur : 18 cartes Prêtre
-    std::uint8_t philosophers = 17;  // et 17 cartes Philosophe
+    // Par défaut (1.0.9) : sans limite, au choix de l'utilisateur. Édition de l'auteur : 18 Prêtres, 17 Philosophes
+    // (règles 1.0.1 à 1.0.8, et variante « matériel limité »).
+    std::uint8_t priests = 0;
+    std::uint8_t philosophers = 0;
     std::uint8_t bid_cap = 0;        // offrande maximale ; 0 : pas de plafond (règle officielle)
     bool chimera_reshuffle = true;   // la Chimère remélange pioche et défausse après usage
     bool fleet_pickup = true;        // en route, une flotte peut ramasser des flottes amies
@@ -94,13 +96,17 @@ inline constexpr Rules kRules_1_0_3{18, 17, 0, true, true, false, true, true, fa
 /// Règles des versions 1.0.4 à 1.0.7 : piste des créatures complétée depuis la case à 4 PO.
 inline constexpr Rules kRules_1_0_4 = [] {
     Rules rules{};
+    rules.priests = 18;
+    rules.philosophers = 17;
     rules.refill_cheapest_first = false;
     rules.shuffle_starts = false;
     return rules;
 }();
-/// Règles de la version 1.0.8 : départs fixés par le siège.
+/// Règles de la version 1.0.8 : départs fixés par le siège, 18 Prêtres et 17 Philosophes.
 inline constexpr Rules kRules_1_0_8 = [] {
     Rules rules{};
+    rules.priests = 18;
+    rules.philosophers = 17;
     rules.shuffle_starts = false;
     return rules;
 }();

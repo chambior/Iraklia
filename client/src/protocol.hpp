@@ -32,14 +32,22 @@ struct Joined {
     nlohmann::json rules = nlohmann::json::object();
 };
 // online : qui est connecté, par siège (serveur 1.0.5 ; vide avant : inconnu).
-struct Lobby { std::string room; Seats seats; bool started; nlohmann::json rules = nlohmann::json::object(); std::vector<bool> online; };
+// colors : couleur choisie par siège (1.0.9) : « #rrggbb » et fond des pions (« dark » ou « light ») ; nullopt :
+// celle du siège. Vide : serveur plus ancien.
+struct SeatColor { std::string color, backdrop; };
+struct Lobby {
+    std::string room; Seats seats; bool started; nlohmann::json rules = nlohmann::json::object(); std::vector<bool> online;
+    std::vector<std::optional<SeatColor>> colors;
+};
+// Client -> serveur (1.0.9) : sa couleur (vide : celle du siège) et le fond de ses pions.
+struct SetColor { std::string color; std::string backdrop = "dark"; };
 struct ActionMsg { nlohmann::json action; };  // {"_": "NomDeClasse", ...}
 struct GetState {};
 // Annulation du tour (docs/annulation.md) : son dernier coup du dieu en cours, ou tous (all).
 struct Undo { bool all = false; };
 struct Update { std::vector<nlohmann::json> events; nlohmann::json state; };
 using Message = std::variant<Ping, Pong, Error, GetBoard, BoardMsg, Join, Joined, Lobby, ActionMsg,
-                             GetState, Undo, Update>;
+                             GetState, Undo, Update, SetColor>;
 
 inline nlohmann::json seats_json(const Seats& seats) {
     auto out = nlohmann::json::array();
@@ -70,7 +78,13 @@ inline std::vector<std::uint8_t> encode(const Message& msg) {
                 j["type"] = "lobby"; j["room"] = m.room; j["seats"] = seats_json(m.seats);
                 j["started"] = m.started; j["rules"] = m.rules;
                 if (!m.online.empty()) j["online"] = m.online;
+                if (!m.colors.empty()) {
+                    auto a = nlohmann::json::array();
+                    for (const auto& c : m.colors) a.push_back(c ? nlohmann::json::array({c->color, c->backdrop}) : nlohmann::json(nullptr));
+                    j["colors"] = a;
+                }
             }
+            else if constexpr (std::is_same_v<T, SetColor>) { j["type"] = "set_color"; j["color"] = m.color; j["backdrop"] = m.backdrop; }
             else if constexpr (std::is_same_v<T, ActionMsg>) { j["type"] = "action"; j["action"] = m.action; }
             else if constexpr (std::is_same_v<T, GetState>) { j["type"] = "get_state"; }
             else if constexpr (std::is_same_v<T, Undo>) { j["type"] = "undo"; j["all"] = m.all; }
@@ -122,11 +136,17 @@ inline std::optional<Message> decode(const std::uint8_t* data, std::size_t size)
         if (type == "lobby" && j.at("seats").is_array()) {
             Lobby l{j.at("room").get<std::string>(), parse_seats(j.at("seats")), j.at("started").get<bool>(), rules_of(j), {}};
             if (j.contains("online")) l.online = j.at("online").get<std::vector<bool>>();  // non booléen : rejeté
+            if (j.contains("colors"))
+                for (const auto& c : j.at("colors")) {
+                    if (c.is_null()) l.colors.emplace_back(std::nullopt);
+                    else l.colors.emplace_back(SeatColor{c.at(0).get<std::string>(), c.at(1).get<std::string>()});
+                }
             return l;
         }
         if (type == "action" && j.at("action").is_object()) return ActionMsg{j.at("action")};
         if (type == "get_state") return GetState{};
         if (type == "undo") return Undo{j.value("all", false)};
+        if (type == "set_color") return SetColor{j.at("color").get<std::string>(), j.value("backdrop", std::string("dark"))};
         if (type == "update" && j.at("events").is_array() && j.at("state").is_object())
             return Update{j.at("events").get<std::vector<nlohmann::json>>(), j.at("state")};
     } catch (const nlohmann::json::exception&) {

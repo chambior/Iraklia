@@ -484,7 +484,7 @@ int main(int argc, char** argv) {
     iraklia::Net net;
     Saved saved = load_saved();
     char url[128], room[64], name[64];
-    std::snprintf(url, sizeof url, "%s", (url_arg ? *url_arg : saved.url).c_str());  // --url prime sur la session
+    std::snprintf(url, sizeof url, "%s", iraklia::server_address(url_arg ? *url_arg : saved.url).c_str());  // --url prime sur la session
     std::snprintf(room, sizeof room, "%s", saved.room.c_str());
     std::snprintf(name, sizeof name, "%s", saved.name.c_str());
     int players = 5;
@@ -494,7 +494,7 @@ int main(int argc, char** argv) {
         std::snprintf(room, sizeof room, "%s", (*auto_join)[1].c_str());
         std::snprintf(name, sizeof name, "%s", (*auto_join)[2].c_str());
         join_when_connected = true;
-        std::snprintf(url, sizeof url, "%s", iraklia::normalize_server_url(url).c_str());
+        std::snprintf(url, sizeof url, "%s", iraklia::server_address(url).c_str());
         net.connect(url);
     }
     int frames_since_my_turn = 0;
@@ -507,7 +507,7 @@ int main(int argc, char** argv) {
         nlohmann::json r = nlohmann::json::object();
         static constexpr int kCaps[] = {0, 20, 25, 10};
         if (pick_bid_cap != 0) r["bid_cap"] = kCaps[pick_bid_cap];
-        if (pick_old_material) { r["priests"] = 16; r["philosophers"] = 0; }
+        if (pick_old_material) { r["priests"] = 18; r["philosophers"] = 17; }  // matériel limité (édition de l'auteur)
         if (pick_zephyr_jump) r["zephyr_jump"] = true;
         if (pick_no_reshuffle) r["chimera_reshuffle"] = false;
         if (pick_no_pickup) r["fleet_pickup"] = false;
@@ -539,7 +539,44 @@ int main(int argc, char** argv) {
         if (!(pl >= 1 && i <= seats.size() && seats[i - 1])) s[0] = 'J';
         return s;
     };
+    // Texte du cœur (détail d'un effet de créature) : « au joueur N » devient « à <pseudo> ».
+    auto name_players = [&](std::string text) {
+        for (std::size_t at = text.find("au joueur "); at != std::string::npos; at = text.find("au joueur ", at)) {
+            std::size_t end = at + 10;
+            int n = 0;
+            while (end < text.size() && text[end] >= '0' && text[end] <= '9') n = n * 10 + (text[end++] - '0');
+            if (end == at + 10) { at = end; continue; }
+            const std::string who = "à " + pseudo(n) + (n == seat ? " (vous)" : "");
+            text.replace(at, end - at, who);
+            at += who.size();
+        }
+        return text;
+    };
     bool in_room = false, started = false, connexion_closed = false;
+    // Choix de sa couleur (1.0.9) : fenêtre ouverte par un clic sur sa couleur (liste des joueurs, ordre du tour).
+    struct ColorPick { bool open = false; float rgb[3] = {1.f, 1.f, 1.f}; bool light = false; } color_pick;
+    std::vector<std::optional<proto::SeatColor>> seat_colors;  // couleurs choisies, par siège (message lobby)
+    const auto apply_colors = [&](const std::vector<std::optional<proto::SeatColor>>& colors) {
+        seat_colors = colors;
+        for (int p = 1; p <= 5; ++p) {
+            const auto i = static_cast<std::size_t>(p - 1);
+            std::optional<sf::Color> c;
+            bool light = false;
+            if (i < colors.size() && colors[i] && colors[i]->color.size() == 7) {
+                const unsigned v = static_cast<unsigned>(std::strtoul(colors[i]->color.c_str() + 1, nullptr, 16));
+                c = sf::Color(static_cast<std::uint8_t>(v >> 16), static_cast<std::uint8_t>(v >> 8), static_cast<std::uint8_t>(v));
+                light = colors[i]->backdrop == "light";
+            }
+            iraklia::set_player_style(p, c, light);
+        }
+    };
+    const auto open_color_pick = [&](int me) {
+        const sf::Color c = iraklia::player_color(me);
+        color_pick = {true, {c.r / 255.f, c.g / 255.f, c.b / 255.f}, false};
+        const auto i = static_cast<std::size_t>(me - 1);
+        color_pick.light = i < seat_colors.size() && seat_colors[i] ? seat_colors[i]->backdrop == "light"
+                                                                    : iraklia::player_back(me).r > 128;
+    };
     std::string session_token;
     std::vector<std::string> log;
     std::optional<iraklia::Board> board;
@@ -703,7 +740,8 @@ int main(int argc, char** argv) {
     constexpr float kCoinVanish = 0.8f;
     // Recrutement : les pièces du prix partent de l'aide du dieu sur la piste (une par tintement) ; l'aide ne les
     // dessine plus (iraklia::RecapCoins) le temps que la recrue y soit grisée.
-    struct RecapCoin { std::string god; int cell = 0; sf::Vector2f from; float size = 0.f; float start = 0.f; };
+    // `stale` : la recrue a été libérée (fin du tour) ; la pièce s'envole encore mais ne cache plus rien dans l'aide.
+    struct RecapCoin { std::string god; int cell = 0; sf::Vector2f from; float size = 0.f; float start = 0.f; bool stale = false; };
     std::vector<RecapCoin> recap_coins;
     constexpr float kRecapKeep = 3.f;
     // Recrues achetées ce tour dans l'aide du dieu qui joue : grisées en fondu ; à la fin du tour, le gris s'en va
@@ -733,6 +771,9 @@ int main(int argc, char** argv) {
         // sans s'arrêter ni laisser de fantôme ; seuls le premier départ et la dernière arrivée sont adoucis.
         bool ease_in = true, ease_out = true;
         int successor = -1;  // indice, dans le lot, du pas qui reprend cette flotte
+        // Retirée de sa case dans le plateau retenu : dessinée immobile à son départ de cet instant (son étape est
+        // montrée) jusqu'à `start` (la carte de Pégase, les sons d'avant), pour ne pas disparaître avant de partir.
+        float waits_from = -1.f;
     };
     std::vector<Mover> movers;
     // Kraken : il glisse de sa case à la nouvelle (ou surgit de la mer), puis, s'il dévore des flottes, la case
@@ -810,7 +851,7 @@ int main(int argc, char** argv) {
     // Journal lisible : les événements du serveur en français ; le JSON brut reste dans logs/client.log.
     auto describe_event = [&](const json& ev) -> std::string {
         const std::string t = ev.value("_", "");
-        const auto who = [&](int p) { return "joueur " + std::to_string(p) + (p == seat ? " (vous)" : ""); };
+        const auto who = [&](int p) { return pseudo(p) + (p == seat ? " (vous)" : ""); };
         const int pl = ev.value("player", 0);
         const auto unit = [](const std::string& u, int n) {
             if (u == "fleet") return n > 1 ? "flottes" : "flotte";
@@ -820,7 +861,7 @@ int main(int argc, char** argv) {
         };
         if (t == "CycleStarted") return "=== Cycle " + std::to_string(ev.value("cycle", 0)) + " ===";
         if (t == "BidPlaced") return who(pl) + " mise " + std::to_string(ev.value("amount", 0)) + " sur " + std::string(god_label(ev.value("god", "")));
-        if (t == "BidDisplaced") return "  la mise sur " + std::string(god_label(ev.value("god", ""))) + " du " + who(pl) + " est dépassée";
+        if (t == "BidDisplaced") return "  la mise sur " + std::string(god_label(ev.value("god", ""))) + " de " + who(pl) + " est dépassée";
         if (t == "OfferingsPaid") return "Offrandes payées.";
         if (t == "ActionsStarted") return "Les dieux agissent.";
         if (t == "IncomeReceived") return who(pl) + " touche " + std::to_string(ev.value("amount", 0)) + " PO";
@@ -835,16 +876,16 @@ int main(int argc, char** argv) {
         if (t == "AssaultResolved") return "  assaut : dés " + std::to_string(ev.value("attacker_roll", 0)) + " contre " + std::to_string(ev.value("defender_roll", 0)) + ", reste " + std::to_string(ev.value("attackers_left", 0)) + " contre " + std::to_string(ev.value("defenders_left", 0));
         if (t == "BattleEnded") {
             const auto w = ev.find("winner");
-            return (w != ev.end() && w->is_number()) ? "Combat terminé : victoire du " + who(w->get<int>()) : std::string("Combat terminé : personne ne l'emporte");
+            return (w != ev.end() && w->is_number()) ? "Combat terminé : victoire de " + who(w->get<int>()) : std::string("Combat terminé : personne ne l'emporte");
         }
-        if (t == "RetreatOffered") return "  retraite possible pour le " + who(pl);
+        if (t == "RetreatOffered") return "  retraite possible pour " + who(pl);
         if (t == "CreatureBought") return who(pl) + " achète " + iraklia::creature_name(ev.value("creature", "")) + " (" + std::to_string(ev.value("cost", 0)) + " PO)";
         if (t == "CreatureEffect") {
             const std::string creature = ev.value("creature", ""), detail = ev.value("detail", "");
             if (creature == "griffin")
                 if (const auto g = griffin_theft(detail))
-                    return who(pl) + " : le Griffon vole " + std::to_string((*g)[0]) + " PO au " + who((*g)[1]) + ", qui garde " + std::to_string((*g)[2]) + " PO";
-            return who(pl) + " : " + iraklia::creature_name(creature) + (detail.empty() ? "" : " — " + detail);
+                    return who(pl) + " : le Griffon vole " + std::to_string((*g)[0]) + " PO à " + who((*g)[1]) + ", qui garde " + std::to_string((*g)[2]) + " PO";
+            return who(pl) + " : " + iraklia::creature_name(creature) + (detail.empty() ? "" : " — " + name_players(detail));
         }
         if (t == "TrackReplaced") return who(pl) + " remplace " + iraklia::creature_name(ev.value("discarded", "")) + " par " + iraklia::creature_name(ev.value("drawn", ""));
         if (t == "TurnEnded") return who(pl) + " termine son tour";
@@ -1537,7 +1578,7 @@ int main(int argc, char** argv) {
                 if (e.text == "connecté" && join_when_connected) {
                     join_when_connected = false;
                     // le jeton ne part que vers le serveur qui l'a donné
-                    if (join_token && net.url() != saved.url) {
+                    if (join_token && net.url() != iraklia::server_address(saved.url)) {
                         join_token.reset();
                         say("jeton de place non envoyé : ce n'est pas le serveur de votre place (" + saved.url + ")");
                         continue;
@@ -1556,7 +1597,7 @@ int main(int argc, char** argv) {
                 // d'invitation, test) n'efface pas la place d'une partie sur un autre serveur, et
                 // seul un lien (--remember) l'enregistre : les lancements de test n'y touchent pas.
                 // --remember l'emporte : la place de cette partie est notée, même si une autre l'était.
-                const bool keep_other = auto_join && !remember && !saved.token.empty() && saved.url != net.url();
+                const bool keep_other = auto_join && !remember && !saved.token.empty() && iraklia::server_address(saved.url) != net.url();
                 if (!keep_other) saved = {net.url(), room, name, j->token};
                 if (!auto_join || (remember && !keep_other)) save(saved);
                 say("place " + std::to_string(seat) + " (" + player_name(seat) + ")");
@@ -1566,6 +1607,7 @@ int main(int argc, char** argv) {
                 const auto filled = [](const auto& list) { return std::count_if(list.begin(), list.end(), [](const auto& x) { return static_cast<bool>(x); }); };
                 if (in_room && !l->started && filled(l->seats) > filled(seats)) audio.play("player_join");  // arrivée dans le salon
                 seats = l->seats; started = l->started;
+                apply_colors(l->colors);
                 if (!l->online.empty()) {
                     const bool game_over = view && view->phase == "finished";
                     for (std::size_t i = 0; i < l->online.size() && i < online.size() && !game_over; ++i)
@@ -1679,7 +1721,7 @@ int main(int argc, char** argv) {
                     };
                     const auto flush_story = [&] {
                         if (!story) return;
-                        const auto who_cap = [&](int p) { return p == seat ? std::string("Vous") : "Le joueur " + std::to_string(p); };
+                        const auto who_cap = [&](int p) { return p == seat ? std::string("Vous") : Pseudo(p); };
                         std::string text = who_cap(story->player) + (story->player == seat ? " achetez " : " achète ") +
                                            iraklia::creature_name(story->creature) + " (" + std::to_string(story->cost) + " PO)";
                         if (story->creature == "chimera")
@@ -1966,7 +2008,7 @@ int main(int argc, char** argv) {
                                 } else if (creature == "griffin") {
                                     story->lines.push_back(log.back());
                                 } else {
-                                    story->lines.push_back(iraklia::creature_name(creature) + (detail.empty() ? "" : " : " + detail));
+                                    story->lines.push_back(iraklia::creature_name(creature) + (detail.empty() ? "" : " : " + name_players(detail)));
                                 }
                             } else if (type == "TroopsMoved") {
                                 infer("pegasus");
@@ -2000,8 +2042,7 @@ int main(int argc, char** argv) {
                             toasts.push(iraklia::Toast::Kind::info, msg);
                         }
                         if (type == "BattleStarted" && ev.value("defender", 0) == seat)
-                            toasts.push(iraklia::Toast::Kind::announce, "Vous êtes attaqué par le joueur " +
-                                                                           std::to_string(ev.value("attacker", 0)) + " !");
+                            toasts.push(iraklia::Toast::Kind::announce, "Vous êtes attaqué par " + pseudo(ev.value("attacker", 0)) + " !");
                         if (type == "BattleStarted") {
                             combat = {};
                             combat.show = true;
@@ -2032,13 +2073,13 @@ int main(int argc, char** argv) {
                             combat.options.clear();
                             combat.retreat_player = ev.value("player", 0);
                             combat.retreat_to = ev.contains("to") ? ev["to"] : json();
-                            combat.result = "Le joueur " + std::to_string(ev.value("player", 0)) + " bat en retraite.";
+                            combat.result = ev.value("player", 0) == seat ? std::string("Vous battez en retraite.") : Pseudo(ev.value("player", 0)) + " bat en retraite.";
                             combat.result_at = -1.f;
                         } else if (type == "BattleEnded") {
                             combat.options.clear();
                             const bool annihilated = ev.at("winner").is_null();
                             combat.result = annihilated ? "Les deux camps sont anéantis : la case reste vide."
-                                                         : "Victoire du joueur " + std::to_string(ev.at("winner").get<int>()) +
+                                                         : (ev.at("winner").get<int>() == seat ? std::string("Victoire") : "Victoire de " + pseudo(ev.at("winner").get<int>())) +
                                                                (ev.value("how", "") == "retreat" ? " (l'adversaire s'est retiré)." : " (adversaire éliminé).");
                             combat.result_at = -1.f;
                             // Résumé du combat dans un toast : où, qui contre qui, le gagnant, les pertes, la retraite ;
@@ -2180,6 +2221,8 @@ int main(int argc, char** argv) {
                         if (reveal > 0.05f && prev_view) {
                             // l'état d'avant ce coup, jusqu'à son résultat (après les étapes déjà en attente)
                             lot_until = std::max(anim_now + reveal, held_steps.empty() ? 0.f : held_steps.back().until);
+                            const float step_shown = held_steps.empty() ? anim_now : held_steps.back().until;  // cette étape à l'écran
+                            for (auto& [k, mv] : lot_movers) if (mv.ease_in) mv.waits_from = step_shown;
                             auto& held_view = held_steps.emplace_back(HeldStep{lot_until, prev_view}).view;
                             if (!lot_krakens.empty()) held_view->kraken.reset();  // le Kraken animé le remplace
                             // les unités qui partent quittent leur case de départ pendant le trajet
@@ -2226,6 +2269,10 @@ int main(int argc, char** argv) {
                         for (const auto k : lot_gains)  // la pièce entre dans la réserve avec son tintement
                             incoming_coins.push_back({anim_now + std::max(0.f, times[k] - kCoinFall)});
                         for (const auto& [k, kind] : lot_losses) lost_coins.push_back({anim_now + times[k], kind});
+                        if (logfile && !lot_losses.empty())  // diagnostic : le compteur de PO suit-il les tintements ?
+                            logfile << "[anim] " << lot_losses.size() << " PO perdues, de +" << times[lot_losses.front().first] << " s à +"
+                                    << times[lot_losses.back().first] << " s ; plateau retenu jusqu'à +" << (lot_until > 0.f ? lot_until - anim_now : 0.f)
+                                    << " s" << '\n';
                         for (auto [k, rc] : lot_recap) { rc.start = anim_now + times[k]; recap_coins.push_back(std::move(rc)); }
                         for (auto sw : lot_swaps) {  // avec le résultat (le cri), quand le plateau change
                             sw.start = std::max(anim_now, lot_until > 0.f ? lot_until - 0.2f : anim_now);
@@ -2269,7 +2316,7 @@ int main(int argc, char** argv) {
         const auto draw_connection_form = [&] {
             ImGui::BeginDisabled(in_room);
             ImGui::InputText("Serveur", url, sizeof url);
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("ws:// est facultatif : 127.0.0.1:8765 suffit (sans port : wss://, serveur public).");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("L'adresse seule (127.0.0.1:8765, iraklia.tchkll.fr/ws) : le client essaie une connexion chiffrée, puis en clair.");
             ImGui::InputText("Salon", room, sizeof room);
             ImGui::InputText("Nom", name, sizeof name);
             ImGui::SetNextItemWidth(80);
@@ -2279,7 +2326,7 @@ int main(int argc, char** argv) {
                 ImGui::TextDisabled("Pour un nouveau salon : un salon existant garde les siennes.");
                 ImGui::SetNextItemWidth(170);
                 ImGui::Combo("Plafond d'offrande", &pick_bid_cap, "aucun (officiel)\0" "20\0" "25 (Legendary)\0" "10 (2 joueurs)\0");
-                ImGui::Checkbox("16 Prêtres, Philosophes sans limite", &pick_old_material);
+                ImGui::Checkbox("Matériel limité : 18 Prêtres, 17 Philosophes", &pick_old_material);
                 ImGui::Checkbox("Zéphyr : un seul déplacement (10 cases)", &pick_zephyr_jump);
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Tout ou partie d'une flotte, en un seul déplacement jusqu'à 10 cases,\n"
@@ -2294,8 +2341,8 @@ int main(int argc, char** argv) {
             }
             if (ImGui::Button("Rejoindre")) {
                 join_token.reset();
-                // ws:// implicite : le champ montre l'adresse complète utilisée
-                std::snprintf(url, sizeof url, "%s", iraklia::normalize_server_url(url).c_str());
+                // adresse sans protocole : le client essaie wss:// puis ws:// (net.cpp)
+                std::snprintf(url, sizeof url, "%s", iraklia::server_address(url).c_str());
                 if (net.connected() && net.url() == url) net.send(proto::Join{room, name, players, std::nullopt, chosen_rules()});
                 else { join_when_connected = true; net.connect(url); }
             }
@@ -2305,16 +2352,16 @@ int main(int argc, char** argv) {
                 ImGui::SameLine();
                 if (ImGui::Button("Reprendre ma place")) {
                     join_token = saved.token;
-                    std::snprintf(url, sizeof url, "%s", saved.url.c_str());
+                    std::snprintf(url, sizeof url, "%s", iraklia::server_address(saved.url).c_str());
                     std::snprintf(room, sizeof room, "%s", saved.room.c_str());
-                    if (net.connected() && net.url() == saved.url) net.send(proto::Join{room, name, players, join_token, chosen_rules()});
+                    if (net.connected() && net.url() == iraklia::server_address(saved.url)) net.send(proto::Join{room, name, players, join_token, chosen_rules()});
                     else { join_when_connected = true; net.connect(saved.url); }
                 }
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Salon « %s » sur %s", saved.room.c_str(), saved.url.c_str());
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Salon « %s » sur %s", saved.room.c_str(), iraklia::server_address(saved.url).c_str());
             }
             ImGui::EndDisabled();
             if (in_room) {
-                ImGui::Text("Salon « %s » - vous êtes le joueur %d (%s)", room, seat, player_name(seat));
+                ImGui::Text("Salon « %s » - vous êtes %s (%s)", room, pseudo(seat).c_str(), player_name(seat));
                 for (std::size_t i = 0; i < seats.size(); ++i)
                     ImGui::TextColored(imcolor(static_cast<int>(i) + 1), "%zu. %s", i + 1,
                                        seats[i] ? seats[i]->c_str() : "(libre)");
@@ -2475,14 +2522,14 @@ int main(int argc, char** argv) {
                 if (sel_hex) {
                     ImGui::Text("Sélection : (%d, %d)%s", sel_hex->x, sel_hex->y, sel_island ? (", île " + std::to_string(sel_island)).c_str() : " - mer");
                     if (const auto f = v.fleets.find(*sel_hex); f != v.fleets.end())
-                        ImGui::TextColored(imcolor(f->second.first), "  %d flotte(s) du joueur %d%s", f->second.second, f->second.first,
+                        ImGui::TextColored(imcolor(f->second.first), "  %d flotte(s) de %s%s", f->second.second, pseudo(f->second.first).c_str(),
                                            f->second.first == seat ? " (vous)" : "");
                     if (sel_island) {
                         if (const auto o = v.island_owner.find(sel_island); o != v.island_owner.end() && o->second)
-                            ImGui::TextColored(imcolor(o->second), "  Île du joueur %d", o->second);
+                            ImGui::TextColored(imcolor(o->second), "  Île de %s", pseudo(o->second).c_str());
                         else ImGui::TextUnformatted("  Île libre");
                         if (const auto tr = v.troops.find(sel_island); tr != v.troops.end())
-                            ImGui::TextColored(imcolor(tr->second.first), "  %d troupe(s) du joueur %d", tr->second.second, tr->second.first);
+                            ImGui::TextColored(imcolor(tr->second.first), "  %d troupe(s) de %s", tr->second.second, pseudo(tr->second.first).c_str());
                         if (const auto bs = v.buildings.find(sel_island); bs != v.buildings.end()) {
                             ImGui::TextUnformatted("  Bâtiments :");
                             for (const auto& b : bs->second) {
@@ -2548,7 +2595,7 @@ int main(int argc, char** argv) {
                         ImGui::TableNextRow();
                         ImGui::TableNextColumn();
                         if (offline(p.id)) {  // déconnecté : nom grisé et pastille rouge (infobulle)
-                            ImGui::TextDisabled("%d %s", p.id, player_name(p.id));
+                            ImGui::TextDisabled("%s", pseudo(p.id).c_str());
                             ImGui::SameLine(0.f, 4.f);
                             const ImVec2 at = ImGui::GetCursorScreenPos();
                             const float h = ImGui::GetTextLineHeight();
@@ -2557,7 +2604,11 @@ int main(int argc, char** argv) {
                             ImGui::Dummy({h * 0.6f, h});
                             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s est déconnecté.", Pseudo(p.id).c_str());
                         } else {
-                            ImGui::TextColored(imcolor(p.id), "%d %s", p.id, player_name(p.id));
+                            ImGui::TextColored(imcolor(p.id), "%s", pseudo(p.id).c_str());
+                            if (p.id == seat) {  // sa propre couleur : un clic pour la changer
+                                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Cliquez pour choisir votre couleur.");
+                                if (ImGui::IsItemClicked()) open_color_pick(seat);
+                            }
                         }
                         ImGui::TableNextColumn(); if (p.gold) ImGui::Text("%d", *p.gold); else ImGui::TextUnformatted("?");
                         ImGui::TableNextColumn(); ImGui::Text("%d", p.priests);
@@ -2567,14 +2618,12 @@ int main(int argc, char** argv) {
                 }
                 const auto to_play = v.phase == "offerings" ? v.bidder() : v.actor();
                 if (to_play) {
-                    ImGui::TextColored(imcolor(*to_play), "À %s de jouer%s", *to_play == seat ? "VOUS" : player_name(*to_play),
+                    ImGui::TextColored(imcolor(*to_play), "À %s de jouer%s", *to_play == seat ? "VOUS" : pseudo(*to_play).c_str(),
                                        v.phase == "actions" && v.acting_god() ? (std::string(" (") + god_label(*v.acting_god()) + ")").c_str() : "");
                 }
                 // Ordre de jeu : qui mise (puis qui agit), dans l'ordre, avec l'avancement.
                 auto who = [&](int pl) {
-                    std::string t = "joueur " + std::to_string(pl) + " (" + player_name(pl) + ")";
-                    if (pl >= 1 && static_cast<std::size_t>(pl) <= seats.size() && seats[static_cast<std::size_t>(pl) - 1])
-                        t += " " + *seats[static_cast<std::size_t>(pl) - 1];
+                    std::string t = pseudo(pl);
                     if (pl == seat) t += " [vous]";
                     return t;
                 };
@@ -2835,6 +2884,7 @@ int main(int argc, char** argv) {
         const auto leave_game = [&] {
             net.disconnect();
             in_room = false; started = false; connexion_closed = false; connection_lost = false; join_when_connected = false;
+            apply_colors({}); color_pick.open = false;
             view.reset(); board.reset(); held_steps.clear();
             seats.clear(); online.clear();
             combat = {}; pending = {}; figurine_confirm.reset(); metro = {};
@@ -2966,8 +3016,8 @@ int main(int argc, char** argv) {
                 ImGui::TextUnformatted("Sinon un adversaire pourrait reprendre une Métropole et la partie continuerait.");
                 ImGui::TextDisabled("Cliquez une créature de la piste ; son effet est obligatoire s'il est possible.");
             } else {
-                ImGui::Text("Le joueur %d (%s) a pris une dernière île : il achète les créatures restantes de la piste.",
-                            view->pending_clear_track, std::string(player_name(view->pending_clear_track)).c_str());
+                ImGui::Text("%s a pris une dernière île : il achète les créatures restantes de la piste.",
+                            Pseudo(view->pending_clear_track).c_str());
             }
             ImGui::End();
         }
@@ -2980,7 +3030,7 @@ int main(int argc, char** argv) {
             ImGui::TextColored({1.f, 0.9f, 0.4f, 1.f}, "Appel : %s (%d PO)", iraklia::creature_name(id).c_str(), creature_price(pending.slot));
             auto players_buttons = [&](auto&& on_pick) {
                 for (const auto& pl : view->players)
-                    if (pl.id != seat && ImGui::Button((std::string("Joueur ") + std::to_string(pl.id) + " (" + player_name(pl.id) + ")").c_str())) on_pick(pl.id);
+                    if (pl.id != seat && ImGui::Button((pseudo(pl.id) + "##cible" + std::to_string(pl.id)).c_str())) on_pick(pl.id);
             };
             if (id == "fates") {
                 const int gain = board ? iraklia::income(*board, *view, seat) : 0;
@@ -3368,11 +3418,24 @@ int main(int argc, char** argv) {
                     }
                     if (isl && god != "apollo" && !god.empty() && owner_of(isl) == seat) {
                         const auto bs = v.buildings.find(isl);
+                        // Emplacement i = case i de l'île (même ordre que la carte). On construit sur la case cliquée si elle
+                        // est libre, sinon sur la case libre la plus proche d'elle.
                         int free_slot = -1;
-                        if (bs != v.buildings.end())
-                            for (std::size_t i = 0; i < bs->second.size(); ++i)
+                        if (bs != v.buildings.end()) {
+                            const auto island_it = board->islands.find(isl);
+                            const sf::Vector2f clicked = layout.to_screen(*ctx_hex);
+                            float best = 1e9f;
+                            for (std::size_t i = 0; i < bs->second.size(); ++i) {
                                 // L'emplacement 1 est bloqué par une Métropole qui occupe aussi l'emplacement 0 (miroir de slots.is_blocked).
-                                if (!bs->second[i] && !(i == 1 && bs->second[0] && *bs->second[0] == "metropolis")) { free_slot = static_cast<int>(i); break; }
+                                if (bs->second[i] || (i == 1 && bs->second[0] && *bs->second[0] == "metropolis")) continue;
+                                float d = static_cast<float>(i);  // sans la case : le premier libre
+                                if (island_it != board->islands.end() && i < island_it->second.tiles.size()) {
+                                    const sf::Vector2f at = layout.to_screen(island_it->second.tiles[i]) - clicked;
+                                    d = at.x * at.x + at.y * at.y;
+                                }
+                                if (d < best) { best = d; free_slot = static_cast<int>(i); }
+                            }
+                        }
                         const char* bname = god == "poseidon" ? "un port" : god == "ares" ? "une forteresse" : god == "zeus" ? "un temple" : "une université";
                         if (free_slot >= 0) {
                             ++shown;
@@ -3454,8 +3517,15 @@ int main(int argc, char** argv) {
             const auto* t = board->tile_at(*hovered);
             ImGui::BeginTooltip();
             ImGui::Text("(%d, %d)", hovered->x, hovered->y);
-            if (t && t->land) ImGui::Text("Île %d", t->island);
-            else ImGui::TextUnformatted("Mer");
+            if (t && t->land) {
+                // cornes d'abondance de l'île : celles de la carte et celles posées par Apollon
+                const auto isl = board->islands.find(t->island);
+                int horns = isl == board->islands.end() ? 0 : isl->second.horns;
+                if (view) if (const auto x = view->extra_prosperity.find(t->island); x != view->extra_prosperity.end()) horns += x->second;
+                ImGui::Text("Île %d - %s", t->island,
+                            horns == 0 ? "aucune corne d'abondance" : (std::to_string(horns) + (horns > 1 ? " cornes d'abondance" : " corne d'abondance")).c_str());
+            } else ImGui::TextUnformatted(t && t->horn ? "Mer - une corne d'abondance (+1 PO de revenu au joueur dont la flotte y est)"
+                                                       : "Mer - pas de corne d'abondance");
             if (view) {
                 if (const auto f = view->fleets.find(*hovered); f != view->fleets.end())
                     ImGui::TextColored(imcolor(f->second.first), "%d flotte(s) de %s", f->second.second, pseudo(f->second.first).c_str());
@@ -4152,27 +4222,36 @@ int main(int argc, char** argv) {
                                         return g == "poseidon" ? pick(iraklia::prices::kFleet) : g == "ares" ? pick(iraklia::prices::kTroop)
                                              : g == "zeus"     ? pick(iraklia::prices::kPriest) : g == "athena" ? pick(iraklia::prices::kPhilosopher) : 0;
                                     };
-                                    // recrues achetées d'après la vue dessinée ; celles qui ne le sont plus (fin du tour) rendent leurs pièces
+                                    // Recrues achetées du tour : une marque par case, posée dès que la vue la montre achetée ou que
+                                    // sa première pièce part (les deux peuvent arriver dans un ordre ou l'autre quand un bot
+                                    // enchaîne). Elle n'est libérée que quand le tour passe à un autre dieu : la vue retenue
+                                    // d'avant l'achat ne la libère pas. Libérée : le gris s'en va, les pièces reviennent.
                                     const auto acting = view->acting_god();
                                     const int n_bought = view->turn_recruited;
-                                    const auto still = [&](const RecruitMark& m) { return acting == std::optional<std::string>(m.god) && m.cell < n_bought; };
+                                    const auto open_mark = [&](const std::string& g, int cell) {
+                                        return std::ranges::any_of(recruit_marks, [&](const RecruitMark& m) { return m.god == g && m.cell == cell && m.released_at < 0.f; });
+                                    };
+                                    const auto add_mark = [&](const std::string& g, int cell, float at) {
+                                        if (open_mark(g, cell)) return;
+                                        std::erase_if(recruit_marks, [&](const RecruitMark& m) { return m.god == g && m.cell == cell; });
+                                        recruit_marks.push_back({g, cell, at});
+                                    };
                                     std::vector<RecruitMark*> freed;
-                                    for (auto& m : recruit_marks) if (m.released_at < 0.f && !still(m)) freed.push_back(&m);
+                                    for (auto& m : recruit_marks)
+                                        if (m.released_at < 0.f && acting != std::optional<std::string>(m.god)) freed.push_back(&m);
                                     std::ranges::sort(freed, [](const RecruitMark* a, const RecruitMark* b) { return std::tie(a->god, a->cell) < std::tie(b->god, b->cell); });
                                     float next_coin = anim_now;
                                     for (auto* m : freed) {
                                         m->released_at = anim_now;
                                         m->coins_at = next_coin;
                                         next_coin += kCoinReturnGap * static_cast<float>(price_of(m->god, m->cell));
+                                        for (auto& c : recap_coins)  // ses pièces parties ne la vident plus
+                                            if (c.god == m->god && c.cell == m->cell && c.start <= anim_now) c.stale = true;
                                     }
-                                    if (acting) {
-                                        for (int k = 0; k < n_bought; ++k) {
-                                            const auto same = [&](const RecruitMark& m) { return m.god == *acting && m.cell == k; };
-                                            if (std::ranges::any_of(recruit_marks, [&](const RecruitMark& m) { return same(m) && m.released_at < 0.f; })) continue;
-                                            std::erase_if(recruit_marks, same);
-                                            recruit_marks.push_back({*acting, k, anim_now});
-                                        }
-                                    }
+                                    if (acting)
+                                        for (int k = 0; k < n_bought; ++k) add_mark(*acting, k, anim_now);
+                                    for (const auto& c : recap_coins)
+                                        if (!c.stale && c.start <= anim_now && acting == std::optional<std::string>(c.god)) add_mark(c.god, c.cell, c.start);
                                     std::erase_if(recruit_marks, [&](const RecruitMark& m) {
                                         return m.released_at >= 0.f &&
                                                anim_now > std::max(m.released_at + kGreyFade,
@@ -4186,6 +4265,7 @@ int main(int argc, char** argv) {
                                         return out.back();
                                     };
                                     for (const auto& c : recap_coins) {  // pièces parties, ou en attente de partir, de chaque recrue en paiement
+                                        if (c.stale) continue;
                                         auto& e = entry(c.god, c.cell);
                                         if (anim_now < c.start) ++e.pending;
                                         else ++e.hidden;
@@ -4295,7 +4375,7 @@ int main(int argc, char** argv) {
         if (board)
             for (const auto& mv : movers) {
                 const float u = std::clamp((anim_now - mv.start) / std::max(mv.duration, 0.01f), 0.f, 1.f);
-                if (anim_now < mv.start) continue;
+                if (anim_now < mv.start && !(mv.waits_from >= 0.f && anim_now >= mv.waits_from)) continue;  // u = 0 : à son départ
                 // arrivée sur la case d'un combat : l'emblème des deux camps la remplace (draw_game)
                 if (u >= 1.f && !combat.kind.empty() && !combat.where.is_null() &&
                     !(!combat.result.empty() && combat.result_at >= 0.f && anim_now >= combat.result_at)) {
@@ -4958,6 +5038,47 @@ int main(int argc, char** argv) {
                 }
             }
         }
+        // Choix de sa couleur (vue par tous les joueurs ; le serveur refuse une couleur trop proche d'une autre).
+        if (color_pick.open && in_room && seat > 0) {
+            ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window.getSize().x) / 2.f, static_cast<float>(window.getSize().y) / 2.f),
+                                    ImGuiCond_Appearing, {0.5f, 0.5f});
+            if (ImGui::Begin("Votre couleur", &color_pick.open, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+                ImGui::SetNextItemWidth(220.f);
+                ImGui::ColorPicker3("##couleur", color_pick.rgb, ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_NoSidePreview |
+                                                                     ImGuiColorEditFlags_PickerHueWheel);
+                ImGui::TextUnformatted("Fond de vos pions :");
+                ImGui::SameLine();
+                if (ImGui::RadioButton("sombre", !color_pick.light)) color_pick.light = false;
+                ImGui::SameLine();
+                if (ImGui::RadioButton("clair", color_pick.light)) color_pick.light = true;
+                {   // aperçu : le rond d'un pion, à la couleur et sur le fond choisis
+                    const ImVec2 at = ImGui::GetCursorScreenPos();
+                    auto* dl = ImGui::GetWindowDrawList();
+                    const ImU32 back = color_pick.light ? IM_COL32(226, 220, 208, 255) : IM_COL32(30, 26, 24, 255);
+                    const ImU32 ring = ImGui::GetColorU32(ImVec4(color_pick.rgb[0], color_pick.rgb[1], color_pick.rgb[2], 1.f));
+                    dl->AddCircleFilled({at.x + 22.f, at.y + 22.f}, 18.f, back, 48);
+                    dl->AddCircle({at.x + 22.f, at.y + 22.f}, 18.f, ring, 48, 4.f);
+                    dl->AddCircleFilled({at.x + 22.f, at.y + 22.f}, 7.f, ring, 32);
+                    ImGui::Dummy({44.f, 44.f});
+                }
+                ImGui::TextDisabled("Tous les joueurs la voient. Trop proche de celle d'un autre joueur : refusée.");
+                if (ImGui::Button("Valider")) {
+                    char hex[8];
+                    std::snprintf(hex, sizeof hex, "#%02x%02x%02x", static_cast<int>(color_pick.rgb[0] * 255.f + 0.5f),
+                                  static_cast<int>(color_pick.rgb[1] * 255.f + 0.5f), static_cast<int>(color_pick.rgb[2] * 255.f + 0.5f));
+                    net.send(proto::SetColor{hex, color_pick.light ? "light" : "dark"});
+                    color_pick.open = false;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Couleur du siège")) {
+                    net.send(proto::SetColor{"", color_pick.light ? "light" : "dark"});
+                    color_pick.open = false;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Annuler")) color_pick.open = false;
+            }
+            ImGui::End();
+        }
         // Infobulles des zones enregistrées au dessin : pastille de joueur (son pseudo), icône (la règle).
         {
             std::optional<iraklia::HoverSpot> spot;
@@ -4968,7 +5089,9 @@ int main(int argc, char** argv) {
                     const auto i = static_cast<std::size_t>(spot->player);
                     const std::string name = i <= seats.size() && seats[i - 1] ? *seats[i - 1] : std::string("place libre");
                     ImGui::TextColored(imcolor(spot->player), "%s", name.c_str());
-                    ImGui::TextDisabled("joueur %d (%s)%s", spot->player, player_name(spot->player), spot->player == seat ? " - vous" : "");
+                    if (spot->player == seat)
+                        ImGui::TextDisabled(spot->text == "ordre" ? "vous - cliquez pour choisir votre couleur" : "vous");
+                    if (spot->player == seat && spot->text == "ordre" && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) open_color_pick(seat);
                 } else {
                     ImGui::PushTextWrapPos(460.f);
                     ImGui::TextUnformatted(spot->text.c_str());
