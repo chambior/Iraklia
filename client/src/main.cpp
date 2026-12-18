@@ -716,7 +716,8 @@ int main(int argc, char** argv) {
     constexpr float kCoinVanish = 0.8f;
     // Recrutement : les pièces du prix partent de l'aide du dieu sur la piste (une par tintement) ; l'aide ne les
     // dessine plus (iraklia::RecapCoins) le temps que la recrue y soit grisée.
-    struct RecapCoin { std::string god; int cell = 0; sf::Vector2f from; float size = 0.f; float start = 0.f; };
+    // `stale` : la recrue a été libérée (fin du tour) ; la pièce s'envole encore mais ne cache plus rien dans l'aide.
+    struct RecapCoin { std::string god; int cell = 0; sf::Vector2f from; float size = 0.f; float start = 0.f; bool stale = false; };
     std::vector<RecapCoin> recap_coins;
     constexpr float kRecapKeep = 3.f;
     // Recrues achetées ce tour dans l'aide du dieu qui joue : grisées en fondu ; à la fin du tour, le gris s'en va
@@ -4182,27 +4183,36 @@ int main(int argc, char** argv) {
                                         return g == "poseidon" ? pick(iraklia::prices::kFleet) : g == "ares" ? pick(iraklia::prices::kTroop)
                                              : g == "zeus"     ? pick(iraklia::prices::kPriest) : g == "athena" ? pick(iraklia::prices::kPhilosopher) : 0;
                                     };
-                                    // recrues achetées d'après la vue dessinée ; celles qui ne le sont plus (fin du tour) rendent leurs pièces
+                                    // Recrues achetées du tour : une marque par case, posée dès que la vue la montre achetée ou que
+                                    // sa première pièce part (les deux peuvent arriver dans un ordre ou l'autre quand un bot
+                                    // enchaîne). Elle n'est libérée que quand le tour passe à un autre dieu : la vue retenue
+                                    // d'avant l'achat ne la libère pas. Libérée : le gris s'en va, les pièces reviennent.
                                     const auto acting = view->acting_god();
                                     const int n_bought = view->turn_recruited;
-                                    const auto still = [&](const RecruitMark& m) { return acting == std::optional<std::string>(m.god) && m.cell < n_bought; };
+                                    const auto open_mark = [&](const std::string& g, int cell) {
+                                        return std::ranges::any_of(recruit_marks, [&](const RecruitMark& m) { return m.god == g && m.cell == cell && m.released_at < 0.f; });
+                                    };
+                                    const auto add_mark = [&](const std::string& g, int cell, float at) {
+                                        if (open_mark(g, cell)) return;
+                                        std::erase_if(recruit_marks, [&](const RecruitMark& m) { return m.god == g && m.cell == cell; });
+                                        recruit_marks.push_back({g, cell, at});
+                                    };
                                     std::vector<RecruitMark*> freed;
-                                    for (auto& m : recruit_marks) if (m.released_at < 0.f && !still(m)) freed.push_back(&m);
+                                    for (auto& m : recruit_marks)
+                                        if (m.released_at < 0.f && acting != std::optional<std::string>(m.god)) freed.push_back(&m);
                                     std::ranges::sort(freed, [](const RecruitMark* a, const RecruitMark* b) { return std::tie(a->god, a->cell) < std::tie(b->god, b->cell); });
                                     float next_coin = anim_now;
                                     for (auto* m : freed) {
                                         m->released_at = anim_now;
                                         m->coins_at = next_coin;
                                         next_coin += kCoinReturnGap * static_cast<float>(price_of(m->god, m->cell));
+                                        for (auto& c : recap_coins)  // ses pièces parties ne la vident plus
+                                            if (c.god == m->god && c.cell == m->cell && c.start <= anim_now) c.stale = true;
                                     }
-                                    if (acting) {
-                                        for (int k = 0; k < n_bought; ++k) {
-                                            const auto same = [&](const RecruitMark& m) { return m.god == *acting && m.cell == k; };
-                                            if (std::ranges::any_of(recruit_marks, [&](const RecruitMark& m) { return same(m) && m.released_at < 0.f; })) continue;
-                                            std::erase_if(recruit_marks, same);
-                                            recruit_marks.push_back({*acting, k, anim_now});
-                                        }
-                                    }
+                                    if (acting)
+                                        for (int k = 0; k < n_bought; ++k) add_mark(*acting, k, anim_now);
+                                    for (const auto& c : recap_coins)
+                                        if (!c.stale && c.start <= anim_now && acting == std::optional<std::string>(c.god)) add_mark(c.god, c.cell, c.start);
                                     std::erase_if(recruit_marks, [&](const RecruitMark& m) {
                                         return m.released_at >= 0.f &&
                                                anim_now > std::max(m.released_at + kGreyFade,
@@ -4216,6 +4226,7 @@ int main(int argc, char** argv) {
                                         return out.back();
                                     };
                                     for (const auto& c : recap_coins) {  // pièces parties, ou en attente de partir, de chaque recrue en paiement
+                                        if (c.stale) continue;
                                         auto& e = entry(c.god, c.cell);
                                         if (anim_now < c.start) ++e.pending;
                                         else ++e.hidden;
