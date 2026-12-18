@@ -699,6 +699,30 @@ void coin_return(sf::RenderTarget& t, sf::Vector2f c, float size, float u) {
     coin_faded(t, c, size * (0.5f + 0.5f * e), u * u * (3.f - 2.f * u));  // opacité : fondu doux sur toute la durée
 }
 
+// Échange de place des lignes de dieux : où chaque dieu était (centre vertical de sa ligne) et son trajet en cours.
+// Rend le décalage à appliquer à la ligne de `god`, dont la place est maintenant `y` : nul hors animation.
+sf::Vector2f row_shift(const std::string& god, float y, float row_h) {
+    struct Trip { float from = 0.f, to = 0.f, start = -1.f; };
+    static std::map<std::string, Trip> trips;
+    static const sf::Clock clock;
+    constexpr float kDuration = 0.8f;
+    const float now = clock.getElapsedTime().asSeconds();
+    auto [it, fresh] = trips.try_emplace(god, Trip{y, y, -1.f});
+    Trip& tr = it->second;
+    const auto at = [&](float u) {  // place affichée à la fraction u du trajet (accélère puis ralentit)
+        const float e = u * u * (3.f - 2.f * u);
+        return tr.from + (tr.to - tr.from) * e;
+    };
+    const float u = tr.start < 0.f ? 1.f : std::clamp((now - tr.start) / kDuration, 0.f, 1.f);
+    if (!fresh && std::abs(y - tr.to) > 0.5f) {  // nouvelle place : on part d'où la ligne est affichée
+        tr = {at(u), y, now};
+        return {0.f, tr.from - y};
+    }
+    if (fresh || u >= 1.f) { tr = {y, y, -1.f}; return {}; }
+    const float arc = std::sin(3.14159265f * u) * row_h * 0.35f * (tr.to < tr.from ? -1.f : 1.f);  // monte : à gauche
+    return {arc, at(u) - y};
+}
+
 // Joueur qui réfléchit : 3/4 de cercle vert, estompé à ses deux bouts, qui tourne (un tour par seconde) autour
 // de sa pastille de rayon `r`, sur `w` px à l'extérieur.
 void thinking_arc(sf::RenderTarget& t, sf::Vector2f c, float r, float w) {
@@ -1326,8 +1350,22 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     const auto draw_rows = row_gods(v);
     const auto me_info = v.player(seat);
     const int my_priests = me_info ? me_info->priests : 0;
+    const sf::View base_view = t.getView();
     for (int i = 0; i < 4; ++i) {
         const std::string god = draw_rows[static_cast<std::size_t>(i)];
+        // Échange de place (nouveau cycle) : la ligne glisse de son ancienne place à la nouvelle, en léger arc
+        // (à gauche si elle monte, à droite si elle descend), en accélérant puis en ralentissant.
+        const sf::Vector2f shift = row_shift(god, g.rows_y + (static_cast<float>(i) + 0.5f) * g.row_h, g.row_h);
+        struct ViewBack {  // la vue de la piste revient après la ligne, même par un continue
+            sf::RenderTarget& t;
+            const sf::View& v;
+            ~ViewBack() { t.setView(v); }
+        } view_back{t, base_view};
+        if (shift != sf::Vector2f{}) {
+            sf::View moved = base_view;
+            moved.move(-shift);
+            t.setView(moved);
+        }
         const bool in_play = god_in_play(v, god);
         const float cy = g.rows_y + (static_cast<float>(i) + 0.5f) * g.row_h;
         const bool is_acting = acting == god;

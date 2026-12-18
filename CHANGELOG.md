@@ -19,6 +19,8 @@ les outils).
 - **Construire** : le bâtiment va sur la case cliquée de l'île si elle est libre, sinon sur la case libre la plus
   proche.
 - Aides des dieux : les pièces ne clignotent plus quand un bot enchaîne recrutements et fin de tour.
+- **Dieux qui changent de place** (nouveau cycle) : chaque ligne glisse jusqu'à sa nouvelle place en 0,8 s, en
+  accélérant puis en ralentissant, sur un léger arc (à gauche si elle monte, à droite si elle descend).
 - **Joueur qui réfléchit** (ordre du tour) : un arc vert de 3/4 de cercle, estompé aux deux bouts, tourne autour
   de sa pastille, à la place de l'anneau fixe.
 - Figurines d'île sur le plateau : fond noir derrière l'illustration (l'île ne se voit plus à travers).
