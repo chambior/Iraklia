@@ -149,6 +149,7 @@ const char* kPrefsFile = "iraklia-prefs.json";
 struct Prefs {
     bool persistent_toasts = true;  // toasts persistants (façon Civilization 5), par défaut
     bool ingot_horns = false;       // cornes d'abondance dessinées en lingots d'or (menu F1)
+    bool city_warning = false;      // menu Construire : prévenir d'une case de la future Métropole (Affichage)
     bool classic_theme = false;     // fenêtres dans l'ancien thème gris (1.0.6) au lieu du thème Iraklia
     bool fullscreen = false;        // plein écran (F11 ou menu F1), repris au lancement
     std::string monitor;            // écran du plein écran (iraklia::Monitor::id) ; vide : celui de la fenêtre
@@ -168,6 +169,7 @@ Prefs load_prefs() {
             const auto j = json::parse(in);
             p.persistent_toasts = j.value("persistent_toasts", p.persistent_toasts);
             p.ingot_horns = j.value("ingot_horns", p.ingot_horns);
+            p.city_warning = j.value("city_warning", p.city_warning);
             p.classic_theme = j.value("classic_theme", p.classic_theme);
             p.fullscreen = j.value("fullscreen", p.fullscreen);
             p.monitor = j.value("monitor", p.monitor);
@@ -194,7 +196,7 @@ void save_prefs(const Prefs& p) {
     for (const auto& [id, on] : p.sound_enabled) if (on != iraklia::snd::on_by_default(id)) sound_enabled[id] = on;
     for (int c = 0; c < iraklia::snd::kCategories; ++c)
         volumes[iraklia::snd::kCategoryNames[static_cast<std::size_t>(c)]] = p.volumes[static_cast<std::size_t>(c)];
-    out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}, {"classic_theme", p.classic_theme}, {"fullscreen", p.fullscreen},
+    out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}, {"city_warning", p.city_warning}, {"classic_theme", p.classic_theme}, {"fullscreen", p.fullscreen},
                 {"monitor", p.monitor}, {"master_volume", p.master_volume}, {"volumes", volumes},
                 {"gameboy_sounds", p.gameboy_sounds}, {"quotes", p.quotes}, {"sound_volumes", sound_volumes},
                 {"sound_enabled", sound_enabled}}.dump(1);
@@ -2389,6 +2391,10 @@ int main(int argc, char** argv) {
                 save_prefs(prefs);
             }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Sur le plateau et la case d'Apollon : des lingots d'or au lieu de la corne.");
+            if (ImGui::Checkbox("Prévenir quand on construit sur la future Métropole", &prefs.city_warning)) save_prefs(prefs);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Menu Construire : une ligne quand la case sera recouverte par la Métropole,\n"
+                                  "et une entrée pour construire ailleurs sur l'île.");
             if (ImGui::Checkbox("Ancien thème des fenêtres (gris)", &prefs.classic_theme)) {
                 theme_changed = true;
                 save_prefs(prefs);
@@ -3452,7 +3458,7 @@ int main(int argc, char** argv) {
                                 build_at(free_slot);
                             // Emplacements 0 et 1 : ceux de la future Métropole, qui écrasera ce qui y est bâti.
                             const bool island_has_metro = std::ranges::any_of(bs->second, [](const auto& b) { return b && *b == "metropolis"; });
-                            if (!island_has_metro && bs->second.size() >= 2 && free_slot <= 1) {
+                            if (prefs.city_warning && !island_has_metro && bs->second.size() >= 2 && free_slot <= 1) {  // en option
                                 ImGui::TextDisabled("Cette case sera recouverte par la future Métropole.");
                                 for (std::size_t k = 2; k < bs->second.size(); ++k)
                                     if (!bs->second[k]) {

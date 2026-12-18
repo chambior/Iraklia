@@ -32,8 +32,8 @@ les outils).
 - Pégase : la troupe reste sur sa case de départ jusqu'à ce que son vol commence (elle disparaissait pendant la carte).
 - **Métropole** : une cité dessinée sur ses deux cases (trois images, une par orientation de la paire, session
   des illustrations). Quand on peut construire, survoler une de ses îles sans Métropole entoure de pointillés les
-  deux cases de la future cité ; le menu « Construire » prévient si la case sera recouverte et propose une case
-  hors de la future cité.
+  deux cases de la future cité. En option (Réglages › Affichage, désactivée par défaut), le menu « Construire »
+  prévient si la case sera recouverte et propose une case hors de la future cité.
 - **Adresse du serveur** : l'hôte seul (`127.0.0.1:8765`, `iraklia.tchkll.fr/ws`), sans protocole. Le client
   essaie une connexion chiffrée (`wss://`), puis en clair (`ws://`) ; si aucune ne répond, un seul message
   d'erreur, sans nouvelle tentative tant que le joueur ne relance pas.
