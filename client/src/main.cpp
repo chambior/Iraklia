@@ -484,7 +484,7 @@ int main(int argc, char** argv) {
     iraklia::Net net;
     Saved saved = load_saved();
     char url[128], room[64], name[64];
-    std::snprintf(url, sizeof url, "%s", (url_arg ? *url_arg : saved.url).c_str());  // --url prime sur la session
+    std::snprintf(url, sizeof url, "%s", iraklia::server_address(url_arg ? *url_arg : saved.url).c_str());  // --url prime sur la session
     std::snprintf(room, sizeof room, "%s", saved.room.c_str());
     std::snprintf(name, sizeof name, "%s", saved.name.c_str());
     int players = 5;
@@ -494,7 +494,7 @@ int main(int argc, char** argv) {
         std::snprintf(room, sizeof room, "%s", (*auto_join)[1].c_str());
         std::snprintf(name, sizeof name, "%s", (*auto_join)[2].c_str());
         join_when_connected = true;
-        std::snprintf(url, sizeof url, "%s", iraklia::normalize_server_url(url).c_str());
+        std::snprintf(url, sizeof url, "%s", iraklia::server_address(url).c_str());
         net.connect(url);
     }
     int frames_since_my_turn = 0;
@@ -1537,7 +1537,7 @@ int main(int argc, char** argv) {
                 if (e.text == "connecté" && join_when_connected) {
                     join_when_connected = false;
                     // le jeton ne part que vers le serveur qui l'a donné
-                    if (join_token && net.url() != saved.url) {
+                    if (join_token && net.url() != iraklia::server_address(saved.url)) {
                         join_token.reset();
                         say("jeton de place non envoyé : ce n'est pas le serveur de votre place (" + saved.url + ")");
                         continue;
@@ -1556,7 +1556,7 @@ int main(int argc, char** argv) {
                 // d'invitation, test) n'efface pas la place d'une partie sur un autre serveur, et
                 // seul un lien (--remember) l'enregistre : les lancements de test n'y touchent pas.
                 // --remember l'emporte : la place de cette partie est notée, même si une autre l'était.
-                const bool keep_other = auto_join && !remember && !saved.token.empty() && saved.url != net.url();
+                const bool keep_other = auto_join && !remember && !saved.token.empty() && iraklia::server_address(saved.url) != net.url();
                 if (!keep_other) saved = {net.url(), room, name, j->token};
                 if (!auto_join || (remember && !keep_other)) save(saved);
                 say("place " + std::to_string(seat) + " (" + player_name(seat) + ")");
@@ -2269,7 +2269,7 @@ int main(int argc, char** argv) {
         const auto draw_connection_form = [&] {
             ImGui::BeginDisabled(in_room);
             ImGui::InputText("Serveur", url, sizeof url);
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("ws:// est facultatif : 127.0.0.1:8765 suffit (sans port : wss://, serveur public).");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("L'adresse seule (127.0.0.1:8765, iraklia.tchkll.fr/ws) : le client essaie une connexion chiffrée, puis en clair.");
             ImGui::InputText("Salon", room, sizeof room);
             ImGui::InputText("Nom", name, sizeof name);
             ImGui::SetNextItemWidth(80);
@@ -2294,8 +2294,8 @@ int main(int argc, char** argv) {
             }
             if (ImGui::Button("Rejoindre")) {
                 join_token.reset();
-                // ws:// implicite : le champ montre l'adresse complète utilisée
-                std::snprintf(url, sizeof url, "%s", iraklia::normalize_server_url(url).c_str());
+                // adresse sans protocole : le client essaie wss:// puis ws:// (net.cpp)
+                std::snprintf(url, sizeof url, "%s", iraklia::server_address(url).c_str());
                 if (net.connected() && net.url() == url) net.send(proto::Join{room, name, players, std::nullopt, chosen_rules()});
                 else { join_when_connected = true; net.connect(url); }
             }
@@ -2305,12 +2305,12 @@ int main(int argc, char** argv) {
                 ImGui::SameLine();
                 if (ImGui::Button("Reprendre ma place")) {
                     join_token = saved.token;
-                    std::snprintf(url, sizeof url, "%s", saved.url.c_str());
+                    std::snprintf(url, sizeof url, "%s", iraklia::server_address(saved.url).c_str());
                     std::snprintf(room, sizeof room, "%s", saved.room.c_str());
-                    if (net.connected() && net.url() == saved.url) net.send(proto::Join{room, name, players, join_token, chosen_rules()});
+                    if (net.connected() && net.url() == iraklia::server_address(saved.url)) net.send(proto::Join{room, name, players, join_token, chosen_rules()});
                     else { join_when_connected = true; net.connect(saved.url); }
                 }
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Salon « %s » sur %s", saved.room.c_str(), saved.url.c_str());
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Salon « %s » sur %s", saved.room.c_str(), iraklia::server_address(saved.url).c_str());
             }
             ImGui::EndDisabled();
             if (in_room) {

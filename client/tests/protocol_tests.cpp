@@ -9,16 +9,17 @@ using namespace iraklia::protocol;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); std::exit(1); } } while (0)
 
 int main() {
-    // adresse du serveur : ws:// implicite (wss:// sans port)
-    CHECK(iraklia::normalize_server_url("127.0.0.1:39250") == "ws://127.0.0.1:39250");
-    CHECK(iraklia::normalize_server_url("  localhost:8765 ") == "ws://localhost:8765");
-    CHECK(iraklia::normalize_server_url("iraklia.tchkll.fr") == "wss://iraklia.tchkll.fr");
-    CHECK(iraklia::normalize_server_url("iraklia.tchkll.fr/ws") == "wss://iraklia.tchkll.fr/ws");
-    CHECK(iraklia::normalize_server_url("https://iraklia.tchkll.fr") == "wss://iraklia.tchkll.fr");
-    CHECK(iraklia::normalize_server_url("http://127.0.0.1:1") == "ws://127.0.0.1:1");
-    CHECK(iraklia::normalize_server_url("ws://127.0.0.1:39250") == "ws://127.0.0.1:39250");
-    CHECK(iraklia::normalize_server_url("wss://a.b") == "wss://a.b");
-    CHECK(iraklia::normalize_server_url("") == "");
+    // adresse du serveur : l'hôte seul, essayé en wss:// puis en ws://
+    CHECK(iraklia::server_address("127.0.0.1:39250") == "127.0.0.1:39250");
+    CHECK(iraklia::server_address("  localhost:8765 ") == "localhost:8765");
+    CHECK(iraklia::server_address("ws://127.0.0.1:39250") == "127.0.0.1:39250");
+    CHECK(iraklia::server_address("wss://iraklia.tchkll.fr/ws") == "iraklia.tchkll.fr/ws");
+    CHECK(iraklia::server_address("https://iraklia.tchkll.fr") == "iraklia.tchkll.fr");
+    CHECK(iraklia::server_address("http://127.0.0.1:1") == "127.0.0.1:1");
+    CHECK(iraklia::server_address("") == "");
+    CHECK((iraklia::server_url_candidates("127.0.0.1:39250") == std::vector<std::string>{"wss://127.0.0.1:39250", "ws://127.0.0.1:39250"}));
+    CHECK((iraklia::server_url_candidates("ws://a.b") == std::vector<std::string>{"wss://a.b", "ws://a.b"}));
+    CHECK(iraklia::server_url_candidates(" ").empty());
     const auto b = encode(Ping{42});
     const auto m = decode(b.data(), b.size());
     CHECK(m && std::holds_alternative<Ping>(*m) && std::get<Ping>(*m).seq == 42);

@@ -12,6 +12,9 @@ les outils).
 
 ### Interface
 - Toasts : liseré de couleur et barre du temps restant en traits fins, qui ne dépassent plus des coins arrondis.
+- **Adresse du serveur** : l'hôte seul (`127.0.0.1:8765`, `iraklia.tchkll.fr/ws`), sans protocole. Le client
+  essaie une connexion chiffrée (`wss://`), puis en clair (`ws://`) ; si aucune ne répond, un seul message
+  d'erreur, sans nouvelle tentative tant que le joueur ne relance pas.
 
 ### Protocole et serveur
 - Règles en version 1.0.9 (`shuffle_starts`). Une partie commencée en 1.0.8 reprend avec ses départs.
