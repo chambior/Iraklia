@@ -47,8 +47,10 @@ struct Island {
 /// officielles ; JSON : `rules_to_json` / `rules_from_json` (json_io.hpp).
 struct Rules {
     // Matériel limité (cartes communes à tous les joueurs) ; 0 : pas de limite.
-    std::uint8_t priests = 18;       // édition de l'auteur : 18 cartes Prêtre
-    std::uint8_t philosophers = 17;  // et 17 cartes Philosophe
+    // Par défaut (1.0.9) : sans limite, au choix de l'utilisateur. Édition de l'auteur : 18 Prêtres, 17 Philosophes
+    // (règles 1.0.1 à 1.0.8, et variante « matériel limité »).
+    std::uint8_t priests = 0;
+    std::uint8_t philosophers = 0;
     std::uint8_t bid_cap = 0;        // offrande maximale ; 0 : pas de plafond (règle officielle)
     bool chimera_reshuffle = true;   // la Chimère remélange pioche et défausse après usage
     bool fleet_pickup = true;        // en route, une flotte peut ramasser des flottes amies
@@ -77,21 +79,35 @@ struct Rules {
     // chère (la première carte piochée, ou la première après un remélange, va à la case la moins chère libre).
     // Avant la 1.0.8 : de la plus chère (4 PO) vers la moins chère.
     bool refill_cheapest_first = true;
+    // Correction (1.0.9) : les départs de la carte (îles, armées, flottes de chaque siège) sont tirés au sort entre
+    // les joueurs au début de la partie ; le siège ne fixe plus la position. Avant la 1.0.9 : joueur N = départ N.
+    bool shuffle_starts = true;
     friend bool operator==(const Rules&, const Rules&) = default;
 };
 /// Règles de la version 1.0.0 (traces de tests sans version) : 16 Prêtres, Philosophes sans limite,
 /// offrande plafonnée à 20, figurines retirées à chaque tour de leur propriétaire, rivage d'un
 /// Polyphème traversable. Le Zéphyr de ces versions (déplacements de flottes avec ramassage) est relu
 /// en pas d'une case.
-inline constexpr Rules kRules_1_0_0{16, 0, 20, true, true, false, false, false, false, false, false, false, false};
+inline constexpr Rules kRules_1_0_0{16, 0, 20, true, true, false, false, false, false, false, false, false, false, false};
 /// Règles des versions 1.0.1 et 1.0.2 (journaux de partie sans règles).
-inline constexpr Rules kRules_1_0_2{18, 17, 20, true, true, false, false, false, false, false, false, false, false};
+inline constexpr Rules kRules_1_0_2{18, 17, 20, true, true, false, false, false, false, false, false, false, false, false};
 /// Règles de la version 1.0.3 : réduction de Temple une fois par tour d'action.
-inline constexpr Rules kRules_1_0_3{18, 17, 0, true, true, false, true, true, false, false, false, false, false};
+inline constexpr Rules kRules_1_0_3{18, 17, 0, true, true, false, true, true, false, false, false, false, false, false};
 /// Règles des versions 1.0.4 à 1.0.7 : piste des créatures complétée depuis la case à 4 PO.
 inline constexpr Rules kRules_1_0_4 = [] {
     Rules rules{};
+    rules.priests = 18;
+    rules.philosophers = 17;
     rules.refill_cheapest_first = false;
+    rules.shuffle_starts = false;
+    return rules;
+}();
+/// Règles de la version 1.0.8 : départs fixés par le siège, 18 Prêtres et 17 Philosophes.
+inline constexpr Rules kRules_1_0_8 = [] {
+    Rules rules{};
+    rules.priests = 18;
+    rules.philosophers = 17;
+    rules.shuffle_starts = false;
     return rules;
 }();
 

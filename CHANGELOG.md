@@ -4,6 +4,51 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
+## 1.0.9 — 18/12/2026
+
+### Règles
+- **Couleur de chaque joueur** : un clic sur sa pastille dans l'ordre du tour
+  ouvre le choix de la couleur et du fond de ses pions (sombre ou clair). Tous les joueurs la voient ; une couleur
+  trop proche de celle d'un autre joueur est refusée.
+- **Prêtres et Philosophes sans limite** par défaut. La limite de l'édition de l'auteur (18 et 17) reste une
+  variante du salon (« Matériel limité »).
+- **Départs tirés au sort** : au début de la partie, chaque siège reçoit au hasard l'un des départs de la carte
+  (îles, armée, flottes). Le premier arrivé dans le salon n'a plus toujours le même.
+
+### Interface
+- Toasts : liseré de couleur et barre du temps restant en traits fins, qui ne dépassent plus des coins arrondis.
+- **Pseudos** : partout où le client écrivait « le joueur N » ou sa couleur (journal, toasts, combat, panneaux,
+  vols de créatures), il écrit le pseudo.
+- **Survol d'une case** : le nombre de cornes d'abondance de l'île (carte et Apollon), et pour une mer, si elle
+  porte une corne.
+- **Construire** : le bâtiment va sur la case cliquée de l'île si elle est libre, sinon sur la case libre la plus
+  proche.
+- Aides des dieux : les pièces ne clignotent plus quand un bot enchaîne recrutements et fin de tour.
+- **Compteur de PO pendant une animation** (Kraken, Pégase, combat) : il suit le prix au rythme des tintements et
+  ne remonte plus à l'ancien montant avant de rebaisser à la fin de l'animation.
+- Aides des dieux : pièces, bâtiments, casques et navires lissés comme sur le plateau.
+- **Dieux qui changent de place** (nouveau cycle, pas en redimensionnant la fenêtre) : chaque ligne glisse jusqu'à sa nouvelle place en 0,8 s, en
+  accélérant puis en ralentissant, sur un léger arc (à gauche si elle monte, à droite si elle descend).
+- **Dieux à 3 joueurs** : au cycle pair, les deux dieux grisés (ceux du cycle d'avant) portent les flèches du
+  remélange et « Remélange au prochain cycle » : les quatre seront tirés au sort au cycle suivant.
+- **Joueur qui réfléchit** (ordre du tour) : un arc vert de 3/4 de cercle, estompé aux deux bouts, tourne (un tour en 2,5 s) autour
+  de sa pastille, à la place de l'anneau fixe.
+- Figurines d'île sur le plateau : fond noir derrière l'illustration (l'île ne se voit plus à travers).
+- Pégase : la troupe reste sur sa case de départ jusqu'à ce que son vol commence (elle disparaissait pendant la carte).
+- **Métropole** : une cité dessinée sur ses deux cases, un peu plus petite qu'elles (trois images, une par
+  orientation de la paire, session des illustrations). Quand on peut construire, survoler une de ses îles sans Métropole entoure de pointillés les
+  deux cases de la future cité. En option (Réglages › Affichage, désactivée par défaut), le menu « Construire »
+  prévient si la case sera recouverte et propose une case hors de la future cité.
+- **Adresse du serveur** : l'hôte seul (`127.0.0.1:8765`, `iraklia.tchkll.fr/ws`), sans protocole. Le client
+  essaie une connexion chiffrée (`wss://`) ; avec un port, aussi en clair (`ws://`, d'abord sur une adresse
+  locale), jamais pour un serveur public sans port (le jeton de place ne part pas en clair) ; si aucune ne répond, un seul message
+  d'erreur, sans nouvelle tentative tant que le joueur ne relance pas.
+
+### Protocole et serveur
+- Règles en version 1.0.9 (`shuffle_starts`, matériel sans limite). Une partie commencée en 1.0.8 reprend avec ses
+  règles.
+- Nouveau message `set_color` (client → serveur) et champ `colors` de `lobby` (`docs/protocol.md`).
+
 ## 1.0.8 — 18/12/2026
 
 ### Interface

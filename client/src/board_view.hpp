@@ -61,7 +61,15 @@ inline sf::Vector2f army_spot(const Board& board, const HexLayout& layout, int i
     return layout.to_screen(it->second.tiles.front()) + sf::Vector2f{-r * 0.2f, -r * 0.25f};
 }
 
-sf::Color player_color(int player);
+sf::Color player_color(int player);  // couleur choisie par le joueur (1.0.9), sinon celle du siège
+sf::Color seat_color(int player);    // couleur par défaut du siège
+// Fond des pions du joueur (navires, soldats) : le sien s'il l'a choisi, sinon sombre ou clair selon sa couleur.
+sf::Color player_back(int player);
+// Place de la future Métropole sur `island` (ses deux premières cases) : liseré blanc en pointillés, d'opacité
+// `alpha` (0..1). Montrée quand on peut construire sur cette île (main.cpp).
+void draw_city_hint(sf::RenderTarget& target, const HexLayout& layout, const Board& board, int island, float alpha);
+// Couleur choisie par un joueur (message lobby, 1.0.9) ; nullopt : celle de son siège.
+void set_player_style(int player, std::optional<sf::Color> color, bool light_backdrop);
 
 // Icône d'un bâtiment (port, fortress, temple, university, metropolis) sur la case `tile`, comme draw_game ;
 // `scale`, `alpha` et `degrees` pour les animations. Faux si l'illustration manque.

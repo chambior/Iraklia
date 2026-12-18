@@ -315,12 +315,20 @@ TEST_CASE("dernière île : la Métropole due ne compte que s'il reste une île 
 
 TEST_CASE("réserves de l'édition de l'auteur : 18 Prêtres et 17 Philosophes en tout") {
     auto zeus = acting(1, God::zeus);
+    zeus.board.rules.priests = 18;  // variante « matériel limité » (sans limite par défaut depuis la 1.0.9)
     zeus.state.player(2).priests = 17;
     REQUIRE(zeus.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::ok);  // le 18e
     CHECK(zeus.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::priest_pool_empty);
 
     auto athena = acting(1, God::athena);
+    athena.board.rules.philosophers = 17;
     athena.state.player(2).philosophers = 16;
     REQUIRE(athena.apply(Action::make(RecruitPhilosophers{1, 1, {}})) == ErrorCode::ok);  // le 17e
     CHECK(athena.apply(Action::make(RecruitPhilosophers{1, 1, {}})) == ErrorCode::philosopher_pool_empty);
+}
+
+TEST_CASE("1.0.9 : Prêtres sans limite par défaut") {
+    auto zeus = acting(1, God::zeus);
+    zeus.state.player(2).priests = 30;
+    CHECK(zeus.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::ok);
 }

@@ -32,6 +32,19 @@ IDLE_HOURS_STARTED = 72.0
 # Règles des journaux d'avant la 1.0.3, qui ne les notent pas : celles des versions 1.0.1 et 1.0.2.
 LEGACY_RULES: dict[str, Any] = {"version": "1.0.2"}
 
+# Couleurs des sièges 1 à 5 tant qu'un joueur n'en a pas choisi
+# (client/src/board_view.cpp, player_color).
+SEAT_COLORS = ("#8a40c8", "#ecc828", "#3c6edc", "#d23737", "#3caa50")
+# Distance minimale (RVB) entre la couleur choisie et celle d'un autre joueur :
+# on doit les distinguer.
+MIN_COLOR_DISTANCE = 90.0
+_HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def _rgb(color: str) -> tuple[int, int, int]:
+    return int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
+
+
 # Enregistreur de partie : reçoit un dict JSON par ligne (voir docs/game-logs.md).
 Recorder = Callable[[dict[str, Any]], None]
 
@@ -44,6 +57,8 @@ class LobbyError(Exception):
 class Seat:
     name: str
     token: str
+    color: str | None = None  # « #rrggbb » choisi par le joueur (1.0.9) ; None : celle du siège
+    backdrop: str = "dark"  # fond de ses pions : « dark » ou « light »
 
 
 @dataclass
@@ -101,6 +116,44 @@ class Room:
 
     def names(self) -> list[str | None]:
         return [s.name if s else None for s in self.seats]
+
+    def colors(self) -> tuple[tuple[str, str] | None, ...]:
+        """Couleur choisie par siège (avec le fond de ses pions), None : celle du siège."""
+        return tuple(
+            (s.color, s.backdrop) if s is not None and s.color is not None else None
+            for s in self.seats
+        )
+
+    def color_of(self, seat: int) -> str:
+        chosen = self.seats[seat - 1]
+        if chosen is not None and chosen.color is not None:
+            return chosen.color
+        return SEAT_COLORS[(seat - 1) % len(SEAT_COLORS)]
+
+    def set_color(self, seat: int, color: str, backdrop: str) -> None:
+        """Le joueur `seat` choisit sa couleur (« #rrggbb », vide : celle du siège) et le fond
+        de ses pions. Refusée si elle est trop proche de celle d'un autre joueur."""
+        if backdrop not in ("dark", "light"):
+            raise LobbyError("fond des pions : « dark » ou « light »")
+        if color and not _HEX_COLOR.fullmatch(color):
+            raise LobbyError("couleur attendue au format #rrggbb")
+        seat_obj = self.seats[seat - 1]
+        if seat_obj is None:
+            raise LobbyError("place libre")
+        wanted = color.lower() if color else SEAT_COLORS[(seat - 1) % len(SEAT_COLORS)]
+        mine = _rgb(wanted)
+        for other in range(1, self.players + 1):  # places libres comprises : leur couleur de siège
+            if other == seat:
+                continue
+            theirs = _rgb(self.color_of(other))
+            distance = sum((a - b) ** 2 for a, b in zip(mine, theirs, strict=True)) ** 0.5
+            if distance < MIN_COLOR_DISTANCE:
+                taken = self.seats[other - 1]
+                who = taken.name if taken is not None else f"la place {other} (libre)"
+                raise LobbyError(f"couleur trop proche de celle de {who}")
+        seat_obj.color = color.lower() if color else None
+        seat_obj.backdrop = backdrop
+        self._record("color", seat=seat, color=seat_obj.color, backdrop=backdrop)
 
     def join(self, name: str, token: str | None = None) -> tuple[int, str]:
         """Prend une place (ou reprend la sienne avec son jeton). Renvoie (joueur 1..N, jeton)."""
@@ -289,6 +342,12 @@ class Room:
         room = cls(str(entries[0]["room"]), players, seed=seed, rules=rules)
         for e in joins:
             room.seats[int(e["seat"]) - 1] = Seat(str(e["name"]), str(e["token"]))
+        for e in entries:  # couleurs choisies (1.0.9), la dernière de chaque siège
+            if e.get("kind") == "color" and room.seats[int(e["seat"]) - 1] is not None:
+                chosen = room.seats[int(e["seat"]) - 1]
+                assert chosen is not None
+                chosen.color = e.get("color")
+                chosen.backdrop = str(e.get("backdrop", "dark"))
         if start is not None:
             game, raw = core.start_game(load_board(players), room.seed, json.dumps(room.rules))
             # La mise en place aussi doit se rejouer à l'identique (îles, dieux, créatures tirés).

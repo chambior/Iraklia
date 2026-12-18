@@ -281,12 +281,38 @@ def extras(src: Path, dst: Path) -> None:
                 "tiles": [[0.8660254 * (a + b), 1.5 * (b - a)] for a, b in sh["tiles"]],
             })
         (dst / "islands.json").write_text(json.dumps(shapes), encoding="utf-8")
+    cities(src if src.name == "ressources" else src.parent, dst)
     # Textures de terrain répétables (ressources/textures) : mer et terre, réduites à 512 px.
     for name, out in (("eau2_seed4", "terrain_sea"), ("olive_seed1", "terrain_land")):
         tex = src.parent / "textures" / f"{name}.png" if src.name != "ressources" else src / "textures" / f"{name}.png"
         if tex.exists():
             with Image.open(tex) as im:
                 im.convert("RGB").resize((512, 512), Image.LANCZOS).save(dst / f"{out}.png", optimize=True)
+
+
+def cities(res: Path, dst: Path) -> None:
+    """Cités sur deux cases (ressources/cites, session des illustrations) : une image par orientation de la paire,
+    réduite au tiers (rayon de case 300 -> 100 px), et cities.json (clé -> fichier, rayon, centre de la 1re case et
+    de la 2e, en pixels de l'image réduite). Le client choisit l'image selon le vecteur écran entre les deux cases."""
+    folder = res / "cites"
+    if not (folder / "manifest.json").exists():
+        return
+    man = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    k = 100 / man["hex_radius_px"]
+    out_dir = dst / "cities"
+    out_dir.mkdir(exist_ok=True)
+    out = {}
+    for key, sh in man["shapes"].items():
+        img = folder / sh["file"]
+        if not img.exists():
+            continue
+        with Image.open(img) as im:
+            w, h = im.size
+            im.convert("RGBA").resize((round(w * k), round(h * k)), Image.LANCZOS).save(out_dir / f"{key}.png", optimize=True)
+        out[key] = {"file": f"cities/{key}.png", "radius": 100,
+                    "origin": [sh["origin_px"][0] * k, sh["origin_px"][1] * k],
+                    "second": [sh["second_tile_px"][0] * k, sh["second_tile_px"][1] * k]}
+    (dst / "cities.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
 
 
 # Défilé de l'écran d'attente (avant le début d'une partie) : l'image entière, détourée, posée sur le fond sombre

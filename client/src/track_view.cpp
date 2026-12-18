@@ -156,6 +156,7 @@ const ArtEntry& art_entry(const std::string& id) {
         e.tex = std::make_unique<sf::Texture>();
         e.tex->setSmooth(true);
         if (!e.tex->loadFromImage(img)) e.tex.reset();
+        else (void)e.tex->generateMipmap();  // réduites à quelques dizaines de pixels : lissées comme celles du plateau
     }
     return cache.emplace(id, std::move(e)).first->second;
 }
@@ -696,6 +697,53 @@ void coin_return(sf::RenderTarget& t, sf::Vector2f c, float size, float u) {
     if (u >= 1.f) { coin(t, c, size); return; }
     const float e = 1.f - (1.f - u) * (1.f - u);  // taille : vite au début, puis se pose
     coin_faded(t, c, size * (0.5f + 0.5f * e), u * u * (3.f - 2.f * u));  // opacité : fondu doux sur toute la durée
+}
+
+// Échange de place des lignes de dieux : le rang de chaque dieu et son trajet en cours, en rangs (pas en pixels :
+// redimensionner la fenêtre ne fait rien bouger). Rend le décalage à appliquer à la ligne de `god`, dont le rang est
+// maintenant `row` (lignes de `row_h` px) : nul hors animation.
+sf::Vector2f row_shift(const std::string& god, int row, float row_h) {
+    struct Trip { float from = 0.f, to = 0.f, start = -1.f; };
+    static std::map<std::string, Trip> trips;
+    static const sf::Clock clock;
+    constexpr float kDuration = 0.8f;
+    const float now = clock.getElapsedTime().asSeconds();
+    const auto r = static_cast<float>(row);
+    auto [it, fresh] = trips.try_emplace(god, Trip{r, r, -1.f});
+    Trip& tr = it->second;
+    const auto at = [&](float u) {  // rang affiché à la fraction u du trajet (accélère puis ralentit)
+        const float e = u * u * (3.f - 2.f * u);
+        return tr.from + (tr.to - tr.from) * e;
+    };
+    const float u = tr.start < 0.f ? 1.f : std::clamp((now - tr.start) / kDuration, 0.f, 1.f);
+    if (!fresh && tr.to != r) {  // nouveau rang : on part d'où la ligne est affichée
+        tr = {at(u), r, now};
+        return {0.f, (tr.from - r) * row_h};
+    }
+    if (fresh || u >= 1.f) { tr = {r, r, -1.f}; return {}; }
+    const float arc = std::sin(3.14159265f * u) * row_h * 0.35f * (tr.to < tr.from ? -1.f : 1.f);  // monte : à gauche
+    return {arc, (at(u) - r) * row_h};
+}
+
+// Joueur qui réfléchit : 3/4 de cercle vert, estompé à ses deux bouts, qui tourne (un tour en 2,5 s) autour
+// de sa pastille de rayon `r`, sur `w` px à l'extérieur.
+void thinking_arc(sf::RenderTarget& t, sf::Vector2f c, float r, float w) {
+    static const sf::Clock clock;
+    constexpr int kSteps = 72;
+    constexpr float kSpan = 0.75f * 6.2831853f, kFade = 0.3f;  // part de l'arc qui s'estompe à chaque bout
+    const float spin = clock.getElapsedTime().asSeconds() * 6.2831853f / 2.5f;
+    sf::VertexArray strip(sf::PrimitiveType::TriangleStrip, (kSteps + 1) * 2);
+    for (int i = 0; i <= kSteps; ++i) {
+        const float a = static_cast<float>(i) / kSteps;
+        const float edge = std::min({1.f, a / kFade, (1.f - a) / kFade});
+        const auto alpha = static_cast<std::uint8_t>(255.f * edge * edge * (3.f - 2.f * edge));
+        const float ang = spin + a * kSpan;
+        const sf::Vector2f dir{std::cos(ang), std::sin(ang)};
+        const sf::Color col(120, 255, 120, alpha);
+        strip[static_cast<std::size_t>(i) * 2] = sf::Vertex{c + dir * (r - 0.5f), col};
+        strip[static_cast<std::size_t>(i) * 2 + 1] = sf::Vertex{c + dir * (r + w), col};
+    }
+    t.draw(strip);
 }
 
 // `n` pièces qui se chevauchent de gauche à droite, à partir de `left` ; rend le bord droit.
@@ -1293,8 +1341,9 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const int pl = v.turn_order[i];
         const bool now = (bidder && *bidder == pl) || (!bidder && actor && *actor == pl);
         const sf::Vector2f c{g.order_x, g.cards_y + margin + static_cast<float>(i) * step};
-        disc(t, c, 13.f, player_color(pl), now ? sf::Color(120, 255, 120) : sf::Color(30, 30, 30), now ? 3.f : 1.5f);
-        hover_spots().player_disc(t, c, 13.f, pl);
+        disc(t, c, 13.f, player_color(pl), sf::Color(30, 30, 30), 1.5f);
+        if (now) thinking_arc(t, c, 13.f, 3.f);
+        hover_spots().player_disc(t, c, 13.f, pl, "ordre");
         text(t, font, std::to_string(pl), c, 14);
     }
 
@@ -1303,8 +1352,22 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     const auto draw_rows = row_gods(v);
     const auto me_info = v.player(seat);
     const int my_priests = me_info ? me_info->priests : 0;
+    const sf::View base_view = t.getView();
     for (int i = 0; i < 4; ++i) {
         const std::string god = draw_rows[static_cast<std::size_t>(i)];
+        // Échange de place (nouveau cycle) : la ligne glisse de son ancienne place à la nouvelle, en léger arc
+        // (à gauche si elle monte, à droite si elle descend), en accélérant puis en ralentissant.
+        const sf::Vector2f shift = row_shift(god, i, g.row_h);
+        struct ViewBack {  // la vue de la piste revient après la ligne, même par un continue
+            sf::RenderTarget& t;
+            const sf::View& v;
+            ~ViewBack() { t.setView(v); }
+        } view_back{t, base_view};
+        if (shift != sf::Vector2f{}) {
+            sf::View moved = base_view;
+            moved.move(-shift);
+            t.setView(moved);
+        }
         const bool in_play = god_in_play(v, god);
         const float cy = g.rows_y + (static_cast<float>(i) + 0.5f) * g.row_h;
         const bool is_acting = acting == god;
@@ -1328,6 +1391,19 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         text_right(t, font, god_name(god), {art_r.position.x + art_r.size.x - 6.f, art_r.position.y + art_r.size.y - 12.f}, 14,
                    in_play ? sf::Color(240, 232, 214) : sf::Color(130, 130, 130), true);
         draw_god_hints(t, v, seat, god, {{g.cell_x0, row.position.y + g.hint_dy - 2.f}, {g.cell_w * (kTrackLevels + 1), g.hint_h}}, font, recap);
+        // À 3 joueurs, un cycle pair : les deux dieux grisés viennent de jouer, les quatre seront tirés au sort au
+        // cycle suivant (arrange_gods, core/src/cycle.cpp). Sur la bande des cases : les flèches du remélange.
+        if (!in_play && v.players.size() == 3 && v.cycle % 2 == 0) {
+            const float y = cell_center(g, i, 1).y;
+            const float x0 = g.cell_x0, w = g.cell_w * (kTrackLevels + 1);
+            const sf::Color ink(205, 185, 140);
+            const float R = std::max(6.f, cell_r * 0.85f);
+            rotation_arrows(t, {x0 + w * 0.28f, y}, R, std::max(1.5f, R * 0.2f), ink);
+            text(t, font, "Remélange au prochain cycle", {x0 + w * 0.28f + R + 10.f, y}, 13, ink, true);
+            hover_spots().explain(t, {{x0, y - cell_r}, {w, 2.f * cell_r}},
+                                  "À 3 joueurs, les dieux sont tirés au sort tous les deux cycles : les deux grisés jouent\n"
+                                  "le cycle suivant, puis les quatre sont remélangés.");
+        }
         if (!in_play) continue;
         const auto bid = v.bids.find(god);
         const bool armed = plus10_god && *plus10_god == god;

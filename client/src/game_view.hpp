@@ -35,7 +35,7 @@ struct BattleInfo {
 // Règles de la partie, reçues avec joined et lobby (voir Rules dans core/include/iraklia/board.hpp et
 // docs/rules.md §8). Un serveur d'avant la 1.0.3 n'en envoie pas : ce sont alors les règles 1.0.2.
 struct RoomRules {
-    int priests = 18, philosophers = 17;  // 0 : pas de limite
+    int priests = 0, philosophers = 0;  // 0 : pas de limite (1.0.9) ; un serveur plus ancien envoie 18 et 17
     int bid_cap = 0;                      // 0 : pas de plafond
     bool chimera_reshuffle = true;
     bool fleet_pickup = true;
@@ -43,12 +43,15 @@ struct RoomRules {
     bool polyphemus_blocks_passage = true;  // le rivage d'un Polyphème ne se traverse pas
     bool figurines_coexist = false;         // variante : deux figurines sur une île restent toutes les deux
     bool last_island_proof = false;         // 1.0.4 : preuve de fin de partie pour prendre une dernière île
+    bool shuffle_starts = false;            // 1.0.9 : départs de la carte tirés au sort entre les sièges
 
     static RoomRules from_json(const nlohmann::json& j) {
         RoomRules r;
         if (!j.is_object() || j.empty()) {  // serveur 1.0.2 : offrande plafonnée à 20, rivage traversable
             r.bid_cap = 20;
             r.polyphemus_blocks_passage = false;
+            r.priests = 18;
+            r.philosophers = 17;
             return r;
         }
         r.priests = j.value("priests", r.priests);
@@ -60,13 +63,14 @@ struct RoomRules {
         r.polyphemus_blocks_passage = j.value("polyphemus_blocks_passage", r.polyphemus_blocks_passage);
         r.figurines_coexist = j.value("figurines_coexist", r.figurines_coexist);
         r.last_island_proof = j.value("last_island_proof", r.last_island_proof);  // absent avant la 1.0.4
+        r.shuffle_starts = j.value("shuffle_starts", r.shuffle_starts);            // absent avant la 1.0.9
         return r;
     }
     // Variantes en vigueur, une ligne chacune (rien : règles officielles).
     std::vector<std::string> variants() const {
         std::vector<std::string> out;
         if (bid_cap != 0) out.push_back("offrande plafonnée à " + std::to_string(bid_cap));
-        if (priests != 18 || philosophers != 17)
+        if (priests != 0 || philosophers != 0)
             out.push_back("matériel : " + (priests ? std::to_string(priests) : std::string("sans limite de")) + " Prêtres, " +
                           (philosophers ? std::to_string(philosophers) : std::string("sans limite de")) + " Philosophes");
         if (zephyr_jump) out.push_back("Zéphyr : un seul déplacement jusqu'à 10 cases");

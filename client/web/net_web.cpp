@@ -2,6 +2,7 @@
 // d'Emscripten, à la place d'IXWebSocket. Les messages arrivent sur le fil principal (boucle
 // d'événements du navigateur), mis en file comme en natif et relevés par poll().
 #include "net.hpp"
+#include "server_url.hpp"
 
 #include <cstdlib>
 
@@ -53,19 +54,34 @@ Net::~Net() {
     }
 }
 
-void Net::connect(const std::string& url) {
+void Net::connect(const std::string& address) {
+    url_ = server_address(address);
+    candidates_ = server_url_candidates(url_);
+    attempt_ = 0;
+    last_reason_.clear();
+    start_attempt();
+}
+
+void Net::start_attempt() {
     connected_ = false;
-    url_ = url;
+    opened_ = false;
+    failed_ = -1;
     if (ws_ > 0) {
         emscripten_websocket_close(ws_, 1000, "reconnexion");
         emscripten_websocket_delete(ws_);
         ws_ = 0;
     }
+    if (attempt_ >= candidates_.size()) {
+        push({"erreur réseau : adresse de serveur vide", std::nullopt});
+        return;
+    }
+    const std::string& url = candidates_[attempt_];
     char* problem = web_url_problem(url.c_str());
     const std::string why = problem;
     std::free(problem);
-    if (!why.empty()) {
-        push({"erreur réseau : " + why + " (" + url + ")", std::nullopt});
+    if (!why.empty()) {  // ws:// depuis une page https, adresse mal formée : tentative suivante (poll)
+        last_reason_ = why;
+        failed_ = static_cast<int>(attempt_);
         return;
     }
     EmscriptenWebSocketCreateAttributes attrs;
@@ -73,7 +89,8 @@ void Net::connect(const std::string& url) {
     attrs.url = url.c_str();
     const EMSCRIPTEN_WEBSOCKET_T ws = emscripten_websocket_new(&attrs);
     if (ws <= 0) {
-        push({"erreur réseau : adresse invalide (" + url + ")", std::nullopt});
+        last_reason_ = "adresse invalide";
+        failed_ = static_cast<int>(attempt_);
         return;
     }
     ws_ = ws;
@@ -91,15 +108,24 @@ void Net::disconnect() {
     }
     connected_ = false;
     url_.clear();
+    candidates_.clear();
+    failed_ = -1;
     std::lock_guard lock(mutex_);  // ce qui restait ne concerne plus la partie quittée
     inbox_.clear();
 }
 
 void Net::on_web_event(WebEvent kind, const std::uint8_t* data, std::size_t size) {
     switch (kind) {
-        case WebEvent::Open: connected_ = true; push({"connecté", std::nullopt}); break;
-        case WebEvent::Close: connected_ = false; push({"déconnecté", std::nullopt}); break;
-        case WebEvent::Error: push({"erreur réseau", std::nullopt}); break;
+        case WebEvent::Open: opened_ = true; connected_ = true; push({"connecté", std::nullopt}); break;
+        case WebEvent::Close:
+            connected_ = false;
+            if (opened_) push({"déconnecté", std::nullopt});
+            else failed_ = static_cast<int>(attempt_);  // pas encore abouti : tentative suivante (poll)
+            break;
+        case WebEvent::Error:
+            if (opened_) push({"erreur réseau", std::nullopt});
+            else failed_ = static_cast<int>(attempt_);
+            break;
         case WebEvent::Message: {
             auto msg = protocol::decode(data, size);
             push({msg ? "message reçu" : "message invalide", msg});
@@ -120,6 +146,18 @@ void Net::push(Event e) {
 }
 
 std::deque<Net::Event> Net::poll() {
+    // Tentative ratée avant d'aboutir : la suivante (wss:// puis ws://), ou une seule erreur à la fin.
+    if (const int n = failed_.exchange(-1); n >= 0 && static_cast<std::size_t>(n) == attempt_ && !opened_) {
+        if (++attempt_ < candidates_.size()) start_attempt();
+        else {
+            if (ws_ > 0) {
+                emscripten_websocket_delete(ws_);
+                ws_ = 0;
+            }
+            push({"erreur réseau : impossible de joindre le serveur " + url_ + (last_reason_.empty() ? "" : " (" + last_reason_ + ")"),
+                  std::nullopt});
+        }
+    }
     std::lock_guard lock(mutex_);
     return std::exchange(inbox_, {});
 }
