@@ -60,6 +60,7 @@ std::map<std::string, std::unique_ptr<sf::Texture>> g_building_tex;  // port, fo
 struct CityArt {
     std::unique_ptr<sf::Texture> tex;
     sf::Vector2f origin;  // centre de la 1re case dans l'image
+    sf::Vector2f second;  // centre de la 2e
     float radius = 100.f; // rayon d'une case dans l'image
 };
 std::map<std::string, CityArt> g_cities;
@@ -226,6 +227,7 @@ void set_terrain_dir(const std::string& dir) {
                 c.tex->setRepeated(false);
                 c.radius = j.value("radius", 100.f);
                 c.origin = {j.at("origin")[0].get<float>(), j.at("origin")[1].get<float>()};
+                c.second = {j.at("second")[0].get<float>(), j.at("second")[1].get<float>()};
                 
                 g_cities[key] = std::move(c);
             }
@@ -726,11 +728,13 @@ bool draw_city(sf::RenderTarget& target, const HexLayout& layout, const Island& 
     if (it == g_cities.end()) return false;
     const sf::Texture* tex = it->second.tex.get();
     if (!tex) return false;
+    // 25 % plus petite que ses deux cases, centrée sur le milieu de la paire (choix de l'utilisateur, 18/12/2026)
+    constexpr float kCityScale = 0.75f;
     sf::Sprite sp(*tex);
-    sp.setOrigin(it->second.origin);
-    const float k = r / it->second.radius;
+    sp.setOrigin((it->second.origin + it->second.second) / 2.f);
+    const float k = r / it->second.radius * kCityScale;
     sp.setScale({k, k});
-    sp.setPosition(a);
+    sp.setPosition((a + b) / 2.f);
     sp.setColor(tint);
     target.draw(sp);
     return true;
