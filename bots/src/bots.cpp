@@ -1313,8 +1313,10 @@ std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights
 /// `plan:BUDGET` ou `plan:BUDGET:DRAPEAUX` : `look` qui pense plus, avec un budget d'opérations par décision
 /// (indépendant de la machine). Drapeaux (défaut 3, le meilleur mesuré) : 1 recherche élargie, 2 offrandes
 /// simulées, 4 horizon de deux tours, 8 risques pondérés, 16 risque compté dans les offrandes, 32 combats jugés en moyenne sur les dés, 64 Apollon retenu dès 3 joueurs. `plan` seul : `plan:100000:3`.
+/// `plan:BUDGET:DRAPEAUX:RL:RP[:S]` : les tours adverses des finalistes sont joués par une recherche RL x RP jugée
+/// par le réseau de leur point de vue (comme `beam`), moyenne sur S simulations (défaut 1).
 std::unique_ptr<Bot> parse_plan(std::string_view text, const Weights& weights, const std::shared_ptr<const ValueNet>& net) {
-    std::array<unsigned, 2> numbers{0, 3};
+    std::array<unsigned, 5> numbers{0, 3, 0, 0, 1};
     std::size_t count = 0;
     while (true) {
         if (count == numbers.size()) return nullptr;
@@ -1327,7 +1329,9 @@ std::unique_ptr<Bot> parse_plan(std::string_view text, const Weights& weights, c
         text.remove_prefix(colon + 1);
     }
     if (numbers[1] == 0 || numbers[1] > 127) return nullptr;
-    auto bot = std::make_unique<BeamBot>(6, 6, 6, weights, net);
+    if (count == 3 || numbers[2] > 32 || numbers[3] > 16 || (numbers[2] > 0) != (numbers[3] > 0)) return nullptr;
+    if (numbers[4] == 0 || numbers[4] > 16) return nullptr;
+    auto bot = std::make_unique<BeamBot>(6, 6, 6, weights, net, numbers[2], numbers[3], numbers[4]);
     bot->set_plan(numbers[0], numbers[1]);
     return bot;
 }

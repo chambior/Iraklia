@@ -61,7 +61,9 @@ TEST_CASE("les bots connus se fabriquent, les autres non", "[bots]") {
     REQUIRE(make_bot("plan:5000:15"));
     REQUIRE(make_bot("plan:5000:31"));
     REQUIRE(make_bot("plan:5000:127"));
-    for (const char* bad : {"plan:", "plan:x", "plan:5000:0", "plan:5000:128", "plan:5000:3:1"}) {
+    REQUIRE(make_bot("plan:5000:11:3:3"));
+    REQUIRE(make_bot("plan:5000:11:3:3:4"));
+    for (const char* bad : {"plan:", "plan:x", "plan:5000:0", "plan:5000:128", "plan:5000:11:3", "plan:5000:11:3:0", "plan:5000:11:3:3:0", "plan:5000:3:1"}) {
         INFO(bad);
         REQUIRE(make_bot(bad) == nullptr);
     }
