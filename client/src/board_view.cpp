@@ -65,45 +65,25 @@ struct CityArt {
 };
 std::map<std::string, CityArt> g_cities;
 
-// Contour de la silhouette d'une image : pixels transparents à moins de ~4,5 % de la largeur d'un pixel opaque, en
-// blanc opaque ; le reste transparent. Dilatation carrée en deux passes (lignes, puis colonnes).
-std::unique_ptr<sf::Texture> outline_texture(const std::string& path, int thickness = 0) {
+// Fantôme blanc d'une image : ses détails en gris très clair (luminance remontée vers le blanc), même alpha.
+std::unique_ptr<sf::Texture> ghost_texture(const std::string& path) {
     sf::Image img;
     if (!std::filesystem::exists(path) || !img.loadFromFile(path)) return nullptr;
     const auto [w, h] = img.getSize();
-    if (w == 0 || h == 0) return nullptr;
-    const int k = thickness > 0 ? thickness : std::max(2, static_cast<int>(w) / 22);
-    std::vector<std::uint8_t> solid(static_cast<std::size_t>(w) * h), rows(solid.size()), grown(solid.size());
-    for (unsigned y = 0; y < h; ++y)
-        for (unsigned x = 0; x < w; ++x) solid[y * w + x] = img.getPixel({x, y}).a >= 128;
     for (unsigned y = 0; y < h; ++y)
         for (unsigned x = 0; x < w; ++x) {
-            bool any = false;
-            for (int d = -k; d <= k && !any; ++d) {
-                const int xx = static_cast<int>(x) + d;
-                any = xx >= 0 && xx < static_cast<int>(w) && solid[y * w + static_cast<unsigned>(xx)];
-            }
-            rows[y * w + x] = any;
+            const sf::Color c = img.getPixel({x, y});
+            const float lum = 0.3f * static_cast<float>(c.r) + 0.59f * static_cast<float>(c.g) + 0.11f * static_cast<float>(c.b);
+            const auto v = static_cast<std::uint8_t>(255.f - (255.f - lum) * 0.8f);
+            img.setPixel({x, y}, sf::Color(v, v, v, c.a));
         }
-    for (unsigned y = 0; y < h; ++y)
-        for (unsigned x = 0; x < w; ++x) {
-            bool any = false;
-            for (int d = -k; d <= k && !any; ++d) {
-                const int yy = static_cast<int>(y) + d;
-                any = yy >= 0 && yy < static_cast<int>(h) && rows[static_cast<unsigned>(yy) * w + x];
-            }
-            grown[y * w + x] = any;
-        }
-    sf::Image out({w, h}, sf::Color::Transparent);
-    for (unsigned y = 0; y < h; ++y)
-        for (unsigned x = 0; x < w; ++x)
-            if (grown[y * w + x] && !solid[y * w + x]) out.setPixel({x, y}, sf::Color::White);
     auto tex = std::make_unique<sf::Texture>();
-    if (!tex->loadFromImage(out)) return nullptr;
+    if (!tex->loadFromImage(img)) return nullptr;
     tex->setSmooth(true);
     (void)tex->generateMipmap();
     return tex;
 }
+
 struct IslandFit { const IslandSprite* sprite; sf::Vector2f anchor; float angle; bool mirror; };
 
 // Cherche pour l'île (positions écran en rayons) une image dont les cases coïncident, à rotation de 60° et miroir près.
@@ -252,7 +232,7 @@ void set_terrain_dir(const std::string& dir) {
     g_building_tex.clear();
     for (const char* b : {"port", "fortress", "temple", "university", "metropolis"})
         if (auto t = load_terrain(dir + "/building_" + b + ".png")) { t->setRepeated(false); g_building_tex[b] = std::move(t); }
-    g_metro_outline = outline_texture(dir + "/building_metropolis.png");
+    g_metro_outline = ghost_texture(dir + "/building_metropolis.png");
     g_cities.clear();
     if (std::ifstream in(dir + "/cities.json"); in) {
         try {
@@ -265,7 +245,7 @@ void set_terrain_dir(const std::string& dir) {
                 c.tex->setRepeated(false);
                 c.radius = j.value("radius", 100.f);
                 c.origin = {j.at("origin")[0].get<float>(), j.at("origin")[1].get<float>()};
-                c.outline = outline_texture(file, std::max(2, static_cast<int>(c.radius * 0.06f)));
+                c.outline = ghost_texture(file);  // fantôme blanc (le nom reste : ce qui marque la place de la cité)
                 g_cities[key] = std::move(c);
             }
         } catch (const std::exception&) { g_cities.clear(); }
@@ -796,14 +776,15 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
                 target.draw(fan);
             }
         }
-        if (!has_metro && draw_city(target, layout, isl, true, {255, 255, 255, 130})) {  // contour de la cité sur deux cases
+        // Place de la future Métropole : la cité en fantôme blanc (un bâtiment posé là serait écrasé par elle)
+        if (!has_metro && draw_city(target, layout, isl, true, {255, 255, 255, 150})) {
         } else if (!has_metro && g_metro_outline && !isl.tiles.empty()) {  // emplacement de la future Métropole : contour blanc transparent
             const float side = r * 1.5f;
             sf::RectangleShape ghost({side, side});
             ghost.setOrigin({side / 2.f, side / 2.f});
             ghost.setPosition(metropolis_spot(layout, isl));
             ghost.setTexture(g_metro_outline.get());
-            ghost.setFillColor({255, 255, 255, 130});
+            ghost.setFillColor({255, 255, 255, 150});
             target.draw(ghost);
         }
         for (std::size_t i = 0; i < isl.tiles.size(); ++i) {
