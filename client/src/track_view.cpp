@@ -699,6 +699,27 @@ void coin_return(sf::RenderTarget& t, sf::Vector2f c, float size, float u) {
     coin_faded(t, c, size * (0.5f + 0.5f * e), u * u * (3.f - 2.f * u));  // opacité : fondu doux sur toute la durée
 }
 
+// Joueur qui réfléchit : 3/4 de cercle vert, estompé à ses deux bouts, qui tourne (un tour par seconde) autour
+// de sa pastille de rayon `r`, sur `w` px à l'extérieur.
+void thinking_arc(sf::RenderTarget& t, sf::Vector2f c, float r, float w) {
+    static const sf::Clock clock;
+    constexpr int kSteps = 72;
+    constexpr float kSpan = 0.75f * 6.2831853f, kFade = 0.3f;  // part de l'arc qui s'estompe à chaque bout
+    const float spin = clock.getElapsedTime().asSeconds() * 6.2831853f;
+    sf::VertexArray strip(sf::PrimitiveType::TriangleStrip, (kSteps + 1) * 2);
+    for (int i = 0; i <= kSteps; ++i) {
+        const float a = static_cast<float>(i) / kSteps;
+        const float edge = std::min({1.f, a / kFade, (1.f - a) / kFade});
+        const auto alpha = static_cast<std::uint8_t>(255.f * edge * edge * (3.f - 2.f * edge));
+        const float ang = spin + a * kSpan;
+        const sf::Vector2f dir{std::cos(ang), std::sin(ang)};
+        const sf::Color col(120, 255, 120, alpha);
+        strip[static_cast<std::size_t>(i) * 2] = sf::Vertex{c + dir * (r - 0.5f), col};
+        strip[static_cast<std::size_t>(i) * 2 + 1] = sf::Vertex{c + dir * (r + w), col};
+    }
+    t.draw(strip);
+}
+
 // `n` pièces qui se chevauchent de gauche à droite, à partir de `left` ; rend le bord droit.
 float coin_row(sf::RenderTarget& t, sf::Vector2f left, float size, int n) {
     const float step = size * 0.42f;
@@ -1294,7 +1315,8 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const int pl = v.turn_order[i];
         const bool now = (bidder && *bidder == pl) || (!bidder && actor && *actor == pl);
         const sf::Vector2f c{g.order_x, g.cards_y + margin + static_cast<float>(i) * step};
-        disc(t, c, 13.f, player_color(pl), now ? sf::Color(120, 255, 120) : sf::Color(30, 30, 30), now ? 3.f : 1.5f);
+        disc(t, c, 13.f, player_color(pl), sf::Color(30, 30, 30), 1.5f);
+        if (now) thinking_arc(t, c, 13.f, 3.f);
         hover_spots().player_disc(t, c, 13.f, pl);
         text(t, font, std::to_string(pl), c, 14);
     }
