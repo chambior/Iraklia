@@ -747,6 +747,9 @@ int main(int argc, char** argv) {
         // sans s'arrêter ni laisser de fantôme ; seuls le premier départ et la dernière arrivée sont adoucis.
         bool ease_in = true, ease_out = true;
         int successor = -1;  // indice, dans le lot, du pas qui reprend cette flotte
+        // Retirée de sa case dans le plateau retenu : dessinée immobile à son départ de cet instant (son étape est
+        // montrée) jusqu'à `start` (la carte de Pégase, les sons d'avant), pour ne pas disparaître avant de partir.
+        float waits_from = -1.f;
     };
     std::vector<Mover> movers;
     // Kraken : il glisse de sa case à la nouvelle (ou surgit de la mer), puis, s'il dévore des flottes, la case
@@ -2193,6 +2196,8 @@ int main(int argc, char** argv) {
                         if (reveal > 0.05f && prev_view) {
                             // l'état d'avant ce coup, jusqu'à son résultat (après les étapes déjà en attente)
                             lot_until = std::max(anim_now + reveal, held_steps.empty() ? 0.f : held_steps.back().until);
+                            const float step_shown = held_steps.empty() ? anim_now : held_steps.back().until;  // cette étape à l'écran
+                            for (auto& [k, mv] : lot_movers) if (mv.ease_in) mv.waits_from = step_shown;
                             auto& held_view = held_steps.emplace_back(HeldStep{lot_until, prev_view}).view;
                             if (!lot_krakens.empty()) held_view->kraken.reset();  // le Kraken animé le remplace
                             // les unités qui partent quittent leur case de départ pendant le trajet
@@ -2239,6 +2244,10 @@ int main(int argc, char** argv) {
                         for (const auto k : lot_gains)  // la pièce entre dans la réserve avec son tintement
                             incoming_coins.push_back({anim_now + std::max(0.f, times[k] - kCoinFall)});
                         for (const auto& [k, kind] : lot_losses) lost_coins.push_back({anim_now + times[k], kind});
+                        if (logfile && !lot_losses.empty())  // diagnostic : le compteur de PO suit-il les tintements ?
+                            logfile << "[anim] " << lot_losses.size() << " PO perdues, de +" << times[lot_losses.front().first] << " s à +"
+                                    << times[lot_losses.back().first] << " s ; plateau retenu jusqu'à +" << (lot_until > 0.f ? lot_until - anim_now : 0.f)
+                                    << " s" << '\n';
                         for (auto [k, rc] : lot_recap) { rc.start = anim_now + times[k]; recap_coins.push_back(std::move(rc)); }
                         for (auto sw : lot_swaps) {  // avec le résultat (le cri), quand le plateau change
                             sw.start = std::max(anim_now, lot_until > 0.f ? lot_until - 0.2f : anim_now);
@@ -4336,7 +4345,7 @@ int main(int argc, char** argv) {
         if (board)
             for (const auto& mv : movers) {
                 const float u = std::clamp((anim_now - mv.start) / std::max(mv.duration, 0.01f), 0.f, 1.f);
-                if (anim_now < mv.start) continue;
+                if (anim_now < mv.start && !(mv.waits_from >= 0.f && anim_now >= mv.waits_from)) continue;  // u = 0 : à son départ
                 // arrivée sur la case d'un combat : l'emblème des deux camps la remplace (draw_game)
                 if (u >= 1.f && !combat.kind.empty() && !combat.where.is_null() &&
                     !(!combat.result.empty() && combat.result_at >= 0.f && anim_now >= combat.result_at)) {
