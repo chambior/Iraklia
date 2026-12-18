@@ -56,6 +56,46 @@ struct IslandSprite {
 };
 std::vector<IslandSprite> g_island_sprites;
 std::map<std::string, std::unique_ptr<sf::Texture>> g_building_tex;  // port, fortress, temple, university, metropolis
+std::unique_ptr<sf::Texture> g_metro_outline;  // contour blanc de la Métropole (son emplacement sur les îles)
+
+// Contour de la silhouette d'une image : pixels transparents à moins de ~4,5 % de la largeur d'un pixel opaque, en
+// blanc opaque ; le reste transparent. Dilatation carrée en deux passes (lignes, puis colonnes).
+std::unique_ptr<sf::Texture> outline_texture(const std::string& path) {
+    sf::Image img;
+    if (!std::filesystem::exists(path) || !img.loadFromFile(path)) return nullptr;
+    const auto [w, h] = img.getSize();
+    if (w == 0 || h == 0) return nullptr;
+    const int k = std::max(2, static_cast<int>(w) / 22);
+    std::vector<std::uint8_t> solid(static_cast<std::size_t>(w) * h), rows(solid.size()), grown(solid.size());
+    for (unsigned y = 0; y < h; ++y)
+        for (unsigned x = 0; x < w; ++x) solid[y * w + x] = img.getPixel({x, y}).a >= 128;
+    for (unsigned y = 0; y < h; ++y)
+        for (unsigned x = 0; x < w; ++x) {
+            bool any = false;
+            for (int d = -k; d <= k && !any; ++d) {
+                const int xx = static_cast<int>(x) + d;
+                any = xx >= 0 && xx < static_cast<int>(w) && solid[y * w + static_cast<unsigned>(xx)];
+            }
+            rows[y * w + x] = any;
+        }
+    for (unsigned y = 0; y < h; ++y)
+        for (unsigned x = 0; x < w; ++x) {
+            bool any = false;
+            for (int d = -k; d <= k && !any; ++d) {
+                const int yy = static_cast<int>(y) + d;
+                any = yy >= 0 && yy < static_cast<int>(h) && rows[static_cast<unsigned>(yy) * w + x];
+            }
+            grown[y * w + x] = any;
+        }
+    sf::Image out({w, h}, sf::Color::Transparent);
+    for (unsigned y = 0; y < h; ++y)
+        for (unsigned x = 0; x < w; ++x)
+            if (grown[y * w + x] && !solid[y * w + x]) out.setPixel({x, y}, sf::Color::White);
+    auto tex = std::make_unique<sf::Texture>();
+    if (!tex->loadFromImage(out)) return nullptr;
+    tex->setSmooth(true);
+    return tex;
+}
 struct IslandFit { const IslandSprite* sprite; sf::Vector2f anchor; float angle; bool mirror; };
 
 // Cherche pour l'île (positions écran en rayons) une image dont les cases coïncident, à rotation de 60° et miroir près.
@@ -204,6 +244,7 @@ void set_terrain_dir(const std::string& dir) {
     g_building_tex.clear();
     for (const char* b : {"port", "fortress", "temple", "university", "metropolis"})
         if (auto t = load_terrain(dir + "/building_" + b + ".png")) { t->setRepeated(false); g_building_tex[b] = std::move(t); }
+    g_metro_outline = outline_texture(dir + "/building_metropolis.png");
     g_island_sprites.clear();
     if (std::ifstream in(dir + "/islands.json"); in) {
         try {
@@ -650,6 +691,13 @@ void draw_battle_emblem(sf::RenderTarget& target, sf::Vector2f c, float r, int a
     }
 }
 
+sf::Vector2f metropolis_spot(const HexLayout& layout, const Island& isl) {
+    if (isl.tiles.empty()) return {};
+    const sf::Vector2f lift{0.f, layout.size * 0.12f};
+    if (isl.tiles.size() < 2) return layout.to_screen(isl.tiles[0]) + lift;
+    return (layout.to_screen(isl.tiles[0]) + layout.to_screen(isl.tiles[1])) / 2.f + lift;  // à cheval sur ses deux cases
+}
+
 bool draw_building(sf::RenderTarget& target, const HexLayout& layout, Hex tile, const std::string& kind, float scale,
                    float alpha, float degrees) {
     const auto it = g_building_tex.find(kind);
@@ -680,6 +728,8 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         const auto owner_it = view.island_owner.find(id);
         const int owner = owner_it == view.island_owner.end() ? 0 : owner_it->second;
         const auto slots = view.buildings.find(id);
+        const bool has_metro = slots != view.buildings.end() && !slots->second.empty() && slots->second[0] &&
+                               *slots->second[0] == "metropolis";
         for (std::size_t i = 0; i < isl.tiles.size(); ++i) {
             const auto c = layout.to_screen(isl.tiles[i]);
             if (owner > 0 && !island_fits(board).count(id)) {  // voile dégradé à la couleur du propriétaire : transparent au centre, plus dense au bord
@@ -692,11 +742,24 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
                 }
                 target.draw(fan);
             }
+        }
+        if (!has_metro && g_metro_outline && !isl.tiles.empty()) {  // emplacement de la future Métropole : contour blanc transparent
+            const float side = r * 1.5f;
+            sf::RectangleShape ghost({side, side});
+            ghost.setOrigin({side / 2.f, side / 2.f});
+            ghost.setPosition(metropolis_spot(layout, isl));
+            ghost.setTexture(g_metro_outline.get());
+            ghost.setFillColor({255, 255, 255, 130});
+            target.draw(ghost);
+        }
+        for (std::size_t i = 0; i < isl.tiles.size(); ++i) {
+            const auto c = layout.to_screen(isl.tiles[i]);
             if (slots != view.buildings.end() && i < slots->second.size() && slots->second[i] && g_building_tex.count(*slots->second[i])) {
-                const float side = r * (*slots->second[i] == "metropolis" ? 1.5f : 1.25f);
+                const bool metro = *slots->second[i] == "metropolis";
+                const float side = r * (metro ? 1.5f : 1.25f);
                 sf::RectangleShape icon({side, side});
                 icon.setOrigin({side / 2.f, side / 2.f});
-                icon.setPosition(c + sf::Vector2f{0.f, r * 0.12f});
+                icon.setPosition(metro ? metropolis_spot(layout, isl) : c + sf::Vector2f{0.f, r * 0.12f});
                 icon.setTexture(g_building_tex[*slots->second[i]].get());
                 target.draw(icon);
             } else if (font && slots != view.buildings.end() && i < slots->second.size() && slots->second[i])

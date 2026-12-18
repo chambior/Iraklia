@@ -12,6 +12,14 @@ les outils).
 
 ### Interface
 - Toasts : liseré de couleur et barre du temps restant en traits fins, qui ne dépassent plus des coins arrondis.
+- **Pseudos** : partout où le client écrivait « le joueur N » ou sa couleur (journal, toasts, combat, panneaux,
+  vols de créatures), il écrit le pseudo.
+- **Survol d'une case** : le nombre de cornes d'abondance de l'île (carte et Apollon), et pour une mer, si elle
+  porte une corne.
+- **Construire** : le bâtiment va sur la case cliquée de l'île si elle est libre, sinon sur la case libre la plus
+  proche.
+- **Métropole** : dessinée à cheval sur ses deux emplacements ; sur les îles qui n'en ont pas, son contour blanc
+  transparent marque où elle ira.
 - **Adresse du serveur** : l'hôte seul (`127.0.0.1:8765`, `iraklia.tchkll.fr/ws`), sans protocole. Le client
   essaie une connexion chiffrée (`wss://`), puis en clair (`ws://`) ; si aucune ne répond, un seul message
   d'erreur, sans nouvelle tentative tant que le joueur ne relance pas.

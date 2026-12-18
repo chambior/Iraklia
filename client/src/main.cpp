@@ -3378,11 +3378,24 @@ int main(int argc, char** argv) {
                     }
                     if (isl && god != "apollo" && !god.empty() && owner_of(isl) == seat) {
                         const auto bs = v.buildings.find(isl);
+                        // Emplacement i = case i de l'île (même ordre que la carte). On construit sur la case cliquée si elle
+                        // est libre, sinon sur la case libre la plus proche d'elle.
                         int free_slot = -1;
-                        if (bs != v.buildings.end())
-                            for (std::size_t i = 0; i < bs->second.size(); ++i)
+                        if (bs != v.buildings.end()) {
+                            const auto island_it = board->islands.find(isl);
+                            const sf::Vector2f clicked = layout.to_screen(*ctx_hex);
+                            float best = 1e9f;
+                            for (std::size_t i = 0; i < bs->second.size(); ++i) {
                                 // L'emplacement 1 est bloqué par une Métropole qui occupe aussi l'emplacement 0 (miroir de slots.is_blocked).
-                                if (!bs->second[i] && !(i == 1 && bs->second[0] && *bs->second[0] == "metropolis")) { free_slot = static_cast<int>(i); break; }
+                                if (bs->second[i] || (i == 1 && bs->second[0] && *bs->second[0] == "metropolis")) continue;
+                                float d = static_cast<float>(i);  // sans la case : le premier libre
+                                if (island_it != board->islands.end() && i < island_it->second.tiles.size()) {
+                                    const sf::Vector2f at = layout.to_screen(island_it->second.tiles[i]) - clicked;
+                                    d = at.x * at.x + at.y * at.y;
+                                }
+                                if (d < best) { best = d; free_slot = static_cast<int>(i); }
+                            }
+                        }
                         const char* bname = god == "poseidon" ? "un port" : god == "ares" ? "une forteresse" : god == "zeus" ? "un temple" : "une université";
                         if (free_slot >= 0) {
                             ++shown;
@@ -3464,8 +3477,15 @@ int main(int argc, char** argv) {
             const auto* t = board->tile_at(*hovered);
             ImGui::BeginTooltip();
             ImGui::Text("(%d, %d)", hovered->x, hovered->y);
-            if (t && t->land) ImGui::Text("Île %d", t->island);
-            else ImGui::TextUnformatted("Mer");
+            if (t && t->land) {
+                // cornes d'abondance de l'île : celles de la carte et celles posées par Apollon
+                const auto isl = board->islands.find(t->island);
+                int horns = isl == board->islands.end() ? 0 : isl->second.horns;
+                if (view) if (const auto x = view->extra_prosperity.find(t->island); x != view->extra_prosperity.end()) horns += x->second;
+                ImGui::Text("Île %d - %s", t->island,
+                            horns == 0 ? "aucune corne d'abondance" : (std::to_string(horns) + (horns > 1 ? " cornes d'abondance" : " corne d'abondance")).c_str());
+            } else ImGui::TextUnformatted(t && t->horn ? "Mer - une corne d'abondance (+1 PO de revenu au joueur dont la flotte y est)"
+                                                       : "Mer - pas de corne d'abondance");
             if (view) {
                 if (const auto f = view->fleets.find(*hovered); f != view->fleets.end())
                     ImGui::TextColored(imcolor(f->second.first), "%d flotte(s) de %s", f->second.second, pseudo(f->second.first).c_str());
