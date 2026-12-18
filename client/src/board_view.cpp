@@ -863,6 +863,11 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         if (const sf::Texture* tex = art_texture(f.creature)) {
             const float fr = r * 0.36f;
             c += sf::Vector2f{-r * 0.5f, 0.f};  // à gauche du centre : l'armée de l'île reste visible
+            sf::CircleShape back(fr, 48);  // fond noir : l'illustration détourée ne laisse plus voir l'île à travers
+            back.setOrigin({fr, fr});
+            back.setPosition(c);
+            back.setFillColor(sf::Color(12, 10, 10));
+            target.draw(back);
             sf::CircleShape face(fr, 48);
             face.setOrigin({fr, fr});
             face.setPosition(c);

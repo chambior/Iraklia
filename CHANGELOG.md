@@ -19,6 +19,7 @@ les outils).
 - **Construire** : le bâtiment va sur la case cliquée de l'île si elle est libre, sinon sur la case libre la plus
   proche.
 - Aides des dieux : les pièces ne clignotent plus quand un bot enchaîne recrutements et fin de tour.
+- Figurines d'île sur le plateau : fond noir derrière l'illustration (l'île ne se voit plus à travers).
 - Pégase : la troupe reste sur sa case de départ jusqu'à ce que son vol commence (elle disparaissait pendant la carte).
 - **Métropole** : une cité dessinée sur ses deux cases (trois images, une par orientation de la paire, session
   des illustrations) ; sur les îles qui n'en ont pas, son contour blanc transparent marque où elle ira.
