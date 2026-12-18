@@ -6,7 +6,7 @@ import pytest
 
 from iraklia._core import core, load_board
 from iraklia.gamelog import file_recorders, load_resumable
-from iraklia.lobby import Lobby, LobbyError, Room
+from iraklia.lobby import Lobby, LobbyError, Room, with_kraken_path
 
 
 def bid(player: int, god: str, amount: int = 0) -> dict[str, Any]:
@@ -342,3 +342,22 @@ def test_purge_keeps_rooms_with_connected_players(monkeypatch: pytest.MonkeyPatc
         lobby.room("autre", 2)
     lobby.in_use = lambda room: False
     assert lobby.room("autre", 2).id == "autre"
+
+
+def test_kraken_path_added_to_sent_event_only() -> None:
+    effect = {"_": "KrakenEffect", "start": [1, 6], "path": [[0, 5]]}
+    events: list[dict[str, Any]] = [
+        {"_": "CreatureBought", "creature": "kraken", "player": 4, "slot": 1, "cost": 1},
+        {
+            "_": "CreatureEffect",
+            "creature": "kraken",
+            "detail": "Kraken en Hex(x=0, y=5)",
+            "player": 4,
+        },
+    ]
+    sent = with_kraken_path(events, {"_": "BuyCreature", "player": 4, "slot": 1, "effect": effect})
+    assert sent[1]["start"] == [1, 6] and sent[1]["path"] == [[0, 5]]
+    assert sent[0] == events[0] and "start" not in events[1]  # le journal garde l'événement du cœur
+    chimera = {"_": "ChimeraEffect", "pick": "kraken", "effect": effect}
+    assert with_kraken_path(events, {"_": "BuyCreature", "effect": chimera})[1]["path"] == [[0, 5]]
+    assert with_kraken_path(events, {"_": "EndTurn", "player": 4}) is events

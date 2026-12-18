@@ -34,6 +34,12 @@ public:
     // Oublie les sons programmés pas encore partis (retour en arrière, nouvelle partie).
     void cancel_pending();
     bool has(std::string_view id) const;
+    // Citation lue (1.0.7) : un fichier à la fois, sur sa propre voie, au volume de la catégorie Voix. Faux (rien
+    // ne joue) si une citation est déjà lue (jamais deux à la fois), si Voix est muette ou si le fichier ne se
+    // charge pas.
+    bool narrate(const std::string& path);
+    bool narrating() const;
+    void stop_narration();
 
     void set_volume(snd::Category c, float v) { volumes_[static_cast<std::size_t>(c)] = v; }
     float volume(snd::Category c) const { return volumes_[static_cast<std::size_t>(c)]; }

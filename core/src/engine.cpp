@@ -29,7 +29,7 @@ template <EventSink S>
 void begin_cycle(const Board& board, State& state, const SmallVec<PlayerId, kMaxPlayers>& turn_order,
                  Rng& rng, S& sink) {
     ++state.cycle;
-    refresh_creatures(state, rng);
+    refresh_creatures(state, rng, board.rules.refill_cheapest_first);
     const GodArrangement gods =
         arrange_gods(state.cycle, state.player_count, state.gods_visible, state.gods_hidden, rng);
 

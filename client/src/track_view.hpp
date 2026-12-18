@@ -54,6 +54,13 @@ sf::FloatRect god_row(const GameView& view, sf::FloatRect area, const std::strin
 // Centre du pion d'offrande posé sur `god` (sa case numérotée), s'il y en a un ; jamais pour Apollon.
 std::optional<sf::Vector2f> bid_pawn_center(const GameView& view, sf::FloatRect area, const std::string& god);
 
+// Recrue en train d'être payée (main.cpp) : les `hidden` premières pièces du prix de la case `cell` de l'aide de
+// `god` sont parties (elles s'envolent ailleurs) et ne sont plus dessinées.
+struct RecapCoins { std::string god; int cell = 0; int hidden = 0; };
+// Centres des pièces du prix de la recrue `cell` (0 : la 1re du tour) dans l'aide de `god`, et leur taille.
+std::vector<sf::Vector2f> recruit_coin_centers(const GameView& view, sf::FloatRect area, const std::string& god, int cell,
+                                               float* size = nullptr);
+
 // `seat` : notre joueur (sa réserve s'affiche en bas). `hover` : case survolée. `can_bid` : c'est
 // à nous de miser (les cases impossibles sont alors grisées). `plus10_god` : dieu dont on a armé
 // la case « +10 », `plus_tens` fois (la prochaine case numérotée donnera 10 x plus_tens + n).
@@ -63,7 +70,12 @@ void draw_track(sf::RenderTarget& target, const GameView& view, int seat, sf::Fl
                 const std::optional<CreatureHit>& creature_hover = std::nullopt,
                 std::optional<int> income = std::nullopt,  // revenu attendu au prochain cycle, affiché à droite des PO
                 int plus_tens = 1,
-                float shuffle = -1.f);  // 0..1 : animation du remélange (défausse -> pioche) ; < 0 : aucune
+                float shuffle = -1.f,   // 0..1 : animation du remélange (défausse -> pioche) ; < 0 : aucune
+                std::optional<int> gold_shown = std::nullopt,  // PO affichées si elles diffèrent de l'état (pièces gagnées en vol)
+                const std::vector<RecapCoins>& recap = {});    // pièces des aides parties avec un recrutement
+
+// Centre de la pièce de notre réserve (en bas de la piste), où atterrissent les pièces gagnées.
+sf::Vector2f reserve_coin_center(sf::FloatRect area);
 
 // Armer la case « +10 » d'un dieu pour la `tens`-ième fois (mises de 10 x tens + 1 à 10 x tens + 10)
 // n'a de sens que si c'est à nous de miser, que le plafond de la partie (view.rules.bid_cap)

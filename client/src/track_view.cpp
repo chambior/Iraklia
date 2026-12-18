@@ -820,20 +820,49 @@ void fade_rule(sf::RenderTarget& t, float x0, float x1, float y, sf::Color c) {
 
 // Une recrue dans la case `box` : « + », l'icône, puis son prix en pièces (ou « gratuit »), aussi grand
 // que la case le permet, centré.
-void recruit_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, const std::string& unit, int price, sf::Color player) {
+// Disposition d'une recrue dans sa case : taille de l'icône, coin gauche du groupe, milieu vertical.
+struct RecruitBox { float s = 0, x = 0, cy = 0; };
+RecruitBox recruit_box(sf::FloatRect box) {
     constexpr float kPlus = 14.f, kGap = 4.f, kCoin = 0.78f, kSpread = 1.f + 0.42f * 3.f;  // largeur d'une rangée de 4 pièces / taille
     // même taille d'icône dans toutes les cases : celle qui laisse la place à 4 pièces
     float s = std::min(box.size.y * 0.86f, (box.size.x - kPlus - 2 * kGap) / (1.f + kCoin * kSpread));
     s = std::clamp(s, 8.f, 44.f);
     // largeur fixe (celle de 4 pièces) quel que soit le prix : « + », icônes et 1re pièce alignés d'une case à l'autre
     const float total = kPlus + s + kGap + kCoin * kSpread * s;
-    const float x = box.position.x + std::max(0.f, (box.size.x - total) / 2.f);
-    const float cy = box.position.y + box.size.y / 2.f;
+    return {s, box.position.x + std::max(0.f, (box.size.x - total) / 2.f), box.position.y + box.size.y / 2.f};
+}
+std::vector<sf::Vector2f> recruit_coins_at(sf::FloatRect box, int price, float* size) {
+    const RecruitBox b = recruit_box(box);
+    const float cs = b.s * 0.78f, left = b.x + 14.f + b.s + 4.f;
+    if (size) *size = cs;
+    std::vector<sf::Vector2f> out;
+    for (int k = 0; k < price; ++k) out.push_back({left + cs / 2.f + static_cast<float>(k) * cs * 0.42f, b.cy});
+    return out;
+}
+// Voile gris d'une recrue déjà achetée ce tour.
+void bought_veil(sf::RenderTarget& t, sf::FloatRect box) {
+    sf::RectangleShape veil(box.size);
+    veil.setPosition(box.position);
+    veil.setFillColor({22, 20, 24, 175});
+    t.draw(veil);
+}
+
+// `bought` : déjà achetée ce tour (grisée, sans prix) ; `hidden` : pièces du prix déjà parties.
+void recruit_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, const std::string& unit, int price, sf::Color player,
+                  bool bought = false, int hidden = 0) {
+    const RecruitBox b = recruit_box(box);
+    const float s = b.s, x = b.x, cy = b.cy;
+    constexpr float kPlus = 14.f;
     text(t, font, "+", {x + kPlus / 2.f, cy - 1.f}, static_cast<unsigned>(std::clamp(s * 0.55f, 10.f, 20.f)), {225, 210, 180});
     hint_icon(t, unit, {x + kPlus + s / 2.f, cy}, s, player);
-    const float cx = x + kPlus + s + kGap;
+    const float cx = x + kPlus + s + 4.f;
+    if (bought) { bought_veil(t, box); return; }
     if (price == 0) text(t, font, "gratuit", {cx, cy}, static_cast<unsigned>(std::clamp(s * 0.42f, 9.f, 15.f)), {150, 220, 130}, true);
-    else coin_row(t, {cx, cy}, s * kCoin, price);
+    else {
+        float cs = 0.f;
+        const auto at = recruit_coins_at(box, price, &cs);
+        for (std::size_t k = static_cast<std::size_t>(std::max(hidden, 0)); k < at.size(); ++k) coin(t, at[k], cs);
+    }
 }
 
 // Prêtre ou Philosophe en grand dans `box` : « + », buste (torse et tête, fondu vers le bas, toute la
@@ -850,9 +879,26 @@ void soft_oval(sf::RenderTarget& t, sf::Vector2f c, sf::Vector2f radius, std::ui
     t.draw(fan);
 }
 
-void bust_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, const std::string& bust, const std::string& unit, int price, sf::Color player) {
+// Pièces du prix d'un buste (Prêtre, Philosophe) : centres et taille.
+std::vector<sf::Vector2f> bust_coins_at(sf::FloatRect box, int price, float* size) {
+    constexpr float kPlus = 14.f, kAspect = 400.f / 480.f, kStep = 0.55f;
+    const float cs = std::clamp(box.size.y * 0.3f, 10.f, 22.f);
+    const float bh = std::min(box.size.y, (box.size.x - kPlus) / kAspect);
+    const float bw = bh * kAspect;
+    const float x = box.position.x + std::max(0.f, (box.size.x - kPlus - bw) / 2.f);
+    const float top = box.position.y + box.size.y - bh;
+    const sf::Vector2f mid{x + kPlus + bw / 2.f, top + bh * 0.74f};
+    const float w = cs * (1.f + kStep * static_cast<float>(std::max(price - 1, 0)));
+    if (size) *size = cs;
+    std::vector<sf::Vector2f> out;
+    for (int k = 0; k < price; ++k) out.push_back({mid.x - w / 2.f + cs / 2.f + static_cast<float>(k) * cs * kStep, mid.y});
+    return out;
+}
+
+void bust_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, const std::string& bust, const std::string& unit, int price, sf::Color player,
+               bool bought = false, int hidden = 0) {
     const auto* tex = art(bust);
-    if (!tex) { recruit_hint(t, font, box, unit, price, player); return; }
+    if (!tex) { recruit_hint(t, font, box, unit, price, player, bought, hidden); return; }
     // « + » au niveau des épaules, buste sur toute la hauteur ; le prix (« gratuit » ou les pièces) dans le
     // buste, centré, un peu sous les épaules, sur un ovale sombre qui s'estompe de tous les côtés.
     constexpr float kPlus = 14.f, kAspect = 400.f / 480.f, kStep = 0.55f;
@@ -864,6 +910,7 @@ void bust_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, con
     text(t, font, "+", {x + kPlus / 2.f, top + bh * 0.62f - 1.f}, static_cast<unsigned>(std::clamp(bh * 0.25f, 10.f, 20.f)), {225, 210, 180});
     draw_art(t, *tex, {{x + kPlus, top}, {bw, bh}}, false);
     const sf::Vector2f mid{x + kPlus + bw / 2.f, top + bh * 0.74f};  // sous les épaules, au milieu
+    if (bought) { bought_veil(t, box); return; }
     if (price == 0) {
         const sf::Font* f = g_text_font ? g_text_font : font;
         if (!f) return;
@@ -878,7 +925,7 @@ void bust_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, con
         // pièces en rangée, chacune posée à demi sur la précédente, de gauche à droite
         const float w = cs * (1.f + kStep * static_cast<float>(price - 1));
         soft_oval(t, mid, {w * 0.5f + 10.f, cs * 0.5f + 8.f}, 200);
-        for (int k = 0; k < price; ++k)
+        for (int k = std::max(hidden, 0); k < price; ++k)
             coin(t, {mid.x - w / 2.f + cs / 2.f + static_cast<float>(k) * cs * kStep, mid.y}, cs);
     }
 }
@@ -932,8 +979,25 @@ void building_hint(sf::RenderTarget& t, sf::FloatRect box, const std::string& go
 // (Prêtre ou Philosophe : une colonne chacun ; flottes ou troupes : un carré de 4, de gauche à droite
 // puis de haut en bas). Tiers droit : le pouvoir en haut, un trait, le bâtiment en bas (Athéna : le
 // bâtiment seul).
-void draw_god_hints(sf::RenderTarget& t, const GameView& /*v*/, int seat, const std::string& god, sf::FloatRect h, const sf::Font* font) {
+// Case de la recrue `k` dans les aides `h` d'un dieu (Poséidon, Arès : carré de 4 ; Zeus, Athéna : 2 colonnes).
+sf::FloatRect recruit_cell(sf::FloatRect h, const std::string& god, std::size_t k) {
+    const float W = h.size.x, H = h.size.y;
+    const sf::FloatRect left{h.position, {W * 2.f / 3.f, H}};
+    if (god == "poseidon" || god == "ares")
+        return {{left.position.x + static_cast<float>(k % 2) * left.size.x / 2.f, left.position.y + static_cast<float>(k / 2) * H / 2.f},
+                {left.size.x / 2.f, H / 2.f}};
+    return {{left.position.x + static_cast<float>(k) * left.size.x / 2.f, left.position.y}, {left.size.x / 2.f, H}};
+}
+
+void draw_god_hints(sf::RenderTarget& t, const GameView& v, int seat, const std::string& god, sf::FloatRect h, const sf::Font* font,
+                    const std::vector<RecapCoins>& recap = {}) {
     if (h.size.y < 14.f) return;
+    // recrues déjà achetées ce tour (le dieu qui joue) : grisées ; pièces déjà parties d'une recrue en cours de paiement
+    const int bought = v.acting_god() == std::optional<std::string>(god) ? v.turn_recruited : 0;
+    const auto hidden_of = [&](std::size_t k) {
+        for (const auto& r : recap) if (r.god == god && r.cell == static_cast<int>(k)) return r.hidden;
+        return 0;
+    };
     auto& spots = hover_spots();
     const sf::Color pc = player_color(seat);
     const float W = h.size.x, H = h.size.y;
@@ -942,23 +1006,18 @@ void draw_god_hints(sf::RenderTarget& t, const GameView& /*v*/, int seat, const 
 
     if (god == "poseidon" || god == "ares") {
         const auto& prices = god == "poseidon" ? iraklia::prices::kFleet : iraklia::prices::kTroop;
-        for (std::size_t k = 0; k < prices.size(); ++k) {
-            const sf::FloatRect cell{{left.position.x + static_cast<float>(k % 2) * left.size.x / 2.f,
-                                      left.position.y + static_cast<float>(k / 2) * H / 2.f},
-                                     {left.size.x / 2.f, H / 2.f}};
-            recruit_hint(t, font, cell, god == "poseidon" ? "fleet" : "troop", prices[k], pc);
-        }
+        for (std::size_t k = 0; k < prices.size(); ++k)
+            recruit_hint(t, font, recruit_cell(h, god, k), god == "poseidon" ? "fleet" : "troop", prices[k], pc,
+                         static_cast<int>(k) < bought, hidden_of(k));
         spots.explain(t, left, god == "poseidon"
             ? "Recruter des flottes : la 1re gratuite, puis 1, 2 et 3 PO (4 au plus par tour).\nElles arrivent sur une case de mer voisine d'une de vos îles."
             : "Recruter des troupes : la 1re gratuite, puis 2, 3 et 4 PO (4 au plus par tour).\nElles arrivent sur une de vos îles.");
     } else {
         const bool zeus = god == "zeus";
         const auto& prices = zeus ? iraklia::prices::kPriest : iraklia::prices::kPhilosopher;
-        for (std::size_t k = 0; k < prices.size(); ++k) {
-            const sf::FloatRect cell{{left.position.x + static_cast<float>(k) * left.size.x / 2.f, left.position.y}, {left.size.x / 2.f, H}};
-            bust_hint(t, font, cell, zeus ? "bust_priest" : "bust_philosopher",
-                      zeus ? "priest" : "philosopher", prices[k], pc);
-        }
+        for (std::size_t k = 0; k < prices.size(); ++k)
+            bust_hint(t, font, recruit_cell(h, god, k), zeus ? "bust_priest" : "bust_philosopher",
+                      zeus ? "priest" : "philosopher", prices[k], pc, static_cast<int>(k) < bought, hidden_of(k));
         spots.explain(t, left, zeus
             ? "Recruter des Prêtres : le 1er gratuit, le 2e pour 4 PO.\nChaque Prêtre réduit de 1 PO vos offrandes (jamais moins de 1 PO)."
             : "Recruter des Philosophes : le 1er gratuit, le 2e pour 4 PO.\nAu 4e Philosophe, les 4 deviennent une Métropole, posée sur une de vos îles.");
@@ -1005,11 +1064,37 @@ std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::
     return std::nullopt;
 }
 
+std::vector<sf::Vector2f> recruit_coin_centers(const GameView& view, sf::FloatRect area, const std::string& god, int cell, float* size) {
+    const Geo g = geometry(area);
+    const auto rows = row_gods(view);
+    const bool fleets = god == "poseidon" || god == "ares";
+    std::vector<int> prices;
+    const auto take = [&](const auto& a) { prices.assign(a.begin(), a.end()); };
+    if (god == "poseidon") take(iraklia::prices::kFleet);
+    else if (god == "ares") take(iraklia::prices::kTroop);
+    else if (god == "zeus") take(iraklia::prices::kPriest);
+    else take(iraklia::prices::kPhilosopher);
+    if (cell < 0 || static_cast<std::size_t>(cell) >= prices.size()) return {};
+    for (std::size_t i = 0; i < rows.size() && i < 4; ++i) {
+        if (rows[i] != god) continue;
+        // comme draw_track : la ligne, puis ses aides sous les cases d'offrande
+        const float cy = g.rows_y + (static_cast<float>(i) + 0.5f) * g.row_h;
+        const float row_y = cy - g.row_h / 2.f + 2.f;
+        const sf::FloatRect h{{g.cell_x0, row_y + g.hint_dy - 2.f}, {g.cell_w * (kTrackLevels + 1), g.hint_h}};
+        const sf::FloatRect box = recruit_cell(h, god, static_cast<std::size_t>(cell));
+        const int price = prices[static_cast<std::size_t>(cell)];
+        if (fleets || !art(god == "zeus" ? "bust_priest" : "bust_philosopher")) return recruit_coins_at(box, price, size);
+        return bust_coins_at(box, price, size);
+    }
+    return {};
+}
+
 void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect area,
                 const sf::Font* font, bool can_bid, std::optional<TrackHit> hover,
                 const std::optional<std::string>& plus10_god,
                 const std::optional<CreatureHit>& creature_hover,
-                std::optional<int> income, int plus_tens, float shuffle)
+                std::optional<int> income, int plus_tens, float shuffle, std::optional<int> gold_shown,
+                const std::vector<RecapCoins>& recap)
 {
     const Geo g = geometry(area);
     const sf::Color wood(44, 32, 26), wood2(62, 46, 36), gold(222, 180, 64);
@@ -1196,7 +1281,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         draw_fade_band(t, {{art_r.position.x, art_r.position.y + art_r.size.y - 26.f}, {art_r.size.x, 26.f}}, 170);
         text_right(t, font, god_name(god), {art_r.position.x + art_r.size.x - 6.f, art_r.position.y + art_r.size.y - 12.f}, 14,
                    in_play ? sf::Color(240, 232, 214) : sf::Color(130, 130, 130), true);
-        draw_god_hints(t, v, seat, god, {{g.cell_x0, row.position.y + g.hint_dy - 2.f}, {g.cell_w * (kTrackLevels + 1), g.hint_h}}, font);
+        draw_god_hints(t, v, seat, god, {{g.cell_x0, row.position.y + g.hint_dy - 2.f}, {g.cell_w * (kTrackLevels + 1), g.hint_h}}, font, recap);
         if (!in_play) continue;
         const auto bid = v.bids.find(god);
         const bool armed = plus10_god && *plus10_god == god;
@@ -1306,7 +1391,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     int temples_owned = 0;
     const int temples_left = temple_discounts_left(v, seat, &temples_owned);
     const std::array<Item, 6> items = {{
-        {"PO", me && me->gold ? std::to_string(*me->gold) : "?", gold},
+        {"PO", me && me->gold ? std::to_string(gold_shown ? *gold_shown : *me->gold) : "?", gold},
         {"Flottes", std::to_string(res.fleets) + "/" + std::to_string(kMaxFleets), player_color(seat)},
         {"Troupes", std::to_string(res.troops) + "/" + std::to_string(kMaxTroops), player_color(seat)},
         {"Prêtres", me ? std::to_string(me->priests) : "?", {170, 120, 220}},
@@ -1377,6 +1462,13 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         else if (i == 4) hover_spots().explain(t, zone, kPhilosopherHelp);
         else hover_spots().explain(t, zone, "Réductions de Temple qui vous restent ce cycle / vos Temples (Métropoles comprises).\n" + std::string(kTempleHelp));
     }
+}
+
+sf::Vector2f reserve_coin_center(sf::FloatRect area) {  // mêmes calculs que la réserve de draw_track (case 0 sur 6)
+    const Geo g = geometry(area);
+    const float slot_w = (area.size.x - 16.f) / 6.f;
+    const float s = std::clamp(slot_w / 118.f, 0.6f, 1.f);
+    return {area.position.x + 8.f + 2.f + 22.f * s, g.reserve_y + 26.f};
 }
 
 std::vector<sf::FloatRect> gallery_layout(sf::Vector2f window, std::size_t count) {

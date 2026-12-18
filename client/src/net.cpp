@@ -18,10 +18,17 @@ void Net::connect(const std::string& url) {
     connected_ = false;
     url_ = url;
     ws_.setUrl(url);
+    // Première connexion : une seule tentative (serveur absent ou adresse fausse : on le dit une
+    // fois, le joueur réessaie lui-même). La reconnexion automatique ne vaut qu'une fois connecté.
+    ws_.disableAutomaticReconnection();
     ws_.setOnMessageCallback([this](const ix::WebSocketMessagePtr& m) {
         using T = ix::WebSocketMessageType;
         switch (m->type) {
-            case T::Open: connected_ = true; push({"connecté", std::nullopt}); break;
+            case T::Open:
+                ws_.enableAutomaticReconnection();
+                connected_ = true;
+                push({"connecté", std::nullopt});
+                break;
             case T::Close: connected_ = false; push({"déconnecté", std::nullopt}); break;
             case T::Error: push({"erreur réseau : " + m->errorInfo.reason, std::nullopt}); break;
             case T::Message: {
@@ -40,6 +47,8 @@ void Net::disconnect() {
     ws_.stop();
     connected_ = false;
     url_.clear();
+    std::lock_guard lock(mutex_);  // ce qui restait (dont la fermeture) ne concerne plus la partie quittée
+    inbox_.clear();
 }
 
 void Net::send(const protocol::Message& msg) {

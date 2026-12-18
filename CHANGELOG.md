@@ -4,6 +4,130 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
+## 1.0.8 — en cours
+
+### Interface
+- **Combats sur le plateau** : plus de fenêtre « Combat ». Au-dessus du lieu du combat, chaque camp a son
+  emblème et son effectif ; à chaque assaut, sur chaque dé (fond blanc, bord à la couleur du joueur), les
+  six faces défilent comme un rouleau à vitesse constante pendant le son des dés, puis s'arrêtent sur la
+  valeur tirée, avec le total. La scène apparaît d'abord en fondu (300 ms, dés vides), puis les dés
+  roulent. Tous les joueurs voient la scène, pas seulement les deux camps. L'armée qui perd une unité tremble (« −1 » en rouge), celle qui n'a plus
+  personne s'efface. Pour décider, « Fuir » et « Combattre » apparaissent sous votre armée ; « Fuir » ne
+  laisse que le plateau pour cliquer la destination (Annuler pour revenir).
+- Pendant un combat, tout le plateau s'assombrit sauf son lieu.
+- Sur la case du combat, un emblème coupé en diagonale aux couleurs des deux camps (attaquant en haut à
+  gauche), sans effectif, remplace celui du défenseur.
+- **Aides des dieux** (sous la piste) : les recrues déjà achetées ce tour se grisent ; à chaque recrutement,
+  les pièces du prix partent de l'aide une par une, au rythme de leur tintement (le compteur de PO suit).
+- Poséidon : le « Déplacement avancé… » est proposé aussi pour un navire seul (case par case, il ramasse
+  d'autres navires en chemin).
+- **Piste des créatures** : au début du cycle, les cases libres se remplissent de la moins chère à la plus
+  chère. Quand la pioche se vide en route, sa dernière carte va donc à la case la moins chère et celle tirée
+  du remélange à la plus chère (avant, c'était l'inverse).
+- Dés du combat à coins arrondis ; voile du combat au bord adouci ; le voile « C'est à vous » attend la fin
+  de la scène de combat.
+- **Adresse du serveur** : `ws://` est facultatif (`127.0.0.1:8765` suffit) ; sans port, `wss://`
+  (serveur public), et `http(s)://` devient `ws(s)://`.
+
+### Protocole et serveur
+- Règles en version 1.0.8, avec une correction réglée par la version (`refill_cheapest_first`). Une partie
+  commencée avant (règles 1.0.4) reprend avec l'ancien ordre ; un bot compilé avant la 1.0.8 refuse ces règles.
+
+### Outils
+- Cartes graphiques qui ne rendent pas les textures multi-échantillonnées (Mesa, llvmpipe) : la scène de
+  combat repasse sans lissage au lieu de rester vide.
+- Test `voices` : chaque citation lue s'ouvre avec SFML.
+
+## 1.0.7 — 17/12/2026
+
+### Interface
+- **Nouveau thème des fenêtres** : nuit égéenne, pourpre et or, couleurs prises sur les illustrations.
+  L'ancien thème gris reste disponible (Réglages > Affichage, « Ancien thème des fenêtres (gris) »).
+- **Pièces gagnées** (revenus, Apollon, Griffon, Grées, Sphinx) : elles descendent dans la pièce de
+  votre réserve, chacune avec son tintement, et le compteur monte d'une à chaque arrivée.
+- **Kraken** : il s'enfonce à son ancienne case, remonte à sa case de plongée puis avance case par
+  case jusqu'à son arrivée, où il dévore les flottes. Son chemin se trace sur 16 cases au plus (le
+  serveur refusait les chemins plus longs).
+- Le Sphinx rapporte bien 2 pièces par pion vendu dans l'animation des gains.
+- **Coups enchaînés** (un bot qui joue vite) : le plateau avance coup par coup avec les animations, au
+  lieu de rester figé jusqu'à la fin de la série puis de tout montrer d'un coup.
+- **Cyclope** : le bâtiment remplacé s'efface en tournant et le nouveau surgit, sur un anneau d'or (la
+  Chimère qui rejoue le Cyclope est reconnue).
+- **Pièces volées** par le Griffon : elles s'envolent de votre réserve en ternissant, et le compteur
+  baisse d'une à chaque tintement du voleur.
+- **Pièces dépensées** (recrutement, construction, créature, offrandes) : le compteur baisse d'une à
+  chaque tintement, et la pièce s'envole de la réserve (des pions de mise pour les offrandes).
+- La fenêtre d'un combat terminé se ferme seule quelques secondes après le résultat, dès que la partie
+  continue (fin de tour, autre coup).
+- **Connexion** : un serveur injoignable n'est plus retenté en boucle ; l'erreur s'affiche une fois
+  et on réessaie soi-même. La reconnexion automatique en pleine partie ne change pas.
+- Un code caché, pour les tricheurs repentis.
+- Illustrations finales des dieux et des créatures (détourages retouchés).
+
+### Son
+- **Citations lues** : à l'achat de vos Prêtres et Philosophes, la citation est lue à voix haute (une
+  à la fois). Voix de synthèse (XTTS-v2, licence Coqui CPML non commerciale), crédits dans
+  `client/assets/sounds/CREDITS.md`. Nouvelle catégorie de volume **Voix**, à 50 % par défaut.
+  Un test (`voices_tests`) vérifie que chaque citation se charge.
+- « C'est à vous » à 60 % par défaut.
+
+### Serveur
+- Le `CreatureEffect` du Kraken envoyé aux clients porte sa case de plongée et son chemin (`start`,
+  `path`, `docs/protocol.md`) ; le journal de partie garde l'événement du cœur.
+
+### Outils
+- `prepare_art.py` préfère les détourages `_final` et n'écrase plus la pièce de la 1.0.4.
+
+## 1.0.6 — 15/12/2026
+
+### Son
+- **Sons du jeu** (`docs/sons.md`) : interface, notifications (tour, rappel, arrivée et départ des
+  joueurs), enchères (pièces une à une, signature de chaque dieu), cartes, combats (dés, choc,
+  résultat), bâtiments, flottes, troupes, Kraken, victoire. Sons libres (CC0, MIT) ou composés pour
+  Iraklia, crédits dans `client/assets/sounds/CREDITS.md`.
+- **Réglages du son** : volume général, par catégorie, par sous-catégorie et par son, avec un bouton
+  d'écoute ; survol à 5 %, signatures des dieux, Prêtre, Philosophe et pion délogé coupés par défaut ;
+  « Rétablir les réglages par défaut ». Le jeu **« Sons Gameboy »** garde les sons synthétiques des
+  débuts.
+- Les animations attendent leurs sons : remélange avec le bruit des cartes, zone de combat avec les
+  dés, toasts d'une action avec son résultat. À 2 joueurs, chaque dieu sonne son propre prix à la fin
+  des enchères.
+- Dans le navigateur aussi (Web Audio, OGG décodé par libvorbis), préférences gardées d'une visite à
+  l'autre.
+
+### Interface
+- **Créature appelée** : sa carte en grand au milieu du plateau, pour tous ; la Chimère se déchire
+  sur la créature qu'elle rejoue, dont on entend le cri. Le plateau attend la fin.
+- **Déplacements progressifs** : les flottes avancent case par case le long de leur chemin (Zéphyr
+  compris), les troupes en arc ; les dés attendent l'arrivée.
+- **Kraken** : il glisse vers sa case (ou surgit de la mer), la case tremble s'il dévore des flottes.
+- **Résumé de chaque combat** dans un toast : lieu, adversaires, assauts, pertes, retraite,
+  vainqueur ; si l'attaquant prend une île, ses bâtiments et son nouveau nombre de Métropoles.
+- **Citations** : à l'achat d'un Prêtre ou d'un Philosophe, un extrait d'Homère, d'Hésiode ou d'un
+  philosophe grec (traductions du domaine public, Wikisource).
+- **Écran de victoire** : « avec trois Métropoles en même temps ! » (ou plus) sous le vainqueur.
+- **Menus** : accueil dans le tiers gauche (Jouer, Réglages, Quitter le jeu), défilé des dieux et
+  des créatures en grand pendant l'attente ; fenêtre de réglages (Affichage, Son) ; menu **Échap** en
+  partie (reprendre, réglages, historique, quitter la partie). Panneau F1 et journal fermés par
+  défaut.
+- **Enchères à 2 joueurs** : le coût affiché d'une mise tient compte de l'autre mise (Prêtres
+  partagés entre les deux offrandes, 1 PO minimum par offrande).
+
+### Corrections
+- **Dernière île** : vérifier l'effet d'un Pégase encore sur la piste le comptait aussi dans la
+  défausse ; avec une pioche vide, la défausse débordait et le serveur s'arrêtait.
+- Le Prêtre ou le Philosophe gratuit de Zeus ou d'Athéna revient après une annulation ; Ctrl+Z
+  maintenu n'annule plus qu'un coup.
+- `--remember` enregistre la place de la partie rejointe, même si une autre partie était notée.
+- Texte du bouton « Recruter un philosophe » qui débordait.
+
+### Outils
+- `tools/deploy_dev_client.sh` : client de développement à un endroit fixe, mis à jour après chaque
+  compilation.
+- `tools/prepare_art.py` : illustrations en grand (`art/full`) pour l'écran d'attente.
+- `tools/make_placeholder_sounds.py` : le jeu « Sons Gameboy ».
+- Linux : le son du client demande `libogg-dev libvorbis-dev libflac-dev` (README).
+
 ## 1.0.5 — 14/12/2026
 
 ### Interface

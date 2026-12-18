@@ -1,227 +1,288 @@
 {
- "_": "Citations à l'achat d'un prêtre (Homère, Hésiode) ou d'un philosophe (philosophes grecs), dans des traductions du domaine public (traducteurs morts avant 1956), recopiées mot pour mot de fr.wikisource.org le 14/12/2026 ; url : la page d'où vient le texte. Un texte qui commence en minuscule est un extrait de phrase.",
+ "_": "Citations à l'achat d'un prêtre (Homère, Hésiode) ou d'un philosophe (philosophes grecs), dans des traductions du domaine public (traducteurs morts avant 1956), recopiées mot pour mot de fr.wikisource.org le 14/12/2026 ; url : la page d'où vient le texte. Un texte qui commence en minuscule est un extrait de phrase. voice : la citation lue (voix de synthèse XTTS-v2, session des sons), dans sounds/citations. « virtue » : citations du code Konami (1.0.7), sur la triche et la vertu, sans voix.",
  "priest": [
   {
    "text": "Si jamais j’ai orné ton beau temple, si jamais j’ai brûlé pour toi les cuisses grasses des taureaux et des chèvres, exauce mon vœu : que les Danaens expient mes larmes sous tes flèches !",
    "source": "Homère, Iliade, chant I, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I"
+   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I",
+   "voice": "priest_01.ogg"
   },
   {
    "text": "Hâtons-nous d’interroger un divinateur ou un sacrificateur, ou un interprète des songes, car le songe vient de Zeus.",
    "source": "Homère, Iliade, chant I, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I"
+   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I",
+   "voice": "priest_02.ogg"
   },
   {
    "text": "Cela est pour le mieux sans doute, car les Dieux exaucent qui leur obéit.",
    "source": "Homère, Iliade, chant I, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I"
+   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I",
+   "voice": "priest_03.ogg"
   },
   {
    "text": "Il parla ainsi en priant, et Phoibos Apollôn l’exauça.",
    "source": "Homère, Iliade, chant I, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I"
+   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I",
+   "voice": "priest_04.ogg"
   },
   {
    "text": "Père Zeus ! si jamais, entre les Immortels, je t’ai servi, soit par mes paroles, soit par mes actions, exauce ma prière.",
    "source": "Homère, Iliade, chant I, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I"
+   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I",
+   "voice": "priest_05.ogg"
   },
   {
    "text": "Et chacun d’eux sacrifiait à l’un des Dieux qui vivent toujours, afin d’éviter les blessures d’Arès et la mort.",
    "source": "Homère, Iliade, chant II, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_II"
+   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_II",
+   "voice": "priest_06.ogg"
   },
   {
    "text": "Il parla ainsi, et le Kroniôn accepta le sacrifice, mais il ne l’exauça pas, lui réservant de plus longues fatigues.",
    "source": "Homère, Iliade, chant II, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_II"
+   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_II",
+   "voice": "priest_07.ogg"
   },
   {
    "text": "Ceci est un grand signe du très-sage Zeus ; et ces choses s’accompliront fort tard, mais la gloire n’en périra jamais.",
    "source": "Homère, Iliade, chant II, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_II"
+   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_II",
+   "voice": "priest_08.ogg"
   },
   {
    "text": "Un guerrier que Zeus aime dans son cœur l’emporte sur tous les guerriers.",
    "source": "Homère, Iliade, chant IX, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_IX"
+   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_IX",
+   "voice": "priest_09.ogg"
   },
   {
    "text": "Et le Kronide Zeus a lancé l’éclair, montrant à leur droite des signes propices.",
    "source": "Homère, Iliade, chant IX, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_IX"
+   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_IX",
+   "voice": "priest_10.ogg"
   },
   {
    "text": "Il est bon d’élever ses mains vers Zeus, afin qu’il ait pitié de nous.",
    "source": "Homère, Iliade, chant XXIV, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_XXIV"
+   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_XXIV",
+   "voice": "priest_11.ogg"
   },
   {
    "text": "Il parla ainsi en priant, et le sage Zeus l’entendit, et il envoya le plus véridique des oiseaux, l’aigle noir, le chasseur, celui qu’on nomme le tacheté.",
    "source": "Homère, Iliade, chant XXIV, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_XXIV"
+   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_XXIV",
+   "voice": "priest_12.ogg"
   },
   {
    "text": "Jamais mon fils, quand il vivait, n’a oublié, dans ses demeures, les dieux qui habitent l’Olympos, et voici qu’ils se souviennent de lui dans la mort.",
    "source": "Homère, Iliade, chant XXIV, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_XXIV"
+   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_XXIV",
+   "voice": "priest_13.ogg"
   },
   {
    "text": "Deux tonneaux sont au seuil de Zeus, et l’un contient les maux, et l’autre les biens.",
    "source": "Homère, Iliade, chant XXIV, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_XXIV"
+   "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_XXIV",
+   "voice": "priest_14.ogg"
   },
   {
    "text": "Comment pourrais-je oublier le divin Odysseus, qui, par l’intelligence, est au-dessus de tous les hommes, et qui offrait le plus de sacrifices aux Dieux qui vivent toujours et qui habitent le large Ouranos ?",
    "source": "Homère, Odyssée, chant I, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/1"
+   "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/1",
+   "voice": "priest_15.ogg"
   },
   {
    "text": "Tous les hommes ont besoin des Dieux.",
    "source": "Homère, Odyssée, chant III, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/3"
+   "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/3",
+   "voice": "priest_16.ogg"
   },
   {
    "text": "Elle pria ainsi, exauçant elle-même ses vœux.",
    "source": "Homère, Odyssée, chant III, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/3"
+   "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/3",
+   "voice": "priest_17.ogg"
   },
   {
    "text": "Et l’insensé ne savait pas qu’il ne pourrait l’apaiser, car l’esprit des Dieux éternels ne change point aussi vite.",
    "source": "Homère, Odyssée, chant III, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/3"
+   "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/3",
+   "voice": "priest_18.ogg"
   },
   {
    "text": "Mais si quelque malheureux errant vient ici, il nous faut le secourir, car les hôtes et les mendiants viennent de Zeus, et le don, même modique, qu’on leur fait, lui est agréable.",
    "source": "Homère, Odyssée, chant VI, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/6"
+   "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/6",
+   "voice": "priest_19.ogg"
   },
   {
    "text": "Mais les Dieux heureux n’aiment pas les actions impies, et ils aiment au contraire la justice et les actions équitables.",
    "source": "Homère, Odyssée, chant XIV, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/14"
+   "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/14",
+   "voice": "priest_20.ogg"
   },
   {
    "text": "Il parla ainsi, et il offrit les prémices aux Dieux éternels.",
    "source": "Homère, Odyssée, chant XIV, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/14"
+   "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/14",
+   "voice": "priest_21.ogg"
   },
   {
    "text": "Et c’est depuis ce temps que la race des hommes, pour les Dieux, brûle les os blancs sur les autels parfumés.",
    "source": "Hésiode, Théogonie, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/La_Théogonie_(traduction_Leconte_de_Lisle)"
+   "url": "https://fr.wikisource.org/wiki/La_Théogonie_(traduction_Leconte_de_Lisle)",
+   "voice": "priest_22.ogg"
   },
   {
    "text": "C’est aux Muses, c’est à l’Archer Apollôn que sont dus, sur la terre, les Aoides et les Kitharistes ; mais les Rois viennent de Zeus.",
    "source": "Hésiode, Théogonie, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/La_Théogonie_(traduction_Leconte_de_Lisle)"
+   "url": "https://fr.wikisource.org/wiki/La_Théogonie_(traduction_Leconte_de_Lisle)",
+   "voice": "priest_23.ogg"
   },
   {
    "text": "Et ainsi s’accomplissait la volonté du grand Zeus.",
    "source": "Hésiode, Théogonie, trad. Leconte de Lisle",
-   "url": "https://fr.wikisource.org/wiki/La_Théogonie_(traduction_Leconte_de_Lisle)"
+   "url": "https://fr.wikisource.org/wiki/La_Théogonie_(traduction_Leconte_de_Lisle)",
+   "voice": "priest_24.ogg"
   }
  ],
  "philosopher": [
   {
    "text": "Ayant allumé une lanterne en plein jour, il s’en allait criant : « Je cherche un homme. »",
    "source": "Diogène, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VI",
-   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VI"
+   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VI",
+   "voice": "philosopher_01.ogg"
   },
   {
    "text": "Alexandre vint un jour se placer devant lui, tandis qu’il se chauffait au soleil dans le Cranium, et lui dit : « Demande-moi ce que tu voudras. — Retire-toi de mon soleil, » reprit Diogène.",
    "source": "Diogène, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VI",
-   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VI"
+   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VI",
+   "voice": "philosopher_02.ogg"
   },
   {
    "text": "On lui demandait d’où il était : « Citoyen du monde, » répondit-il.",
    "source": "Diogène, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VI",
-   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VI"
+   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VI",
+   "voice": "philosopher_03.ogg"
   },
   {
    "text": "Un de ses amis se plaignait à lui d’avoir perdu ses mémoires : « Il fallait, lui dit-il, les écrire dans ton âme et non sur le papier. »",
    "source": "Antisthène, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VI",
-   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VI"
+   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VI",
+   "voice": "philosopher_04.ogg"
   },
   {
    "text": "Quelle est, lui disait-on, la chose la plus difficile ? — Se connaître soi-même, reprit-il. — La plus aisée ? — Donner des conseils.",
    "source": "Thalès, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre I",
-   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_I"
+   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_I",
+   "voice": "philosopher_05.ogg"
   },
   {
    "text": "Avant de commander, apprenez à obéir.",
    "source": "Solon, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre I",
-   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_I"
+   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_I",
+   "voice": "philosopher_06.ogg"
   },
   {
    "text": "les lois ressemblent à des toiles d’araignées : si un insecte faible y tombe, il est enveloppé ; un plus fort les brise et s’échappe.",
    "source": "Solon, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre I",
-   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_I"
+   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_I",
+   "voice": "philosopher_07.ogg"
   },
   {
    "text": "La force du corps est un don de la nature ; mais savoir donner à sa patrie un bon conseil est le propre de l’intelligence et de la sagesse.",
    "source": "Bias, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre I",
-   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_I"
+   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_I",
+   "voice": "philosopher_08.ogg"
   },
   {
    "text": "une vie sans examen n’est pas une vie",
    "source": "Socrate, d’après Platon, Apologie de Socrate, trad. Victor Cousin",
-   "url": "https://fr.wikisource.org/wiki/Apologie_de_Socrate_(trad._Cousin)/Dialogue"
+   "url": "https://fr.wikisource.org/wiki/Apologie_de_Socrate_(trad._Cousin)/Dialogue",
+   "voice": "philosopher_09.ogg"
   },
   {
    "text": "Mais il est temps que nous nous quittions, moi pour mourir, et vous pour vivre.",
    "source": "Socrate, d’après Platon, Apologie de Socrate, trad. Victor Cousin",
-   "url": "https://fr.wikisource.org/wiki/Apologie_de_Socrate_(trad._Cousin)/Dialogue"
+   "url": "https://fr.wikisource.org/wiki/Apologie_de_Socrate_(trad._Cousin)/Dialogue",
+   "voice": "philosopher_10.ogg"
   },
   {
    "text": "c’est un plus grand mal de commettre l’injustice que de la souffrir",
    "source": "Platon, Gorgias, trad. Victor Cousin",
-   "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue"
+   "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue",
+   "voice": "philosopher_11.ogg"
   },
   {
    "text": "La vérité, cher hôte, est chose belle et durable ; mais il n’est pas facile de le persuader aux hommes.",
    "source": "Platon, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre III (Platon citant les Lois)",
-   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_III/Platon"
+   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_III/Platon",
+   "voice": "philosopher_12.ogg"
   },
   {
    "text": "Les racines de l’instruction sont amères, disait-il encore, mais les fruits en sont doux.",
    "source": "Aristote, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre V",
-   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_V"
+   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_V",
+   "voice": "philosopher_13.ogg"
   },
   {
    "text": "Quelqu’un lui ayant demandé ce que c’est qu’un ami, il répondit : « Une même âme en deux corps. »",
    "source": "Aristote, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre V",
-   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_V"
+   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_V",
+   "voice": "philosopher_14.ogg"
   },
   {
    "text": "une seule hirondelle ne fait pas le printemps, non plus qu’un seul beau jour",
    "source": "Aristote, Morale à Nicomaque, livre I, trad. Jules Barthélemy-Saint-Hilaire",
-   "url": "https://fr.wikisource.org/wiki/Morale_à_Nicomaque/1"
+   "url": "https://fr.wikisource.org/wiki/Morale_à_Nicomaque/1",
+   "voice": "philosopher_15.ogg"
   },
   {
    "text": "On ne peut pas descendre deux fois dans le même fleuve.",
    "source": "Héraclite, Fragments (fr. 21), dans Pour l’histoire de la science hellène, trad. Paul Tannery",
-   "url": "https://fr.wikisource.org/wiki/Pour_l’histoire_de_la_science_hellène/7"
+   "url": "https://fr.wikisource.org/wiki/Pour_l’histoire_de_la_science_hellène/7",
+   "voice": "philosopher_16.ogg"
   },
   {
    "text": "Le soleil est nouveau chaque jour.",
    "source": "Héraclite, Fragments (fr. 33), dans Pour l’histoire de la science hellène, trad. Paul Tannery",
-   "url": "https://fr.wikisource.org/wiki/Pour_l’histoire_de_la_science_hellène/7"
+   "url": "https://fr.wikisource.org/wiki/Pour_l’histoire_de_la_science_hellène/7",
+   "voice": "philosopher_17.ogg"
   },
   {
    "text": "dans la vie les uns sont esclaves de la gloire, les autres convoitent la richesse ; mais le philosophe ne cherche que la vérité.",
    "source": "Pythagore, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VIII",
-   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VIII"
+   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VIII",
+   "voice": "philosopher_18.ogg"
   },
   {
    "text": "Que le jeune homme ne diffère point l’étude de la philosophie ; que le vieillard ne s’en lasse pas ; car il n’est jamais trop tôt ni trop tard pour recourir au remède de l’âme.",
    "source": "Épicure, Lettre à Ménécée, dans Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre X",
-   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_X/Épicure"
+   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_X/Épicure",
+   "voice": "philosopher_19.ogg"
   },
   {
    "text": "De toutes les sources de bonheur que nous devons à la sagesse, la plus abondante de beaucoup est l’amitié.",
    "source": "Épicure, Maximes, dans Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre X",
-   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_X/Épicure"
+   "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_X/Épicure",
+   "voice": "philosopher_20.ogg"
+  }
+ ],
+ "virtue": [
+  {
+   "text": "Je ne voudrais ni l’un ni l’autre ; mais s’il fallait absolument commettre une injustice ou la souffrir, j’aimerais mieux la souffrir que la commettre.",
+   "source": "Socrate, dans Platon, Gorgias, trad. Victor Cousin",
+   "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue"
+  },
+  {
+   "text": "C’est que le plus grand de tous les maux est de commettre l’injustice.",
+   "source": "Socrate, dans Platon, Gorgias, trad. Victor Cousin",
+   "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue"
+  },
+  {
+   "text": "J’ai dit tout-à-l’heure que commettre une injustice est un plus grand mal que la souffrir.",
+   "source": "Socrate, dans Platon, Gorgias, trad. Victor Cousin",
+   "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue"
   }
  ]
 }

@@ -48,6 +48,9 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
 // Médaillon d'une armée ou d'une flotte de `count` unités de `player`, centré en `c` (`r` : taille d'une case).
 void draw_army(sf::RenderTarget& target, sf::Vector2f c, float r, int player, int count, const sf::Font* font);
 void draw_fleet(sf::RenderTarget& target, sf::Vector2f c, float r, int player, int count, const sf::Font* font);
+// Combat en cours sur une case : un emblème coupé en diagonale, moitié à la couleur de l'attaquant (en haut à
+// gauche), moitié à celle du défenseur, le navire ou le casque par-dessus, sans effectif.
+void draw_battle_emblem(sf::RenderTarget& target, sf::Vector2f c, float r, int attacker, int defender, bool sea);
 // Le Kraken centré en `c` (l'illustration dans l'hexagone) ; `scale` et `alpha` pour son animation.
 void draw_kraken(sf::RenderTarget& target, const HexLayout& layout, sf::Vector2f c, const sf::Font* font, float scale = 1.f, float alpha = 1.f);
 // Où se dessine l'armée d'une île (coin de sa première case).
@@ -59,6 +62,11 @@ inline sf::Vector2f army_spot(const Board& board, const HexLayout& layout, int i
 }
 
 sf::Color player_color(int player);
+
+// Icône d'un bâtiment (port, fortress, temple, university, metropolis) sur la case `tile`, comme draw_game ;
+// `scale`, `alpha` et `degrees` pour les animations. Faux si l'illustration manque.
+bool draw_building(sf::RenderTarget& target, const HexLayout& layout, Hex tile, const std::string& kind,
+                   float scale = 1.f, float alpha = 1.f, float degrees = 0.f);
 
 // Fond des médaillons d'armée et de flotte : sombre, ou clair pour une couleur très sombre.
 sf::Color emblem_back(sf::Color c);

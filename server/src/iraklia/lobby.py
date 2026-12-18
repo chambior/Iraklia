@@ -200,7 +200,7 @@ class Room:
         events: list[dict[str, Any]] = json.loads(raw)
         self._record("action", player=player, action=action, events=events)
         self._track_undo(before, action, step, events)
-        return events
+        return with_kraken_path(events, action)
 
     def _track_undo(
         self,
@@ -430,6 +430,25 @@ def normalize_rules(rules: Any) -> dict[str, Any]:
     except (TypeError, ValueError) as exc:
         raise LobbyError(f"règles invalides : {exc}") from exc
     return complete
+
+
+def with_kraken_path(events: list[dict[str, Any]], action: Any) -> list[dict[str, Any]]:
+    """Ajoute au `CreatureEffect` du Kraken sa case de plongée et son chemin, tirés de l'action.
+
+    Le cœur ne donne que la case d'arrivée ; le client en a besoin pour montrer le trajet. Ajouté
+    seulement aux événements envoyés : le journal garde ceux du cœur, pour rejouer à l'identique.
+    """
+    effect = action.get("effect") if isinstance(action, dict) else None
+    # La Chimère peut rejouer le Kraken : son effet est dans le sien.
+    while isinstance(effect, dict) and effect.get("_") == "ChimeraEffect":
+        effect = effect.get("effect")
+    if not isinstance(effect, dict) or effect.get("_") != "KrakenEffect":
+        return events
+    extra = {"start": effect.get("start"), "path": effect.get("path", [])}
+    return [
+        {**e, **extra} if e.get("_") == "CreatureEffect" and e.get("creature") == "kraken" else e
+        for e in events
+    ]
 
 
 def _wall(events: list[dict[str, Any]]) -> str:

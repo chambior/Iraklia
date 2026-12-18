@@ -73,17 +73,27 @@ struct Rules {
     // Variante (1.0.4) : deux figurines d'île sur la même île restent toutes les deux, au lieu de s'annuler
     // (règle officielle : les deux cartes vont à la défausse).
     bool figurines_coexist = false;
+    // Correction de règle (1.0.8) : la piste des créatures se complète de la case la moins chère vers la plus
+    // chère (la première carte piochée, ou la première après un remélange, va à la case la moins chère libre).
+    // Avant la 1.0.8 : de la plus chère (4 PO) vers la moins chère.
+    bool refill_cheapest_first = true;
     friend bool operator==(const Rules&, const Rules&) = default;
 };
 /// Règles de la version 1.0.0 (traces de tests sans version) : 16 Prêtres, Philosophes sans limite,
 /// offrande plafonnée à 20, figurines retirées à chaque tour de leur propriétaire, rivage d'un
 /// Polyphème traversable. Le Zéphyr de ces versions (déplacements de flottes avec ramassage) est relu
 /// en pas d'une case.
-inline constexpr Rules kRules_1_0_0{16, 0, 20, true, true, false, false, false, false, false, false, false};
+inline constexpr Rules kRules_1_0_0{16, 0, 20, true, true, false, false, false, false, false, false, false, false};
 /// Règles des versions 1.0.1 et 1.0.2 (journaux de partie sans règles).
-inline constexpr Rules kRules_1_0_2{18, 17, 20, true, true, false, false, false, false, false, false, false};
+inline constexpr Rules kRules_1_0_2{18, 17, 20, true, true, false, false, false, false, false, false, false, false};
 /// Règles de la version 1.0.3 : réduction de Temple une fois par tour d'action.
-inline constexpr Rules kRules_1_0_3{18, 17, 0, true, true, false, true, true, false, false, false, false};
+inline constexpr Rules kRules_1_0_3{18, 17, 0, true, true, false, true, true, false, false, false, false, false};
+/// Règles des versions 1.0.4 à 1.0.7 : piste des créatures complétée depuis la case à 4 PO.
+inline constexpr Rules kRules_1_0_4 = [] {
+    Rules rules{};
+    rules.refill_cheapest_first = false;
+    return rules;
+}();
 
 struct Board {
     std::uint8_t players = 0;

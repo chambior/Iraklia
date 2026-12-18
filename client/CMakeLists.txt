@@ -114,6 +114,10 @@ target_include_directories(sound_tests PRIVATE src)
 target_link_libraries(sound_tests PRIVATE nlohmann_json::nlohmann_json)
 add_test(NAME sound COMMAND sound_tests)
 
+add_executable(voices_tests tests/voices_tests.cpp)
+target_link_libraries(voices_tests PRIVATE SFML::Audio)
+add_test(NAME voices COMMAND voices_tests ${CMAKE_CURRENT_SOURCE_DIR}/assets/sounds/citations)
+
 add_executable(creature_info_tests tests/creature_info_tests.cpp)
 target_link_libraries(creature_info_tests PRIVATE iraklia_core)
 add_test(NAME creature_info COMMAND creature_info_tests)

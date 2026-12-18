@@ -19,7 +19,7 @@ std::uint16_t income(const Board& board, const State& state, PlayerId player) {
     return total;
 }
 
-void refresh_creatures(State& state, Rng& rng) {
+void refresh_creatures(State& state, Rng& rng, bool cheapest_first) {
     IRAKLIA_ASSERT(state.cycle >= 1);
     const std::size_t active = std::min<std::size_t>(state.cycle, kTrackSlots);
     auto& track = state.creature_track;
@@ -39,7 +39,10 @@ void refresh_creatures(State& state, Rng& rng) {
     }
     for (std::size_t i = 0; i < active; ++i) track[i] = packed[i];
 
-    for (std::size_t i = 0; i < active; ++i) {
+    // Cases vides (toutes du côté cher après le glissement) : de la moins chère vers la plus chère,
+    // ou l'inverse avec les règles d'avant la 1.0.8.
+    for (std::size_t step = 0; step < active; ++step) {
+        const std::size_t i = cheapest_first ? active - 1 - step : step;
         if (track[i] != Creature::none) continue;
         if (state.creature_draw.empty()) {  // pioche vide : la défausse est remélangée
             state.creature_draw = state.creature_discard;

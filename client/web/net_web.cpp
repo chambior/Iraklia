@@ -91,6 +91,8 @@ void Net::disconnect() {
     }
     connected_ = false;
     url_.clear();
+    std::lock_guard lock(mutex_);  // ce qui restait ne concerne plus la partie quittée
+    inbox_.clear();
 }
 
 void Net::on_web_event(WebEvent kind, const std::uint8_t* data, std::size_t size) {

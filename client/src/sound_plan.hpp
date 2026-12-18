@@ -14,10 +14,11 @@
 namespace iraklia::snd {
 
 // Catégories, chacune avec son curseur de volume (menu F1). Les toasts sont coupés par défaut.
-enum class Category { interface_, notifications, game, toasts };
-inline constexpr int kCategories = 4;
-inline constexpr std::array<const char*, kCategories> kCategoryNames = {"Interface", "Notifications", "Jeu", "Toasts"};
-inline constexpr std::array<float, kCategories> kCategoryDefaults = {0.8f, 1.f, 0.9f, 0.f};
+// voices (1.0.7) : citations lues à l'achat d'un prêtre ou d'un philosophe (Audio::narrate), hors catalogue.
+enum class Category { interface_, notifications, game, toasts, voices };
+inline constexpr int kCategories = 5;
+inline constexpr std::array<const char*, kCategories> kCategoryNames = {"Interface", "Notifications", "Jeu", "Toasts", "Voix"};
+inline constexpr std::array<float, kCategories> kCategoryDefaults = {0.8f, 1.f, 0.9f, 0.f, 0.5f};  // Voix à 50 % (1.0.7)
 
 struct SoundDef {
     std::string_view id;
@@ -98,7 +99,11 @@ inline constexpr std::array<std::string_view, 8> kOffByDefault = {"god_zeus", "g
                                                                    "god_apollo", "priest", "philosopher", "bid_outbid"};
 inline bool on_by_default(std::string_view id) { return std::ranges::find(kOffByDefault, id) == kOffByDefault.end(); }
 // Volume propre de départ d'un son (curseur du menu F1 › Son) : le survol des boutons, très discret, à 5 %.
-inline float default_sound_volume(std::string_view id) { return id == "ui_hover" ? 0.05f : 1.f; }
+inline float default_sound_volume(std::string_view id) {
+    if (id == "ui_hover") return 0.05f;
+    if (id == "turn_start") return 0.6f;  // « C'est à vous » : 60 % (1.0.7)
+    return 1.f;
+}
 
 inline const SoundDef* find_sound(std::string_view id) {
     for (const auto& s : kSounds)
@@ -191,7 +196,19 @@ inline std::vector<int> split_payment(const std::vector<int>& amounts, int paid)
 }
 
 // Le Kraken glisse de sa case à la nouvelle (ou surgit de la mer) en kKrakenGlide secondes.
+// Sphinx : chaque pion revendu rapporte 2 PO (core/src/engine.cpp, kSphinxPrice) ; une pièce qui tinte par PO.
+inline constexpr int kSphinxPrice = 2;
+// Combat : fondu d'apparition de la scène (emblèmes, dés vides) avant que les dés ne roulent.
+inline constexpr float kCombatAppear = 0.3f;
 inline constexpr float kKrakenGlide = 0.9f;
+// Avec sa plongée et son chemin (champs `start` et `path` ajoutés par le serveur, 1.0.7) : il remonte à sa case de
+// plongée en kKrakenSurface secondes, puis avance d'une case toutes les kKrakenStep secondes.
+inline constexpr float kKrakenSurface = 0.5f, kKrakenStep = 0.4f;
+template <class Json>
+float kraken_glide(const Json& ev) {
+    if (!ev.contains("start") || !ev.contains("path") || !ev["path"].is_array()) return kKrakenGlide;
+    return kKrakenSurface + kKrakenStep * static_cast<float>(ev["path"].size());
+}
 
 // Ce qu'il faut savoir en plus de l'événement.
 struct Context {
@@ -239,6 +256,10 @@ inline std::vector<Cue> event_sounds(const nlohmann::json& ev, const Context& ct
         if (ev.value("kind", "") != "sea" && ev.contains("where") && ev["where"].is_number() &&
             std::ranges::find(ctx.minotaur_islands, ev["where"].get<int>()) != ctx.minotaur_islands.end())
             out.push_back({"creature_minotaur"});
+        // Scène du combat : elle apparaît au premier repère (muet), en fondu de kCombatAppear ; les dés du premier
+        // assaut partent au second, à la fin du fondu.
+        out.push_back({"", 0.f, after_any(out)});
+        out.push_back({"", kCombatAppear, From::prev_end});
     } else if (type == "AssaultResolved") {
         // Les dés, puis le choc (coques brisées, boucliers) : le résultat de l'assaut se montre avec lui.
         out.push_back({"dice"});
@@ -258,14 +279,16 @@ inline std::vector<Cue> event_sounds(const nlohmann::json& ev, const Context& ct
         if (c != "chimera") out.push_back(revealing("creature_" + c, after_any(out)));
     } else if (type == "CreatureEffect") {
         const std::string c = ev.value("creature", ""), detail = ev.value("detail", "");
-        if (c == "griffin" || c == "fates" || c == "sphinx") append_coins(out, leading_number(detail));  // PO volés, revenus, pions revendus
+        if (c == "griffin" || c == "fates") append_coins(out, leading_number(detail));  // PO volés, revenus
+        else if (c == "sphinx") append_coins(out, kSphinxPrice * leading_number(detail));  // pions revendus, 2 PO chacun
         else if (c == "kraken") {
             const auto comma = detail.rfind(", ");
             const int eaten = comma == std::string::npos ? 0 : leading_number(detail.substr(comma));
             // Le Kraken glisse (ou surgit) sur les vagues, puis, s'il dévore des flottes, le monstre à l'arrivée.
             out.push_back({"kraken_move"});
-            if (eaten > 0) out.push_back(revealing("kraken_eat", From::prev_start, kKrakenGlide));
-            else out.push_back({"", kKrakenGlide, From::prev_start, 1.f, true});  // arrivée : le plateau suit
+            const float glide = kraken_glide(ev);
+            if (eaten > 0) out.push_back(revealing("kraken_eat", From::prev_start, glide));
+            else out.push_back({"", glide, From::prev_start, 1.f, true});  // arrivée : le plateau suit
         } else if (c == "polyphemus" && detail.find("repoussées") != std::string::npos) out.push_back(revealing("polyphemus_push"));
     } else if (type == "TrackReplaced") out.push_back(revealing("card_flip"));
     else if (type == "FigurinesCancelled") out.push_back(revealing("figurines_cancel"));
