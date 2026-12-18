@@ -450,37 +450,53 @@ TEST_CASE("Polyphème : les poussées qui coincent les flottes adverses", "[bots
             if (state.phase == Phase::actions && state.battle.kind == BattleKind::none) {
                 State probe = state;
                 const PlayerId me = current_player(probe);
-                probe.creature_track[0] = Creature::polyphemus;
-                // `bot_actions` retire Minotaure et Chiron posés chez un adversaire : hors de la piste ici, la
-                // liste du bot ne fait qu'ajouter les meilleurs Polyphème.
-                for (Creature& card : probe.creature_track)
-                    if (card == Creature::minotaur || card == Creature::chiron || card == Creature::chimera) card = Creature::none;
-                probe.player(me).gold = 30;
-                legal_actions(board, probe, moves);
-                const std::size_t plain_count = moves.size();
-                std::vector<unsigned> plain_best(kMaxIslands, 0);
-                for (const Action& a : moves) {
-                    if (a.kind() != ActionKind::buy_creature) continue;
-                    const BuyCreature buy = a.get<BuyCreature>();
-                    if (buy.effect.kind() != EffectKind::polyphemus) continue;
-                    State after = probe;
-                    Pcg32Rng dice(1);
-                    REQUIRE(apply(board, after, a, dice, sink) == ErrorCode::ok);
-                    const IslandId island = buy.effect.get<PolyphemusEffect>().island;
-                    plain_best[island] = enemy_fleets(probe, me) - enemy_fleets(after, me);
-                }
-                bot_actions(board, probe, moves);
-                REQUIRE(moves.size() >= plain_count);
-                for (std::size_t i = plain_count; i < moves.size(); ++i) {
-                    const BuyCreature buy = moves[i].get<BuyCreature>();
-                    State after = probe;
-                    Pcg32Rng dice(1);
-                    REQUIRE(apply(board, after, moves[i], dice, sink) == ErrorCode::ok);
-                    const unsigned killed = enemy_fleets(probe, me) - enemy_fleets(after, me);
-                    const IslandId island = buy.effect.get<PolyphemusEffect>().island;
-                    CHECK(killed >= plain_best[island]);
-                    ++added;
-                    better += killed > plain_best[island] ? 1U : 0U;
+                // Le Polyphème posé sur la piste est pris dans la défausse ou la pioche, la carte qu'il remplace y
+                // retourne : un Polyphème fabriqué ferait une carte de trop (la défausse pleine déborderait).
+                const Creature displaced = probe.creature_track[0];
+                const auto take_polyphemus = [&](SmallVec<Creature, kCreatureCount>& pile) {
+                    for (std::size_t i = 0; i < pile.size(); ++i) {
+                        if (pile[i] != Creature::polyphemus) continue;
+                        if (displaced == Creature::none) pile.erase(i);
+                        else pile[i] = displaced;
+                        return true;
+                    }
+                    return false;
+                };
+                const bool found = displaced == Creature::polyphemus || take_polyphemus(probe.creature_discard) ||
+                                   take_polyphemus(probe.creature_draw);
+                if (found) {
+                    probe.creature_track[0] = Creature::polyphemus;
+                    // `bot_actions` retire Minotaure et Chiron posés chez un adversaire : hors de la piste ici, la
+                    // liste du bot ne fait qu'ajouter les meilleurs Polyphème.
+                    for (Creature& card : probe.creature_track)
+                        if (card == Creature::minotaur || card == Creature::chiron || card == Creature::chimera) card = Creature::none;
+                    probe.player(me).gold = 30;
+                    legal_actions(board, probe, moves);
+                    const std::size_t plain_count = moves.size();
+                    std::vector<unsigned> plain_best(kMaxIslands, 0);
+                    for (const Action& a : moves) {
+                        if (a.kind() != ActionKind::buy_creature) continue;
+                        const BuyCreature buy = a.get<BuyCreature>();
+                        if (buy.effect.kind() != EffectKind::polyphemus) continue;
+                        State after = probe;
+                        Pcg32Rng dice(1);
+                        REQUIRE(apply(board, after, a, dice, sink) == ErrorCode::ok);
+                        const IslandId island = buy.effect.get<PolyphemusEffect>().island;
+                        plain_best[island] = enemy_fleets(probe, me) - enemy_fleets(after, me);
+                    }
+                    bot_actions(board, probe, moves);
+                    REQUIRE(moves.size() >= plain_count);
+                    for (std::size_t i = plain_count; i < moves.size(); ++i) {
+                        const BuyCreature buy = moves[i].get<BuyCreature>();
+                        State after = probe;
+                        Pcg32Rng dice(1);
+                        REQUIRE(apply(board, after, moves[i], dice, sink) == ErrorCode::ok);
+                        const unsigned killed = enemy_fleets(probe, me) - enemy_fleets(after, me);
+                        const IslandId island = buy.effect.get<PolyphemusEffect>().island;
+                        CHECK(killed >= plain_best[island]);
+                        ++added;
+                        better += killed > plain_best[island] ? 1U : 0U;
+                    }
                 }
             }
             const Action action = bots[current_player(state) - 1U]->choose(board, state, thinking);
