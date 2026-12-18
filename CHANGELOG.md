@@ -24,6 +24,9 @@ les outils).
 - **Construire** : le bâtiment va sur la case cliquée de l'île si elle est libre, sinon sur la case libre la plus
   proche.
 - Aides des dieux : les pièces ne clignotent plus quand un bot enchaîne recrutements et fin de tour.
+- **Compteur de PO pendant une animation** (Kraken, Pégase, combat) : il suit le prix au rythme des tintements et
+  ne remonte plus à l'ancien montant avant de rebaisser à la fin de l'animation.
+- Aides des dieux : pièces, bâtiments, casques et navires lissés comme sur le plateau.
 - **Dieux qui changent de place** (nouveau cycle, pas en redimensionnant la fenêtre) : chaque ligne glisse jusqu'à sa nouvelle place en 0,8 s, en
   accélérant puis en ralentissant, sur un léger arc (à gauche si elle monte, à droite si elle descend).
 - **Dieux à 3 joueurs** : au cycle pair, les deux dieux grisés (ceux du cycle d'avant) portent les flèches du
@@ -32,8 +35,8 @@ les outils).
   de sa pastille, à la place de l'anneau fixe.
 - Figurines d'île sur le plateau : fond noir derrière l'illustration (l'île ne se voit plus à travers).
 - Pégase : la troupe reste sur sa case de départ jusqu'à ce que son vol commence (elle disparaissait pendant la carte).
-- **Métropole** : une cité dessinée sur ses deux cases (trois images, une par orientation de la paire, session
-  des illustrations). Quand on peut construire, survoler une de ses îles sans Métropole entoure de pointillés les
+- **Métropole** : une cité dessinée sur ses deux cases, un peu plus petite qu'elles (trois images, une par
+  orientation de la paire, session des illustrations). Quand on peut construire, survoler une de ses îles sans Métropole entoure de pointillés les
   deux cases de la future cité. En option (Réglages › Affichage, désactivée par défaut), le menu « Construire »
   prévient si la case sera recouverte et propose une case hors de la future cité.
 - **Adresse du serveur** : l'hôte seul (`127.0.0.1:8765`, `iraklia.tchkll.fr/ws`), sans protocole. Le client

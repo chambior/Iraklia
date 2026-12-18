@@ -3581,7 +3581,9 @@ int main(int argc, char** argv) {
         // (les arrivées sont retirées de incoming_coins), pour que le compteur monte d'une à chaque arrivée.
         // Pièces volées : comptées tant qu'elles ne sont pas parties, le compteur baisse d'une à chaque départ.
         const auto gold_shown = [&]() -> std::optional<int> {
-            if (incoming_coins.empty() && lost_coins.empty()) return std::nullopt;
+            // Plateau retenu (animations d'un coup) : le compteur suit l'or réel, pas celui de l'état d'avant, même
+            // une fois les pièces envolées (sinon il remontait à l'ancien montant, puis rebaissait à la fin).
+            if (incoming_coins.empty() && lost_coins.empty() && !holding) return std::nullopt;
             const auto& live = holding ? held_view : view;
             const auto* me = live ? live->player(seat) : nullptr;
             if (!me || !me->gold) return std::nullopt;
