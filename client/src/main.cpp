@@ -4746,10 +4746,14 @@ int main(int argc, char** argv) {
                 const ImVec2 p0 = ImGui::GetWindowPos(), sz = ImGui::GetWindowSize();
                 auto* dl = ImGui::GetWindowDrawList();
                 const ImU32 bar = ImGui::GetColorU32(accent);
-                dl->AddRectFilled(p0, {p0.x + 4.f, p0.y + sz.y}, bar);  // liseré de couleur à gauche
+                // Liseré de couleur à gauche et temps restant en bas : traits fins et arrondis, à l'intérieur des coins
+                // arrondis de la fenêtre (ils n'en dépassent pas).
+                const float inset = std::max(ImGui::GetStyle().WindowRounding, 4.f);
+                dl->AddRectFilled({p0.x + 6.f, p0.y + inset}, {p0.x + 8.5f, p0.y + sz.y - inset}, bar, 1.25f);
                 if (!toasts.persistent())  // temps restant (un toast persistant n'en a pas, même en sortant)
-                    dl->AddRectFilled({p0.x + 4.f, p0.y + sz.y - 3.f}, {p0.x + 4.f + (sz.x - 4.f) * iraklia::Toasts::remaining(t), p0.y + sz.y},
-                                      ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.55f)));
+                    dl->AddRectFilled({p0.x + inset, p0.y + sz.y - 4.5f},
+                                      {p0.x + inset + (sz.x - 2.f * inset) * iraklia::Toasts::remaining(t), p0.y + sz.y - 2.5f},
+                                      ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.55f)), 1.f);
                 t.hovered = ImGui::IsWindowHovered();
                 if (t.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) { toasts.dismiss(t.id); audio.play("toast_close"); }  // clic droit : fermer
                 t.height = sz.y;
