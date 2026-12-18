@@ -1711,6 +1711,11 @@ int main(int argc, char** argv) {
                             lot.clear(); lot_coins.clear(); lot_gains.clear(); lot_losses.clear(); lot_pawns.clear(); lot_cards.clear(); chimera_card.reset(); lot_movers.clear(); lot_krakens.clear();
                             flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); recap_coins.clear(); recruit_marks.clear(); building_swaps.clear(); fading_pawns.clear(); card_shows.clear(); movers.clear(); kraken_anims.clear();
                             held_steps.clear();
+                            lot_recap.clear(); lot_recruited.clear(); lot_new_turn = false; flash_cue.reset();
+                            // repères du combat dans le lot effacé : la scène et ses dés se montrent sans attendre
+                            combat.appear_cue = -1;
+                            if (combat.appear_at > 1e8f) combat.appear_at = anim_now;
+                            for (auto& l : combat.lines) l.cue = -1;
                         }
                         if (type == "BidPlaced") lot_bids[ev.value("god", "")] = {ev.value("player", 0), ev.value("amount", 0)};
                         if (type == "OfferingsPaid" && prev_view) {
@@ -2240,6 +2245,12 @@ int main(int argc, char** argv) {
                             turn_dim.clock.restart();
                         }
                     }
+                    // Repères du combat restés sans temps (lot sans son, ou repère hors du lot) : tout de suite, sinon la
+                    // scène resterait cachée (pas de Fuir ni de Combattre) ou ne s'en irait jamais.
+                    if (combat.appear_cue >= 0 || combat.appear_at > 1e8f) { combat.appear_cue = -1; combat.appear_at = anim_now; }
+                    for (auto& l : combat.lines)
+                        if (l.reveal < 0.f) { l.cue = -1; l.reveal = anim_now; if (l.roll_at < 0.f) l.roll_at = std::max(0.f, anim_now - 0.6f); }
+                    if (!combat.result.empty() && combat.result_at < 0.f) combat.result_at = anim_now;
                     was_my_turn = mine;
                     // Une mise à jour d'un autre joueur ne doit pas effacer la saisie en cours.
                     if (awaiting_reply || !mine) reset_input();
