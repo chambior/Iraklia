@@ -18,8 +18,8 @@ les outils).
   porte une corne.
 - **Construire** : le bâtiment va sur la case cliquée de l'île si elle est libre, sinon sur la case libre la plus
   proche.
-- **Métropole** : dessinée à cheval sur ses deux emplacements ; sur les îles qui n'en ont pas, son contour blanc
-  transparent marque où elle ira.
+- **Métropole** : une cité dessinée sur ses deux cases (trois images, une par orientation de la paire, session
+  des illustrations) ; sur les îles qui n'en ont pas, son contour blanc transparent marque où elle ira.
 - **Adresse du serveur** : l'hôte seul (`127.0.0.1:8765`, `iraklia.tchkll.fr/ws`), sans protocole. Le client
   essaie une connexion chiffrée (`wss://`), puis en clair (`ws://`) ; si aucune ne répond, un seul message
   d'erreur, sans nouvelle tentative tant que le joueur ne relance pas.

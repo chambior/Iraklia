@@ -57,15 +57,22 @@ struct IslandSprite {
 std::vector<IslandSprite> g_island_sprites;
 std::map<std::string, std::unique_ptr<sf::Texture>> g_building_tex;  // port, fortress, temple, university, metropolis
 std::unique_ptr<sf::Texture> g_metro_outline;  // contour blanc de la Métropole (son emplacement sur les îles)
+// Cités sur deux cases (cities.json, prepare_art.py) : une image par orientation de la paire de cases.
+struct CityArt {
+    std::unique_ptr<sf::Texture> tex, outline;
+    sf::Vector2f origin;  // centre de la 1re case dans l'image
+    float radius = 100.f; // rayon d'une case dans l'image
+};
+std::map<std::string, CityArt> g_cities;
 
 // Contour de la silhouette d'une image : pixels transparents à moins de ~4,5 % de la largeur d'un pixel opaque, en
 // blanc opaque ; le reste transparent. Dilatation carrée en deux passes (lignes, puis colonnes).
-std::unique_ptr<sf::Texture> outline_texture(const std::string& path) {
+std::unique_ptr<sf::Texture> outline_texture(const std::string& path, int thickness = 0) {
     sf::Image img;
     if (!std::filesystem::exists(path) || !img.loadFromFile(path)) return nullptr;
     const auto [w, h] = img.getSize();
     if (w == 0 || h == 0) return nullptr;
-    const int k = std::max(2, static_cast<int>(w) / 22);
+    const int k = thickness > 0 ? thickness : std::max(2, static_cast<int>(w) / 22);
     std::vector<std::uint8_t> solid(static_cast<std::size_t>(w) * h), rows(solid.size()), grown(solid.size());
     for (unsigned y = 0; y < h; ++y)
         for (unsigned x = 0; x < w; ++x) solid[y * w + x] = img.getPixel({x, y}).a >= 128;
@@ -246,6 +253,23 @@ void set_terrain_dir(const std::string& dir) {
     for (const char* b : {"port", "fortress", "temple", "university", "metropolis"})
         if (auto t = load_terrain(dir + "/building_" + b + ".png")) { t->setRepeated(false); g_building_tex[b] = std::move(t); }
     g_metro_outline = outline_texture(dir + "/building_metropolis.png");
+    g_cities.clear();
+    if (std::ifstream in(dir + "/cities.json"); in) {
+        try {
+            const nlohmann::json doc = nlohmann::json::parse(in);  // gardé : items() ne garde pas un temporaire en vie
+            for (const auto& [key, j] : doc.items()) {
+                CityArt c;
+                const std::string file = dir + "/" + j.at("file").get<std::string>();
+                c.tex = load_terrain(file);
+                if (!c.tex) continue;
+                c.tex->setRepeated(false);
+                c.radius = j.value("radius", 100.f);
+                c.origin = {j.at("origin")[0].get<float>(), j.at("origin")[1].get<float>()};
+                c.outline = outline_texture(file, std::max(2, static_cast<int>(c.radius * 0.06f)));
+                g_cities[key] = std::move(c);
+            }
+        } catch (const std::exception&) { g_cities.clear(); }
+    }
     g_island_sprites.clear();
     if (std::ifstream in(dir + "/islands.json"); in) {
         try {
@@ -699,6 +723,33 @@ sf::Vector2f metropolis_spot(const HexLayout& layout, const Island& isl) {
     return (layout.to_screen(isl.tiles[0]) + layout.to_screen(isl.tiles[1])) / 2.f + lift;  // à cheval sur ses deux cases
 }
 
+namespace {
+// Cité sur les deux premières cases de l'île (celles de la Métropole) : `outline` dessine son contour. Faux si
+// l'île n'a pas deux cases voisines ou si l'image de cette orientation manque.
+bool draw_city(sf::RenderTarget& target, const HexLayout& layout, const Island& isl, bool outline, sf::Color tint) {
+    if (isl.tiles.size() < 2) return false;
+    sf::Vector2f a = layout.to_screen(isl.tiles[0]), b = layout.to_screen(isl.tiles[1]);
+    const float r = layout.size;
+    const sf::Vector2f d0 = b - a;
+    if (std::abs(std::hypot(d0.x, d0.y) - r * 1.7320508f) > r * 0.25f) return false;  // pas voisines
+    if (b.x < a.x - r * 0.1f || (std::abs(b.x - a.x) <= r * 0.1f && b.y < a.y)) std::swap(a, b);  // la 1re à gauche
+    const float dy = b.y - a.y;
+    const char* key = std::abs(dy) < r * 0.5f ? "n2_0.0-1.1" : dy > 0.f ? "n2_0.0-0.1" : "n2_0.0-1.0";
+    const auto it = g_cities.find(key);
+    if (it == g_cities.end()) return false;
+    const sf::Texture* tex = outline ? it->second.outline.get() : it->second.tex.get();
+    if (!tex) return false;
+    sf::Sprite sp(*tex);
+    sp.setOrigin(it->second.origin);
+    const float k = r / it->second.radius;
+    sp.setScale({k, k});
+    sp.setPosition(a);
+    sp.setColor(tint);
+    target.draw(sp);
+    return true;
+}
+}  // namespace
+
 bool draw_building(sf::RenderTarget& target, const HexLayout& layout, Hex tile, const std::string& kind, float scale,
                    float alpha, float degrees) {
     const auto it = g_building_tex.find(kind);
@@ -729,8 +780,9 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         const auto owner_it = view.island_owner.find(id);
         const int owner = owner_it == view.island_owner.end() ? 0 : owner_it->second;
         const auto slots = view.buildings.find(id);
-        const bool has_metro = slots != view.buildings.end() && !slots->second.empty() && slots->second[0] &&
-                               *slots->second[0] == "metropolis";
+        // Métropole de l'île (le cœur la pose à l'emplacement 0 ; un état fait à la main peut la mettre ailleurs)
+        const bool has_metro = slots != view.buildings.end() &&
+                               std::ranges::any_of(slots->second, [](const auto& b) { return b && *b == "metropolis"; });
         for (std::size_t i = 0; i < isl.tiles.size(); ++i) {
             const auto c = layout.to_screen(isl.tiles[i]);
             if (owner > 0 && !island_fits(board).count(id)) {  // voile dégradé à la couleur du propriétaire : transparent au centre, plus dense au bord
@@ -744,7 +796,8 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
                 target.draw(fan);
             }
         }
-        if (!has_metro && g_metro_outline && !isl.tiles.empty()) {  // emplacement de la future Métropole : contour blanc transparent
+        if (!has_metro && draw_city(target, layout, isl, true, {255, 255, 255, 130})) {  // contour de la cité sur deux cases
+        } else if (!has_metro && g_metro_outline && !isl.tiles.empty()) {  // emplacement de la future Métropole : contour blanc transparent
             const float side = r * 1.5f;
             sf::RectangleShape ghost({side, side});
             ghost.setOrigin({side / 2.f, side / 2.f});
@@ -755,6 +808,9 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         }
         for (std::size_t i = 0; i < isl.tiles.size(); ++i) {
             const auto c = layout.to_screen(isl.tiles[i]);
+            if (slots != view.buildings.end() && i < slots->second.size() && slots->second[i] && *slots->second[i] == "metropolis" &&
+                draw_city(target, layout, isl, false, sf::Color::White))
+                continue;  // cité sur ses deux cases
             if (slots != view.buildings.end() && i < slots->second.size() && slots->second[i] && g_building_tex.count(*slots->second[i])) {
                 const bool metro = *slots->second[i] == "metropolis";
                 const float side = r * (metro ? 1.5f : 1.25f);
