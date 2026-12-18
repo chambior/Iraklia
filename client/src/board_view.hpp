@@ -65,6 +65,9 @@ sf::Color player_color(int player);  // couleur choisie par le joueur (1.0.9), s
 sf::Color seat_color(int player);    // couleur par défaut du siège
 // Fond des pions du joueur (navires, soldats) : le sien s'il l'a choisi, sinon sombre ou clair selon sa couleur.
 sf::Color player_back(int player);
+// Place de la future Métropole sur `island` (ses deux premières cases) : liseré blanc en pointillés, d'opacité
+// `alpha` (0..1). Montrée quand on peut construire sur cette île (main.cpp).
+void draw_city_hint(sf::RenderTarget& target, const HexLayout& layout, const Board& board, int island, float alpha);
 // Couleur choisie par un joueur (message lobby, 1.0.9) ; nullopt : celle de son siège.
 void set_player_style(int player, std::optional<sf::Color> color, bool light_backdrop);
 

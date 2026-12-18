@@ -30,8 +30,10 @@ les outils).
   de sa pastille, à la place de l'anneau fixe.
 - Figurines d'île sur le plateau : fond noir derrière l'illustration (l'île ne se voit plus à travers).
 - Pégase : la troupe reste sur sa case de départ jusqu'à ce que son vol commence (elle disparaissait pendant la carte).
-- **Métropole** : dessinée à cheval sur ses deux emplacements ; sur les îles qui n'en ont pas, la Métropole en
-  fantôme blanc marque où elle ira (un bâtiment posé là serait écrasé par elle).
+- **Métropole** : une cité dessinée sur ses deux cases (trois images, une par orientation de la paire, session
+  des illustrations). Quand on peut construire, survoler une de ses îles sans Métropole entoure de pointillés les
+  deux cases de la future cité ; le menu « Construire » prévient si la case sera recouverte et propose une case
+  hors de la future cité.
 - **Adresse du serveur** : l'hôte seul (`127.0.0.1:8765`, `iraklia.tchkll.fr/ws`), sans protocole. Le client
   essaie une connexion chiffrée (`wss://`), puis en clair (`ws://`) ; si aucune ne répond, un seul message
   d'erreur, sans nouvelle tentative tant que le joueur ne relance pas.
