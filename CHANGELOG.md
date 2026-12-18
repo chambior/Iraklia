@@ -7,6 +7,8 @@ les outils).
 ## 1.0.9 — en cours
 
 ### Règles
+- **Prêtres et Philosophes sans limite** par défaut. La limite de l'édition de l'auteur (18 et 17) reste une
+  variante du salon (« Matériel limité »).
 - **Départs tirés au sort** : au début de la partie, chaque siège reçoit au hasard l'un des départs de la carte
   (îles, armée, flottes). Le premier arrivé dans le salon n'a plus toujours le même.
 

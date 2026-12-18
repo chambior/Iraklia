@@ -35,7 +35,7 @@ struct BattleInfo {
 // Règles de la partie, reçues avec joined et lobby (voir Rules dans core/include/iraklia/board.hpp et
 // docs/rules.md §8). Un serveur d'avant la 1.0.3 n'en envoie pas : ce sont alors les règles 1.0.2.
 struct RoomRules {
-    int priests = 18, philosophers = 17;  // 0 : pas de limite
+    int priests = 0, philosophers = 0;  // 0 : pas de limite (1.0.9) ; un serveur plus ancien envoie 18 et 17
     int bid_cap = 0;                      // 0 : pas de plafond
     bool chimera_reshuffle = true;
     bool fleet_pickup = true;
@@ -49,6 +49,8 @@ struct RoomRules {
         if (!j.is_object() || j.empty()) {  // serveur 1.0.2 : offrande plafonnée à 20, rivage traversable
             r.bid_cap = 20;
             r.polyphemus_blocks_passage = false;
+            r.priests = 18;
+            r.philosophers = 17;
             return r;
         }
         r.priests = j.value("priests", r.priests);
@@ -66,7 +68,7 @@ struct RoomRules {
     std::vector<std::string> variants() const {
         std::vector<std::string> out;
         if (bid_cap != 0) out.push_back("offrande plafonnée à " + std::to_string(bid_cap));
-        if (priests != 18 || philosophers != 17)
+        if (priests != 0 || philosophers != 0)
             out.push_back("matériel : " + (priests ? std::to_string(priests) : std::string("sans limite de")) + " Prêtres, " +
                           (philosophers ? std::to_string(philosophers) : std::string("sans limite de")) + " Philosophes");
         if (zephyr_jump) out.push_back("Zéphyr : un seul déplacement jusqu'à 10 cases");

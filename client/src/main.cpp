@@ -507,7 +507,7 @@ int main(int argc, char** argv) {
         nlohmann::json r = nlohmann::json::object();
         static constexpr int kCaps[] = {0, 20, 25, 10};
         if (pick_bid_cap != 0) r["bid_cap"] = kCaps[pick_bid_cap];
-        if (pick_old_material) { r["priests"] = 16; r["philosophers"] = 0; }
+        if (pick_old_material) { r["priests"] = 18; r["philosophers"] = 17; }  // matériel limité (édition de l'auteur)
         if (pick_zephyr_jump) r["zephyr_jump"] = true;
         if (pick_no_reshuffle) r["chimera_reshuffle"] = false;
         if (pick_no_pickup) r["fleet_pickup"] = false;
@@ -2301,7 +2301,7 @@ int main(int argc, char** argv) {
                 ImGui::TextDisabled("Pour un nouveau salon : un salon existant garde les siennes.");
                 ImGui::SetNextItemWidth(170);
                 ImGui::Combo("Plafond d'offrande", &pick_bid_cap, "aucun (officiel)\0" "20\0" "25 (Legendary)\0" "10 (2 joueurs)\0");
-                ImGui::Checkbox("16 Prêtres, Philosophes sans limite", &pick_old_material);
+                ImGui::Checkbox("Matériel limité : 18 Prêtres, 17 Philosophes", &pick_old_material);
                 ImGui::Checkbox("Zéphyr : un seul déplacement (10 cases)", &pick_zephyr_jump);
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Tout ou partie d'une flotte, en un seul déplacement jusqu'à 10 cases,\n"
