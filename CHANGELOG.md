@@ -26,6 +26,8 @@ les outils).
 - Aides des dieux : les pièces ne clignotent plus quand un bot enchaîne recrutements et fin de tour.
 - **Dieux qui changent de place** (nouveau cycle, pas en redimensionnant la fenêtre) : chaque ligne glisse jusqu'à sa nouvelle place en 0,8 s, en
   accélérant puis en ralentissant, sur un léger arc (à gauche si elle monte, à droite si elle descend).
+- **Dieux à 3 joueurs** : au cycle pair, les deux dieux grisés (ceux du cycle d'avant) portent les flèches du
+  remélange et « Remélange au prochain cycle » : les quatre seront tirés au sort au cycle suivant.
 - **Joueur qui réfléchit** (ordre du tour) : un arc vert de 3/4 de cercle, estompé aux deux bouts, tourne (un tour en 2,5 s) autour
   de sa pastille, à la place de l'anneau fixe.
 - Figurines d'île sur le plateau : fond noir derrière l'illustration (l'île ne se voit plus à travers).
