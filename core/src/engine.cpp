@@ -1805,12 +1805,16 @@ std::expected<State, ErrorCode> new_game(const Board& board, Rng& rng, S& sink) 
     State state;
     state.player_count = board.players;
     for (std::size_t i = 0; i < board.players; ++i) state.players[i].gold = kStartingGold;
-    for (const IslandId id : board.island_ids) state.island_owner[id] = board.islands[id].owner;
+    // Départ N de la carte -> joueur seat_of[N] : tiré au sort (`Rules::shuffle_starts`), sinon N.
+    std::array<PlayerId, kMaxPlayers + 1> seat_of{};
+    for (PlayerId id = 0; id <= board.players; ++id) seat_of[id] = id;
+    if (board.rules.shuffle_starts) shuffle(rng, std::span(seat_of).subspan(1, board.players));
+    for (const IslandId id : board.island_ids) state.island_owner[id] = seat_of[board.islands[id].owner];
     for (const auto& [player, island] : board.armies) {
-        state.island_owner[island] = player;
-        state.troops[island] = UnitStack(player, 1);
+        state.island_owner[island] = seat_of[player];
+        state.troops[island] = UnitStack(seat_of[player], 1);
     }
-    for (const auto& [player, cell] : board.fleets) state.fleets[cell] = UnitStack(player, 1);
+    for (const auto& [player, cell] : board.fleets) state.fleets[cell] = UnitStack(seat_of[player], 1);
 
     for (std::size_t i = 0; i < kCreatureCount; ++i) {
         state.creature_draw.push_back(static_cast<Creature>(i));

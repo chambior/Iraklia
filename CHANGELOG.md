@@ -4,6 +4,18 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
+## 1.0.9 — en cours
+
+### Règles
+- **Départs tirés au sort** : au début de la partie, chaque siège reçoit au hasard l'un des départs de la carte
+  (îles, armée, flottes). Le premier arrivé dans le salon n'a plus toujours le même.
+
+### Interface
+- Toasts : liseré de couleur et barre du temps restant en traits fins, qui ne dépassent plus des coins arrondis.
+
+### Protocole et serveur
+- Règles en version 1.0.9 (`shuffle_starts`). Une partie commencée en 1.0.8 reprend avec ses départs.
+
 ## 1.0.8 — 18/12/2026
 
 ### Interface

@@ -21,6 +21,12 @@ TEST_CASE("règles : JSON, versions et refus") {
     CHECK(rules_from_json(rules_to_json(kRules_1_0_2)).value() == kRules_1_0_2);
     CHECK(rules_from_json({{"version", "1.0.3"}}).value() == kRules_1_0_3);
     CHECK(rules_from_json({{"version", "1.0.4"}}).value() == kRules_1_0_4);
+    CHECK(rules_from_json({{"version", "1.0.8"}}).value() == kRules_1_0_8);
+    CHECK(official.shuffle_starts);
+    CHECK_FALSE(kRules_1_0_8.shuffle_starts);
+    CHECK(kRules_1_0_8.refill_cheapest_first);
+    CHECK_FALSE(kRules_1_0_4.shuffle_starts);
+    CHECK_FALSE(kRules_1_0_0.shuffle_starts);
     CHECK(official.refill_cheapest_first);
     CHECK_FALSE(kRules_1_0_4.refill_cheapest_first);
     CHECK_FALSE(kRules_1_0_3.refill_cheapest_first);
@@ -278,4 +284,34 @@ TEST_CASE("Temple changé en Métropole : il ne se recharge pas") {
     REQUIRE(buy_fates(line) == ErrorCode::ok);
     line.state.buildings[1][0] = Building::metropolis;  // la Métropole compte comme un Temple, déjà utilisé
     CHECK(creature_cost(line.board, line.state, 1, 1) == 3);
+}
+TEST_CASE("1.0.9 : les départs de la carte sont tirés au sort entre les sièges") {
+    for (const int players : {2, 3, 4, 5}) {
+        Board fixed = load_map(players);
+        Board drawn = fixed;
+        drawn.rules.shuffle_starts = true;
+        const auto starts = [&](const State& st, PlayerId p) {  // îles et flottes de départ du joueur p
+            std::vector<int> out;
+            for (const IslandId id : fixed.island_ids) if (st.island_owner[id] == p) out.push_back(id);
+            for (std::size_t c = 0; c < fixed.sea.size(); ++c) if (st.fleets[c].owner() == p) out.push_back(100 + static_cast<int>(c));
+            return out;
+        };
+        NullSink sink;
+        Pcg32Rng r0(1);
+        const State base = *new_game(fixed, r0, sink);
+        bool moved = false;
+        for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+            Pcg32Rng rng(seed);
+            const State st = *new_game(drawn, rng, sink);
+            // chaque siège reçoit exactement le départ d'un siège de la carte, et tous sont pris
+            std::vector<std::vector<int>> got, want;
+            for (PlayerId p = 1; p <= players; ++p) { got.push_back(starts(st, p)); want.push_back(starts(base, p)); }
+            for (const auto& g : got) CHECK(std::ranges::find(want, g) != want.end());
+            std::ranges::sort(got);
+            std::ranges::sort(want);
+            CHECK(got == want);
+            if (starts(st, 1) != starts(base, 1)) moved = true;
+        }
+        CHECK(moved);  // en 20 parties, le siège 1 change au moins une fois de départ
+    }
 }

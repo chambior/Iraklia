@@ -33,6 +33,8 @@ même cycle, celui qui a le plus de PO l'emporte. La partie n'est jamais arrêt�
 ### Mise en place
 
 Chaque joueur place 2 flottes et 2 troupes selon la carte (donc 2 îles de départ, 2 PO de revenu).
+Depuis la 1.0.9, les départs de la carte sont tirés au sort entre les sièges (`shuffle_starts`) : le siège
+ne fixe plus que la couleur et l'ordre d'arrivée dans le salon.
 Les pions Offrande sont mélangés au hasard pour fixer l'ordre du premier cycle. Cartes créatures
 mélangées en pioche.
 
@@ -333,8 +335,8 @@ Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`,
 Choisies à la création d'un salon (panneau « Connexion », « Variantes ») ; le salon les annonce à
 chaque joueur et le journal de partie les note. Ce sont, pour l'essentiel, les règles que nous avons
 lues autrement au fil des versions. Dans le code : `Rules` (`core/include/iraklia/board.hpp`), en JSON
-par `rules_to_json` / `rules_from_json` (`"version"` : `"1.0.8"`, ou `"1.0.0"` / `"1.0.2"` / `"1.0.3"` /
-`"1.0.4"` pour les règles de ces versions ; champ inconnu ou valeur hors bornes : refusé).
+par `rules_to_json` / `rules_from_json` (`"version"` : `"1.0.9"`, ou `"1.0.0"` / `"1.0.2"` / `"1.0.3"` /
+`"1.0.4"` / `"1.0.8"` pour les règles de ces versions ; champ inconnu ou valeur hors bornes : refusé).
 
 | Variante | Champ JSON | Par défaut (officiel) | Variante |
 |---|---|---|---|
@@ -350,7 +352,8 @@ Corrections de règle, pas des variantes : `figurines_until_first_turn` (figurin
 `temple_once_per_cycle` (réduction de Temple par cycle et non plus par tour d'action, 1.0.4) et
 `last_island_proof` (dernière île : Métropole due pour les 4 types comptée, 1.0.4) et
 `mandatory_effects` (effets de créature obligatoires, achat sans effet, §6 ; 1.0.4) et
-`refill_cheapest_first` (piste des créatures complétée de la moins chère à la plus chère, §3 ; 1.0.8), réglées
+`refill_cheapest_first` (piste des créatures complétée de la moins chère à la plus chère, §3 ; 1.0.8) et
+`shuffle_starts` (départs de la carte tirés au sort entre les sièges, §2 ; 1.0.9), réglées
 seulement par la version des règles pour rejouer les anciennes parties.
 
 Restent tranchés sans variante, faute de texte qui les remette en cause (§7) : le minimum de 1 PO par

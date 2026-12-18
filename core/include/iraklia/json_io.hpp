@@ -53,6 +53,6 @@ namespace iraklia {
 /// champs la modifient. Refuse un champ inconnu ou une valeur hors limites.
 [[nodiscard]] std::expected<Rules, std::string> rules_from_json(const nlohmann::json& data);
 /// Version actuelle des règles (corrections comprises).
-inline constexpr const char* kRulesVersion = "1.0.8";
+inline constexpr const char* kRulesVersion = "1.0.9";
 
 }  // namespace iraklia
