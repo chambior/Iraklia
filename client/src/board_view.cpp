@@ -94,6 +94,7 @@ std::unique_ptr<sf::Texture> outline_texture(const std::string& path) {
     auto tex = std::make_unique<sf::Texture>();
     if (!tex->loadFromImage(out)) return nullptr;
     tex->setSmooth(true);
+    (void)tex->generateMipmap();
     return tex;
 }
 struct IslandFit { const IslandSprite* sprite; sf::Vector2f anchor; float angle; bool mirror; };

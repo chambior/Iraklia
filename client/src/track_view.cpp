@@ -156,6 +156,7 @@ const ArtEntry& art_entry(const std::string& id) {
         e.tex = std::make_unique<sf::Texture>();
         e.tex->setSmooth(true);
         if (!e.tex->loadFromImage(img)) e.tex.reset();
+        else (void)e.tex->generateMipmap();  // réduites à quelques dizaines de pixels : lissées comme celles du plateau
     }
     return cache.emplace(id, std::move(e)).first->second;
 }
