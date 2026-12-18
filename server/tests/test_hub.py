@@ -14,6 +14,7 @@ from iraklia.protocol import (
     LobbyMessage,
     Ping,
     Pong,
+    SetColor,
     Undo,
     Update,
     decode,
@@ -266,3 +267,29 @@ def load_map_cells() -> list[list[int]]:
 def _neighbors(cell: tuple[int, int]) -> list[tuple[int, int]]:
     x, y = cell
     return [(x + dx, y + dy) for dx, dy in ((1, 0), (1, 1), (0, 1), (-1, 0), (-1, -1), (0, -1))]
+
+
+def test_a_player_picks_a_color_everyone_sees_it_and_it_survives_a_restore() -> None:
+    from iraklia.lobby import Lobby, Room
+
+    log: list[dict[str, Any]] = []
+    hub = Hub(Lobby(recorder_for=lambda room_id: log.append))
+    hub.handle(1, Join("c", "ana", 2))
+    hub.handle(2, Join("c", "bob", 2))
+    out = hub.handle(1, SetColor("#E0E0E0", "light"))
+    for conn in (1, 2):  # tout le salon reçoit la nouvelle couleur
+        lobby = only(out, conn)[-1]
+        assert isinstance(lobby, LobbyMessage)
+        assert lobby.colors == (("#e0e0e0", "light"), None)
+    # trop proche d'un autre joueur (gris choisi, jaune du siège 2) : refusée, rien ne change
+    refused = hub.handle(2, SetColor("#e2e2de"))
+    assert isinstance(refused[0].message, Error) and "ana" in refused[0].message.reason
+    assert isinstance(hub.handle(1, SetColor("#EDC92A"))[0].message, Error)
+    assert isinstance(hub.handle(1, SetColor("rouge"))[0].message, Error)
+    assert isinstance(hub.handle(1, SetColor("#123456", "gris"))[0].message, Error)
+    room = hub.lobby.room("c", 2)
+    assert room.colors() == (("#e0e0e0", "light"), None)
+    again = Room.restore(log, recorder=None)
+    assert again is not None and again.colors() == (("#e0e0e0", "light"), None)
+    hub.handle(1, SetColor(""))  # retour à la couleur du siège
+    assert room.colors() == (None, None)

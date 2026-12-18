@@ -7,6 +7,9 @@ les outils).
 ## 1.0.9 — en cours
 
 ### Règles
+- **Couleur de chaque joueur** : un clic sur sa couleur (liste des joueurs, ou sa pastille dans l'ordre du tour)
+  ouvre le choix de la couleur et du fond de ses pions (sombre ou clair). Tous les joueurs la voient ; une couleur
+  trop proche de celle d'un autre joueur est refusée.
 - **Prêtres et Philosophes sans limite** par défaut. La limite de l'édition de l'auteur (18 et 17) reste une
   variante du salon (« Matériel limité »).
 - **Départs tirés au sort** : au début de la partie, chaque siège reçoit au hasard l'un des départs de la carte
@@ -21,21 +24,22 @@ les outils).
 - **Construire** : le bâtiment va sur la case cliquée de l'île si elle est libre, sinon sur la case libre la plus
   proche.
 - Aides des dieux : les pièces ne clignotent plus quand un bot enchaîne recrutements et fin de tour.
-- **Dieux qui changent de place** (nouveau cycle) : chaque ligne glisse jusqu'à sa nouvelle place en 0,8 s, en
+- **Dieux qui changent de place** (nouveau cycle, pas en redimensionnant la fenêtre) : chaque ligne glisse jusqu'à sa nouvelle place en 0,8 s, en
   accélérant puis en ralentissant, sur un léger arc (à gauche si elle monte, à droite si elle descend).
-- **Joueur qui réfléchit** (ordre du tour) : un arc vert de 3/4 de cercle, estompé aux deux bouts, tourne autour
+- **Joueur qui réfléchit** (ordre du tour) : un arc vert de 3/4 de cercle, estompé aux deux bouts, tourne (un tour en 2,5 s) autour
   de sa pastille, à la place de l'anneau fixe.
 - Figurines d'île sur le plateau : fond noir derrière l'illustration (l'île ne se voit plus à travers).
 - Pégase : la troupe reste sur sa case de départ jusqu'à ce que son vol commence (elle disparaissait pendant la carte).
-- **Métropole** : une cité dessinée sur ses deux cases (trois images, une par orientation de la paire, session
-  des illustrations) ; sur les îles qui n'en ont pas, la cité en fantôme blanc marque où elle ira (un bâtiment posé
-  là serait écrasé par elle).
+- **Métropole** : dessinée à cheval sur ses deux emplacements ; sur les îles qui n'en ont pas, la Métropole en
+  fantôme blanc marque où elle ira (un bâtiment posé là serait écrasé par elle).
 - **Adresse du serveur** : l'hôte seul (`127.0.0.1:8765`, `iraklia.tchkll.fr/ws`), sans protocole. Le client
   essaie une connexion chiffrée (`wss://`), puis en clair (`ws://`) ; si aucune ne répond, un seul message
   d'erreur, sans nouvelle tentative tant que le joueur ne relance pas.
 
 ### Protocole et serveur
-- Règles en version 1.0.9 (`shuffle_starts`). Une partie commencée en 1.0.8 reprend avec ses départs.
+- Règles en version 1.0.9 (`shuffle_starts`, matériel sans limite). Une partie commencée en 1.0.8 reprend avec ses
+  règles.
+- Nouveau message `set_color` (client → serveur) et champ `colors` de `lobby` (`docs/protocol.md`).
 
 ## 1.0.8 — 18/12/2026
 

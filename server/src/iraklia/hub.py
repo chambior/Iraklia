@@ -23,6 +23,7 @@ from .protocol import (
     Message,
     Ping,
     Pong,
+    SetColor,
     Undo,
     Update,
 )
@@ -101,6 +102,11 @@ class Hub:
                 )
                 events = session.room.undo(session.seat, all_steps)
                 return self._broadcast(session.room, events)
+            case SetColor(color, backdrop):
+                session = self._session(conn)
+                session.room.set_color(session.seat, color, backdrop)
+                lobby = self._lobby(session.room)  # tout le salon voit la nouvelle couleur
+                return [Outgoing(c, lobby) for c in self._members(session.room)]
             case GetState():
                 session = self._session(conn)
                 if not session.room.started:
@@ -148,7 +154,9 @@ class Hub:
         """Qui est assis, et qui est connecté en ce moment (une session par siège au plus)."""
         here = {s.seat for s in self._sessions.values() if s.room is room}
         online = tuple(seat in here for seat in range(1, room.players + 1))
-        return LobbyMessage(room.id, tuple(room.names()), room.started, room.rules, online)
+        return LobbyMessage(
+            room.id, tuple(room.names()), room.started, room.rules, online, room.colors()
+        )
 
     def _members(self, room: Room) -> list[Hashable]:
         return [c for c, s in self._sessions.items() if s.room is room]

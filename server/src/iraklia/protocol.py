@@ -81,6 +81,18 @@ class LobbyMessage:
     # Qui est connecté, par siège (1.0.5) ; None : inconnu (serveur plus ancien). Envoyé à tout le
     # salon à chaque arrivée, reconnexion ou déconnexion.
     online: tuple[bool, ...] | None = None
+    # Couleur choisie par siège (1.0.9) : (« #rrggbb », fond des pions « dark » ou « light »),
+    # ou None pour la couleur par défaut du siège. None pour tout le champ : serveur plus ancien.
+    colors: tuple[tuple[str, str] | None, ...] | None = None
+
+
+@dataclass(frozen=True)
+class SetColor:
+    """Client -> serveur (1.0.9) : sa couleur (« #rrggbb ») et le fond de ses pions
+    (« dark » ou « light »). Une couleur vide revient à celle du siège."""
+
+    color: str
+    backdrop: str = "dark"
 
 
 @dataclass(frozen=True)
@@ -124,6 +136,7 @@ Message = (
     | Undo
     | GetState
     | Update
+    | SetColor
 )
 
 
@@ -156,12 +169,16 @@ def encode(msg: Message) -> bytes:
             }
             if rules is not None:
                 body["rules"] = rules
-        case LobbyMessage(room, seats, started, rules, online):
+        case LobbyMessage(room, seats, started, rules, online, colors):
             body = {"type": "lobby", "room": room, "seats": list(seats), "started": started}
             if rules is not None:
                 body["rules"] = rules
             if online is not None:
                 body["online"] = list(online)
+            if colors is not None:
+                body["colors"] = [list(c) if c is not None else None for c in colors]
+        case SetColor(color, backdrop):
+            body = {"type": "set_color", "color": color, "backdrop": backdrop}
         case ActionMessage(action):
             body = {"type": "action", "action": action}
         case Undo(all_steps):
@@ -212,6 +229,19 @@ def _online(data: dict[str, Any]) -> tuple[bool, ...] | None:
     if not isinstance(online, list) or not all(isinstance(o, bool) for o in online):
         raise ProtocolError("champ 'online' liste de booléens attendue")
     return tuple(online)
+
+
+def _colors(data: dict[str, Any]) -> tuple[tuple[str, str] | None, ...] | None:
+    if "colors" not in data:
+        return None
+    colors = data["colors"]
+    ok = isinstance(colors, list) and all(
+        c is None or (isinstance(c, list) and len(c) == 2 and all(isinstance(x, str) for x in c))
+        for c in colors
+    )
+    if not ok:
+        raise ProtocolError("champ 'colors' liste de [couleur, fond] attendue")
+    return tuple((c[0], c[1]) if c is not None else None for c in colors)
 
 
 def _bool(data: dict[str, Any], key: str) -> bool:
@@ -272,7 +302,10 @@ def decode(raw: bytes) -> Message:
                 _bool(data, "started"),
                 _optional_map(data, "rules"),
                 _online(data),
+                _colors(data),
             )
+        case "set_color":
+            return SetColor(_str(data, "color"), _str(data, "backdrop", "dark"))
         case "action":
             return ActionMessage(_map(data, "action"))
         case "undo":

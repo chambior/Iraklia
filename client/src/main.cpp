@@ -553,6 +553,30 @@ int main(int argc, char** argv) {
         return text;
     };
     bool in_room = false, started = false, connexion_closed = false;
+    // Choix de sa couleur (1.0.9) : fenêtre ouverte par un clic sur sa couleur (liste des joueurs, ordre du tour).
+    struct ColorPick { bool open = false; float rgb[3] = {1.f, 1.f, 1.f}; bool light = false; } color_pick;
+    std::vector<std::optional<proto::SeatColor>> seat_colors;  // couleurs choisies, par siège (message lobby)
+    const auto apply_colors = [&](const std::vector<std::optional<proto::SeatColor>>& colors) {
+        seat_colors = colors;
+        for (int p = 1; p <= 5; ++p) {
+            const auto i = static_cast<std::size_t>(p - 1);
+            std::optional<sf::Color> c;
+            bool light = false;
+            if (i < colors.size() && colors[i] && colors[i]->color.size() == 7) {
+                const unsigned v = static_cast<unsigned>(std::strtoul(colors[i]->color.c_str() + 1, nullptr, 16));
+                c = sf::Color(static_cast<std::uint8_t>(v >> 16), static_cast<std::uint8_t>(v >> 8), static_cast<std::uint8_t>(v));
+                light = colors[i]->backdrop == "light";
+            }
+            iraklia::set_player_style(p, c, light);
+        }
+    };
+    const auto open_color_pick = [&](int me) {
+        const sf::Color c = iraklia::player_color(me);
+        color_pick = {true, {c.r / 255.f, c.g / 255.f, c.b / 255.f}, false};
+        const auto i = static_cast<std::size_t>(me - 1);
+        color_pick.light = i < seat_colors.size() && seat_colors[i] ? seat_colors[i]->backdrop == "light"
+                                                                    : iraklia::player_back(me).r > 128;
+    };
     std::string session_token;
     std::vector<std::string> log;
     std::optional<iraklia::Board> board;
@@ -1583,6 +1607,7 @@ int main(int argc, char** argv) {
                 const auto filled = [](const auto& list) { return std::count_if(list.begin(), list.end(), [](const auto& x) { return static_cast<bool>(x); }); };
                 if (in_room && !l->started && filled(l->seats) > filled(seats)) audio.play("player_join");  // arrivée dans le salon
                 seats = l->seats; started = l->started;
+                apply_colors(l->colors);
                 if (!l->online.empty()) {
                     const bool game_over = view && view->phase == "finished";
                     for (std::size_t i = 0; i < l->online.size() && i < online.size() && !game_over; ++i)
@@ -2580,6 +2605,10 @@ int main(int argc, char** argv) {
                             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s est déconnecté.", Pseudo(p.id).c_str());
                         } else {
                             ImGui::TextColored(imcolor(p.id), "%s", pseudo(p.id).c_str());
+                            if (p.id == seat) {  // sa propre couleur : un clic pour la changer
+                                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Cliquez pour choisir votre couleur.");
+                                if (ImGui::IsItemClicked()) open_color_pick(seat);
+                            }
                         }
                         ImGui::TableNextColumn(); if (p.gold) ImGui::Text("%d", *p.gold); else ImGui::TextUnformatted("?");
                         ImGui::TableNextColumn(); ImGui::Text("%d", p.priests);
@@ -2855,6 +2884,7 @@ int main(int argc, char** argv) {
         const auto leave_game = [&] {
             net.disconnect();
             in_room = false; started = false; connexion_closed = false; connection_lost = false; join_when_connected = false;
+            apply_colors({}); color_pick.open = false;
             view.reset(); board.reset(); held_steps.clear();
             seats.clear(); online.clear();
             combat = {}; pending = {}; figurine_confirm.reset(); metro = {};
@@ -5008,6 +5038,47 @@ int main(int argc, char** argv) {
                 }
             }
         }
+        // Choix de sa couleur (vue par tous les joueurs ; le serveur refuse une couleur trop proche d'une autre).
+        if (color_pick.open && in_room && seat > 0) {
+            ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window.getSize().x) / 2.f, static_cast<float>(window.getSize().y) / 2.f),
+                                    ImGuiCond_Appearing, {0.5f, 0.5f});
+            if (ImGui::Begin("Votre couleur", &color_pick.open, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+                ImGui::SetNextItemWidth(220.f);
+                ImGui::ColorPicker3("##couleur", color_pick.rgb, ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_NoSidePreview |
+                                                                     ImGuiColorEditFlags_PickerHueWheel);
+                ImGui::TextUnformatted("Fond de vos pions :");
+                ImGui::SameLine();
+                if (ImGui::RadioButton("sombre", !color_pick.light)) color_pick.light = false;
+                ImGui::SameLine();
+                if (ImGui::RadioButton("clair", color_pick.light)) color_pick.light = true;
+                {   // aperçu : le rond d'un pion, à la couleur et sur le fond choisis
+                    const ImVec2 at = ImGui::GetCursorScreenPos();
+                    auto* dl = ImGui::GetWindowDrawList();
+                    const ImU32 back = color_pick.light ? IM_COL32(226, 220, 208, 255) : IM_COL32(30, 26, 24, 255);
+                    const ImU32 ring = ImGui::GetColorU32(ImVec4(color_pick.rgb[0], color_pick.rgb[1], color_pick.rgb[2], 1.f));
+                    dl->AddCircleFilled({at.x + 22.f, at.y + 22.f}, 18.f, back, 48);
+                    dl->AddCircle({at.x + 22.f, at.y + 22.f}, 18.f, ring, 48, 4.f);
+                    dl->AddCircleFilled({at.x + 22.f, at.y + 22.f}, 7.f, ring, 32);
+                    ImGui::Dummy({44.f, 44.f});
+                }
+                ImGui::TextDisabled("Tous les joueurs la voient. Trop proche de celle d'un autre joueur : refusée.");
+                if (ImGui::Button("Valider")) {
+                    char hex[8];
+                    std::snprintf(hex, sizeof hex, "#%02x%02x%02x", static_cast<int>(color_pick.rgb[0] * 255.f + 0.5f),
+                                  static_cast<int>(color_pick.rgb[1] * 255.f + 0.5f), static_cast<int>(color_pick.rgb[2] * 255.f + 0.5f));
+                    net.send(proto::SetColor{hex, color_pick.light ? "light" : "dark"});
+                    color_pick.open = false;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Couleur du siège")) {
+                    net.send(proto::SetColor{"", color_pick.light ? "light" : "dark"});
+                    color_pick.open = false;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Annuler")) color_pick.open = false;
+            }
+            ImGui::End();
+        }
         // Infobulles des zones enregistrées au dessin : pastille de joueur (son pseudo), icône (la règle).
         {
             std::optional<iraklia::HoverSpot> spot;
@@ -5018,7 +5089,9 @@ int main(int argc, char** argv) {
                     const auto i = static_cast<std::size_t>(spot->player);
                     const std::string name = i <= seats.size() && seats[i - 1] ? *seats[i - 1] : std::string("place libre");
                     ImGui::TextColored(imcolor(spot->player), "%s", name.c_str());
-                    ImGui::TextDisabled("%s%s", player_name(spot->player), spot->player == seat ? " - vous" : "");
+                    if (spot->player == seat)
+                        ImGui::TextDisabled(spot->text == "ordre" ? "vous - cliquez pour choisir votre couleur" : "vous");
+                    if (spot->player == seat && spot->text == "ordre" && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) open_color_pick(seat);
                 } else {
                     ImGui::PushTextWrapPos(460.f);
                     ImGui::TextUnformatted(spot->text.c_str());

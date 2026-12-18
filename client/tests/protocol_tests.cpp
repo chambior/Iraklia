@@ -20,6 +20,22 @@ int main() {
     CHECK((iraklia::server_url_candidates("127.0.0.1:39250") == std::vector<std::string>{"wss://127.0.0.1:39250", "ws://127.0.0.1:39250"}));
     CHECK((iraklia::server_url_candidates("ws://a.b") == std::vector<std::string>{"wss://a.b", "ws://a.b"}));
     CHECK(iraklia::server_url_candidates(" ").empty());
+    {   // 1.0.9 : couleur choisie (client -> serveur) et couleurs du salon (lobby)
+        const auto sc = encode(SetColor{"#112233", "light"});
+        const auto back = decode(sc.data(), sc.size());
+        CHECK(back && std::holds_alternative<SetColor>(*back) && std::get<SetColor>(*back).color == "#112233" &&
+              std::get<SetColor>(*back).backdrop == "light");
+        Lobby l{"r", {std::string("a"), std::nullopt}, false, nlohmann::json::object(), {}, {SeatColor{"#e0e0e0", "dark"}, std::nullopt}};
+        const auto lb = encode(l);
+        const auto ld = decode(lb.data(), lb.size());
+        CHECK(ld && std::holds_alternative<Lobby>(*ld));
+        const auto& got = std::get<Lobby>(*ld).colors;
+        CHECK(got.size() == 2 && got[0] && got[0]->color == "#e0e0e0" && got[0]->backdrop == "dark" && !got[1]);
+        Lobby old{"r", {std::string("a")}, false, nlohmann::json::object(), {}, {}};  // serveur d'avant la 1.0.9
+        const auto ob = encode(old);
+        const auto od = decode(ob.data(), ob.size());
+        CHECK(od && std::get<Lobby>(*od).colors.empty());
+    }
     const auto b = encode(Ping{42});
     const auto m = decode(b.data(), b.size());
     CHECK(m && std::holds_alternative<Ping>(*m) && std::get<Ping>(*m).seq == 42);

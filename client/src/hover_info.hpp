@@ -29,8 +29,9 @@ struct PlayerMark {
 class HoverSpots {
 public:
     void clear() { spots_.clear(); marks_.clear(); }
-    void player_disc(const sf::RenderTarget& t, sf::Vector2f center, float radius, int player) {
-        add(t, {{center.x - radius, center.y - radius}, {2 * radius, 2 * radius}}, true, player, {});
+    // `tag` : sorte de pastille (« ordre » : l'ordre du tour, où un clic sur la sienne change sa couleur).
+    void player_disc(const sf::RenderTarget& t, sf::Vector2f center, float radius, int player, std::string tag = {}) {
+        add(t, {{center.x - radius, center.y - radius}, {2 * radius, 2 * radius}}, true, player, std::move(tag));
         mark(center, radius, player);
     }
     // Pièce à la couleur d'un joueur sans infobulle (unités du plateau, qui ont déjà la leur).

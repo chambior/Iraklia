@@ -9,6 +9,7 @@ from iraklia.protocol import (
     Ping,
     Pong,
     ProtocolError,
+    SetColor,
     Undo,
     decode,
     encode,
@@ -68,3 +69,17 @@ def test_undo_message_on_the_wire() -> None:
     assert decode(msgpack.packb({"v": 1, "type": "undo"})) == Undo(all=False)  # champ facultatif
     with pytest.raises(ProtocolError):
         decode(msgpack.packb({"v": 1, "type": "undo", "all": 1}))
+
+
+def test_colors_on_the_wire() -> None:
+    """1.0.9 : set_color (client -> serveur) et les couleurs du salon dans lobby."""
+    msg = SetColor("#112233", "light")
+    assert decode(encode(msg)) == msg
+    assert decode(msgpack.packb({"v": 1, "type": "set_color", "color": "#aabbcc"})) == SetColor(
+        "#aabbcc", "dark"
+    )
+    lobby = LobbyMessage("r", ("a", "b"), False, None, None, (("#112233", "light"), None))
+    assert decode(encode(lobby)) == lobby
+    bad = {"v": 1, "type": "lobby", "room": "r", "seats": ["a"], "started": True, "colors": [3]}
+    with pytest.raises(ProtocolError):
+        decode(msgpack.packb(bad))

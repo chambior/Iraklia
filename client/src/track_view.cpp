@@ -699,37 +699,39 @@ void coin_return(sf::RenderTarget& t, sf::Vector2f c, float size, float u) {
     coin_faded(t, c, size * (0.5f + 0.5f * e), u * u * (3.f - 2.f * u));  // opacité : fondu doux sur toute la durée
 }
 
-// Échange de place des lignes de dieux : où chaque dieu était (centre vertical de sa ligne) et son trajet en cours.
-// Rend le décalage à appliquer à la ligne de `god`, dont la place est maintenant `y` : nul hors animation.
-sf::Vector2f row_shift(const std::string& god, float y, float row_h) {
+// Échange de place des lignes de dieux : le rang de chaque dieu et son trajet en cours, en rangs (pas en pixels :
+// redimensionner la fenêtre ne fait rien bouger). Rend le décalage à appliquer à la ligne de `god`, dont le rang est
+// maintenant `row` (lignes de `row_h` px) : nul hors animation.
+sf::Vector2f row_shift(const std::string& god, int row, float row_h) {
     struct Trip { float from = 0.f, to = 0.f, start = -1.f; };
     static std::map<std::string, Trip> trips;
     static const sf::Clock clock;
     constexpr float kDuration = 0.8f;
     const float now = clock.getElapsedTime().asSeconds();
-    auto [it, fresh] = trips.try_emplace(god, Trip{y, y, -1.f});
+    const auto r = static_cast<float>(row);
+    auto [it, fresh] = trips.try_emplace(god, Trip{r, r, -1.f});
     Trip& tr = it->second;
-    const auto at = [&](float u) {  // place affichée à la fraction u du trajet (accélère puis ralentit)
+    const auto at = [&](float u) {  // rang affiché à la fraction u du trajet (accélère puis ralentit)
         const float e = u * u * (3.f - 2.f * u);
         return tr.from + (tr.to - tr.from) * e;
     };
     const float u = tr.start < 0.f ? 1.f : std::clamp((now - tr.start) / kDuration, 0.f, 1.f);
-    if (!fresh && std::abs(y - tr.to) > 0.5f) {  // nouvelle place : on part d'où la ligne est affichée
-        tr = {at(u), y, now};
-        return {0.f, tr.from - y};
+    if (!fresh && tr.to != r) {  // nouveau rang : on part d'où la ligne est affichée
+        tr = {at(u), r, now};
+        return {0.f, (tr.from - r) * row_h};
     }
-    if (fresh || u >= 1.f) { tr = {y, y, -1.f}; return {}; }
+    if (fresh || u >= 1.f) { tr = {r, r, -1.f}; return {}; }
     const float arc = std::sin(3.14159265f * u) * row_h * 0.35f * (tr.to < tr.from ? -1.f : 1.f);  // monte : à gauche
-    return {arc, at(u) - y};
+    return {arc, (at(u) - r) * row_h};
 }
 
-// Joueur qui réfléchit : 3/4 de cercle vert, estompé à ses deux bouts, qui tourne (un tour par seconde) autour
+// Joueur qui réfléchit : 3/4 de cercle vert, estompé à ses deux bouts, qui tourne (un tour en 2,5 s) autour
 // de sa pastille de rayon `r`, sur `w` px à l'extérieur.
 void thinking_arc(sf::RenderTarget& t, sf::Vector2f c, float r, float w) {
     static const sf::Clock clock;
     constexpr int kSteps = 72;
     constexpr float kSpan = 0.75f * 6.2831853f, kFade = 0.3f;  // part de l'arc qui s'estompe à chaque bout
-    const float spin = clock.getElapsedTime().asSeconds() * 6.2831853f;
+    const float spin = clock.getElapsedTime().asSeconds() * 6.2831853f / 2.5f;
     sf::VertexArray strip(sf::PrimitiveType::TriangleStrip, (kSteps + 1) * 2);
     for (int i = 0; i <= kSteps; ++i) {
         const float a = static_cast<float>(i) / kSteps;
@@ -1341,7 +1343,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const sf::Vector2f c{g.order_x, g.cards_y + margin + static_cast<float>(i) * step};
         disc(t, c, 13.f, player_color(pl), sf::Color(30, 30, 30), 1.5f);
         if (now) thinking_arc(t, c, 13.f, 3.f);
-        hover_spots().player_disc(t, c, 13.f, pl);
+        hover_spots().player_disc(t, c, 13.f, pl, "ordre");
         text(t, font, std::to_string(pl), c, 14);
     }
 
@@ -1355,7 +1357,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const std::string god = draw_rows[static_cast<std::size_t>(i)];
         // Échange de place (nouveau cycle) : la ligne glisse de son ancienne place à la nouvelle, en léger arc
         // (à gauche si elle monte, à droite si elle descend), en accélérant puis en ralentissant.
-        const sf::Vector2f shift = row_shift(god, g.rows_y + (static_cast<float>(i) + 0.5f) * g.row_h, g.row_h);
+        const sf::Vector2f shift = row_shift(god, i, g.row_h);
         struct ViewBack {  // la vue de la piste revient après la ligne, même par un continue
             sf::RenderTarget& t;
             const sf::View& v;

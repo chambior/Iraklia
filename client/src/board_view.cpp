@@ -57,13 +57,6 @@ struct IslandSprite {
 std::vector<IslandSprite> g_island_sprites;
 std::map<std::string, std::unique_ptr<sf::Texture>> g_building_tex;  // port, fortress, temple, university, metropolis
 std::unique_ptr<sf::Texture> g_metro_outline;  // contour blanc de la Métropole (son emplacement sur les îles)
-// Cités sur deux cases (cities.json, prepare_art.py) : une image par orientation de la paire de cases.
-struct CityArt {
-    std::unique_ptr<sf::Texture> tex, outline;
-    sf::Vector2f origin;  // centre de la 1re case dans l'image
-    float radius = 100.f; // rayon d'une case dans l'image
-};
-std::map<std::string, CityArt> g_cities;
 
 // Fantôme blanc d'une image : ses détails en gris très clair (luminance remontée vers le blanc), même alpha.
 std::unique_ptr<sf::Texture> ghost_texture(const std::string& path) {
@@ -169,7 +162,8 @@ void draw_island_rims(sf::RenderTarget& target, const Board& board, const HexLay
         sp.setScale({f.mirror ? -k : k, k});
         sp.setRotation(sf::degrees(f.angle));
         sp.setPosition({layout.origin.x + layout.size * f.anchor.x, layout.origin.y + layout.size * f.anchor.y});
-        auto col = player_rgb(o->second);
+        // couleur choisie par le joueur (1.0.9), sinon celle du liseré de son siège (vert plus vif que celui des pions)
+        auto col = player_color(o->second) == seat_color(o->second) ? player_rgb(o->second) : player_color(o->second);
         col.a = 225;
         sp.setColor(col);
         target.draw(sp);
@@ -233,23 +227,6 @@ void set_terrain_dir(const std::string& dir) {
     for (const char* b : {"port", "fortress", "temple", "university", "metropolis"})
         if (auto t = load_terrain(dir + "/building_" + b + ".png")) { t->setRepeated(false); g_building_tex[b] = std::move(t); }
     g_metro_outline = ghost_texture(dir + "/building_metropolis.png");
-    g_cities.clear();
-    if (std::ifstream in(dir + "/cities.json"); in) {
-        try {
-            const nlohmann::json doc = nlohmann::json::parse(in);  // gardé : items() ne garde pas un temporaire en vie
-            for (const auto& [key, j] : doc.items()) {
-                CityArt c;
-                const std::string file = dir + "/" + j.at("file").get<std::string>();
-                c.tex = load_terrain(file);
-                if (!c.tex) continue;
-                c.tex->setRepeated(false);
-                c.radius = j.value("radius", 100.f);
-                c.origin = {j.at("origin")[0].get<float>(), j.at("origin")[1].get<float>()};
-                c.outline = ghost_texture(file);  // fantôme blanc (le nom reste : ce qui marque la place de la cité)
-                g_cities[key] = std::move(c);
-            }
-        } catch (const std::exception&) { g_cities.clear(); }
-    }
     g_island_sprites.clear();
     if (std::ifstream in(dir + "/islands.json"); in) {
         try {
@@ -291,7 +268,19 @@ sf::Color emblem_back(sf::Color c) {
     return lum < 70.f ? sf::Color(226, 220, 208) : sf::Color(30, 26, 24);  // couleur très sombre : fond clair, sinon la crête disparaîtrait
 }
 
-sf::Color player_color(int player) {
+namespace {
+// Couleur choisie par chaque joueur (1.0.9, message lobby) et fond de ses pions : 0 selon la couleur, 1 sombre, 2 clair.
+std::array<std::optional<sf::Color>, 6> g_chosen_color{};
+std::array<int, 6> g_chosen_back{};
+}  // namespace
+
+void set_player_style(int player, std::optional<sf::Color> color, bool light_backdrop) {
+    if (player < 1 || player > 5) return;
+    g_chosen_color[static_cast<std::size_t>(player)] = color;
+    g_chosen_back[static_cast<std::size_t>(player)] = color ? (light_backdrop ? 2 : 1) : 0;
+}
+
+sf::Color seat_color(int player) {
     switch (player) {
         case 1: return {138, 64, 200};   // violet (le noir est laissé aux morts-vivants, gris sur fond noir)
         case 2: return {236, 200, 40};   // jaune
@@ -300,6 +289,19 @@ sf::Color player_color(int player) {
         case 5: return {60, 170, 80};    // vert
         default: return {200, 200, 200};
     }
+}
+
+sf::Color player_color(int player) {
+    if (player >= 1 && player <= 5)
+        if (const auto& c = g_chosen_color[static_cast<std::size_t>(player)]) return *c;
+    return seat_color(player);
+}
+
+sf::Color player_back(int player) {
+    const int back = player >= 1 && player <= 5 ? g_chosen_back[static_cast<std::size_t>(player)] : 0;
+    if (back == 1) return {30, 26, 24};
+    if (back == 2) return {226, 220, 208};
+    return emblem_back(player_color(player));
 }
 
 sf::Vector2f HexLayout::to_screen(Hex h) const {
@@ -598,7 +600,7 @@ void draw_army(sf::RenderTarget& target, sf::Vector2f c, float r, int player, in
     const auto text_size = static_cast<unsigned>(std::max(9.f, r * 0.55f));
     (void)text_size;
     if (g_soldier_tex) {  // casque en niveaux de gris incrusté dans un rond de la couleur du joueur, effectif en pastille
-        hexagon_disc(target, c, r * 0.36f, emblem_back(player_color(player)), player_color(player), std::max(2.f, r * 0.07f));  // fond sombre, anneau du joueur
+        hexagon_disc(target, c, r * 0.36f, player_back(player), player_color(player), std::max(2.f, r * 0.07f));  // fond sombre, anneau du joueur
         sf::RectangleShape icon({r * 0.75f, r * 0.75f});
         icon.setOrigin({r * 0.375f, r * 0.375f});
         icon.setPosition(c);
@@ -628,7 +630,7 @@ void draw_fleet(sf::RenderTarget& target, sf::Vector2f c, float r, int player, i
     const auto text_size = static_cast<unsigned>(std::max(9.f, r * 0.55f));
     (void)text_size;
     if (g_ship_tex) {  // trirème dans un rond sombre à anneau du joueur, voile à sa couleur, effectif en pastille
-        hexagon_disc(target, c, r * 0.5f, emblem_back(player_color(player)), player_color(player), std::max(2.f, r * 0.08f));
+        hexagon_disc(target, c, r * 0.5f, player_back(player), player_color(player), std::max(2.f, r * 0.08f));
         sf::RectangleShape icon({r * 0.95f, r * 0.95f});
         icon.setOrigin({r * 0.475f, r * 0.475f});
         icon.setPosition(c);
@@ -703,32 +705,6 @@ sf::Vector2f metropolis_spot(const HexLayout& layout, const Island& isl) {
     return (layout.to_screen(isl.tiles[0]) + layout.to_screen(isl.tiles[1])) / 2.f + lift;  // à cheval sur ses deux cases
 }
 
-namespace {
-// Cité sur les deux premières cases de l'île (celles de la Métropole) : `outline` dessine son contour. Faux si
-// l'île n'a pas deux cases voisines ou si l'image de cette orientation manque.
-bool draw_city(sf::RenderTarget& target, const HexLayout& layout, const Island& isl, bool outline, sf::Color tint) {
-    if (isl.tiles.size() < 2) return false;
-    sf::Vector2f a = layout.to_screen(isl.tiles[0]), b = layout.to_screen(isl.tiles[1]);
-    const float r = layout.size;
-    const sf::Vector2f d0 = b - a;
-    if (std::abs(std::hypot(d0.x, d0.y) - r * 1.7320508f) > r * 0.25f) return false;  // pas voisines
-    if (b.x < a.x - r * 0.1f || (std::abs(b.x - a.x) <= r * 0.1f && b.y < a.y)) std::swap(a, b);  // la 1re à gauche
-    const float dy = b.y - a.y;
-    const char* key = std::abs(dy) < r * 0.5f ? "n2_0.0-1.1" : dy > 0.f ? "n2_0.0-0.1" : "n2_0.0-1.0";
-    const auto it = g_cities.find(key);
-    if (it == g_cities.end()) return false;
-    const sf::Texture* tex = outline ? it->second.outline.get() : it->second.tex.get();
-    if (!tex) return false;
-    sf::Sprite sp(*tex);
-    sp.setOrigin(it->second.origin);
-    const float k = r / it->second.radius;
-    sp.setScale({k, k});
-    sp.setPosition(a);
-    sp.setColor(tint);
-    target.draw(sp);
-    return true;
-}
-}  // namespace
 
 bool draw_building(sf::RenderTarget& target, const HexLayout& layout, Hex tile, const std::string& kind, float scale,
                    float alpha, float degrees) {
@@ -777,8 +753,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
             }
         }
         // Place de la future Métropole : la cité en fantôme blanc (un bâtiment posé là serait écrasé par elle)
-        if (!has_metro && draw_city(target, layout, isl, true, {255, 255, 255, 150})) {
-        } else if (!has_metro && g_metro_outline && !isl.tiles.empty()) {  // emplacement de la future Métropole : contour blanc transparent
+        if (!has_metro && g_metro_outline && !isl.tiles.empty()) {  // emplacement de la future Métropole : contour blanc transparent
             const float side = r * 1.5f;
             sf::RectangleShape ghost({side, side});
             ghost.setOrigin({side / 2.f, side / 2.f});
@@ -789,9 +764,6 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         }
         for (std::size_t i = 0; i < isl.tiles.size(); ++i) {
             const auto c = layout.to_screen(isl.tiles[i]);
-            if (slots != view.buildings.end() && i < slots->second.size() && slots->second[i] && *slots->second[i] == "metropolis" &&
-                draw_city(target, layout, isl, false, sf::Color::White))
-                continue;  // cité sur ses deux cases
             if (slots != view.buildings.end() && i < slots->second.size() && slots->second[i] && g_building_tex.count(*slots->second[i])) {
                 const bool metro = *slots->second[i] == "metropolis";
                 const float side = r * (metro ? 1.5f : 1.25f);
