@@ -4,7 +4,7 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
-## 1.0.9 — en cours
+## 1.0.9 — 18/12/2026
 
 ### Règles
 - **Couleur de chaque joueur** : un clic sur sa pastille dans l'ordre du tour
