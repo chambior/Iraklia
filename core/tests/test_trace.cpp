@@ -165,7 +165,7 @@ TEST_CASE("arrange_gods et refresh_creatures reproduisent Python sur des entrée
             for (std::size_t i = 0; i < 3; ++i) state.creature_track[i] = creature_named(c.at("track")[i]);
             fill(state.creature_draw, c.at("draw"));
             fill(state.creature_discard, c.at("discard"));
-            refresh_creatures(state, rng);
+            refresh_creatures(state, rng, false);  // ordre de la version Python
 
             json track = json::array();
             for (const Creature t : state.creature_track) {

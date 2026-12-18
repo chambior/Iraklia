@@ -18,8 +18,9 @@ namespace iraklia {
 
 /// Met à jour la piste au début du cycle `state.cycle` (déjà incrémenté, donc ≥ 1) : défausse la
 /// carte la moins chère si elle n'a pas servi, tasse les autres vers la droite, complète depuis la
-/// pioche (remélangée avec la défausse quand elle est vide).
-void refresh_creatures(State& state, Rng& rng);
+/// pioche (remélangée avec la défausse quand elle est vide), de la case la moins chère vers la plus
+/// chère si `cheapest_first` (`Rules::refill_cheapest_first`, 1.0.8), sinon depuis la case à 4 PO.
+void refresh_creatures(State& state, Rng& rng, bool cheapest_first);
 
 struct GodArrangement {
     SmallVec<God, 4> visible;  // dans l'ordre de la piste

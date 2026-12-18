@@ -608,6 +608,48 @@ void draw_fleet(sf::RenderTarget& target, sf::Vector2f c, float r, int player, i
     }
 }
 
+void draw_battle_emblem(sf::RenderTarget& target, sf::Vector2f c, float r, int attacker, int defender, bool sea) {
+    const float rr = r * (sea ? 0.5f : 0.36f);
+    const float ring = std::max(2.f, r * (sea ? 0.08f : 0.07f));
+    // deux demi-disques de part et d'autre de la diagonale (haut droit → bas gauche), chacun avec son anneau
+    const auto half = [&](float from_deg, float radius, sf::Color col) {
+        sf::VertexArray fan(sf::PrimitiveType::TriangleFan, 2 + 24);
+        fan[0] = {c, col};
+        for (int k = 0; k <= 24; ++k) {
+            const float a = (from_deg + 180.f * static_cast<float>(k) / 24.f) * 3.14159265f / 180.f;
+            fan[static_cast<std::size_t>(k) + 1] = {c + sf::Vector2f{std::cos(a), std::sin(a)} * radius, col};
+        }
+        target.draw(fan);
+    };
+    hexagon_disc(target, c, rr + ring, {240, 236, 225}, {20, 16, 14}, 1.5f);  // liseré clair autour
+    half(135.f, rr, player_color(attacker));  // haut gauche : l'attaquant
+    half(-45.f, rr, player_color(defender));  // bas droite : le défenseur
+    {   // trait sombre de la diagonale
+        const float len = 2.f * (rr + ring), w = std::max(2.f, r * 0.06f);
+        sf::RectangleShape line({len, w});
+        line.setOrigin({len / 2.f, w / 2.f});
+        line.setPosition(c);
+        line.setRotation(sf::degrees(-45.f));
+        line.setFillColor({20, 16, 14});
+        target.draw(line);
+    }
+    const sf::Texture* tex = sea ? g_ship_tex.get() : g_soldier_tex.get();
+    if (tex) {
+        const float side = sea ? r * 0.95f : r * 0.75f;
+        sf::RectangleShape icon({side, side});
+        icon.setOrigin({side / 2.f, side / 2.f});
+        icon.setPosition(c);
+        icon.setTexture(tex);
+        target.draw(icon);
+        // voile ou crête : claires, aucun des deux camps (sinon on voit le fond à travers)
+        if (const sf::Texture* over = sea ? g_sail_tex.get() : g_crest_tex.get()) {
+            icon.setTexture(over);
+            icon.setFillColor({240, 236, 225});
+            target.draw(icon);
+        }
+    }
+}
+
 bool draw_building(sf::RenderTarget& target, const HexLayout& layout, Hex tile, const std::string& kind, float scale,
                    float alpha, float degrees) {
     const auto it = g_building_tex.find(kind);
@@ -668,7 +710,17 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         draw_island_horns(target, board, layout, id, isl.horns + (extra == view.extra_prosperity.end() ? 0 : extra->second), font);
     }
 
+    // case d'un combat en cours : l'emblème partagé des deux camps à la place de celui du défenseur
+    const bool land_battle = view.battle && !view.battle->sea_where && view.battle->kind != "sea";
+    const std::optional<Hex> sea_battle = view.battle && view.battle->sea_where ? view.battle->sea_where : std::nullopt;
+    if (land_battle)
+        if (const auto it = board.islands.find(view.battle->island); it != board.islands.end() && !it->second.tiles.empty())
+            draw_battle_emblem(target, layout.to_screen(it->second.tiles.front()) + sf::Vector2f{-r * 0.2f, -r * 0.25f}, r,
+                               view.battle->attacker, view.battle->defender, false);
+    if (sea_battle) draw_battle_emblem(target, layout.to_screen(*sea_battle), r, view.battle->attacker, view.battle->defender, true);
+
     for (const auto& [id, army] : view.troops) {
+        if (land_battle && id == view.battle->island) continue;
         const auto it = board.islands.find(id);
         if (it == board.islands.end() || it->second.tiles.empty()) continue;
         const auto c = layout.to_screen(it->second.tiles.front()) + sf::Vector2f{-r * 0.2f, -r * 0.25f};  // petit, dans un coin : la place reste pour les bâtiments
@@ -677,6 +729,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
     }
 
     for (const auto& [pos, fleet] : view.fleets) {
+        if (sea_battle && pos == *sea_battle) continue;
         const auto c = layout.to_screen(pos);
         hover_spots().mark(c, r * 0.5f, fleet.first);
         draw_fleet(target, c, r, fleet.first, fleet.second, font);

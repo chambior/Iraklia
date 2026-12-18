@@ -198,6 +198,8 @@ inline std::vector<int> split_payment(const std::vector<int>& amounts, int paid)
 // Le Kraken glisse de sa case à la nouvelle (ou surgit de la mer) en kKrakenGlide secondes.
 // Sphinx : chaque pion revendu rapporte 2 PO (core/src/engine.cpp, kSphinxPrice) ; une pièce qui tinte par PO.
 inline constexpr int kSphinxPrice = 2;
+// Combat : fondu d'apparition de la scène (emblèmes, dés vides) avant que les dés ne roulent.
+inline constexpr float kCombatAppear = 0.3f;
 inline constexpr float kKrakenGlide = 0.9f;
 // Avec sa plongée et son chemin (champs `start` et `path` ajoutés par le serveur, 1.0.7) : il remonte à sa case de
 // plongée en kKrakenSurface secondes, puis avance d'une case toutes les kKrakenStep secondes.
@@ -254,6 +256,10 @@ inline std::vector<Cue> event_sounds(const nlohmann::json& ev, const Context& ct
         if (ev.value("kind", "") != "sea" && ev.contains("where") && ev["where"].is_number() &&
             std::ranges::find(ctx.minotaur_islands, ev["where"].get<int>()) != ctx.minotaur_islands.end())
             out.push_back({"creature_minotaur"});
+        // Scène du combat : elle apparaît au premier repère (muet), en fondu de kCombatAppear ; les dés du premier
+        // assaut partent au second, à la fin du fondu.
+        out.push_back({"", 0.f, after_any(out)});
+        out.push_back({"", kCombatAppear, From::prev_end});
     } else if (type == "AssaultResolved") {
         // Les dés, puis le choc (coques brisées, boucliers) : le résultat de l'assaut se montre avec lui.
         out.push_back({"dice"});

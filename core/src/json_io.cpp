@@ -1101,7 +1101,8 @@ json rules_to_json(const Rules& rules) {
             {"temple_once_per_cycle", rules.temple_once_per_cycle},
             {"last_island_proof", rules.last_island_proof},
             {"mandatory_effects", rules.mandatory_effects},
-            {"figurines_coexist", rules.figurines_coexist}};
+            {"figurines_coexist", rules.figurines_coexist},
+            {"refill_cheapest_first", rules.refill_cheapest_first}};
 }
 
 std::expected<Rules, std::string> rules_from_json(const json& data) {
@@ -1113,6 +1114,7 @@ std::expected<Rules, std::string> rules_from_json(const json& data) {
         if (version == "1.0.0") rules = kRules_1_0_0;
         else if (version == "1.0.2") rules = kRules_1_0_2;
         else if (version == "1.0.3") rules = kRules_1_0_3;
+        else if (version == "1.0.4") rules = kRules_1_0_4;
         else if (version != kRulesVersion) return std::unexpected("règles : version inconnue (" + version + ")");
     }
     for (const auto& [key, value] : data.items()) {
@@ -1130,6 +1132,7 @@ std::expected<Rules, std::string> rules_from_json(const json& data) {
                      : key == "last_island_proof"          ? &rules.last_island_proof
                      : key == "mandatory_effects"          ? &rules.mandatory_effects
                      : key == "figurines_coexist"          ? &rules.figurines_coexist
+                     : key == "refill_cheapest_first"      ? &rules.refill_cheapest_first
                                                            : nullptr;
         if (number != nullptr) {
             if (!value.is_number_integer() || value.get<long long>() < 0 || value.get<long long>() > 255) {

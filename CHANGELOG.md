@@ -4,6 +4,41 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
+## 1.0.8 — 18/12/2026
+
+### Interface
+- **Combats sur le plateau** : plus de fenêtre « Combat ». Au-dessus du lieu du combat, chaque camp a son
+  emblème et son effectif ; à chaque assaut, sur chaque dé (fond blanc, bord à la couleur du joueur), les
+  six faces défilent comme un rouleau à vitesse constante pendant le son des dés, puis s'arrêtent sur la
+  valeur tirée, avec le total. La scène apparaît d'abord en fondu (300 ms, dés vides), puis les dés
+  roulent. Tous les joueurs voient la scène, pas seulement les deux camps. L'armée qui perd une unité tremble (« −1 » en rouge), celle qui n'a plus
+  personne s'efface. Pour décider, « Fuir » et « Combattre » apparaissent sous votre armée ; « Fuir » ne
+  laisse que le plateau pour cliquer la destination (Annuler pour revenir).
+- Pendant un combat, tout le plateau s'assombrit sauf son lieu.
+- Sur la case du combat, un emblème coupé en diagonale aux couleurs des deux camps (attaquant en haut à
+  gauche), sans effectif, remplace celui du défenseur.
+- **Aides des dieux** (sous la piste) : les recrues déjà achetées ce tour se grisent en fondu ; à chaque
+  recrutement, les pièces du prix partent de l'aide une par une, au rythme de leur tintement (le compteur de PO
+  suit). À la fin du tour, elles reviennent une à une, en fondu et en grossissant.
+- Poséidon : le « Déplacement avancé… » est proposé aussi pour un navire seul (case par case, il ramasse
+  d'autres navires en chemin).
+- **Piste des créatures** : au début du cycle, les cases libres se remplissent de la moins chère à la plus
+  chère. Quand la pioche se vide en route, sa dernière carte va donc à la case la moins chère et celle tirée
+  du remélange à la plus chère (avant, c'était l'inverse).
+- Dés du combat à coins arrondis ; voile du combat au bord adouci ; le voile « C'est à vous » attend la fin
+  de la scène de combat.
+- **Adresse du serveur** : `ws://` est facultatif (`127.0.0.1:8765` suffit) ; sans port, `wss://`
+  (serveur public), et `http(s)://` devient `ws(s)://`.
+
+### Protocole et serveur
+- Règles en version 1.0.8, avec une correction réglée par la version (`refill_cheapest_first`). Une partie
+  commencée avant (règles 1.0.4) reprend avec l'ancien ordre ; un bot compilé avant la 1.0.8 refuse ces règles.
+
+### Outils
+- Cartes graphiques qui ne rendent pas les textures multi-échantillonnées (Mesa, llvmpipe) : la scène de
+  combat repasse sans lissage au lieu de rester vide.
+- Test `voices` : chaque citation lue s'ouvre avec SFML.
+
 ## 1.0.7 — 17/12/2026
 
 ### Interface
