@@ -881,3 +881,26 @@ du temps ; le réseau donnait un autre joueur gagnant (58 %) au cycle 16, celui 
 **Reprise d'une partie par le serveur** : `netbot.py --token` reprend un siège. Après une reprise, le
 compteur d'or d'un adversaire repart de 5 PO ; pendant les offrandes, son or est désormais au moins le
 coût de ses offrandes en cours (sinon le bot simulait des offrandes impayables et le moteur s'arrêtait).
+
+## Un bot très fort à 2 joueurs (18/12)
+
+Le profil à 2 joueurs (tuned-n2 + réseau v6), joué à 2 contre les autres profils, `plan:100000` des deux
+côtés (100 parties chacun) : **67 %** contre celui à 3 joueurs (tuned-n3 + v3), **61 %** contre celui
+à 4-5 (tuned-v3 + v3). Ses poids et son réseau valent vraiment quelque chose à 2.
+
+Ce qui n'aide pas, le profil à 2 contre lui-même (`plan:100000:11`) :
+
+| bot testé | parties | victoires | égalité |
+|---|---|---|---|
+| `plan:300000:11` (3 fois plus de budget) | 120 | 44,2 % | 50 % |
+| `plan:100000:11:3:3` (tours adverses joués par une recherche 3 x 3 jugée par le réseau) | 150 | 46,0 % | 50 % |
+| `plan:100000:11:0:0:4` (fins de tour jugées en moyenne sur 4 simulations des tours adverses) | 150 | 52,7 % | 50 % |
+
+Ce qui aide : les combats jugés en moyenne (drapeau 32), **59,0 % puis 59,0 %** (2 x 200 parties,
+graines 2301 et 2305). À 2 joueurs, un coup choisi pour un tirage chanceux coûte cher : l'adversaire
+unique en profite toujours. Adopté : `plan:100000:43` à 2 joueurs aussi.
+
+Le budget et la qualité de l'adversaire simulé ne limitent plus le bot à 2 joueurs : c'est
+l'évaluation (le réseau v6). La suite : un réseau appris sur des parties de `plan:100000:43` (générations,
+chaque réseau gardé seulement s'il bat le précédent), et les mises de tuned-n2 réglées avec `plan`
+plutôt qu'avec `look`.

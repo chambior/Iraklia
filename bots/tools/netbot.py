@@ -41,8 +41,8 @@ log = logging.getLogger("netbot")
 DEFAULT_BOT = {
     # réglés par nombre de joueurs (docs/bots.md, « Entraînement par nombre de joueurs ») ; bot « plan » avec risques
     # (« Après la partie test 1.0.7 ») : 71,5 % contre look à 2 joueurs, 41,7 % à 3, égal à 4-5 mais sans Apollon tôt ;
-    # 3 à 5 joueurs : combats jugés en moyenne sur six tirages (drapeau 32, « Hostilité, combats en moyenne »)
-    2: "plan:100000:11@bots/weights/tuned-n2.json#bots/weights/value-v6.bin",
+    # 2 à 5 joueurs : combats jugés en moyenne sur six tirages (drapeau 32, « Hostilité, combats en moyenne »)
+    2: "plan:100000:43@bots/weights/tuned-n2.json#bots/weights/value-v6.bin",
     3: "plan:100000:43@bots/weights/tuned-n3.json#bots/weights/value-v3.bin",
 }
 OTHER_BOT = "plan:100000:43@bots/weights/tuned-v3.json#bots/weights/value-v3.bin"

@@ -61,12 +61,12 @@ Données : `iraklia-selfplay`, positions échantillonnées avec la part de victo
 
 ## Bot par défaut sur le serveur (`bots/tools/netbot.py`)
 
-- 2 joueurs : `plan:100000:11@tuned-n2.json#value-v6.bin`
+- 2 joueurs : `plan:100000:43@tuned-n2.json#value-v6.bin`
 - 3 joueurs : `plan:100000:43@tuned-n3.json#value-v3.bin`
 - 4 et 5 joueurs : `plan:100000:43@tuned-v3.json#value-v3.bin`
 
 Depuis le 17/12 : poids `hostility` = 2 et `win_watch` = 1 dans tuned-n3 et tuned-v3, drapeau 32
-(combats en moyenne) ; voir docs/bots.md, « Hostilité, combats en moyenne ».
+(combats en moyenne, aussi à 2 joueurs depuis le 18/12) ; voir docs/bots.md, « Hostilité, combats en moyenne ».
 
 Lancement (depuis la racine, Python du serveur) :
 `server\.venv\Scripts\python.exe bots/tools/netbot.py --url ws://HÔTE:39039 --room SALON --players N --delay 1.5 --name robot-1`
