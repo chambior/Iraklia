@@ -7,7 +7,7 @@ les outils).
 ## 1.0.9 — en cours
 
 ### Règles
-- **Couleur de chaque joueur** : un clic sur sa couleur (liste des joueurs, ou sa pastille dans l'ordre du tour)
+- **Couleur de chaque joueur** : un clic sur sa pastille dans l'ordre du tour
   ouvre le choix de la couleur et du fond de ses pions (sombre ou clair). Tous les joueurs la voient ; une couleur
   trop proche de celle d'un autre joueur est refusée.
 - **Prêtres et Philosophes sans limite** par défaut. La limite de l'édition de l'auteur (18 et 17) reste une

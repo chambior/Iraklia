@@ -2605,10 +2605,6 @@ int main(int argc, char** argv) {
                             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s est déconnecté.", Pseudo(p.id).c_str());
                         } else {
                             ImGui::TextColored(imcolor(p.id), "%s", pseudo(p.id).c_str());
-                            if (p.id == seat) {  // sa propre couleur : un clic pour la changer
-                                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Cliquez pour choisir votre couleur.");
-                                if (ImGui::IsItemClicked()) open_color_pick(seat);
-                            }
                         }
                         ImGui::TableNextColumn(); if (p.gold) ImGui::Text("%d", *p.gold); else ImGui::TextUnformatted("?");
                         ImGui::TableNextColumn(); ImGui::Text("%d", p.priests);
