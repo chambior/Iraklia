@@ -23,12 +23,12 @@ iraklia-prefs.json
 imgui.ini
 logs/
 
-# Illustrations locales (provenance à établir) : voir tools/prepare_art.py
+# Sources des illustrations (dépôt privé Iraklia-assets) ; les illustrations préparées sont dans client/assets/art
+# (provenance et droits : client/assets/art/README.md), sauf la planche de contrôle de tools/prepare_art.py.
 ressources/
-client/assets/art/
+client/assets/art/_contact.png
 
-# Client : constructions natives et navigateur, lien local vers les illustrations (dépôt à part)
+# Client : constructions natives et navigateur
 build-*/
-client/assets/art
 dist/
 iraklia-session.json.*

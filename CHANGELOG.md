@@ -4,6 +4,16 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
+## 1.1.0 — 18/12/2026
+
+### Illustrations
+- **Les illustrations entrent dans le dépôt** (`client/assets/art/`) : portraits des dieux, cartes des créatures, bustes,
+  icônes, bâtiments, îles, textures, cités et images de l'écran d'attente. Avant, elles venaient d'un dépôt privé.
+  Passe sur leurs droits (modèle de chaque série, licences lues en entier, verdicts) : `client/assets/art/README.md` ;
+  crédits dans le `README.md`.
+- Détourages retouchés par l'auteur : Apollon, Arès, Chimère, Chiron, Géant, Harpie, Minotaure, Poséidon, Satyre,
+  Sphinx, Sylphe.
+
 ## 1.0.9 — 18/12/2026
 
 ### Règles
