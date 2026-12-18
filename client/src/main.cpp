@@ -149,6 +149,7 @@ const char* kPrefsFile = "iraklia-prefs.json";
 struct Prefs {
     bool persistent_toasts = true;  // toasts persistants (façon Civilization 5), par défaut
     bool ingot_horns = false;       // cornes d'abondance dessinées en lingots d'or (menu F1)
+    bool city_warning = false;      // menu Construire : prévenir d'une case de la future Métropole (Affichage)
     bool classic_theme = false;     // fenêtres dans l'ancien thème gris (1.0.6) au lieu du thème Iraklia
     bool fullscreen = false;        // plein écran (F11 ou menu F1), repris au lancement
     std::string monitor;            // écran du plein écran (iraklia::Monitor::id) ; vide : celui de la fenêtre
@@ -168,6 +169,7 @@ Prefs load_prefs() {
             const auto j = json::parse(in);
             p.persistent_toasts = j.value("persistent_toasts", p.persistent_toasts);
             p.ingot_horns = j.value("ingot_horns", p.ingot_horns);
+            p.city_warning = j.value("city_warning", p.city_warning);
             p.classic_theme = j.value("classic_theme", p.classic_theme);
             p.fullscreen = j.value("fullscreen", p.fullscreen);
             p.monitor = j.value("monitor", p.monitor);
@@ -194,7 +196,7 @@ void save_prefs(const Prefs& p) {
     for (const auto& [id, on] : p.sound_enabled) if (on != iraklia::snd::on_by_default(id)) sound_enabled[id] = on;
     for (int c = 0; c < iraklia::snd::kCategories; ++c)
         volumes[iraklia::snd::kCategoryNames[static_cast<std::size_t>(c)]] = p.volumes[static_cast<std::size_t>(c)];
-    out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}, {"classic_theme", p.classic_theme}, {"fullscreen", p.fullscreen},
+    out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}, {"city_warning", p.city_warning}, {"classic_theme", p.classic_theme}, {"fullscreen", p.fullscreen},
                 {"monitor", p.monitor}, {"master_volume", p.master_volume}, {"volumes", volumes},
                 {"gameboy_sounds", p.gameboy_sounds}, {"quotes", p.quotes}, {"sound_volumes", sound_volumes},
                 {"sound_enabled", sound_enabled}}.dump(1);
@@ -2389,6 +2391,10 @@ int main(int argc, char** argv) {
                 save_prefs(prefs);
             }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Sur le plateau et la case d'Apollon : des lingots d'or au lieu de la corne.");
+            if (ImGui::Checkbox("Prévenir quand on construit sur la future Métropole", &prefs.city_warning)) save_prefs(prefs);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Menu Construire : une ligne quand la case sera recouverte par la Métropole,\n"
+                                  "et une entrée pour construire ailleurs sur l'île.");
             if (ImGui::Checkbox("Ancien thème des fenêtres (gris)", &prefs.classic_theme)) {
                 theme_changed = true;
                 save_prefs(prefs);
@@ -2605,10 +2611,6 @@ int main(int argc, char** argv) {
                             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s est déconnecté.", Pseudo(p.id).c_str());
                         } else {
                             ImGui::TextColored(imcolor(p.id), "%s", pseudo(p.id).c_str());
-                            if (p.id == seat) {  // sa propre couleur : un clic pour la changer
-                                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Cliquez pour choisir votre couleur.");
-                                if (ImGui::IsItemClicked()) open_color_pick(seat);
-                            }
                         }
                         ImGui::TableNextColumn(); if (p.gold) ImGui::Text("%d", *p.gold); else ImGui::TextUnformatted("?");
                         ImGui::TableNextColumn(); ImGui::Text("%d", p.priests);
@@ -3439,18 +3441,30 @@ int main(int argc, char** argv) {
                         const char* bname = god == "poseidon" ? "un port" : god == "ares" ? "une forteresse" : god == "zeus" ? "un temple" : "une université";
                         if (free_slot >= 0) {
                             ++shown;
-                            building_icon(god == "poseidon" ? "port" : god == "ares" ? "fortress" : god == "zeus" ? "temple" : "university", 20.f);
-                            if (ImGui::MenuItem((std::string("Construire ") + bname + " ici (" + std::to_string(iraklia::prices::kBuild) + " PO)").c_str(), nullptr, false, gold >= iraklia::prices::kBuild))
-                            {
+                            const std::string kind = god == "poseidon" ? "port" : god == "ares" ? "fortress" : god == "zeus" ? "temple" : "university";
+                            const auto build_at = [&](int slot) {
                                 // Les 4 types réunis donnent une Métropole : on la place sur cette île.
-                                const std::string kind = god == "poseidon" ? "port" : god == "ares" ? "fortress" : god == "zeus" ? "temple" : "university";
                                 std::set<std::string> kinds{kind};
                                 for (const auto& [i2, slots] : v.buildings)
                                     if (owner_of(i2) == seat) for (const auto& b : slots) if (b) kinds.insert(*b);
                                 const bool complete = kinds.count("port") && kinds.count("fortress") && kinds.count("temple") && kinds.count("university");
                                 if (complete) {  // le 4e bâtiment est posé, puis on choisit l'île de la Métropole (fenêtre dédiée)
-                                    metro = {}; metro.active = true; metro.island = isl; metro.slot = free_slot; metro.kind = kind;
-                                } else send_action(act::build(seat, isl, free_slot));
+                                    metro = {}; metro.active = true; metro.island = isl; metro.slot = slot; metro.kind = kind;
+                                } else send_action(act::build(seat, isl, slot));
+                            };
+                            const bool can_pay = gold >= iraklia::prices::kBuild;
+                            building_icon(kind, 20.f);
+                            if (ImGui::MenuItem((std::string("Construire ") + bname + " ici (" + std::to_string(iraklia::prices::kBuild) + " PO)").c_str(), nullptr, false, can_pay))
+                                build_at(free_slot);
+                            // Emplacements 0 et 1 : ceux de la future Métropole, qui écrasera ce qui y est bâti.
+                            const bool island_has_metro = std::ranges::any_of(bs->second, [](const auto& b) { return b && *b == "metropolis"; });
+                            if (prefs.city_warning && !island_has_metro && bs->second.size() >= 2 && free_slot <= 1) {  // en option
+                                ImGui::TextDisabled("Cette case sera recouverte par la future Métropole.");
+                                for (std::size_t k = 2; k < bs->second.size(); ++k)
+                                    if (!bs->second[k]) {
+                                        if (ImGui::MenuItem("Construire hors de la future Métropole", nullptr, false, can_pay)) build_at(static_cast<int>(k));
+                                        break;
+                                    }
                             }
                         } else if (bs != v.buildings.end()) {
                             ++shown;
@@ -3567,7 +3581,9 @@ int main(int argc, char** argv) {
         // (les arrivées sont retirées de incoming_coins), pour que le compteur monte d'une à chaque arrivée.
         // Pièces volées : comptées tant qu'elles ne sont pas parties, le compteur baisse d'une à chaque départ.
         const auto gold_shown = [&]() -> std::optional<int> {
-            if (incoming_coins.empty() && lost_coins.empty()) return std::nullopt;
+            // Plateau retenu (animations d'un coup) : le compteur suit l'or réel, pas celui de l'état d'avant, même
+            // une fois les pièces envolées (sinon il remontait à l'ancien montant, puis rebaissait à la fin).
+            if (incoming_coins.empty() && lost_coins.empty() && !holding) return std::nullopt;
             const auto& live = holding ? held_view : view;
             const auto* me = live ? live->player(seat) : nullptr;
             if (!me || !me->gold) return std::nullopt;
@@ -3688,6 +3704,29 @@ int main(int argc, char** argv) {
                 iraklia::draw_game(window, *board, shown, layout, digits, sel_hex);
             } else if (view) iraklia::draw_game(window, *board, *view, layout, digits, sel_hex);
             else iraklia::draw_board(window, *board, layout, hovered);
+            {   // Place de la future Métropole : liseré pointillé sur l'île où l'on peut construire, survolée ou visée par le menu
+                static std::map<int, float> city_hint;  // opacité du liseré, par île (fondu d'entrée et de sortie)
+                int target_island = 0;
+                if (view && view->phase == "actions" && view->actor() == seat && !view->battle && !view->pending_metropolis) {
+                    const auto god = view->acting_god();
+                    const std::optional<iraklia::Hex> at = ImGui::IsPopupOpen("ctx") ? ctx_hex : hovered;
+                    if (god && (*god == "poseidon" || *god == "ares" || *god == "zeus" || *god == "athena") && at)
+                        if (const auto* t = board->tile_at(*at); t && t->land) {
+                            const auto o = view->island_owner.find(t->island);
+                            const auto bs = view->buildings.find(t->island);
+                            const bool metro_here = bs != view->buildings.end() &&
+                                                    std::ranges::any_of(bs->second, [](const auto& b) { return b && *b == "metropolis"; });
+                            if (o != view->island_owner.end() && o->second == seat && !metro_here) target_island = t->island;
+                        }
+                }
+                if (target_island) city_hint.try_emplace(target_island, 0.f);
+                for (auto it = city_hint.begin(); it != city_hint.end();) {
+                    it->second = std::clamp(it->second + (it->first == target_island ? 1.f : -1.f) * frame_dt.asSeconds() / 0.2f, 0.f, 1.f);
+                    if (it->second <= 0.f && it->first != target_island) { it = city_hint.erase(it); continue; }
+                    iraklia::draw_city_hint(window, layout, *board, it->first, it->second);
+                    ++it;
+                }
+            }
             for (const auto& sw : building_swaps) {
                 const float t = anim_now - sw.start;
                 const auto isl = board->islands.find(sw.island);

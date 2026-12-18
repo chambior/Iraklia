@@ -1391,6 +1391,19 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         text_right(t, font, god_name(god), {art_r.position.x + art_r.size.x - 6.f, art_r.position.y + art_r.size.y - 12.f}, 14,
                    in_play ? sf::Color(240, 232, 214) : sf::Color(130, 130, 130), true);
         draw_god_hints(t, v, seat, god, {{g.cell_x0, row.position.y + g.hint_dy - 2.f}, {g.cell_w * (kTrackLevels + 1), g.hint_h}}, font, recap);
+        // À 3 joueurs, un cycle pair : les deux dieux grisés viennent de jouer, les quatre seront tirés au sort au
+        // cycle suivant (arrange_gods, core/src/cycle.cpp). Sur la bande des cases : les flèches du remélange.
+        if (!in_play && v.players.size() == 3 && v.cycle % 2 == 0) {
+            const float y = cell_center(g, i, 1).y;
+            const float x0 = g.cell_x0, w = g.cell_w * (kTrackLevels + 1);
+            const sf::Color ink(205, 185, 140);
+            const float R = std::max(6.f, cell_r * 0.85f);
+            rotation_arrows(t, {x0 + w * 0.28f, y}, R, std::max(1.5f, R * 0.2f), ink);
+            text(t, font, "Remélange au prochain cycle", {x0 + w * 0.28f + R + 10.f, y}, 13, ink, true);
+            hover_spots().explain(t, {{x0, y - cell_r}, {w, 2.f * cell_r}},
+                                  "À 3 joueurs, les dieux sont tirés au sort tous les deux cycles : les deux grisés jouent\n"
+                                  "le cycle suivant, puis les quatre sont remélangés.");
+        }
         if (!in_play) continue;
         const auto bid = v.bids.find(god);
         const bool armed = plus10_god && *plus10_god == god;

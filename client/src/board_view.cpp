@@ -56,26 +56,15 @@ struct IslandSprite {
 };
 std::vector<IslandSprite> g_island_sprites;
 std::map<std::string, std::unique_ptr<sf::Texture>> g_building_tex;  // port, fortress, temple, university, metropolis
-std::unique_ptr<sf::Texture> g_metro_outline;  // contour blanc de la Métropole (son emplacement sur les îles)
+// Cités sur deux cases (cities.json, prepare_art.py) : une image par orientation de la paire de cases.
+struct CityArt {
+    std::unique_ptr<sf::Texture> tex;
+    sf::Vector2f origin;  // centre de la 1re case dans l'image
+    sf::Vector2f second;  // centre de la 2e
+    float radius = 100.f; // rayon d'une case dans l'image
+};
+std::map<std::string, CityArt> g_cities;
 
-// Fantôme blanc d'une image : ses détails en gris très clair (luminance remontée vers le blanc), même alpha.
-std::unique_ptr<sf::Texture> ghost_texture(const std::string& path) {
-    sf::Image img;
-    if (!std::filesystem::exists(path) || !img.loadFromFile(path)) return nullptr;
-    const auto [w, h] = img.getSize();
-    for (unsigned y = 0; y < h; ++y)
-        for (unsigned x = 0; x < w; ++x) {
-            const sf::Color c = img.getPixel({x, y});
-            const float lum = 0.3f * static_cast<float>(c.r) + 0.59f * static_cast<float>(c.g) + 0.11f * static_cast<float>(c.b);
-            const auto v = static_cast<std::uint8_t>(255.f - (255.f - lum) * 0.8f);
-            img.setPixel({x, y}, sf::Color(v, v, v, c.a));
-        }
-    auto tex = std::make_unique<sf::Texture>();
-    if (!tex->loadFromImage(img)) return nullptr;
-    tex->setSmooth(true);
-    (void)tex->generateMipmap();
-    return tex;
-}
 
 struct IslandFit { const IslandSprite* sprite; sf::Vector2f anchor; float angle; bool mirror; };
 
@@ -226,7 +215,24 @@ void set_terrain_dir(const std::string& dir) {
     g_building_tex.clear();
     for (const char* b : {"port", "fortress", "temple", "university", "metropolis"})
         if (auto t = load_terrain(dir + "/building_" + b + ".png")) { t->setRepeated(false); g_building_tex[b] = std::move(t); }
-    g_metro_outline = ghost_texture(dir + "/building_metropolis.png");
+    g_cities.clear();
+    if (std::ifstream in(dir + "/cities.json"); in) {
+        try {
+            const nlohmann::json doc = nlohmann::json::parse(in);  // gardé : items() ne garde pas un temporaire en vie
+            for (const auto& [key, j] : doc.items()) {
+                CityArt c;
+                const std::string file = dir + "/" + j.at("file").get<std::string>();
+                c.tex = load_terrain(file);
+                if (!c.tex) continue;
+                c.tex->setRepeated(false);
+                c.radius = j.value("radius", 100.f);
+                c.origin = {j.at("origin")[0].get<float>(), j.at("origin")[1].get<float>()};
+                c.second = {j.at("second")[0].get<float>(), j.at("second")[1].get<float>()};
+                
+                g_cities[key] = std::move(c);
+            }
+        } catch (const std::exception&) { g_cities.clear(); }
+    }
     g_island_sprites.clear();
     if (std::ifstream in(dir + "/islands.json"); in) {
         try {
@@ -706,6 +712,73 @@ sf::Vector2f metropolis_spot(const HexLayout& layout, const Island& isl) {
 }
 
 
+namespace {
+// Cité sur les deux premières cases de l'île (celles de la Métropole). Faux si
+// l'île n'a pas deux cases voisines ou si l'image de cette orientation manque.
+bool draw_city(sf::RenderTarget& target, const HexLayout& layout, const Island& isl, sf::Color tint) {
+    if (isl.tiles.size() < 2) return false;
+    sf::Vector2f a = layout.to_screen(isl.tiles[0]), b = layout.to_screen(isl.tiles[1]);
+    const float r = layout.size;
+    const sf::Vector2f d0 = b - a;
+    if (std::abs(std::hypot(d0.x, d0.y) - r * 1.7320508f) > r * 0.25f) return false;  // pas voisines
+    if (b.x < a.x - r * 0.1f || (std::abs(b.x - a.x) <= r * 0.1f && b.y < a.y)) std::swap(a, b);  // la 1re à gauche
+    const float dy = b.y - a.y;
+    const char* key = std::abs(dy) < r * 0.5f ? "n2_0.0-1.1" : dy > 0.f ? "n2_0.0-0.1" : "n2_0.0-1.0";
+    const auto it = g_cities.find(key);
+    if (it == g_cities.end()) return false;
+    const sf::Texture* tex = it->second.tex.get();
+    if (!tex) return false;
+    // 25 % plus petite que ses deux cases, centrée sur le milieu de la paire (choix de l'utilisateur, 18/12/2026)
+    constexpr float kCityScale = 0.75f;
+    sf::Sprite sp(*tex);
+    sp.setOrigin((it->second.origin + it->second.second) / 2.f);
+    const float k = r / it->second.radius * kCityScale;
+    sp.setScale({k, k});
+    sp.setPosition((a + b) / 2.f);
+    sp.setColor(tint);
+    target.draw(sp);
+    return true;
+}
+}  // namespace
+
+void draw_city_hint(sf::RenderTarget& target, const HexLayout& layout, const Board& board, int island, float alpha) {
+    const auto it = board.islands.find(island);
+    if (it == board.islands.end() || it->second.tiles.empty() || alpha <= 0.f) return;
+    const auto& tiles = it->second.tiles;
+    const float r = layout.size;
+    std::vector<sf::Vector2f> centers{layout.to_screen(tiles[0])};
+    if (tiles.size() >= 2) centers.push_back(layout.to_screen(tiles[1]));
+    const sf::Vector2f shared = centers.size() == 2 ? (centers[0] + centers[1]) / 2.f : sf::Vector2f{1e9f, 1e9f};
+    // à la taille de la cité dessinée (kCityScale de draw_city), autour du milieu de ses cases
+    const sf::Vector2f pivot = centers.size() == 2 ? shared : centers[0];
+    const auto shrink = [&](sf::Vector2f p) { return pivot + (p - pivot) * 0.75f; };
+    const auto a = static_cast<std::uint8_t>(230.f * std::clamp(alpha, 0.f, 1.f));
+    const float dash = r * 0.16f, gap = r * 0.11f, w = std::max(1.5f, r * 0.045f);
+    sf::VertexArray quads(sf::PrimitiveType::Triangles);
+    const auto segment = [&](sf::Vector2f p, sf::Vector2f q) {  // trait plein de p à q, épaisseur w
+        const sf::Vector2f d = q - p;
+        const float len = std::hypot(d.x, d.y);
+        if (len <= 0.f) return;
+        const sf::Vector2f n{-d.y / len * w / 2.f, d.x / len * w / 2.f};
+        const sf::Color c(255, 255, 255, a);
+        for (const sf::Vector2f v : {p + n, p - n, q + n, q + n, p - n, q - n}) quads.append(sf::Vertex{v, c});
+    };
+    for (const sf::Vector2f c : centers)
+        for (int k = 0; k < 6; ++k) {
+            const auto corner = [&](int i) {
+                const float ang = (-90.f + 60.f * static_cast<float>(i % 6)) * 3.14159265f / 180.f;
+                return c + sf::Vector2f{std::cos(ang), std::sin(ang)} * (r * 0.97f);
+            };
+            const sf::Vector2f mid = (corner(k) + corner(k + 1)) / 2.f - shared;
+            if (std::hypot(mid.x, mid.y) < r * 0.2f) continue;  // côté commun aux deux cases : à l'intérieur
+            const sf::Vector2f p = shrink(corner(k)), q = shrink(corner(k + 1));
+            const sf::Vector2f d = q - p;
+            const float len = std::hypot(d.x, d.y);
+            for (float t = 0.f; t < len; t += dash + gap) segment(p + d * (t / len), p + d * (std::min(t + dash, len) / len));
+        }
+    target.draw(quads);
+}
+
 bool draw_building(sf::RenderTarget& target, const HexLayout& layout, Hex tile, const std::string& kind, float scale,
                    float alpha, float degrees) {
     const auto it = g_building_tex.find(kind);
@@ -753,17 +826,11 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
             }
         }
         // Place de la future Métropole : la cité en fantôme blanc (un bâtiment posé là serait écrasé par elle)
-        if (!has_metro && g_metro_outline && !isl.tiles.empty()) {  // emplacement de la future Métropole : contour blanc transparent
-            const float side = r * 1.5f;
-            sf::RectangleShape ghost({side, side});
-            ghost.setOrigin({side / 2.f, side / 2.f});
-            ghost.setPosition(metropolis_spot(layout, isl));
-            ghost.setTexture(g_metro_outline.get());
-            ghost.setFillColor({255, 255, 255, 150});
-            target.draw(ghost);
-        }
         for (std::size_t i = 0; i < isl.tiles.size(); ++i) {
             const auto c = layout.to_screen(isl.tiles[i]);
+            if (slots != view.buildings.end() && i < slots->second.size() && slots->second[i] && *slots->second[i] == "metropolis" &&
+                draw_city(target, layout, isl, sf::Color::White))
+                continue;  // cité sur ses deux cases
             if (slots != view.buildings.end() && i < slots->second.size() && slots->second[i] && g_building_tex.count(*slots->second[i])) {
                 const bool metro = *slots->second[i] == "metropolis";
                 const float side = r * (metro ? 1.5f : 1.25f);
