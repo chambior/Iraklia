@@ -40,7 +40,9 @@ mélangées en pioche.
 
 1. **Piste des créatures** — 3 emplacements (coût 4, 3, 2 PO). La créature à 2 PO est défaussée si
    elle n'a pas servi. Les autres glissent vers la droite, on complète avec la pioche (qu'on remélange
-   avec la défausse quand elle est vide). Au 1er cycle on ne pose qu'une carte (à 4 PO) ; au 2e on
+   avec la défausse quand elle est vide), de la case libre la moins chère vers la plus chère : la
+   dernière carte de la pioche va moins cher que la première tirée après le remélange (depuis la
+   1.0.8 ; avant, on complétait depuis la case à 4 PO). Au 1er cycle on ne pose qu'une carte (à 4 PO) ; au 2e on
    pose une carte sur la case libérée si la première a été prise, sinon deux cartes (4 et 3 PO).
 2. **Piste des dieux** — on mélange les 4 dieux et on les range. À 4 joueurs le 4e est face cachée
    et ouvrira le cycle suivant (les trois autres sont mélangés). À 3 joueurs les 2 premiers sont
@@ -331,8 +333,8 @@ Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`,
 Choisies à la création d'un salon (panneau « Connexion », « Variantes ») ; le salon les annonce à
 chaque joueur et le journal de partie les note. Ce sont, pour l'essentiel, les règles que nous avons
 lues autrement au fil des versions. Dans le code : `Rules` (`core/include/iraklia/board.hpp`), en JSON
-par `rules_to_json` / `rules_from_json` (`"version"` : `"1.0.3"`, ou `"1.0.0"` / `"1.0.2"` pour les
-règles de ces versions ; champ inconnu ou valeur hors bornes : refusé).
+par `rules_to_json` / `rules_from_json` (`"version"` : `"1.0.8"`, ou `"1.0.0"` / `"1.0.2"` / `"1.0.3"` /
+`"1.0.4"` pour les règles de ces versions ; champ inconnu ou valeur hors bornes : refusé).
 
 | Variante | Champ JSON | Par défaut (officiel) | Variante |
 |---|---|---|---|
@@ -347,7 +349,8 @@ règles de ces versions ; champ inconnu ou valeur hors bornes : refusé).
 Corrections de règle, pas des variantes : `figurines_until_first_turn` (figurines à 2 joueurs, §6) et
 `temple_once_per_cycle` (réduction de Temple par cycle et non plus par tour d'action, 1.0.4) et
 `last_island_proof` (dernière île : Métropole due pour les 4 types comptée, 1.0.4) et
-`mandatory_effects` (effets de créature obligatoires, achat sans effet, §6 ; 1.0.4), réglées
+`mandatory_effects` (effets de créature obligatoires, achat sans effet, §6 ; 1.0.4) et
+`refill_cheapest_first` (piste des créatures complétée de la moins chère à la plus chère, §3 ; 1.0.8), réglées
 seulement par la version des règles pour rejouer les anciennes parties.
 
 Restent tranchés sans variante, faute de texte qui les remette en cause (§7) : le minimum de 1 PO par

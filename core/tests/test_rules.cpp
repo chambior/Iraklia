@@ -20,6 +20,12 @@ TEST_CASE("règles : JSON, versions et refus") {
     CHECK(rules_from_json({{"version", "1.0.2"}}).value() == kRules_1_0_2);
     CHECK(rules_from_json(rules_to_json(kRules_1_0_2)).value() == kRules_1_0_2);
     CHECK(rules_from_json({{"version", "1.0.3"}}).value() == kRules_1_0_3);
+    CHECK(rules_from_json({{"version", "1.0.4"}}).value() == kRules_1_0_4);
+    CHECK(official.refill_cheapest_first);
+    CHECK_FALSE(kRules_1_0_4.refill_cheapest_first);
+    CHECK_FALSE(kRules_1_0_3.refill_cheapest_first);
+    CHECK_FALSE(kRules_1_0_0.refill_cheapest_first);
+    CHECK(rules_from_json(rules_to_json(kRules_1_0_4)).value() == kRules_1_0_4);
     CHECK(official.temple_once_per_cycle);
     CHECK_FALSE(kRules_1_0_3.temple_once_per_cycle);
     CHECK(official.last_island_proof);

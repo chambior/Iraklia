@@ -68,14 +68,14 @@ TEST_CASE("le revenu compte îles, prospérité et commerce maritime") {
 TEST_CASE("la piste grandit pendant les trois premiers cycles") {
     auto game = bare_game(5, 1);
     Pcg32Rng rng(0);
-    refresh_creatures(game.state, rng);
+    refresh_creatures(game.state, rng, false);
     CHECK(game.state.creature_track[0] != Creature::none);
     CHECK(game.state.creature_track[1] == Creature::none);
     CHECK(game.state.creature_track[2] == Creature::none);
 
     const Creature first = game.state.creature_track[0];
     game.state.cycle = 2;
-    refresh_creatures(game.state, rng);
+    refresh_creatures(game.state, rng, false);
     // la carte non utilisée glisse d'une case, une nouvelle prend la case à 4 PO
     CHECK(game.state.creature_track[1] == first);
     CHECK(game.state.creature_track[0] != Creature::none);
@@ -83,17 +83,17 @@ TEST_CASE("la piste grandit pendant les trois premiers cycles") {
     CHECK(game.state.creature_track[2] == Creature::none);
 
     game.state.cycle = 3;
-    refresh_creatures(game.state, rng);
+    refresh_creatures(game.state, rng, false);
     for (const Creature c : game.state.creature_track) CHECK(c != Creature::none);
 }
 
 TEST_CASE("deuxième cycle après que la première créature a servi") {
     auto game = bare_game(5, 1);
     Pcg32Rng rng(0);
-    refresh_creatures(game.state, rng);
+    refresh_creatures(game.state, rng, false);
     game.state.cycle = 2;
     game.state.creature_track = {Creature::none, Creature::none, Creature::none};
-    refresh_creatures(game.state, rng);
+    refresh_creatures(game.state, rng, false);
     CHECK(game.state.creature_track[0] != Creature::none);
     CHECK(game.state.creature_track[1] != Creature::none);
     CHECK(game.state.creature_track[2] == Creature::none);
@@ -105,7 +105,7 @@ TEST_CASE("la créature la moins chère inutilisée est défaussée et les autre
     game.state.creature_draw.clear();
     game.state.creature_draw.push_back(Creature::sphinx);
     Pcg32Rng rng(0);
-    refresh_creatures(game.state, rng);
+    refresh_creatures(game.state, rng, false);
     CHECK(game.state.creature_discard == SmallVec<Creature, kCreatureCount>{Creature::giant});
     CHECK(game.state.creature_track == Track{Creature::sphinx, Creature::siren, Creature::pegasus});
 }
@@ -118,7 +118,7 @@ TEST_CASE("exemple du livret : un trou, puis tassement") {
     game.state.creature_draw.push_back(Creature::kraken);
     game.state.creature_draw.push_back(Creature::dryad);
     Pcg32Rng rng(0);
-    refresh_creatures(game.state, rng);
+    refresh_creatures(game.state, rng, false);
     CHECK(game.state.creature_track == Track{Creature::kraken, Creature::dryad, Creature::pegasus});
     CHECK(game.state.creature_discard == SmallVec<Creature, kCreatureCount>{Creature::minotaur});
 }
@@ -131,9 +131,48 @@ TEST_CASE("une pioche vide remélange la défausse") {
     game.state.creature_discard.push_back(Creature::satyr);
     game.state.creature_discard.push_back(Creature::harpy);
     Pcg32Rng rng(0);
-    refresh_creatures(game.state, rng);
+    refresh_creatures(game.state, rng, false);
     CHECK(sorted(cards(game.state)) == sorted(std::vector{Creature::chiron, Creature::satyr, Creature::harpy}));
     for (const Creature c : game.state.creature_track) CHECK(c != Creature::none);
+}
+
+TEST_CASE("1.0.8 : la piste se complète de la case la moins chère vers la plus chère") {
+    // Même départ que l'exemple du livret : la première carte piochée va à 3 PO, la suivante à 4 PO.
+    auto game = bare_game(5, 5);
+    game.state.creature_track = {Creature::pegasus, Creature::none, Creature::minotaur};
+    game.state.creature_draw.clear();
+    game.state.creature_draw.push_back(Creature::kraken);
+    game.state.creature_draw.push_back(Creature::dryad);
+    Pcg32Rng rng(0);
+    refresh_creatures(game.state, rng, true);
+    CHECK(game.state.creature_track == Track{Creature::dryad, Creature::kraken, Creature::pegasus});
+    CHECK(game.state.creature_discard == SmallVec<Creature, kCreatureCount>{Creature::minotaur});
+}
+
+TEST_CASE("1.0.8 : la dernière carte de la pioche va à la case la moins chère, le remélange à la plus chère") {
+    auto game = bare_game(5, 5);
+    game.state.creature_track = {Creature::none, Creature::pegasus, Creature::chiron};
+    game.state.creature_draw.clear();
+    game.state.creature_draw.push_back(Creature::sphinx);
+    game.state.creature_discard.clear();
+    game.state.creature_discard.push_back(Creature::satyr);
+    Pcg32Rng rng(0);
+    refresh_creatures(game.state, rng, true);
+    // Chiron (2 PO) est défaussé puis remélangé avec le Satyre : l'un des deux arrive à 4 PO.
+    CHECK(game.state.creature_track[1] == Creature::sphinx);
+    CHECK((game.state.creature_track[0] == Creature::satyr || game.state.creature_track[0] == Creature::chiron));
+    CHECK(game.state.creature_track[2] == Creature::pegasus);
+}
+
+TEST_CASE("1.0.8 : au deuxième cycle, deux cartes posées à 3 puis 4 PO") {
+    auto game = bare_game(5, 2);
+    game.state.creature_track = {Creature::none, Creature::none, Creature::none};
+    game.state.creature_draw.clear();
+    game.state.creature_draw.push_back(Creature::griffin);
+    game.state.creature_draw.push_back(Creature::cyclops);
+    Pcg32Rng rng(0);
+    refresh_creatures(game.state, rng, true);
+    CHECK(game.state.creature_track == Track{Creature::cyclops, Creature::griffin, Creature::none});
 }
 
 // --- ordre des dieux -------------------------------------------------------------------------

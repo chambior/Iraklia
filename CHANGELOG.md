@@ -21,8 +21,22 @@ les outils).
   les pièces du prix partent de l'aide une par une, au rythme de leur tintement (le compteur de PO suit).
 - Poséidon : le « Déplacement avancé… » est proposé aussi pour un navire seul (case par case, il ramasse
   d'autres navires en chemin).
+- **Piste des créatures** : au début du cycle, les cases libres se remplissent de la moins chère à la plus
+  chère. Quand la pioche se vide en route, sa dernière carte va donc à la case la moins chère et celle tirée
+  du remélange à la plus chère (avant, c'était l'inverse).
+- Dés du combat à coins arrondis ; voile du combat au bord adouci ; le voile « C'est à vous » attend la fin
+  de la scène de combat.
 - **Adresse du serveur** : `ws://` est facultatif (`127.0.0.1:8765` suffit) ; sans port, `wss://`
   (serveur public), et `http(s)://` devient `ws(s)://`.
+
+### Protocole et serveur
+- Règles en version 1.0.8, avec une correction réglée par la version (`refill_cheapest_first`). Une partie
+  commencée avant (règles 1.0.4) reprend avec l'ancien ordre ; un bot compilé avant la 1.0.8 refuse ces règles.
+
+### Outils
+- Cartes graphiques qui ne rendent pas les textures multi-échantillonnées (Mesa, llvmpipe) : la scène de
+  combat repasse sans lissage au lieu de rester vide.
+- Test `voices` : chaque citation lue s'ouvre avec SFML.
 
 ## 1.0.7 — 17/12/2026
 
