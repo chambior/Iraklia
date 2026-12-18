@@ -2318,7 +2318,8 @@ int main(int argc, char** argv) {
         const auto draw_connection_form = [&] {
             ImGui::BeginDisabled(in_room);
             ImGui::InputText("Serveur", url, sizeof url);
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("L'adresse seule (127.0.0.1:8765, iraklia.tchkll.fr/ws) : le client essaie une connexion chiffrée, puis en clair.");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("L'adresse seule (127.0.0.1:8765, iraklia.tchkll.fr/ws). Sans port : connexion chiffrée seulement ;\n"
+                                                          "avec un port : chiffrée puis en clair (en clair d'abord sur une adresse locale).");
             ImGui::InputText("Salon", room, sizeof room);
             ImGui::InputText("Nom", name, sizeof name);
             ImGui::SetNextItemWidth(80);
@@ -3703,7 +3704,8 @@ int main(int argc, char** argv) {
                             it->second[sw.slot].reset();
                 iraklia::draw_game(window, *board, shown, layout, digits, sel_hex);
             } else if (view) iraklia::draw_game(window, *board, *view, layout, digits, sel_hex);
-            else iraklia::draw_board(window, *board, layout, hovered);
+            // avant la partie : les départs de la carte, sauf s'ils seront tirés au sort (ils tromperaient chaque siège)
+            else iraklia::draw_board(window, *board, layout, hovered, !(in_room && room_rules.shuffle_starts));
             {   // Place de la future Métropole : liseré pointillé sur l'île où l'on peut construire, survolée ou visée par le menu
                 static std::map<int, float> city_hint;  // opacité du liseré, par île (fondu d'entrée et de sortie)
                 int target_island = 0;

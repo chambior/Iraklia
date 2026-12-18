@@ -40,7 +40,8 @@ les outils).
   deux cases de la future cité. En option (Réglages › Affichage, désactivée par défaut), le menu « Construire »
   prévient si la case sera recouverte et propose une case hors de la future cité.
 - **Adresse du serveur** : l'hôte seul (`127.0.0.1:8765`, `iraklia.tchkll.fr/ws`), sans protocole. Le client
-  essaie une connexion chiffrée (`wss://`), puis en clair (`ws://`) ; si aucune ne répond, un seul message
+  essaie une connexion chiffrée (`wss://`) ; avec un port, aussi en clair (`ws://`, d'abord sur une adresse
+  locale), jamais pour un serveur public sans port (le jeton de place ne part pas en clair) ; si aucune ne répond, un seul message
   d'erreur, sans nouvelle tentative tant que le joueur ne relance pas.
 
 ### Protocole et serveur

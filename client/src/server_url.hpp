@@ -16,10 +16,17 @@ inline std::string server_address(std::string_view in) {
     return std::string(in);
 }
 
-// Adresses à essayer dans l'ordre : chiffrée d'abord (wss://), puis en clair (ws://). Vide : rien.
+// Adresses à essayer dans l'ordre. Sans port (serveur public derrière TLS) : wss:// seulement, pour que le jeton de
+// place ne parte jamais en clair. Avec un port : wss:// puis ws:// ; sur une adresse locale (127.*, localhost, réseau
+// privé), ws:// d'abord. Vide : rien.
 inline std::vector<std::string> server_url_candidates(std::string_view in) {
     const std::string host = server_address(in);
     if (host.empty()) return {};
+    const std::string name = host.substr(0, host.find_first_of(":/"));
+    const bool port = host.substr(0, host.find('/')).find(':') != std::string::npos;
+    if (!port) return {"wss://" + host};
+    const bool local = name == "localhost" || name.starts_with("127.") || name.starts_with("10.") || name.starts_with("192.168.");
+    if (local) return {"ws://" + host, "wss://" + host};
     return {"wss://" + host, "ws://" + host};
 }
 

@@ -43,6 +43,7 @@ struct RoomRules {
     bool polyphemus_blocks_passage = true;  // le rivage d'un Polyphème ne se traverse pas
     bool figurines_coexist = false;         // variante : deux figurines sur une île restent toutes les deux
     bool last_island_proof = false;         // 1.0.4 : preuve de fin de partie pour prendre une dernière île
+    bool shuffle_starts = false;            // 1.0.9 : départs de la carte tirés au sort entre les sièges
 
     static RoomRules from_json(const nlohmann::json& j) {
         RoomRules r;
@@ -62,6 +63,7 @@ struct RoomRules {
         r.polyphemus_blocks_passage = j.value("polyphemus_blocks_passage", r.polyphemus_blocks_passage);
         r.figurines_coexist = j.value("figurines_coexist", r.figurines_coexist);
         r.last_island_proof = j.value("last_island_proof", r.last_island_proof);  // absent avant la 1.0.4
+        r.shuffle_starts = j.value("shuffle_starts", r.shuffle_starts);            // absent avant la 1.0.9
         return r;
     }
     // Variantes en vigueur, une ligne chacune (rien : règles officielles).

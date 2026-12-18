@@ -17,8 +17,9 @@ int main() {
     CHECK(iraklia::server_address("https://iraklia.tchkll.fr") == "iraklia.tchkll.fr");
     CHECK(iraklia::server_address("http://127.0.0.1:1") == "127.0.0.1:1");
     CHECK(iraklia::server_address("") == "");
-    CHECK((iraklia::server_url_candidates("127.0.0.1:39250") == std::vector<std::string>{"wss://127.0.0.1:39250", "ws://127.0.0.1:39250"}));
-    CHECK((iraklia::server_url_candidates("ws://a.b") == std::vector<std::string>{"wss://a.b", "ws://a.b"}));
+    CHECK((iraklia::server_url_candidates("127.0.0.1:39250") == std::vector<std::string>{"ws://127.0.0.1:39250", "wss://127.0.0.1:39250"}));
+    CHECK((iraklia::server_url_candidates("jeu.example.org:39039") == std::vector<std::string>{"wss://jeu.example.org:39039", "ws://jeu.example.org:39039"}));
+    CHECK((iraklia::server_url_candidates("ws://iraklia.tchkll.fr/ws") == std::vector<std::string>{"wss://iraklia.tchkll.fr/ws"}));  // sans port : jamais en clair
     CHECK(iraklia::server_url_candidates(" ").empty());
     {   // 1.0.9 : couleur choisie (client -> serveur) et couleurs du salon (lobby)
         const auto sc = encode(SetColor{"#112233", "light"});

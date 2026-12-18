@@ -142,14 +142,15 @@ class Room:
             raise LobbyError("place libre")
         wanted = color.lower() if color else SEAT_COLORS[(seat - 1) % len(SEAT_COLORS)]
         mine = _rgb(wanted)
-        for other in range(1, self.players + 1):
-            if other == seat or self.seats[other - 1] is None:
+        for other in range(1, self.players + 1):  # places libres comprises : leur couleur de siège
+            if other == seat:
                 continue
             theirs = _rgb(self.color_of(other))
             distance = sum((a - b) ** 2 for a, b in zip(mine, theirs, strict=True)) ** 0.5
             if distance < MIN_COLOR_DISTANCE:
-                name = self.seats[other - 1].name  # type: ignore[union-attr]
-                raise LobbyError(f"couleur trop proche de celle de {name}")
+                taken = self.seats[other - 1]
+                who = taken.name if taken is not None else f"la place {other} (libre)"
+                raise LobbyError(f"couleur trop proche de celle de {who}")
         seat_obj.color = color.lower() if color else None
         seat_obj.backdrop = backdrop
         self._record("color", seat=seat, color=seat_obj.color, backdrop=backdrop)

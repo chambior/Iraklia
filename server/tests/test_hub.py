@@ -293,3 +293,11 @@ def test_a_player_picks_a_color_everyone_sees_it_and_it_survives_a_restore() -> 
     assert again is not None and again.colors() == (("#e0e0e0", "light"), None)
     hub.handle(1, SetColor(""))  # retour à la couleur du siège
     assert room.colors() == (None, None)
+
+
+def test_a_color_too_close_to_an_empty_seat_is_refused() -> None:
+    """Le jaune du siège 2, encore libre, compte : sinon Bob arriverait avec la couleur d'Ana."""
+    hub = Hub()
+    hub.handle(1, Join("v", "ana", 2))
+    out = hub.handle(1, SetColor("#ecc829"))
+    assert isinstance(out[0].message, Error) and "libre" in out[0].message.reason
