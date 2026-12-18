@@ -27,6 +27,7 @@ inline Board load_map(int players) {
     const auto file = std::filesystem::path(MAPS_DIR) / (std::to_string(players) + "p.json");
     auto board = load_board(file);
     REQUIRE(board.has_value());
+    board->rules.shuffle_starts = false;  // départs de la carte au siège de même numéro (tests écrits pour eux)
     return *board;
 }
 

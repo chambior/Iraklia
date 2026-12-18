@@ -706,6 +706,11 @@ int main(int argc, char** argv) {
     struct RecapCoin { std::string god; int cell = 0; sf::Vector2f from; float size = 0.f; float start = 0.f; };
     std::vector<RecapCoin> recap_coins;
     constexpr float kRecapKeep = 3.f;
+    // Recrues achetées ce tour dans l'aide du dieu qui joue : grisées en fondu ; à la fin du tour, le gris s'en va
+    // et les pièces du prix reviennent une à une (kCoinReturnGap entre deux), en fondu et en grossissant.
+    struct RecruitMark { std::string god; int cell = 0; float bought_at = 0.f; float released_at = -1.f; float coins_at = 0.f; };
+    std::vector<RecruitMark> recruit_marks;
+    constexpr float kGreyFade = 0.3f, kCoinReturnGap = 0.15f, kCoinReturn = 0.5f;
     // Cyclope : le bâtiment remplacé (le moteur n'envoie aucun événement, on compare les états) ; l'ancien
     // s'efface en tournant, le nouveau surgit, sur un anneau d'or.
     struct BuildingSwap { int island = 0; std::size_t slot = 0; std::string from, to; float start = 0.f; };
@@ -1704,8 +1709,13 @@ int main(int argc, char** argv) {
                         if (type == "TurnRewound") {  // les sons des coups annulés qui n'ont pas encore sonné se taisent
                             audio.cancel_pending();
                             lot.clear(); lot_coins.clear(); lot_gains.clear(); lot_losses.clear(); lot_pawns.clear(); lot_cards.clear(); chimera_card.reset(); lot_movers.clear(); lot_krakens.clear();
-                            flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); recap_coins.clear(); building_swaps.clear(); fading_pawns.clear(); card_shows.clear(); movers.clear(); kraken_anims.clear();
+                            flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); recap_coins.clear(); recruit_marks.clear(); building_swaps.clear(); fading_pawns.clear(); card_shows.clear(); movers.clear(); kraken_anims.clear();
                             held_steps.clear();
+                            lot_recap.clear(); lot_recruited.clear(); lot_new_turn = false; flash_cue.reset();
+                            // repères du combat dans le lot effacé : la scène et ses dés se montrent sans attendre
+                            combat.appear_cue = -1;
+                            if (combat.appear_at > 1e8f) combat.appear_at = anim_now;
+                            for (auto& l : combat.lines) l.cue = -1;
                         }
                         if (type == "BidPlaced") lot_bids[ev.value("god", "")] = {ev.value("player", 0), ev.value("amount", 0)};
                         if (type == "OfferingsPaid" && prev_view) {
@@ -2235,6 +2245,12 @@ int main(int argc, char** argv) {
                             turn_dim.clock.restart();
                         }
                     }
+                    // Repères du combat restés sans temps (lot sans son, ou repère hors du lot) : tout de suite, sinon la
+                    // scène resterait cachée (pas de Fuir ni de Combattre) ou ne s'en irait jamais.
+                    if (combat.appear_cue >= 0 || combat.appear_at > 1e8f) { combat.appear_cue = -1; combat.appear_at = anim_now; }
+                    for (auto& l : combat.lines)
+                        if (l.reveal < 0.f) { l.cue = -1; l.reveal = anim_now; if (l.roll_at < 0.f) l.roll_at = std::max(0.f, anim_now - 0.6f); }
+                    if (!combat.result.empty() && combat.result_at < 0.f) combat.result_at = anim_now;
                     was_my_turn = mine;
                     // Une mise à jour d'un autre joueur ne doit pas effacer la saisie en cours.
                     if (awaiting_reply || !mine) reset_input();
@@ -2823,7 +2839,7 @@ int main(int argc, char** argv) {
             seats.clear(); online.clear();
             combat = {}; pending = {}; figurine_confirm.reset(); metro = {};
             clear_selection(); reset_input();
-            movers.clear(); card_shows.clear(); flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); recap_coins.clear(); building_swaps.clear(); fading_pawns.clear();
+            movers.clear(); card_shows.clear(); flying_coins.clear(); incoming_coins.clear(); lost_coins.clear(); recap_coins.clear(); recruit_marks.clear(); building_swaps.clear(); fading_pawns.clear();
             audio.cancel_pending(); audio.stop_narration(); pending_narration.reset();
             sound_order.clear(); sound_cursor = -1;
             kraken_anims.clear(); shuffling = false; flash = {};
@@ -4129,12 +4145,61 @@ int main(int argc, char** argv) {
                                 board ? std::optional<int>(iraklia::income(*board, *view, seat)) : std::nullopt, plus_tens,
                                 shuffling && anim_now >= shuffle_at ? (anim_now - shuffle_at) / kShuffleSeconds : -1.f,
                                 gold_shown(), [&] {
-                                    std::vector<iraklia::RecapCoins> out;  // pièces déjà parties de chaque recrue en paiement
-                                    for (const auto& c : recap_coins) {
-                                        if (anim_now < c.start) continue;
-                                        auto it = std::ranges::find_if(out, [&](const iraklia::RecapCoins& r) { return r.god == c.god && r.cell == c.cell; });
-                                        if (it == out.end()) out.push_back({c.god, c.cell, 1});
-                                        else ++it->hidden;
+                                    const auto price_of = [](const std::string& g, int cell) {
+                                        const auto pick = [&](const auto& prices) {
+                                            return cell >= 0 && cell < static_cast<int>(prices.size()) ? prices[static_cast<std::size_t>(cell)] : 0;
+                                        };
+                                        return g == "poseidon" ? pick(iraklia::prices::kFleet) : g == "ares" ? pick(iraklia::prices::kTroop)
+                                             : g == "zeus"     ? pick(iraklia::prices::kPriest) : g == "athena" ? pick(iraklia::prices::kPhilosopher) : 0;
+                                    };
+                                    // recrues achetées d'après la vue dessinée ; celles qui ne le sont plus (fin du tour) rendent leurs pièces
+                                    const auto acting = view->acting_god();
+                                    const int n_bought = view->turn_recruited;
+                                    const auto still = [&](const RecruitMark& m) { return acting == std::optional<std::string>(m.god) && m.cell < n_bought; };
+                                    std::vector<RecruitMark*> freed;
+                                    for (auto& m : recruit_marks) if (m.released_at < 0.f && !still(m)) freed.push_back(&m);
+                                    std::ranges::sort(freed, [](const RecruitMark* a, const RecruitMark* b) { return std::tie(a->god, a->cell) < std::tie(b->god, b->cell); });
+                                    float next_coin = anim_now;
+                                    for (auto* m : freed) {
+                                        m->released_at = anim_now;
+                                        m->coins_at = next_coin;
+                                        next_coin += kCoinReturnGap * static_cast<float>(price_of(m->god, m->cell));
+                                    }
+                                    if (acting) {
+                                        for (int k = 0; k < n_bought; ++k) {
+                                            const auto same = [&](const RecruitMark& m) { return m.god == *acting && m.cell == k; };
+                                            if (std::ranges::any_of(recruit_marks, [&](const RecruitMark& m) { return same(m) && m.released_at < 0.f; })) continue;
+                                            std::erase_if(recruit_marks, same);
+                                            recruit_marks.push_back({*acting, k, anim_now});
+                                        }
+                                    }
+                                    std::erase_if(recruit_marks, [&](const RecruitMark& m) {
+                                        return m.released_at >= 0.f &&
+                                               anim_now > std::max(m.released_at + kGreyFade,
+                                                                   m.coins_at + kCoinReturnGap * static_cast<float>(price_of(m.god, m.cell)) + kCoinReturn);
+                                    });
+                                    std::vector<iraklia::RecapCoins> out;
+                                    const auto entry = [&](const std::string& g, int cell) -> iraklia::RecapCoins& {
+                                        auto it = std::ranges::find_if(out, [&](const iraklia::RecapCoins& r) { return r.god == g && r.cell == cell; });
+                                        if (it != out.end()) return *it;
+                                        out.push_back({g, cell});
+                                        return out.back();
+                                    };
+                                    for (const auto& c : recap_coins) {  // pièces parties, ou en attente de partir, de chaque recrue en paiement
+                                        auto& e = entry(c.god, c.cell);
+                                        if (anim_now < c.start) ++e.pending;
+                                        else ++e.hidden;
+                                    }
+                                    for (const auto& m : recruit_marks) {
+                                        auto& e = entry(m.god, m.cell);
+                                        if (m.released_at < 0.f) {
+                                            e.grey = std::clamp((anim_now - m.bought_at) / kGreyFade, 0.f, 1.f);
+                                            continue;
+                                        }
+                                        e.hidden = e.pending = 0;  // les pièces reviennent toutes
+                                        e.grey = 1.f - std::clamp((anim_now - m.released_at) / kGreyFade, 0.f, 1.f);
+                                        for (int i = 0; i < price_of(m.god, m.cell); ++i)
+                                            e.appear.push_back((anim_now - m.coins_at - kCoinReturnGap * static_cast<float>(i)) / kCoinReturn);
                                     }
                                     return out;
                                 }());
@@ -4681,10 +4746,14 @@ int main(int argc, char** argv) {
                 const ImVec2 p0 = ImGui::GetWindowPos(), sz = ImGui::GetWindowSize();
                 auto* dl = ImGui::GetWindowDrawList();
                 const ImU32 bar = ImGui::GetColorU32(accent);
-                dl->AddRectFilled(p0, {p0.x + 4.f, p0.y + sz.y}, bar);  // liseré de couleur à gauche
+                // Liseré de couleur à gauche et temps restant en bas : traits fins et arrondis, à l'intérieur des coins
+                // arrondis de la fenêtre (ils n'en dépassent pas).
+                const float inset = std::max(ImGui::GetStyle().WindowRounding, 4.f);
+                dl->AddRectFilled({p0.x + 6.f, p0.y + inset}, {p0.x + 8.5f, p0.y + sz.y - inset}, bar, 1.25f);
                 if (!toasts.persistent())  // temps restant (un toast persistant n'en a pas, même en sortant)
-                    dl->AddRectFilled({p0.x + 4.f, p0.y + sz.y - 3.f}, {p0.x + 4.f + (sz.x - 4.f) * iraklia::Toasts::remaining(t), p0.y + sz.y},
-                                      ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.55f)));
+                    dl->AddRectFilled({p0.x + inset, p0.y + sz.y - 4.5f},
+                                      {p0.x + inset + (sz.x - 2.f * inset) * iraklia::Toasts::remaining(t), p0.y + sz.y - 2.5f},
+                                      ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, 0.55f)), 1.f);
                 t.hovered = ImGui::IsWindowHovered();
                 if (t.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) { toasts.dismiss(t.id); audio.play("toast_close"); }  // clic droit : fermer
                 t.height = sz.y;
@@ -4805,7 +4874,9 @@ int main(int argc, char** argv) {
             gem.setPosition({mid.x, mid.y - 38.f});
             gem.setFillColor(sf::Color(224, 186, 100));
             window.draw(gem);
-            // Métropoles tenues à la fin de la partie, par joueur : trois ou plus en même temps, c'est écrit.
+            // Métropoles tenues à la fin de la partie, par joueur : plus qu'il n'en faut pour gagner (2, ou 3 à
+            // 2 joueurs), c'est écrit.
+            const int need = view->players.size() == 2 ? 3 : 2;
             std::map<int, int> metros_at_end;
             for (const auto& [isl2, slots] : view->buildings)
                 if (const auto o = view->island_owner.find(isl2); o != view->island_owner.end())
@@ -4816,14 +4887,13 @@ int main(int argc, char** argv) {
                 const std::string who = w == seat ? "Vous avez gagné" : Pseudo(w) + " l'emporte";
                 centered(have_font ? font : tf, who, 30, sf::Color(std::max<int>(c.r, 90), std::max<int>(c.g, 90), std::max<int>(c.b, 90)), y, true);
                 y += 38.f;
-                if (const int n = metros_at_end[w]; n >= 3) {
+                if (const int n = metros_at_end[w]; n > need) {
                     static constexpr std::array<const char*, 8> kWords = {"", "", "", "trois", "quatre", "cinq", "six", "sept"};
                     const std::string count = n < static_cast<int>(kWords.size()) ? kWords[static_cast<std::size_t>(n)] : std::to_string(n);
                     centered(tf, "avec " + count + " Métropoles en même temps !", 22, sf::Color(240, 205, 120), y - 6.f);
                     y += 30.f;
                 }
             }
-            const int need = view->players.size() == 2 ? 3 : 2;
             centered(have_font ? font : tf, std::to_string(need) + " Métropoles à la fin d'un cycle  ·  à égalité, le plus de PO", 15, sf::Color(170, 160, 142), 62.f);
         }
         if (gallery_open()) {

@@ -4,7 +4,19 @@ Une section par version, la plus récente en haut. Chaque version qui part sur `
 dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
 les outils).
 
-## 1.0.8 — en cours
+## 1.0.9 — en cours
+
+### Règles
+- **Départs tirés au sort** : au début de la partie, chaque siège reçoit au hasard l'un des départs de la carte
+  (îles, armée, flottes). Le premier arrivé dans le salon n'a plus toujours le même.
+
+### Interface
+- Toasts : liseré de couleur et barre du temps restant en traits fins, qui ne dépassent plus des coins arrondis.
+
+### Protocole et serveur
+- Règles en version 1.0.9 (`shuffle_starts`). Une partie commencée en 1.0.8 reprend avec ses départs.
+
+## 1.0.8 — 18/12/2026
 
 ### Interface
 - **Combats sur le plateau** : plus de fenêtre « Combat ». Au-dessus du lieu du combat, chaque camp a son
@@ -17,8 +29,9 @@ les outils).
 - Pendant un combat, tout le plateau s'assombrit sauf son lieu.
 - Sur la case du combat, un emblème coupé en diagonale aux couleurs des deux camps (attaquant en haut à
   gauche), sans effectif, remplace celui du défenseur.
-- **Aides des dieux** (sous la piste) : les recrues déjà achetées ce tour se grisent ; à chaque recrutement,
-  les pièces du prix partent de l'aide une par une, au rythme de leur tintement (le compteur de PO suit).
+- **Aides des dieux** (sous la piste) : les recrues déjà achetées ce tour se grisent en fondu ; à chaque
+  recrutement, les pièces du prix partent de l'aide une par une, au rythme de leur tintement (le compteur de PO
+  suit). À la fin du tour, elles reviennent une à une, en fondu et en grossissant.
 - Poséidon : le « Déplacement avancé… » est proposé aussi pour un navire seul (case par case, il ramasse
   d'autres navires en chemin).
 - **Piste des créatures** : au début du cycle, les cases libres se remplissent de la moins chère à la plus

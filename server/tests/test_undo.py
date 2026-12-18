@@ -15,7 +15,14 @@ Log = list[dict[str, Any]]
 
 
 def _room(seed: int, log: Log | None = None, players: int = 2) -> Room:
-    room = Room("salle", players, seed=seed, recorder=log.append if log is not None else None)
+    # départs fixés par le siège : les scénarios visent les îles et flottes de chaque siège
+    room = Room(
+        "salle",
+        players,
+        seed=seed,
+        rules={"shuffle_starts": False},
+        recorder=log.append if log is not None else None,
+    )
     for name in "abcde"[:players]:
         room.join(name)
     room.start()
