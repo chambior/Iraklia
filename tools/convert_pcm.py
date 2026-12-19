@@ -1,9 +1,9 @@
-"""Importeur ponctuel : cartes .pcm de l'ancien Pyclades -> JSON Iraklia (version 1).
+"""One-off importer: .pcm maps from the old Pyclades -> Iraklia JSON (version 1).
 
-Usage : py tools/convert_pcm.py <dossier contenant map3.pcm map4.pcm map5.pcm> <dossier de sortie>
+Usage: py tools/convert_pcm.py <folder containing map3.pcm map4.pcm map5.pcm> <output folder>
 
-Le format .pcm est celui de l'ancien serveur (l'ordre des bits y est lu depuis le bit de poids
-fort). Le script valide la cohérence des données et échoue bruyamment sinon.
+The .pcm format is the old server's (bits are read starting from the most significant
+bit). The script checks the data is consistent and fails loudly otherwise.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ def decode(raw: bytes, players: int) -> dict[str, Any]:
             b1, b2 = raw[pos], raw[pos + 1]
             pos += 2
             island_bit, horn_bit = b1 // 128, (b1 % 128) // 64
-            if island_bit and horn_bit:  # 0xFFFF : hors plateau
+            if island_bit and horn_bit:  # 0xFFFF: off the board
                 continue
             if island_bit:
                 tiles.append({"x": x, "y": y, "kind": "land", "island": (b1 % 64) // 4})
@@ -46,7 +46,7 @@ def decode(raw: bytes, players: int) -> dict[str, Any]:
             continue
         size = raw[i] % 4 + 1
         table = sorted([raw[i + 1 + t] // 16, raw[i + 1 + t] % 16] for t in range(size))
-        coords = sorted(land.get(island_id, []))  # la grille fait foi
+        coords = sorted(land.get(island_id, []))  # the grid is authoritative
         assert len(coords) == size, f"île {island_id} : taille incohérente"
         if table != coords:
             print(f"  attention : île {island_id} : table {table} != grille {coords} (grille retenue)")
@@ -91,7 +91,7 @@ def validate(board: dict[str, Any]) -> None:
 
 
 def dump(board: dict[str, Any]) -> str:
-    """JSON lisible : un élément par ligne dans chaque liste."""
+    """Readable JSON: one item per line in each list."""
     parts = []
     for key, value in board.items():
         if isinstance(value, list):

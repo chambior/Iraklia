@@ -1,5 +1,5 @@
-// Créatures : piste, achat, remplacement. Le détail des règles est comparé à Python par
-// game_traces.json ; ici le décodage JSON, les événements et quelques cas à la main.
+// Creatures: track, purchase, replacement. The rule details are compared with Python through
+// game_traces.json; here JSON decoding, events and a few hand-made cases.
 
 #include <bit>
 
@@ -10,7 +10,7 @@
 
 using namespace testing_helpers;
 
-TEST_CASE("décodage des achats et remplacements de créatures") {
+TEST_CASE("decoding creature purchases and replacements") {
     const Board board = load_map(5);
     const auto buy = action_from_json(
         board, {{"_", "BuyCreature"}, {"player", 3}, {"slot", 2}, {"effect", {{"_", "FatesEffect"}}}});
@@ -18,14 +18,14 @@ TEST_CASE("décodage des achats et remplacements de créatures") {
     CHECK(*buy == Action::make(BuyCreature{3, 2, Effect::make(FatesEffect{})}));
     CHECK(action_from_json(board, {{"_", "ReplaceCreature"}, {"player", 2}, {"slot", 1}}).value() ==
           Action::make(ReplaceCreature{2, 1}));
-    // un effet inconnu est refusé au décodage, pas ignoré
+    // an unknown effect is rejected at decoding, not ignored
     CHECK_FALSE(action_from_json(board, {{"_", "BuyCreature"}, {"player", 3}, {"slot", 0},
                                          {"effect", {{"_", "DragonEffect"}}}})
                     .has_value());
     CHECK_FALSE(action_from_json(board, {{"_", "BuyCreature"}, {"player", 3}, {"slot", 0}}).has_value());
 }
 
-TEST_CASE("événements de créatures au format du protocole") {
+TEST_CASE("creature events in the protocol format") {
     const Board board = load_map(5);
     CHECK(event_to_json(board, Event::make(CreatureBought{2, Creature::fates, 1, 3})) ==
           nlohmann::json{{"_", "CreatureBought"}, {"player", 2}, {"creature", "fates"}, {"slot", 1}, {"cost", 3}});
@@ -36,7 +36,7 @@ TEST_CASE("événements de créatures au format du protocole") {
     CHECK(event_to_json(board, Event::make(TrackReplaced{1, 0, Creature::siren, Creature::none}))["drawn"].is_null());
 }
 
-TEST_CASE("les Parques rapportent les revenus du joueur, et la carte va à la défausse") {
+TEST_CASE("the Fates yield the player's income, and the card goes to the discard pile") {
     auto game = start();
     game.state.phase = Phase::actions;
     game.state.turn_order.clear();
@@ -49,7 +49,7 @@ TEST_CASE("les Parques rapportent les revenus du joueur, et la carte va à la d�
     const auto gain = income(game.board, game.state, 1);
 
     REQUIRE(game.apply(Action::make(BuyCreature{1, 1, Effect::make(FatesEffect{})})) == ErrorCode::ok);
-    CHECK(game.state.player(1).gold == 10 - 3 + gain);  // case 2 de la piste : 3 PO
+    CHECK(game.state.player(1).gold == 10 - 3 + gain);  // track slot 2: 3 gold
     CHECK(game.state.creature_track[1] == Creature::none);
     CHECK(game.state.creature_discard.size() == 1);
     CHECK(game.state.creature_discard[0] == Creature::fates);
@@ -59,10 +59,10 @@ TEST_CASE("les Parques rapportent les revenus du joueur, et la carte va à la d�
     CHECK(game.apply(Action::make(BuyCreature{1, 1, Effect::make(FatesEffect{})})) == ErrorCode::empty_track_slot);
     CHECK(game.apply(Action::make(BuyCreature{1, 0, Effect::make(FatesEffect{})})) == ErrorCode::effect_mismatch);
     CHECK(game.apply(Action::make(BuyCreature{1, 3, Effect::make(FatesEffect{})})) == ErrorCode::bad_track_slot);
-    CHECK(game.apply(Action::make(ReplaceCreature{1, 0})) == ErrorCode::wrong_god);  // Arès, pas Zeus
+    CHECK(game.apply(Action::make(ReplaceCreature{1, 0})) == ErrorCode::wrong_god);  // Ares, not Zeus
 }
 
-TEST_CASE("Apollon n'appelle pas de créature") {
+TEST_CASE("Apollo does not summon creatures") {
     auto game = start();
     game.state.phase = Phase::actions;
     game.state.turn_order.clear();
@@ -73,7 +73,7 @@ TEST_CASE("Apollon n'appelle pas de créature") {
     CHECK(game.apply(Action::make(BuyCreature{1, 0, Effect::make(FatesEffect{})})) == ErrorCode::wrong_god);
 }
 
-TEST_CASE("le tampon d'événements garde tout jusqu'à `flush`") {
+TEST_CASE("the event buffer keeps everything until `flush`") {
     BufferSink<4> buffer;
     buffer.emit(Event::make(TurnEnded{1}));
     buffer.emit(Event::make(TurnEnded{2}));
@@ -92,11 +92,11 @@ std::optional<Effect> decode(const Board& board, const nlohmann::json& effect) {
 }
 }  // namespace
 
-TEST_CASE("décodage des effets simples") {
+TEST_CASE("decoding simple effects") {
     const Board board = load_map(5);
     using nlohmann::json;
     const Hex sea = board.sea[3];
-    const Hex land = board.islands[1].tiles[0];  // une case de terre
+    const Hex land = board.islands[1].tiles[0];  // a land hex
 
     const auto siren = decode(board, {{"_", "SirenEffect"}, {"target", json::array({sea.x, sea.y})}, {"take_from", nullptr}});
     REQUIRE(siren);
@@ -105,7 +105,7 @@ TEST_CASE("décodage des effets simples") {
     const auto taken = decode(board, {{"_", "SirenEffect"}, {"target", json::array({sea.x, sea.y})},
                                       {"take_from", json::array({sea.x, sea.y})}});
     CHECK(taken->get<SirenEffect>().take_from == 3);
-    // une case donnée qui n'est pas de la mer ne se confond pas avec « aucune »
+    // a given hex that is not sea is not confused with "none"
     const auto bad = decode(board, {{"_", "SirenEffect"}, {"target", json::array({sea.x, sea.y})},
                                     {"take_from", json::array({land.x, land.y})}});
     CHECK(bad->get<SirenEffect>().take_from == kBadSea);
@@ -140,12 +140,12 @@ TEST_CASE("décodage des effets simples") {
     CHECK(sold.troops.size() == 2);
     CHECK(sold.priests == 2);
     CHECK(sold.philosophers == 1);
-    // plus de pions que la capacité : refusé au décodage plutôt que tronqué
+    // more pawns than the capacity: rejected at decoding rather than truncated
     CHECK_FALSE(decode(board, {{"_", "SphinxEffect"}, {"fleets", json::array()},
                                {"troops", json::array({1, 2, 3, 4, 5, 6, 7, 8, 9})}}));
 }
 
-TEST_CASE("les textes des effets de créatures sont ceux de Python") {
+TEST_CASE("creature effect texts match Python's") {
     const Board board = load_map(5);
     const auto detail = [&](Creature creature, std::array<std::uint16_t, 3> values) {
         return event_to_json(board, Event::make(CreatureEffect{1, creature, values}))["detail"];
@@ -161,7 +161,7 @@ TEST_CASE("les textes des effets de créatures sont ceux de Python") {
     CHECK(detail(Creature::dryad, {2, 0, 0}) == "Prêtre volé au joueur 2");
 }
 
-TEST_CASE("Zéphyr : décodage, écriture et ancien format des traces") {
+TEST_CASE("Zephyr: decoding, writing and the old trace format") {
     const Board board = load_map(5);
     using nlohmann::json;
     const auto cell = [&](std::size_t i) { return json::array({board.sea[i].x, board.sea[i].y}); };
@@ -177,17 +177,17 @@ TEST_CASE("Zéphyr : décodage, écriture et ancien format des traces") {
     CHECK(sylph.moves[0] == SylphMove{2, 3, 2});
     CHECK(sylph.moves[1] == SylphMove{3, 4, 1});
     const json action = {{"_", "BuyCreature"}, {"player", 1}, {"slot", 0}, {"effect", data}};
-    CHECK(action_to_json(board, action_from_json(board, action).value()) == action);  // se réécrit à l'identique
+    CHECK(action_to_json(board, action_from_json(board, action).value()) == action);  // is written back identically
 
-    // dix déplacements passent, onze non
+    // ten moves pass, eleven do not
     json moves = json::array();
     for (int i = 0; i < 10; ++i) moves.push_back(hop(2, 3, 1));
     CHECK(decode(board, {{"_", "SylphEffect"}, {"moves", moves}}));
     moves.push_back(hop(3, 2, 1));
     CHECK_FALSE(decode(board, {{"_", "SylphEffect"}, {"moves", moves}}));
 
-    // ancien format (traces figées) : un groupe qui ramasse et laisse des navires en route devient
-    // une suite de pas d'une case
+    // old format (frozen traces): a group that picks up and drops ships on the way becomes
+    // a sequence of one-hex steps
     const auto leg = [&](PlayerId player, std::size_t origin, unsigned count, json steps) {
         return json{{"_", "MoveFleets"}, {"player", player}, {"origin", cell(origin)}, {"count", count}, {"steps", steps}};
     };
@@ -201,9 +201,9 @@ TEST_CASE("Zéphyr : décodage, écriture et ancien format des traces") {
     const auto converted = legacy->get<SylphEffect>().moves;
     REQUIRE(converted.size() == 3);
     CHECK(converted[0] == SylphMove{2, 3, 3});
-    CHECK(converted[1] == SylphMove{3, 4, 5});  // 3 + 2 ramassés
+    CHECK(converted[1] == SylphMove{3, 4, 5});  // 3 + 2 picked up
     CHECK(converted[2] == SylphMove{4, 5, 4});
-    // les flottes sont celles de l'acheteur ; laisser plus de navires qu'on n'en a donne un pas refusé
+    // the fleets are the buyer's; dropping more ships than you have gives a rejected step
     CHECK_FALSE(decode(board, {{"_", "SylphEffect"}, {"moves", json::array({leg(2, 2, 1, json::array({step(3)}))})}}));
     const auto too_many = decode(board, {{"_", "SylphEffect"}, {"moves", json::array({leg(1, 2, 1, json::array({step(3, 0, 2)}))})}});
     REQUIRE(too_many);
@@ -212,7 +212,7 @@ TEST_CASE("Zéphyr : décodage, écriture et ancien format des traces") {
 
 namespace {
 
-/// Partie à 5 joueurs où le joueur 1 peut appeler le Zéphyr (case 0 de la piste) ; aucune flotte posée.
+/// 5-player game where player 1 can summon the Zephyr (track slot 0); no fleet placed.
 Game sylph_game() {
     auto game = start();
     game.state.phase = Phase::actions;
@@ -237,7 +237,7 @@ std::vector<SeaIndex> sea_neighbours(const Board& board, SeaIndex cell) {
     return out;
 }
 
-/// Trois cases de mer a - b - c en ligne (b voisine de a et de c, c différente de a).
+/// Three sea hexes a - b - c in a line (b next to a and c, c different from a).
 std::array<SeaIndex, 3> sea_line(const Board& board) {
     for (SeaIndex a = 0; a < board.sea.size(); ++a) {
         for (const SeaIndex b : sea_neighbours(board, a)) {
@@ -258,21 +258,21 @@ ErrorCode call_sylph(Game& game, std::initializer_list<SylphMove> moves) {
 
 }  // namespace
 
-TEST_CASE("Zéphyr : dix pas d'une case, partagés entre les flottes, avec le nombre de navires choisi") {
+TEST_CASE("Zephyr: ten one-hex steps, shared among fleets, with the chosen number of ships") {
     auto game = sylph_game();
     const auto [a, b, c] = sea_line(game.board);
     game.state.fleets[a] = UnitStack(1, 3);
 
-    // 1 navire part seul, puis 2 autres le rejoignent et tous les 3 continuent : 4 pas
+    // 1 ship leaves alone, then 2 more join it and all 3 go on: 4 steps
     REQUIRE(call_sylph(game, {{a, b, 1}, {a, b, 2}, {b, c, 3}, {c, b, 1}}) == ErrorCode::ok);
     CHECK(game.state.fleets[a].empty());
     CHECK(game.state.fleets[b] == UnitStack(1, 1));
     CHECK(game.state.fleets[c] == UnitStack(1, 2));
     CHECK(game.count<FleetsMoved>() == 4);
-    CHECK(game.state.player(1).gold == 10 - game.find<CreatureBought>()->cost);  // le prix de la carte, rien de plus
+    CHECK(game.state.player(1).gold == 10 - game.find<CreatureBought>()->cost);  // the card's price, nothing more
 }
 
-TEST_CASE("Zéphyr : dix pas au plus, un pas va d'une case à sa voisine avec des navires présents") {
+TEST_CASE("Zephyr: at most ten steps, a step goes from a hex to its neighbour with ships present") {
     const auto ten = [](SeaIndex a, SeaIndex b, std::size_t n) {
         SylphEffect effect;
         for (std::size_t i = 0; i < n; ++i) effect.moves.push_back(i % 2 == 0 ? SylphMove{a, b, 1} : SylphMove{b, a, 1});
@@ -283,7 +283,7 @@ TEST_CASE("Zéphyr : dix pas au plus, un pas va d'une case à sa voisine avec de
     game.state.fleets[a] = UnitStack(1, 2);
     const State before = game.state;
 
-    {  // 0 pas : facultatif en 1.0.4 (FAQ), refusé avant
+    {  // 0 steps: optional in 1.0.4 (FAQ), rejected before
         auto old = game;
         old.board.rules.mandatory_effects = false;
         CHECK(call_sylph(old, {}) == ErrorCode::bad_step_count);
@@ -295,14 +295,14 @@ TEST_CASE("Zéphyr : dix pas au plus, un pas va d'une case à sa voisine avec de
     CHECK(call_sylph(game, {{a, b, 3}}) == ErrorCode::not_enough_units);
     CHECK(call_sylph(game, {{a, b, 0}}) == ErrorCode::not_enough_units);
     CHECK(call_sylph(game, {{b, c, 1}}) == ErrorCode::no_fleet_here);
-    CHECK(call_sylph(game, {{a, b, 1}, {b, c, 2}}) == ErrorCode::not_enough_units);  // 1 seul navire arrivé en b
-    CHECK(game.state == before);  // un appel refusé ne laisse rien derrière lui
+    CHECK(call_sylph(game, {{a, b, 1}, {b, c, 2}}) == ErrorCode::not_enough_units);  // only 1 ship reached b
+    CHECK(game.state == before);  // a rejected call leaves nothing behind
 
     REQUIRE(game.apply(Action::make(BuyCreature{1, 0, Effect::make(ten(a, b, kSylphMoves))})) == ErrorCode::ok);
-    CHECK(game.state.fleets[a] == UnitStack(1, 2));  // aller-retour : 10 pas, le navire est revenu
+    CHECK(game.state.fleets[a] == UnitStack(1, 2));  // there and back: 10 steps, the ship is back
 }
 
-TEST_CASE("Zéphyr : un combat ne peut venir que du dernier pas, et le Kraken barre la route") {
+TEST_CASE("Zephyr: a battle can only come from the last step, and the Kraken blocks the way") {
     auto game = sylph_game();
     const auto [a, b, c] = sea_line(game.board);
     game.state.fleets[a] = UnitStack(1, 3);
@@ -324,10 +324,10 @@ TEST_CASE("Zéphyr : un combat ne peut venir que du dernier pas, et le Kraken ba
     CHECK(started->attackers == 2);
 }
 
-TEST_CASE("Zéphyr : on ne traverse pas le rivage d'un Polyphème (anciennes règles : sans s'y arrêter)") {
+TEST_CASE("Zephyr: no crossing a Polyphemus shore (old rules: without stopping there)") {
     auto game = sylph_game();
     const Board& board = game.board;
-    // une île, une case de son rivage s, et deux cases hors du rivage de part et d'autre de s
+    // an island, a hex s on its shore, and two hexes off the shore on either side of s
     for (IslandId island = 1; island < kMaxIslands; ++island) {
         const std::uint64_t shore = board.island_shore[island];
         if (shore == 0) continue;
@@ -344,7 +344,7 @@ TEST_CASE("Zéphyr : on ne traverse pas le rivage d'un Polyphème (anciennes rè
             game.state.fleets[a] = UnitStack(1, 1);
             CHECK(call_sylph(game, {{a, s, 1}}) == ErrorCode::forbidden_sea);
             CHECK(call_sylph(game, {{a, s, 1}, {s, c, 1}}) == ErrorCode::forbidden_sea);
-            game.board.rules.polyphemus_blocks_passage = false;  // règles 1.0.2 et avant
+            game.board.rules.polyphemus_blocks_passage = false;  // rules 1.0.2 and earlier
             CHECK(call_sylph(game, {{a, s, 1}}) == ErrorCode::forbidden_sea);
             REQUIRE(call_sylph(game, {{a, s, 1}, {s, c, 1}}) == ErrorCode::ok);
             CHECK(game.state.fleets[c] == UnitStack(1, 1));
@@ -354,7 +354,7 @@ TEST_CASE("Zéphyr : on ne traverse pas le rivage d'un Polyphème (anciennes rè
     FAIL("pas de rivage traversable sur la carte à 5 joueurs");
 }
 
-TEST_CASE("Chimère : décodage et copie d'une carte de la défausse") {
+TEST_CASE("Chimera: decoding and copying a card from the discard pile") {
     const Board board = load_map(5);
     using nlohmann::json;
     const auto chimera = decode(board, {{"_", "ChimeraEffect"}, {"pick", "giant"},
@@ -363,13 +363,13 @@ TEST_CASE("Chimère : décodage et copie d'une carte de la défausse") {
     CHECK(chimera->get<ChimeraEffect>().pick == Creature::giant);
     CHECK(chimera->get<ChimeraEffect>().effect.kind() == EffectKind::giant);
     CHECK(chimera->get<ChimeraEffect>().effect.get<GiantEffect>().island == 6);
-    // ni créature inconnue, ni Chimère dans la Chimère
+    // no unknown creature, no Chimera inside the Chimera
     CHECK_FALSE(decode(board, {{"_", "ChimeraEffect"}, {"pick", "dragon"}, {"effect", {{"_", "FatesEffect"}}}}));
     CHECK_FALSE(decode(board, {{"_", "ChimeraEffect"}, {"pick", "fates"},
                                {"effect", {{"_", "ChimeraEffect"}, {"pick", "fates"}, {"effect", {{"_", "FatesEffect"}}}}}}));
 }
 
-TEST_CASE("la Chimère remélange pioche, défausse et elle-même") {
+TEST_CASE("the Chimera reshuffles draw pile, discard pile and itself") {
     auto game = start();
     game.state.phase = Phase::actions;
     game.state.action_order.clear();
@@ -383,14 +383,14 @@ TEST_CASE("la Chimère remélange pioche, défausse et elle-même") {
         return Action::make(BuyCreature{1, 0, Effect::make(ChimeraEffect{pick, BasicEffect::make(FatesEffect{})})});
     };
 
-    CHECK(game.apply(copy(Creature::chimera)) == ErrorCode::effect_mismatch);  // elle ne s'imite pas
+    CHECK(game.apply(copy(Creature::chimera)) == ErrorCode::effect_mismatch);  // it does not copy itself
     CHECK(game.apply(copy(Creature::harpy)) == ErrorCode::not_in_discard);
-    CHECK(game.apply(copy(Creature::dryad)) == ErrorCode::effect_mismatch);  // les Parques ne sont pas la Dryade
-    CHECK(game.state.creature_discard.size() == 3);  // rien n'a bougé
+    CHECK(game.apply(copy(Creature::dryad)) == ErrorCode::effect_mismatch);  // the Fates are not the Dryad
+    CHECK(game.state.creature_discard.size() == 3);  // nothing moved
 
     REQUIRE(game.apply(copy(Creature::fates)) == ErrorCode::ok);
     CHECK(game.state.creature_discard.empty());
-    CHECK(game.state.creature_draw.size() == 5);  // satyre, dryade, griffon, parques, chimère
+    CHECK(game.state.creature_draw.size() == 5);  // satyr, dryad, griffin, fates, chimera
     for (const Creature card : {Creature::satyr, Creature::dryad, Creature::griffin, Creature::fates, Creature::chimera}) {
         CHECK(game.state.creature_draw.contains(card));
     }
@@ -398,7 +398,7 @@ TEST_CASE("la Chimère remélange pioche, défausse et elle-même") {
     CHECK(game.apply(copy(Creature::fates)) == ErrorCode::empty_track_slot);
 }
 
-TEST_CASE("décodage des figurines, de Polyphème et du Kraken") {
+TEST_CASE("decoding figurines, Polyphemus and the Kraken") {
     const Board board = load_map(5);
     using nlohmann::json;
     const auto cell = [&](std::size_t i) { return json::array({board.sea[i].x, board.sea[i].y}); };
@@ -419,8 +419,8 @@ TEST_CASE("décodage des figurines, de Polyphème et du Kraken") {
     REQUIRE(pushes.size() == 3);
     CHECK(pushes[0].origin == 3);
     CHECK(pushes[0].destination == 4);
-    CHECK(pushes[1].destination == kNoSea);   // détruite
-    CHECK(pushes[2].destination == kBadSea);  // ce n'est pas de la mer : refusée plus tard
+    CHECK(pushes[1].destination == kNoSea);   // destroyed
+    CHECK(pushes[2].destination == kBadSea);  // not sea: rejected later
     CHECK(decode(board, {{"_", "PolyphemusEffect"}, {"island", 4}})->get<PolyphemusEffect>().pushes.empty());
     json many = json::array();
     for (int i = 0; i < 13; ++i) many.push_back(json::array({cell(3), nullptr}));
@@ -438,7 +438,7 @@ TEST_CASE("décodage des figurines, de Polyphème et du Kraken") {
     CHECK_FALSE(decode(board, {{"_", "KrakenEffect"}, {"start", cell(2)}, {"path", long_path}}));
 }
 
-TEST_CASE("les textes des figurines et du Kraken sont ceux de Python") {
+TEST_CASE("figurine and Kraken texts match Python's") {
     const Board board = load_map(5);
     const auto detail = [&](Creature creature, std::array<std::uint16_t, 3> values) {
         return event_to_json(board, Event::make(CreatureEffect{1, creature, values}))["detail"];
@@ -453,7 +453,7 @@ TEST_CASE("les textes des figurines et du Kraken sont ceux de Python") {
           "Kraken en Hex(x=" + std::to_string(cell.x) + ", y=" + std::to_string(cell.y) + "), 5 flotte(s) détruite(s)");
 }
 
-TEST_CASE("requêtes sur les figurines et les mers interdites") {
+TEST_CASE("queries on figurines and forbidden seas") {
     auto game = start();
     CHECK(figurine_on(game.state, Creature::medusa, 3) == nullptr);
     CHECK(minotaur_units(game.state, 3, 2) == 0);
@@ -463,19 +463,19 @@ TEST_CASE("requêtes sur les figurines et les mers interdites") {
     game.state.figurines.push_back(Figurine{Creature::polyphemus, 1, 6});
     CHECK(figurine_on(game.state, Creature::minotaur, 3) != nullptr);
     CHECK(figurine_on(game.state, Creature::minotaur, 4) == nullptr);
-    CHECK(figurine_on(game.state, Creature::medusa, 3) == nullptr);  // la créature compte aussi
+    CHECK(figurine_on(game.state, Creature::medusa, 3) == nullptr);  // the creature matters too
     CHECK(minotaur_units(game.state, 3, 2) == 2);
-    CHECK(minotaur_units(game.state, 3, 1) == 0);  // seulement pour son propriétaire
-    CHECK(minotaur_units(game.state, 4, 2) == 0);  // seulement sur son île
+    CHECK(minotaur_units(game.state, 3, 1) == 0);  // only for its owner
+    CHECK(minotaur_units(game.state, 4, 2) == 0);  // only on its island
     CHECK(polyphemus_shore(game.board, game.state) == game.board.island_shore[6]);
     CHECK(forbidden_seas(game.board, game.state) == game.board.island_shore[6]);
 
     game.state.kraken = 5;
     CHECK(forbidden_seas(game.board, game.state) == (game.board.island_shore[6] | (std::uint64_t{1} << 5)));
-    CHECK(polyphemus_shore(game.board, game.state) == game.board.island_shore[6]);  // le Kraken n'est pas un rivage
+    CHECK(polyphemus_shore(game.board, game.state) == game.board.island_shore[6]);  // the Kraken is not a shore
 }
 
-// --- effets obligatoires et achat sans effet (règles 1.0.4, docs/derniere-ile.md §6.3) ----------------
+// --- mandatory effects and purchase without effect (rules 1.0.4, docs/derniere-ile.md §6.3) ----------
 
 namespace {
 
@@ -507,7 +507,7 @@ ErrorCode buy(Game& game, std::uint8_t slot, const Effect& effect) {
 
 }  // namespace
 
-TEST_CASE("achat sans effet : JSON du protocole") {
+TEST_CASE("purchase without effect: protocol JSON") {
     const Board board = load_map(5);
     const nlohmann::json data = {{"_", "BuyCreature"}, {"player", 1}, {"slot", 0}, {"effect", {{"_", "NoEffect"}}}};
     const auto action = action_from_json(board, data);
@@ -520,17 +520,17 @@ TEST_CASE("achat sans effet : JSON du protocole") {
     CHECK(action_to_json(board, action_from_json(board, chimera).value()) == chimera);
 }
 
-TEST_CASE("achat sans effet seulement si l'effet est impossible (Dryade, Pégase)") {
+TEST_CASE("purchase without effect only if the effect is impossible (Dryad, Pegasus)") {
     auto game = effects_game({Creature::dryad, Creature::pegasus, Creature::none});
     for (PlayerId id = 1; id <= game.state.player_count; ++id) game.state.player(id).priests = 0;
 
     game.state.player(2).priests = 1;
-    CHECK(buy(game, 0, Effect::make(NoEffect{})) == ErrorCode::effect_required);  // un adversaire a un Prêtre
+    CHECK(buy(game, 0, Effect::make(NoEffect{})) == ErrorCode::effect_required);  // an opponent has a Priest
     {
         auto old = game;
         old.board.rules = kRules_1_0_3;
         old.state.player(2).priests = 0;
-        CHECK(buy(old, 0, Effect::make(NoEffect{})) == ErrorCode::effect_mismatch);  // 1.0.3 : pas d'achat sans effet
+        CHECK(buy(old, 0, Effect::make(NoEffect{})) == ErrorCode::effect_mismatch);  // 1.0.3: no purchase without effect
     }
     game.state.player(2).priests = 0;
     REQUIRE(buy(game, 0, Effect::make(NoEffect{})) == ErrorCode::ok);
@@ -538,12 +538,12 @@ TEST_CASE("achat sans effet seulement si l'effet est impossible (Dryade, Pégase
     CHECK(game.state.creature_discard.contains(Creature::dryad));
     CHECK(game.find<CreatureEffect>() == std::nullopt);
 
-    // Pégase : le joueur a des troupes et une destination, l'effet est obligatoire
+    // Pegasus: the player has troops and a destination, the effect is mandatory
     game.state.troops[first_island_of(game, 1)] = UnitStack(1, 2);
     CHECK(buy(game, 1, Effect::make(NoEffect{})) == ErrorCode::effect_required);
 }
 
-TEST_CASE("Harpie sur ses propres troupes, Géant sur ses propres bâtiments (1.0.4)") {
+TEST_CASE("Harpy on one's own troops, Giant on one's own buildings (1.0.4)") {
     auto game = effects_game({Creature::harpy, Creature::giant, Creature::none});
     game.state.troops = {};
     const IslandId mine = first_island_of(game, 1);
@@ -553,7 +553,7 @@ TEST_CASE("Harpie sur ses propres troupes, Géant sur ses propres bâtiments (1.
         old.board.rules = kRules_1_0_3;
         CHECK(buy(old, 0, Effect::make(HarpyEffect{mine})) == ErrorCode::no_enemy_troop);
     }
-    CHECK(buy(game, 0, Effect::make(NoEffect{})) == ErrorCode::effect_required);  // une troupe ciblable : la sienne
+    CHECK(buy(game, 0, Effect::make(NoEffect{})) == ErrorCode::effect_required);  // one targetable troop: their own
     REQUIRE(buy(game, 0, Effect::make(HarpyEffect{mine})) == ErrorCode::ok);
     CHECK(game.state.troops[mine] == UnitStack(1, 1));
 
@@ -564,7 +564,7 @@ TEST_CASE("Harpie sur ses propres troupes, Géant sur ses propres bâtiments (1.
     CHECK(game.state.buildings[mine][0] == Building::none);
 }
 
-TEST_CASE("Sphinx et Zéphyr facultatifs, Griffon toujours applicable (1.0.4)") {
+TEST_CASE("Sphinx and Zephyr optional, Griffin always applicable (1.0.4)") {
     auto game = effects_game({Creature::sphinx, Creature::griffin, Creature::sylph});
     {
         auto old = game;
@@ -575,30 +575,30 @@ TEST_CASE("Sphinx et Zéphyr facultatifs, Griffon toujours applicable (1.0.4)") 
     REQUIRE(buy(game, 0, Effect::make(SphinxEffect{})) == ErrorCode::ok);
     CHECK(game.state.player(1).gold == gold - game.find<CreatureBought>()->cost);
     CHECK(buy(game, 1, Effect::make(NoEffect{})) == ErrorCode::effect_required);
-    CHECK(buy(game, 2, Effect::make(NoEffect{})) == ErrorCode::ok);  // le Zéphyr aussi par `NoEffect`
+    CHECK(buy(game, 2, Effect::make(NoEffect{})) == ErrorCode::ok);  // the Zephyr too, through `NoEffect`
 }
 
-TEST_CASE("Chimère : sans effet si la défausse est vide, carte impossible au choix sinon (1.0.4)") {
+TEST_CASE("Chimera: no effect if the discard pile is empty, otherwise a choice of impossible card (1.0.4)") {
     auto game = effects_game({Creature::chimera, Creature::none, Creature::none});
     for (PlayerId id = 1; id <= game.state.player_count; ++id) game.state.player(id).priests = 0;
     game.state.creature_draw.clear();
     game.state.creature_draw.push_back(Creature::kraken);
     {
         auto empty = game;
-        REQUIRE(buy(empty, 0, Effect::make(NoEffect{})) == ErrorCode::ok);  // défausse vide
-        CHECK(empty.state.creature_draw.size() == 2);                        // remélangée avec la pioche
+        REQUIRE(buy(empty, 0, Effect::make(NoEffect{})) == ErrorCode::ok);  // empty discard pile
+        CHECK(empty.state.creature_draw.size() == 2);                        // reshuffled with the draw pile
         CHECK(empty.state.creature_discard.empty());
     }
     game.state.creature_discard.push_back(Creature::dryad);
     game.state.creature_discard.push_back(Creature::fates);
-    CHECK(buy(game, 0, Effect::make(NoEffect{})) == ErrorCode::effect_required);  // il faut prendre une carte
+    CHECK(buy(game, 0, Effect::make(NoEffect{})) == ErrorCode::effect_required);  // a card must be taken
     CHECK(buy(game, 0, Effect::make(ChimeraEffect{Creature::fates, BasicEffect::make(NoEffect{})})) ==
-          ErrorCode::effect_required);  // les Parques sont toujours applicables
-    // la Dryade est impossible (personne n'a de Prêtre) : on peut la choisir même si les Parques seraient possibles
+          ErrorCode::effect_required);  // the Fates are always applicable
+    // the Dryad is impossible (nobody has a Priest): it can be chosen even though the Fates would be possible
     REQUIRE(buy(game, 0, Effect::make(ChimeraEffect{Creature::dryad, BasicEffect::make(NoEffect{})})) == ErrorCode::ok);
 }
 
-TEST_CASE("coups légaux : l'achat sans effet n'est proposé que s'il est permis") {
+TEST_CASE("legal moves: purchase without effect is offered only when allowed") {
     auto game = effects_game({Creature::dryad, Creature::fates, Creature::none});
     for (PlayerId id = 1; id <= game.state.player_count; ++id) game.state.player(id).priests = 0;
     auto list = std::make_unique<ActionList>();
@@ -609,11 +609,11 @@ TEST_CASE("coups légaux : l'achat sans effet n'est proposé que s'il est permis
             ++nothing[action.get<BuyCreature>().slot];
         }
     }
-    CHECK(nothing[0] == 1);  // Dryade sans cible
-    CHECK(nothing[1] == 0);  // Parques toujours applicables
+    CHECK(nothing[0] == 1);  // Dryad without a target
+    CHECK(nothing[1] == 0);  // Fates always applicable
 }
 
-TEST_CASE("figurines sur la même île : annulation annoncée (1.0.4), ou les deux restent (variante)") {
+TEST_CASE("figurines on the same island: announced cancellation (1.0.4), or both stay (variant)") {
     auto game = effects_game({Creature::minotaur, Creature::medusa, Creature::none});
     const IslandId island = first_island_of(game, 2);
     game.state.figurines.push_back(Figurine{Creature::chiron, 2, island});
@@ -622,7 +622,7 @@ TEST_CASE("figurines sur la même île : annulation annoncée (1.0.4), ou les de
         old.board.rules = kRules_1_0_3;
         REQUIRE(buy(old, 0, Effect::make(FigurineEffect{Creature::minotaur, island})) == ErrorCode::ok);
         CHECK(old.state.figurines.empty());
-        CHECK(old.find<FigurinesCancelled>() == std::nullopt);  // traces figées : pas de nouvel événement
+        CHECK(old.find<FigurinesCancelled>() == std::nullopt);  // frozen traces: no new event
     }
     {
         auto now = game;

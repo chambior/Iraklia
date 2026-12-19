@@ -1,6 +1,6 @@
-// Sons du jeu (1.0.6) : catalogue, rafales de pièces et sons des événements du serveur. Logique pure,
-// sans SFML ni fichier : testée par tests/sound_tests.cpp ; la lecture est dans audio.hpp.
-// Directions artistiques : docs/sons.md (décisions de l'utilisateur, 13-14/12/2026).
+// Game sounds (1.0.6): catalog, coin bursts and sounds for server events. Pure logic,
+// no SFML or files: tested by tests/sound_tests.cpp; playback is in audio.hpp.
+// Art direction: docs/sons.md (the user's decisions, 13-14/12/2026).
 #pragma once
 
 #include <nlohmann/json.hpp>
@@ -13,25 +13,25 @@
 
 namespace iraklia::snd {
 
-// Catégories, chacune avec son curseur de volume (menu F1). Les toasts sont coupés par défaut.
-// voices (1.0.7) : citations lues à l'achat d'un prêtre ou d'un philosophe (Audio::narrate), hors catalogue.
+// Categories, each with its own volume slider (F1 menu). Toasts are muted by default.
+// voices (1.0.7): quotes read aloud when a Priest or Philosopher is bought (Audio::narrate), outside the catalog.
 enum class Category { interface_, notifications, game, toasts, voices };
 inline constexpr int kCategories = 5;
 inline constexpr std::array<const char*, kCategories> kCategoryNames = {"Interface", "Notifications", "Jeu", "Toasts", "Voix"};
-inline constexpr std::array<float, kCategories> kCategoryDefaults = {0.8f, 1.f, 0.9f, 0.f, 0.5f};  // Voix à 50 % (1.0.7)
+inline constexpr std::array<float, kCategories> kCategoryDefaults = {0.8f, 1.f, 0.9f, 0.f, 0.5f};  // Voice at 50% (1.0.7)
 
 struct SoundDef {
     std::string_view id;
     Category category;
-    std::string_view group;    // sous-catégorie (menu F1 › Son)
-    std::string_view label;    // nom affiché
-    float volume = 1.f;        // volume de départ, relatif aux autres sons de la catégorie
-    float pitch_jitter = 0.f;  // variation de hauteur aléatoire, ± (0.05 : ±5 %)
-    int variants = 1;          // nombre de fichiers attendus (tirés au hasard) : <id>_1 ... <id>_n
+    std::string_view group;    // subcategory (F1 menu › `Son`)
+    std::string_view label;    // displayed name
+    float volume = 1.f;        // initial volume, relative to the category's other sounds
+    float pitch_jitter = 0.f;  // random pitch variation, ± (0.05: ±5%)
+    int variants = 1;          // number of expected files (picked at random): <id>_1 ... <id>_n
 };
 
-// Tous les sons, par identifiant. Fichier : client/assets/sounds/<id>.wav, ou <id>_1.wav, <id>_2.wav... pour
-// les variantes (ogg et flac acceptés aussi). Un son sans fichier est muet.
+// All sounds, by id. File: client/assets/sounds/<id>.wav, or <id>_1.wav, <id>_2.wav... for
+// variants (ogg and flac accepted too). A sound with no file is silent.
 inline constexpr SoundDef kSounds[] = {
     {"ui_hover", Category::interface_, "Boutons", "Survol", 0.35f, 0.03f},
     {"ui_click", Category::interface_, "Boutons", "Clic", 0.7f, 0.03f},
@@ -93,15 +93,15 @@ inline constexpr SoundDef kSounds[] = {
     {"figurines_cancel", Category::game, "Actions des créatures", "Figurines qui s'annulent"},
 };
 
-// Sons coupés par défaut (réactivables dans F1 › Son) : l'utilisateur trouvait qu'il y avait trop de sons
-// (14/12/2026) ; à l'achat d'un prêtre ou d'un philosophe, on n'entend que les pièces ; le pion délogé ne sert à rien.
+// Sounds muted by default (can be re-enabled in F1 › `Son`): the user found there were too many sounds
+// (14/12/2026); when buying a Priest or Philosopher, only the coins are heard; the displaced pawn sound is useless.
 inline constexpr std::array<std::string_view, 8> kOffByDefault = {"god_zeus", "god_poseidon", "god_ares", "god_athena",
                                                                    "god_apollo", "priest", "philosopher", "bid_outbid"};
 inline bool on_by_default(std::string_view id) { return std::ranges::find(kOffByDefault, id) == kOffByDefault.end(); }
-// Volume propre de départ d'un son (curseur du menu F1 › Son) : le survol des boutons, très discret, à 5 %.
+// A sound's own initial volume (slider in F1 menu › `Son`): button hover, very discreet, at 5%.
 inline float default_sound_volume(std::string_view id) {
     if (id == "ui_hover") return 0.05f;
-    if (id == "turn_start") return 0.6f;  // « C'est à vous » : 60 % (1.0.7)
+    if (id == "turn_start") return 0.6f;  // `C'est à vous` (your turn): 60% (1.0.7)
     return 1.f;
 }
 
@@ -111,10 +111,10 @@ inline const SoundDef* find_sound(std::string_view id) {
     return nullptr;
 }
 
-// Un son à jouer, `at` secondes après un repère : le début de la liste, le début du son précédent (rafales)
-// ou la fin du son précédent (sa durée n'est connue qu'à la lecture : « les pièces, puis la troupe »).
-// `pitch` multiplie la variation aléatoire du son. `reveal` : ce son montre le résultat de l'action (l'unité qui
-// apparaît, les coques brisées après les dés) ; le plateau garde l'état d'avant jusqu'à son départ.
+// A sound to play, `at` seconds after a reference point: the start of the list, the start of the previous sound
+// (bursts) or the end of the previous sound (its duration is only known at playback: "the coins, then the troop").
+// `pitch` scales the sound's random variation. `reveal`: this sound shows the action's result (the unit that
+// appears, the broken hulls after the dice); the board keeps the previous state until it starts.
 enum class From { list, prev_start, prev_end };
 struct Cue {
     std::string id;
@@ -126,8 +126,8 @@ struct Cue {
 inline Cue revealing(std::string id, From from = From::list, float at = 0.f) { return {std::move(id), at, from, 1.f, true}; }
 inline From after_any(const std::vector<Cue>& out) { return out.empty() ? From::list : From::prev_end; }
 
-// Instant de départ de chaque son d'une liste, depuis le début de la liste. `duration(i)` : durée du son
-// choisi pour le i-ième (0 s'il n'a pas de fichier). Sert à la lecture et à caler les animations sur les sons.
+// Start time of each sound in a list, from the start of the list. `duration(i)`: duration of the sound
+// chosen for the i-th (0 if it has no file). Used for playback and to sync animations with sounds.
 template <class Duration>
 std::vector<float> cue_times(const std::vector<Cue>& cues, Duration duration) {
     std::vector<float> t;
@@ -137,15 +137,15 @@ std::vector<float> cue_times(const std::vector<Cue>& cues, Duration duration) {
         const float start = cues[i].at + (from == From::prev_start ? prev_start : from == From::prev_end ? prev_end : 0.f);
         t.push_back(start);
         prev_start = start;
-        prev_end = std::max(prev_end, start + duration(i));  // fin de tout ce qui précède (une rafale entière)
+        prev_end = std::max(prev_end, start + duration(i));  // end of everything before (a whole burst)
     }
     return t;
 }
 
-// Rafales (pièces, remélange ; règle de l'utilisateur, 14/12/2026) : un son tous les 100 ms jusqu'à 10 sons,
-// puis un écart qui diminue linéairement jusqu'à 66 ms à 30 sons (30 sons en 2 s), et 66 ms au-delà (la
-// rafale dépasse alors 2 s). Les fichiers des vrais sons ont leur pic recalé (pièces à 50 ms, cartes à 68 ms) :
-// les « tacs » tombent pile au rythme.
+// Bursts (coins, reshuffle; the user's rule, 14/12/2026): one sound every 100 ms up to 10 sounds,
+// then a gap shrinking linearly to 66 ms at 30 sounds (30 sounds in 2 s), and 66 ms beyond (the
+// burst then exceeds 2 s). The real sound files have their peak realigned (coins at 50 ms, cards at 68 ms):
+// the "clicks" land right on the beat.
 inline float burst_interval(int n) {
     if (n <= 10) return 0.1f;
     if (n >= 30) return 0.066f;
@@ -158,7 +158,7 @@ inline std::vector<float> burst_times(int n) {
     return t;
 }
 
-// `n` fois le son `id` en rafale, au pas `dt` ; la première commence `gap` après la fin de ce qui précède si `after`.
+// Sound `id` `n` times in a burst, every `dt`; the first starts `gap` after the end of what precedes if `after`.
 inline void append_repeat(std::vector<Cue>& out, const std::string& id, int n, float dt, bool after, float gap = 0.f) {
     if (n <= 0) return;
     out.push_back({id, gap, after ? From::prev_end : From::list});
@@ -168,26 +168,26 @@ inline void append_repeat(std::vector<Cue>& out, const std::string& id, int n, f
 inline void append_coins(std::vector<Cue>& out, int n, bool after = false, float gap = 0.f) {
     append_repeat(out, "coin", n, burst_interval(n), after, gap);
 }
-// Remélange : le son d'une carte, une fois par carte (17 au plus), même règle que les pièces.
+// Reshuffle: a card sound, once per card (17 at most), same rule as coins.
 inline void append_shuffle(std::vector<Cue>& out, int cards) { append_repeat(out, "card", cards, burst_interval(cards), false); }
-// Cartes de créatures achetées au tour d'avant qui partent à la défausse : une par carte, toutes les 180 ms.
+// Creature cards bought the previous turn going to the discard pile: one per card, every 180 ms.
 inline constexpr float kDiscardStep = 0.18f;
 inline void append_discard(std::vector<Cue>& out, int cards) { append_repeat(out, "card_discard", cards, kDiscardStep, false); }
 
-// Fin des enchères : le serveur dit ce qu'a payé chaque joueur en tout (OfferingsPaid) ; à 2 joueurs, il a misé sur
-// deux dieux. Répartit `paid` entre ses mises `amounts` (dans l'ordre de la piste) : chaque dieu sonne son prix,
-// la réduction des Prêtres retirée sur les premiers dieux, sans descendre sous 1 PO tant qu'il reste à payer.
+// End of bidding: the server says what each player paid in total (OfferingsPaid); at 2 players, they bid on
+// two gods. Splits `paid` across their bids `amounts` (in track order): each god sounds its price,
+// the Priest discount taken off the first gods, without going below 1 gold while there is still something to pay.
 inline std::vector<int> split_payment(const std::vector<int>& amounts, int paid) {
     std::vector<int> out = amounts;
     int total = 0;
     for (const int a : amounts) total += a;
     int excess = std::max(0, total - std::max(paid, 0));
-    for (auto& c : out) {  // d'abord sans descendre sous 1
+    for (auto& c : out) {  // first without going below 1
         const int cut = std::min(excess, std::max(0, c - 1));
         c -= cut;
         excess -= cut;
     }
-    for (auto& c : out) {  // payé 0 (ou moins que le nombre de dieux) : jusqu'à 0
+    for (auto& c : out) {  // paid 0 (or less than the number of gods): down to 0
         const int cut = std::min(excess, c);
         c -= cut;
         excess -= cut;
@@ -195,14 +195,14 @@ inline std::vector<int> split_payment(const std::vector<int>& amounts, int paid)
     return out;
 }
 
-// Le Kraken glisse de sa case à la nouvelle (ou surgit de la mer) en kKrakenGlide secondes.
-// Sphinx : chaque pion revendu rapporte 2 PO (core/src/engine.cpp, kSphinxPrice) ; une pièce qui tinte par PO.
+// The Kraken glides from its hex to the new one (or rises from the sea) in kKrakenGlide seconds.
+// Sphinx: each pawn sold back yields 2 gold (core/src/engine.cpp, kSphinxPrice); one coin clink per gold.
 inline constexpr int kSphinxPrice = 2;
-// Combat : fondu d'apparition de la scène (emblèmes, dés vides) avant que les dés ne roulent.
+// Battle: fade-in of the scene (emblems, blank dice) before the dice roll.
 inline constexpr float kCombatAppear = 0.3f;
 inline constexpr float kKrakenGlide = 0.9f;
-// Avec sa plongée et son chemin (champs `start` et `path` ajoutés par le serveur, 1.0.7) : il remonte à sa case de
-// plongée en kKrakenSurface secondes, puis avance d'une case toutes les kKrakenStep secondes.
+// With its dive and its path (fields `start` and `path` added by the server, 1.0.7): it surfaces at its dive
+// hex in kKrakenSurface seconds, then moves one hex every kKrakenStep seconds.
 inline constexpr float kKrakenSurface = 0.5f, kKrakenStep = 0.4f;
 template <class Json>
 float kraken_glide(const Json& ev) {
@@ -210,11 +210,11 @@ float kraken_glide(const Json& ev) {
     return kKrakenSurface + kKrakenStep * static_cast<float>(ev["path"].size());
 }
 
-// Ce qu'il faut savoir en plus de l'événement.
+// What must be known besides the event.
 struct Context {
-    int seat = 0;                         // notre place
-    std::string creature;                 // créature dont les effets sont en cours (achat dans ce lot), sinon vide
-    std::vector<int> minotaur_islands;    // îles qui portent un Minotaure (avant ce lot)
+    int seat = 0;                         // our seat
+    std::string creature;                 // creature whose effects are in progress (bought in this batch), else empty
+    std::vector<int> minotaur_islands;    // islands carrying a Minotaur (before this batch)
 };
 
 inline int leading_number(const std::string& s) {
@@ -227,8 +227,8 @@ inline int leading_number(const std::string& s) {
     return v;
 }
 
-// Sons d'un événement du serveur (tous les joueurs entendent tout, sauf les revenus du début de cycle : seulement
-// les siens). Les pièces d'une offrande ne sonnent pas ici mais pendant l'animation de fin d'enchères.
+// Sounds for a server event (every player hears everything, except start-of-round income: only
+// their own). An offering's coins do not sound here but during the end-of-bidding animation.
 inline std::vector<Cue> event_sounds(const nlohmann::json& ev, const Context& ctx) {
     std::vector<Cue> out;
     const std::string type = ev.value("_", "");
@@ -248,20 +248,20 @@ inline std::vector<Cue> event_sounds(const nlohmann::json& ev, const Context& ct
         out.push_back(revealing("build", after_any(out)));
     } else if (type == "MetropolisCreated") out.push_back(revealing("metropolis"));
     else if (type == "FleetsMoved") {
-        if (ctx.creature != "sylph") out.push_back(revealing("fleet_sail"));  // le Zéphyr : un seul souffle, son cri
+        if (ctx.creature != "sylph") out.push_back(revealing("fleet_sail"));  // the Zephyr: a single gust, its cry
     } else if (type == "TroopsMoved") {
-        if (ctx.creature != "pegasus") out.push_back(revealing("troop_march"));  // Pégase : son cri couvre le vol
+        if (ctx.creature != "pegasus") out.push_back(revealing("troop_march"));  // Pegasus: its cry covers the flight
     } else if (type == "BattleStarted") {
-        // Pas de choc ici : il suit les dés de chaque assaut. Seul le Minotaure beugle au début du combat.
+        // No clash here: it follows each assault's dice. Only the Minotaur bellows at the start of the battle.
         if (ev.value("kind", "") != "sea" && ev.contains("where") && ev["where"].is_number() &&
             std::ranges::find(ctx.minotaur_islands, ev["where"].get<int>()) != ctx.minotaur_islands.end())
             out.push_back({"creature_minotaur"});
-        // Scène du combat : elle apparaît au premier repère (muet), en fondu de kCombatAppear ; les dés du premier
-        // assaut partent au second, à la fin du fondu.
+        // Battle scene: it appears at the first reference point (silent), fading in over kCombatAppear; the first
+        // assault's dice start at the second, at the end of the fade.
         out.push_back({"", 0.f, after_any(out)});
         out.push_back({"", kCombatAppear, From::prev_end});
     } else if (type == "AssaultResolved") {
-        // Les dés, puis le choc (coques brisées, boucliers) : le résultat de l'assaut se montre avec lui.
+        // The dice, then the clash (broken hulls, shields): the assault's result shows with it.
         out.push_back({"dice"});
         out.push_back(revealing(ev.value("kind", "") == "sea" ? "fleet_battle" : "troop_battle", From::prev_end));
     } else if (type == "Retreated") out.push_back(revealing("retreat"));
@@ -272,23 +272,23 @@ inline std::vector<Cue> event_sounds(const nlohmann::json& ev, const Context& ct
             std::ranges::find(ctx.minotaur_islands, ev["where"].get<int>()) != ctx.minotaur_islands.end())
             out.push_back(revealing("minotaur_death"));
     } else if (type == "CreatureBought") {
-        // Les pièces, puis le cri avec la carte au milieu du plateau. La Chimère n'a pas de cri : on entend la
-        // créature qu'elle rejoue, quand sa carte se déchire (le client l'ajoute dès qu'il sait laquelle).
+        // The coins, then the cry with the card in the middle of the board. The Chimera has no cry: we hear the
+        // creature it replays, when its card tears (the client adds it as soon as it knows which).
         append_coins(out, cost());
         const std::string c = ev.value("creature", std::string());
         if (c != "chimera") out.push_back(revealing("creature_" + c, after_any(out)));
     } else if (type == "CreatureEffect") {
         const std::string c = ev.value("creature", ""), detail = ev.value("detail", "");
-        if (c == "griffin" || c == "fates") append_coins(out, leading_number(detail));  // PO volés, revenus
-        else if (c == "sphinx") append_coins(out, kSphinxPrice * leading_number(detail));  // pions revendus, 2 PO chacun
+        if (c == "griffin" || c == "fates") append_coins(out, leading_number(detail));  // gold stolen, income
+        else if (c == "sphinx") append_coins(out, kSphinxPrice * leading_number(detail));  // pawns sold back, 2 gold each
         else if (c == "kraken") {
             const auto comma = detail.rfind(", ");
             const int eaten = comma == std::string::npos ? 0 : leading_number(detail.substr(comma));
-            // Le Kraken glisse (ou surgit) sur les vagues, puis, s'il dévore des flottes, le monstre à l'arrivée.
+            // The Kraken glides (or rises) over the waves, then, if it devours fleets, the monster on arrival.
             out.push_back({"kraken_move"});
             const float glide = kraken_glide(ev);
             if (eaten > 0) out.push_back(revealing("kraken_eat", From::prev_start, glide));
-            else out.push_back({"", glide, From::prev_start, 1.f, true});  // arrivée : le plateau suit
+            else out.push_back({"", glide, From::prev_start, 1.f, true});  // arrival: the board follows
         } else if (c == "polyphemus" && detail.find("repoussées") != std::string::npos) out.push_back(revealing("polyphemus_push"));
     } else if (type == "TrackReplaced") out.push_back(revealing("card_flip"));
     else if (type == "FigurinesCancelled") out.push_back(revealing("figurines_cancel"));
@@ -297,14 +297,14 @@ inline std::vector<Cue> event_sounds(const nlohmann::json& ev, const Context& ct
     return out;
 }
 
-// Carte d'une créature appelée, montrée à tous au milieu du plateau (le plateau attend la fin) : elle apparaît,
-// reste, puis s'efface. La Chimère se déchire à kChimeraTear et laisse voir la créature rejouée dessous.
+// Card of a summoned creature, shown to everyone in the middle of the board (the board waits for the end): it appears,
+// stays, then fades. The Chimera tears at kChimeraTear and reveals the replayed creature underneath.
 inline constexpr float kCardShow = 2.3f, kChimeraTear = 1.1f, kChimeraShow = 3.2f;
 
-// Signature du dieu qui commence son tour (god : "zeus", "apollo"...).
+// Signature sound of the god starting its turn (god: "zeus", "apollo"...).
 inline std::string god_signature(const std::string& god) { return god.empty() ? std::string() : "god_" + god; }
 
-// Rappel après 20 s sans rien faire pendant son tour : une fois sur 100, l'enregistrement spécial.
+// Reminder after 20 s idle during one's turn: one time in 100, the special recording.
 inline constexpr float kReminderSeconds = 20.f;
 inline std::string reminder_sound(int roll_0_99) { return roll_0_99 == 0 ? "turn_reminder_special" : "turn_reminder"; }
 

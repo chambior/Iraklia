@@ -1,16 +1,16 @@
-// SFML Audio pour le navigateur : sf::SoundBuffer et sf::Sound au-dessus de Web Audio (le client n'utilise
-// ni sf::Music, ni l'enregistrement, ni la spatialisation). Les en-têtes sont ceux de SFML 3.0.2.
+// SFML Audio for the browser: sf::SoundBuffer and sf::Sound on top of Web Audio (the client uses
+// neither sf::Music, nor recording, nor spatialization). The headers are SFML 3.0.2's.
 //
-// - SoundBuffer garde ses échantillons 16 bits comme SFML ; loadFromFile / loadFromMemory / loadFromStream
-//   lisent le WAV (PCM 8, 16, 24 ou 32 bits, ou flottant 32 bits) et l'OGG Vorbis (libvorbisfile, port
-//   Emscripten), décodés en entier au chargement. FLAC n'est pas lu : le chargement échoue proprement
-//   (message dans sf::err()).
-// - Sound : chaque play() crée une AudioBufferSourceNode (hauteur = playbackRate, comme en natif où la
-//   hauteur change aussi la vitesse) reliée à un GainNode (volume 0..100 -> gain 0..1).
-// - Le navigateur n'autorise le son qu'après un geste de l'utilisateur : l'AudioContext est créé au
-//   premier clic, toucher ou touche du clavier. Avant, play() ne fait rien et le son reste « Stopped ».
-// - SoundSource n'a pas de données membres dans SFML : son état (volume, hauteur…) vit dans Sound::Impl,
-//   que getSound() renvoie.
+// - SoundBuffer keeps its 16-bit samples like SFML; loadFromFile / loadFromMemory / loadFromStream
+//   read WAV (8, 16, 24 or 32-bit PCM, or 32-bit float) and OGG Vorbis (libvorbisfile, Emscripten
+//   port), fully decoded on load. FLAC is not read: loading fails cleanly
+//   (message in sf::err()).
+// - Sound: each play() creates an AudioBufferSourceNode (pitch = playbackRate, as in native where
+//   pitch also changes speed) connected to a GainNode (volume 0..100 -> gain 0..1).
+// - The browser only allows sound after a user gesture: the AudioContext is created on the
+//   first click, touch or key press. Before that, play() does nothing and the sound stays "Stopped".
+// - SoundSource has no data members in SFML: its state (volume, pitch...) lives in Sound::Impl,
+//   which getSound() returns.
 #include <SFML/Audio/AudioResource.hpp>
 #include <SFML/Audio/Sound.hpp>
 #include <SFML/Audio/SoundBuffer.hpp>
@@ -30,7 +30,7 @@
 #include <ostream>
 
 // ---------------------------------------------------------------------------------------------------
-// Côté JavaScript : un AudioContext partagé et les voix en cours, par numéro de sf::Sound.
+// JavaScript side: a shared AudioContext and the playing voices, by sf::Sound id.
 // ---------------------------------------------------------------------------------------------------
 EM_JS(void, web_audio_install, (), {
     if (Module.irakliaAudio) return;
@@ -44,8 +44,8 @@ EM_JS(void, web_audio_install, (), {
     for (const t of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(t, unlock, {capture: true});
 });
 
-// Joue `frames` images de `channels` canaux entrelacés (int16) depuis `offset` secondes. 0 : pas de son
-// possible (contexte pas encore débloqué).
+// Plays `frames` frames of `channels` interleaved channels (int16) from `offset` seconds. 0: no sound
+// possible (context not unlocked yet).
 EM_JS(int, web_audio_play, (int id, const std::int16_t* samples, int frames, int channels, int rate, float volume,
                             float pitch, int loop, double offset), {
     const A = Module.irakliaAudio;
@@ -77,7 +77,7 @@ EM_JS(int, web_audio_playing, (int id), {
     return A && A.voices.has(id) ? 1 : 0;
 });
 
-// Position de lecture (secondes dans le tampon), -1 si la voix ne joue pas.
+// Playback position (seconds into the buffer), -1 if the voice is not playing.
 EM_JS(double, web_audio_position, (int id), {
     const A = Module.irakliaAudio;
     const v = A && A.voices.get(id);
@@ -100,7 +100,7 @@ EM_JS(void, web_audio_set, (int id, float volume, float pitch, int loop), {
     const A = Module.irakliaAudio;
     const v = A && A.voices.get(id);
     if (!v) return;
-    // la position se recale pour que web_audio_position reste juste après un changement de hauteur
+    // re-anchor the position so web_audio_position stays correct after a pitch change
     v.offset = v.offset + (A.ctx.currentTime - v.start) * v.rate;
     v.start = A.ctx.currentTime;
     v.rate = pitch;
@@ -112,11 +112,11 @@ EM_JS(void, web_audio_set, (int id, float volume, float pitch, int loop), {
 namespace sf {
 
 namespace web {
-// Propriétés communes de SoundSource (SFML les garde dans le son miniaudio).
+// Common SoundSource properties (SFML keeps them in the miniaudio sound).
 struct SourceState {
     int id = 0;
     float pitch = 1.f, pan = 0.f, volume = 100.f;
-    bool looping = false;  // propre à Sound, gardé ici pour que les réglages s'appliquent tout de suite
+    bool looping = false;  // Sound-specific, kept here so settings apply immediately
     bool spatialization = false, relative = false;
     Vector3f position, direction{0.f, 0.f, -1.f}, velocity;
     SoundSource::Cone cone{degrees(360), degrees(360), 1.f};
@@ -133,7 +133,7 @@ int next_sound_id() {
 std::uint32_t le32(const std::uint8_t* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | (std::uint32_t{p[3]} << 24); }
 std::uint16_t le16(const std::uint8_t* p) { return static_cast<std::uint16_t>(p[0] | (p[1] << 8)); }
 
-// Décode un WAV en échantillons 16 bits entrelacés. Faux (et message) si le format n'est pas pris en charge.
+// Decodes a WAV into interleaved 16-bit samples. False (and a message) if the format is not supported.
 bool decode_wav(const std::uint8_t* d, std::size_t n, std::vector<std::int16_t>& out, unsigned& channels,
                 unsigned& rate) {
     if (n < 12 || std::memcmp(d, "RIFF", 4) != 0 || std::memcmp(d + 8, "WAVE", 4) != 0) return false;
@@ -189,7 +189,7 @@ bool decode_wav(const std::uint8_t* d, std::size_t n, std::vector<std::int16_t>&
     return true;
 }
 
-// Décode un OGG Vorbis entier en échantillons 16 bits entrelacés.
+// Decodes a whole OGG Vorbis into interleaved 16-bit samples.
 struct Memory {
     const std::uint8_t* data;
     std::size_t size, at = 0;
@@ -231,10 +231,10 @@ bool decode_ogg(const std::uint8_t* d, std::size_t n, std::vector<std::int16_t>&
     int section = 0;
     bool ok = channels > 0 && channels <= 8 && rate > 0;
     while (ok) {
-        const long got = ov_read(&vf, chunk, sizeof chunk, 0 /* petit-boutiste */, 2, 1, &section);
+        const long got = ov_read(&vf, chunk, sizeof chunk, 0 /* little-endian */, 2, 1, &section);
         if (got == 0) break;
         if (got < 0) {
-            if (got == OV_HOLE) continue;  // trou dans le flux : on continue, comme libvorbisfile le conseille
+            if (got == OV_HOLE) continue;  // hole in the stream: keep going, as libvorbisfile advises
             ok = false;
             break;
         }
@@ -254,7 +254,7 @@ std::vector<SoundChannel> channel_map(unsigned channels) {
 }  // namespace
 }  // namespace web
 
-// --- AudioResource : pas de périphérique miniaudio, seulement le déblocage du contexte Web Audio -----
+// --- AudioResource: no miniaudio device, only unlocking the Web Audio context ----------------------
 AudioResource::AudioResource() { web_audio_install(); }
 
 // --- SoundBuffer --------------------------------------------------------------------------------------
@@ -281,7 +281,7 @@ SoundBuffer::SoundBuffer(const std::int16_t* samples, std::uint64_t sampleCount,
 }
 
 SoundBuffer::~SoundBuffer() {
-    const SoundList sounds = m_sounds;  // detachBuffer modifie m_sounds
+    const SoundList sounds = m_sounds;  // detachBuffer modifies m_sounds
     for (Sound* sound : sounds) sound->detachBuffer();
 }
 
@@ -300,8 +300,8 @@ bool SoundBuffer::loadFromFile(const std::filesystem::path& filename) {
 }
 
 bool SoundBuffer::loadFromMemory(const void* data, std::size_t sizeInBytes) {
-    // Le déblocage par un geste doit être en place dès le chargement des sons : sinon le premier clic
-    // (qui crée souvent le premier sf::Sound) arrive avant l'écouteur et ce son-là est perdu.
+    // Gesture unlocking must be in place as soon as sounds load: otherwise the first click
+    // (which often creates the first sf::Sound) arrives before the listener and that sound is lost.
     web_audio_install();
     std::vector<std::int16_t> samples;
     unsigned channels = 0, rate = 0;
@@ -360,7 +360,7 @@ SoundBuffer& SoundBuffer::operator=(const SoundBuffer& right) {
     m_sampleRate = right.m_sampleRate;
     m_channelMap = right.m_channelMap;
     m_duration = right.m_duration;
-    return *this;  // les sons attachés restent attachés (ils lisent les échantillons à chaque play)
+    return *this;  // attached sounds stay attached (they read the samples on every play)
 }
 
 bool SoundBuffer::update(unsigned int channelCount, unsigned int sampleRate, const std::vector<SoundChannel>& channelMap) {
@@ -385,7 +385,7 @@ web::SourceState& state(const SoundSource& s, void* p) {
 #define IRAKLIA_STATE state(*this, getSound())
 
 namespace {
-// Réglage pendant la lecture : envoyé tout de suite à la voix (sans effet si elle ne joue pas).
+// Setting changed during playback: sent to the voice right away (no effect if it is not playing).
 void push(const web::SourceState& s) { web_audio_set(s.id, s.volume, s.pitch, s.looping); }
 }  // namespace
 
@@ -438,7 +438,7 @@ SoundSource& SoundSource::operator=(const SoundSource& right) {
     const bool looping = me.looping;
     me = state(right, right.getSound());
     me.id = id;
-    me.looping = looping;  // propriété de Sound, copiée par Sound::operator=
+    me.looping = looping;  // Sound property, copied by Sound::operator=
     return *this;
 }
 
@@ -446,7 +446,7 @@ SoundSource& SoundSource::operator=(const SoundSource& right) {
 struct Sound::Impl : web::SourceState {
     const SoundBuffer* buffer = nullptr;
     bool paused = false;
-    double offset = 0;  // secondes dans le tampon (pause, setPlayingOffset)
+    double offset = 0;  // seconds into the buffer (pause, setPlayingOffset)
 };
 
 Sound::Sound(const SoundBuffer& buffer) : m_impl(std::make_unique<Impl>()) {
@@ -456,7 +456,7 @@ Sound::Sound(const SoundBuffer& buffer) : m_impl(std::make_unique<Impl>()) {
 
 Sound::Sound(const Sound& copy) : SoundSource(copy), m_impl(std::make_unique<Impl>()) {
     SoundSource::operator=(copy);
-    m_impl->looping = copy.m_impl->looping;  // (operator= de SoundSource ne copie pas la boucle)
+    m_impl->looping = copy.m_impl->looping;  // (SoundSource's operator= does not copy looping)
     m_impl->id = web::next_sound_id();
     if (copy.m_impl->buffer) setBuffer(*copy.m_impl->buffer);
 }
@@ -471,7 +471,7 @@ void Sound::play() {
     if (!s.buffer || s.buffer->getSampleCount() == 0) return;
     const unsigned ch = s.buffer->getChannelCount();
     const int frames = static_cast<int>(s.buffer->getSampleCount() / ch);
-    // un son qui joue déjà repart du début (s.offset vaut 0 hors pause), comme en natif
+    // a sound already playing restarts from the beginning (s.offset is 0 unless paused), as in native
     (void)web_audio_play(s.id, s.buffer->getSamples(), frames, static_cast<int>(ch),
                                         static_cast<int>(s.buffer->getSampleRate()), s.volume, s.pitch, s.looping,
                                         s.offset);
@@ -513,7 +513,7 @@ void Sound::setPlayingOffset(Time timeOffset) {
     const bool playing = web_audio_playing(s.id) != 0;
     s.offset = std::max(0.0, static_cast<double>(timeOffset.asSeconds()));
     if (playing) {
-        s.paused = true;  // play() repart de s.offset
+        s.paused = true;  // play() resumes from s.offset
         play();
     }
 }

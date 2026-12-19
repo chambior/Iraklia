@@ -1,1 +1,1 @@
-"""Iraklia : serveur de jeu."""
+"""Iraklia: game server."""

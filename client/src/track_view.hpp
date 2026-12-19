@@ -1,6 +1,6 @@
-// Piste des offrandes (dieux x mises), Apollon, ordre du tour et réserve du joueur.
-// Même disposition que le plateau physique : bande verticale à gauche du plateau, un dieu par
-// ligne, les mises 1 à 10 puis la case « +10 » en colonnes, réserve du joueur en bas. Formes simples : aucun asset requis.
+// Offerings track (gods x bids), Apollo, turn order and the player's reserve.
+// Same layout as the physical board: vertical strip left of the board, one god per
+// row, bids 1 to 10 then the "+10" box in columns, player's reserve at the bottom. Simple shapes: no asset required.
 #pragma once
 #include "game_view.hpp"
 
@@ -12,53 +12,53 @@
 
 namespace iraklia {
 
-constexpr int kTrackLevels = 10;  // cases 1..10 d'un dieu ; la case « +10 » vient après (cliquée k fois : +10k)
+constexpr int kTrackLevels = 10;  // a god's boxes 1..10; the "+10" box comes after (clicked k times: +10k)
 
-// Case de la piste : une case numérotée (`plus10` faux, `amount` = 1..10), la case « +10 » d'un dieu
-// (`plus10` vrai, `amount` = 0) ou Apollon (`god` = "apollo", `amount` = 0).
+// Track box: a numbered box (`plus10` false, `amount` = 1..10), a god's "+10" box
+// (`plus10` true, `amount` = 0) or Apollo (`god` = "apollo", `amount` = 0).
 struct TrackHit { std::string god; int amount = 0; bool plus10 = false; };
 
-// Case de la piste sous `p`, s'il y en a une.
+// Track box under `p`, if any.
 std::optional<TrackHit> track_hit(const GameView& view, sf::FloatRect area, sf::Vector2f p);
 
-// Police des titres (noms des dieux, des créatures, réserve) ; sans appel, la police courante sert partout.
-// Dossier des illustrations (<id>.png : dieux et créatures) ; sans appel ou sans fichier, formes simples.
+// Heading font (god and creature names, reserve); if never called, the current font is used everywhere.
+// Illustrations folder (<id>.png: gods and creatures); if never called or no file, simple shapes.
 void set_art_dir(const std::string& dir);
-// Texture d'une illustration ou icône (nullptr si absente) : pour les boutons ImGui.
+// Texture of an illustration or icon (nullptr if missing): for ImGui buttons.
 const sf::Texture* art_texture(const std::string& id);
 void set_title_font(const sf::Font* font);
-// Police des mots (Marcellus). Les nombres gardent la police passée à draw_track (chiffres alignés).
+// Font for words (Marcellus). Numbers keep the font passed to draw_track (aligned digits).
 void set_text_font(const sf::Font* font);
 
-// Zone des créatures, au-dessus des dieux : 3 cartes (coût 4/3/2), pioche et défausse.
+// Creature area, above the gods: 3 cards (cost 4/3/2), draw pile and discard pile.
 struct CreatureHit {
     enum class Kind { Slot, Draw, Discard } kind = Kind::Slot;
-    int slot = 0;  // 0..2 pour Slot
+    int slot = 0;  // 0..2 for Slot
 };
 std::optional<CreatureHit> creature_hit(sf::FloatRect area, sf::Vector2f p);
 
-// Galerie de cartes en surimpression (voile sombre sur toute la fenêtre) : la défausse, ou le choix
-// de la créature que copie la Chimère. `enabled` faux : carte grisée, pas cliquable.
+// Card gallery overlay (dark veil over the whole window): the discard pile, or the choice
+// of the creature the Chimera copies. `enabled` false: card greyed out, not clickable.
 struct GalleryCard { std::string id; bool enabled = true; };
-// Rectangles des cartes, centrés dans une fenêtre de taille `window`, en lignes.
+// Card rectangles, centered in a window of size `window`, in rows.
 std::vector<sf::FloatRect> gallery_layout(sf::Vector2f window, std::size_t count);
 std::optional<std::size_t> gallery_hit(sf::Vector2f window, std::size_t count, sf::Vector2f p);
-// Les infobulles (pouvoir de la carte survolée) passent par hover_spots().
+// Tooltips (power of the hovered card) go through hover_spots().
 void draw_gallery(sf::RenderTarget& target, sf::Vector2f window, const std::vector<GalleryCard>& cards,
                   std::optional<std::size_t> hover, const std::string& title, const std::string& hint, const sf::Font* font);
 
-// Zone des lignes de dieux (Zeus à Apollon) de la piste dessinée dans `area`.
+// Area of the god rows (Zeus to Apollo) of the track drawn in `area`.
 sf::FloatRect gods_area(sf::FloatRect area);
-// Ligne d'un dieu (portrait, cases et aides ; Apollon : sa case) ; vide si le dieu n'a pas de ligne.
+// A god's row (portrait, boxes and helpers; Apollo: its box); empty if the god has no row.
 sf::FloatRect god_row(const GameView& view, sf::FloatRect area, const std::string& god);
-// Centre du pion d'offrande posé sur `god` (sa case numérotée), s'il y en a un ; jamais pour Apollon.
+// Center of the offering pawn placed on `god` (its numbered box), if any; never for Apollo.
 std::optional<sf::Vector2f> bid_pawn_center(const GameView& view, sf::FloatRect area, const std::string& god);
 
-// Animation d'une recrue de l'aide de `god` (main.cpp), case `cell`.
-// - `hidden` : les premières pièces du prix déjà parties (elles s'envolent ailleurs), plus dessinées ;
-// - `pending` : pièces suivantes encore dessinées sur une recrue achetée, en attente de leur départ ;
-// - `grey` : opacité du gris posé sur la recrue (0..1) ; négatif : gris plein si achetée, rien sinon ;
-// - `appear` : fin du tour, progression (0..1) du retour de chaque pièce du prix, en fondu et en grossissant.
+// Animation of a recruit in `god`'s helper (main.cpp), box `cell`.
+// - `hidden`: the price's first coins already gone (they fly off elsewhere), no longer drawn;
+// - `pending`: following coins still drawn on a bought recruit, waiting to leave;
+// - `grey`: opacity of the grey laid over the recruit (0..1); negative: full grey if bought, nothing otherwise;
+// - `appear`: end of turn, progress (0..1) of each price coin's return, fading in and growing.
 struct RecapCoins {
     std::string god;
     int cell = 0;
@@ -67,53 +67,53 @@ struct RecapCoins {
     float grey = -1.f;
     std::vector<float> appear;
 };
-// Centres des pièces du prix de la recrue `cell` (0 : la 1re du tour) dans l'aide de `god`, et leur taille.
+// Centers of the price coins of recruit `cell` (0: the turn's 1st) in `god`'s helper, and their size.
 std::vector<sf::Vector2f> recruit_coin_centers(const GameView& view, sf::FloatRect area, const std::string& god, int cell,
                                                float* size = nullptr);
 
-// `seat` : notre joueur (sa réserve s'affiche en bas). `hover` : case survolée. `can_bid` : c'est
-// à nous de miser (les cases impossibles sont alors grisées). `plus10_god` : dieu dont on a armé
-// la case « +10 », `plus_tens` fois (la prochaine case numérotée donnera 10 x plus_tens + n).
+// `seat`: our player (their reserve shows at the bottom). `hover`: hovered box. `can_bid`: it is
+// our turn to bid (impossible boxes are then greyed out). `plus10_god`: god whose "+10" box we
+// armed, `plus_tens` times (the next numbered box will give 10 x plus_tens + n).
 void draw_track(sf::RenderTarget& target, const GameView& view, int seat, sf::FloatRect area,
                 const sf::Font* font, bool can_bid, std::optional<TrackHit> hover,
                 const std::optional<std::string>& plus10_god = std::nullopt,
                 const std::optional<CreatureHit>& creature_hover = std::nullopt,
-                std::optional<int> income = std::nullopt,  // revenu attendu au prochain cycle, affiché à droite des PO
+                std::optional<int> income = std::nullopt,  // expected income next round, shown right of the gold
                 int plus_tens = 1,
-                float shuffle = -1.f,   // 0..1 : animation du remélange (défausse -> pioche) ; < 0 : aucune
-                std::optional<int> gold_shown = std::nullopt,  // PO affichées si elles diffèrent de l'état (pièces gagnées en vol)
-                const std::vector<RecapCoins>& recap = {});    // pièces des aides parties avec un recrutement
+                float shuffle = -1.f,   // 0..1: reshuffle animation (discard -> draw pile); < 0: none
+                std::optional<int> gold_shown = std::nullopt,  // gold shown if it differs from the state (coins won, in flight)
+                const std::vector<RecapCoins>& recap = {});    // helper coins that left with a recruitment
 
-// Centre de la pièce de notre réserve (en bas de la piste), où atterrissent les pièces gagnées.
+// Center of our reserve's coin (bottom of the track), where won coins land.
 sf::Vector2f reserve_coin_center(sf::FloatRect area);
 
-// Armer la case « +10 » d'un dieu pour la `tens`-ième fois (mises de 10 x tens + 1 à 10 x tens + 10)
-// n'a de sens que si c'est à nous de miser, que le plafond de la partie (view.rules.bid_cap)
-// permet 10 x tens + 1, qu'une mise de cette dizaine dépasse celle en place et que nous pouvons
-// la payer (prêtres déduits).
+// Arming a god's "+10" box for the `tens`-th time (bids from 10 x tens + 1 to 10 x tens + 10)
+// only makes sense if it is our turn to bid, the game's cap (view.rules.bid_cap)
+// allows 10 x tens + 1, a bid in that ten beats the current one and we can
+// pay it (Priests deducted).
 bool plus10_available(const GameView& view, int seat, const std::string& god, int tens = 1);
 
-// Pourquoi le moteur refuserait la mise `amount` de `seat` sur `god` (mêmes règles que `place_bid`
-// dans core/src/engine.cpp : dieu qu'on vient de perdre, mise à dépasser, offrandes payables, prêtres
-// déduits) ; rien si elle est permise. Apollon (`amount` 0) est toujours permis à celui qui mise.
+// Why the engine would refuse bid `amount` from `seat` on `god` (same rules as `place_bid`
+// in core/src/engine.cpp: god just lost, bid to beat, affordable offerings, Priests
+// deducted); nothing if it is allowed. Apollo (`amount` 0) is always allowed for the bidder.
 std::optional<std::string> bid_refusal(const GameView& view, int seat, const std::string& god, int amount);
 
-// Ce que coûterait de miser `amount` sur `god` : Prêtres déduits du total de nos offrandes (partagés à 2 joueurs
-// avec notre autre mise), jamais moins de 1 PO par offrande ; comme le moteur (offerings_cost).
+// What bidding `amount` on `god` would cost: Priests deducted from our total offerings (shared at 2 players
+// with our other bid), never less than 1 gold per offering; same as the engine (offerings_cost).
 int offering_cost(const GameView& v, int seat, const std::string& god, int amount);
 
-// Mise que donne un clic sur la case numérotée `n`, la case « +10 » étant armée `tens` fois.
+// Bid given by a click on numbered box `n`, with the "+10" box armed `tens` times.
 inline int bid_amount(int n, int tens) { return 10 * tens + n; }
-// Dizaines d'une mise posée sur la piste : le pion va sur la case amount - 10 x dizaines (1..10),
-// le marqueur « +10 x dizaines » sur la case « +10 ».
+// Tens of a bid placed on the track: the pawn goes on box amount - 10 x tens (1..10),
+// the "+10 x tens" marker on the "+10" box.
 inline int bid_tens(int amount) { return amount > 0 ? (amount - 1) / 10 : 0; }
 
-// Réductions de Temple qui restent à `player` (docs/rules.md §5, Temple) : ses Temples et Métropoles,
-// moins celles déjà utilisées (ce cycle en 1.0.4 : players[].temples_used ; ce tour avant, quand il agit).
-// `owned` reçoit le nombre de Temples (Métropoles comprises).
+// Temple discounts left to `player` (docs/rules.md §5, Temple): their Temples and Metropolises,
+// minus those already used (this round in 1.0.4: players[].temples_used; this turn before, when acting).
+// `owned` receives the number of Temples (Metropolises included).
 int temple_discounts_left(const GameView& view, int player, int* owned = nullptr);
 
-// Pièces et pions restants en réserve (hors plateau) : utilisé par l'affichage et testé.
+// Coins and pawns left in reserve (off the board): used by the display and tested.
 struct Reserve { int fleets = 0; int troops = 0; };
 Reserve reserve_of(const GameView& view, int player);
 

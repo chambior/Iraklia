@@ -1,7 +1,7 @@
 #pragma once
 
-// Évaluation d'une position : un score par joueur, écrit à la main (poids à régler par auto-jeu
-// plus tard). Sert aux bots qui regardent un coup ou plusieurs à l'avance.
+// Position evaluation: one score per player, hand-written (weights to be tuned by self-play
+// later). Used by the bots that look one or more moves ahead.
 
 #include <array>
 #include <expected>
@@ -14,37 +14,37 @@
 
 namespace iraklia::bots {
 
-/// Valeur d'une victoire : bien au-dessus de tout ce que l'économie peut rapporter.
+/// Value of a win: well above anything the economy can yield.
 inline constexpr double kWinScore = 1000.0;
 
-/// Les poids de l'évaluation. Chaque champ est un nombre de points par unité (sauf `gold_cap`,
-/// un plafond de PO). Ils sont réglés par auto-jeu (`iraklia-tune`) ; `metropolis` sert d'unité.
+/// The evaluation weights. Each field is a number of points per unit (except `gold_cap`,
+/// a gold cap). They are tuned by self-play (`iraklia-tune`); `metropolis` is the unit.
 struct Weights {
     double metropolis = 100.0;
-    double building_type = 6.0;  // chacun des 4 types de bâtiments possédé (4 = une Métropole)
+    double building_type = 6.0;  // each of the 4 building types owned (4 = a Metropolis)
     double building = 3.0;
-    double philosopher = 5.0;  // le 4e devient une Métropole
+    double philosopher = 5.0;  // the 4th becomes a Metropolis
     double island = 4.0;
-    double income = 5.0;  // par PO de revenu
+    double income = 5.0;  // per gold of income
     double gold = 1.0;
-    double gold_cap = 14.0;  // au-delà, les PO ne valent presque plus rien
+    double gold_cap = 14.0;  // beyond this, gold is worth almost nothing
     double troop = 2.0;
     double fleet = 1.5;
     double priest = 2.0;
 
-    // Offrandes (voir offerings.hpp). `smart_bids` = 0 rend les anciennes mises (valeur fixe par dieu).
+    // Offerings (see offerings.hpp). `smart_bids` = 0 restores the old bids (fixed value per god).
     double smart_bids = 1.0;
-    double bid_cost = 1.0;       // coût d'un PO misé, en unités de `gold`
-    double hold_base = 0.4;      // chance de garder un dieu après une mise nulle...
-    double hold_slope = 0.06;    // ... plus ceci par PO misé
-    double denial = 0.5;         // part de la menace d'un adversaire qu'on compte en le privant d'un dieu
-    double creature_pull = 10.0; // Zeus : une créature clé de la piste, à portée de nos PO
-    double early = 0.5;          // Poséidon et Arès valent plus au début de partie
-    double late = 0.5;           // Zeus et Athéna valent plus en fin de partie
-    double rich = 0.05;          // Poséidon vaut moins à fort revenu
+    double bid_cost = 1.0;       // cost of one gold bid, in units of `gold`
+    double hold_base = 0.4;      // chance of keeping a god after a zero bid...
+    double hold_slope = 0.06;    // ... plus this per gold bid
+    double denial = 0.5;         // share of an opponent's threat counted when denying them a god
+    double creature_pull = 10.0; // Zeus: a key creature on the track, within our gold's reach
+    double early = 0.5;          // Poseidon and Ares are worth more early in the game
+    double late = 0.5;           // Zeus and Athena are worth more late in the game
+    double rich = 0.05;          // Poseidon is worth less at high income
 
     static constexpr std::size_t kCount = 20;
-    /// Les champs, dans l'ordre de `kNames`.
+    /// The fields, in `kNames` order.
     static constexpr std::array<double Weights::*, kCount> kFields{
         &Weights::metropolis, &Weights::building_type, &Weights::building, &Weights::philosopher,
         &Weights::island,     &Weights::income,        &Weights::gold,     &Weights::gold_cap,
@@ -67,14 +67,14 @@ struct Weights {
                                                             const Weights& weights);
 
 struct Evaluation {
-    std::array<double, kMaxPlayers> score{};  // indexé par joueur - 1
+    std::array<double, kMaxPlayers> score{};  // indexed by player - 1
 };
 
-/// Le score de chaque joueur : Métropoles, avancement vers la suivante (types de bâtiments,
-/// Philosophes), îles, revenus, PO, armées. Partie finie : les vainqueurs valent `kWinScore`.
+/// Each player's score: Metropolises, progress towards the next one (building types,
+/// Philosophers), islands, income, gold, armies. Finished game: winners are worth `kWinScore`.
 [[nodiscard]] Evaluation evaluate(const Board& board, const State& state, const Weights& weights = {});
 
-/// L'avantage de `me` : son score moins la moyenne de ceux des autres.
+/// The advantage of `me`: its score minus the mean of the others'.
 [[nodiscard]] double advantage(const Evaluation& evaluation, PlayerId me, unsigned players);
 
 }  // namespace iraklia::bots

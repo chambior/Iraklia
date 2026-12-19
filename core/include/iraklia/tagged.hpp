@@ -1,13 +1,13 @@
 #pragma once
 
-// Valeur étiquetée de taille fixe : une énumération `Kind` (1 octet) et une charge utile POD.
-// `TotalSize` est la taille de l'objet entier ; `Align` son alignement (64 pour une action : une
-// ligne de cache, jamais à cheval sur deux).
+// Fixed-size tagged value: a `Kind` enumeration (1 byte) and a POD payload.
+// `TotalSize` is the size of the whole object; `Align` its alignment (64 for an action: one
+// cache line, never straddling two).
 //
-// C'est la représentation des actions et des événements : un type valeur, trivialement copiable,
-// sans allocation ni appel virtuel. Chaque charge utile est un petit struct qui déclare son
-// étiquette (`static constexpr Kind kind`). La charge est stockée en octets (memcpy) : pas de
-// union, donc aucun comportement indéfini à lire « le mauvais membre ».
+// This is how actions and events are represented: a value type, trivially copyable, with no
+// allocation or virtual call. Each payload is a small struct that declares its tag
+// (`static constexpr Kind kind`). The payload is stored as bytes (memcpy): no union, so no
+// undefined behaviour from reading "the wrong member".
 
 #include <concepts>
 #include <cstddef>
@@ -26,7 +26,7 @@ class alignas(Align) Tagged {
 public:
     template <class P>
     static constexpr bool fits = std::is_trivially_copyable_v<P> && sizeof(P) <= PayloadBytes &&
-                                 // pas d'octet de remplissage : l'égalité par octets est exacte
+                                 // no padding bytes: bytewise equality is exact
                                  std::has_unique_object_representations_v<P> &&
                                  requires { { P::kind } -> std::convertible_to<Kind>; };
 

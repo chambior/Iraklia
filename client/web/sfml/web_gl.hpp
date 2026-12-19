@@ -1,7 +1,7 @@
-// Backend WebGL2 du sous-ensemble de SFML utilisé par le client (voir client/web/README.md).
-// Un seul programme de shader reproduit le pipeline fixe d'OpenGL que SFML utilise sur ordinateur :
-// projection de la vue, transformation du modèle, matrice de texture (coordonnées en pixels,
-// retournement des RenderTexture), couleur des sommets multipliée par la texture.
+// WebGL2 backend for the subset of SFML the client uses (see client/web/README.md).
+// A single shader program reproduces the OpenGL fixed pipeline that SFML uses on desktop:
+// view projection, model transform, texture matrix (pixel coordinates, RenderTexture
+// flipping), vertex color multiplied by the texture.
 #pragma once
 
 #include <GLES3/gl3.h>
@@ -17,17 +17,17 @@ struct Gl {
     GLint u_proj = -1, u_model = -1, u_texm = -1, u_use_tex = -1, u_tex = -1;
 };
 
-// Programme et tampons partagés (créés au premier appel, contexte WebGL courant requis).
+// Shared program and buffers (created on first call, requires a current WebGL context).
 Gl& gl();
 
-// Comme SFML en natif (contexte caché), crée le contexte WebGL2 du canvas au premier besoin : une
-// RenderTexture ou une Texture peut servir avant toute fenêtre (captures hors-ligne).
+// Like native SFML (hidden context), creates the canvas WebGL2 context when first needed: a
+// RenderTexture or a Texture may be used before any window (offline screenshots).
 void ensure_context(bool antialias = false);
 
-// Framebuffer actuellement visé par le rendu SFML (0 : le canvas).
+// Framebuffer currently targeted by SFML rendering (0: the canvas).
 void bind_framebuffer(GLuint fbo);
 GLuint current_framebuffer();
-// Un framebuffer supprimé n'est plus « lié » (son numéro peut être réattribué).
+// A deleted framebuffer is no longer 'bound' (its id may be reused).
 void forget_framebuffer(GLuint fbo);
 
 using Matrix = std::array<float, 16>;

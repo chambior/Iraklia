@@ -1,8 +1,8 @@
 #pragma once
 
-// Vérifications d'invariants internes. Actives par défaut, y compris en Release : une violation
-// est un bug du moteur, pas une entrée illégale (celles-ci passent par `ErrorCode`).
-// Définir IRAKLIA_UNCHECKED pour les retirer d'un build de performance.
+// Internal invariant checks. On by default, Release included: a violation is an engine bug,
+// not illegal input (that goes through `ErrorCode`).
+// Define IRAKLIA_UNCHECKED to remove them from a performance build.
 
 #include <cstdio>
 #include <cstdlib>

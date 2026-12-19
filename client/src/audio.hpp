@@ -1,6 +1,6 @@
-// Lecture des sons (1.0.6) : fichiers de client/assets/sounds, variantes tirées au hasard, hauteur, volume par
-// catégorie, et sons programmés (rafales, enchaînements). Ce qu'il faut jouer est décidé par sound_plan.hpp.
-// Navigateur : même code, sur le portage SFML de client/web (Web Audio, son après le premier geste).
+// Sound playback (1.0.6): files from client/assets/sounds, randomly picked variants, pitch, volume per
+// category, and scheduled sounds (bursts, sequences). What to play is decided by sound_plan.hpp.
+// Browser: same code, on the SFML port in client/web (Web Audio, sound after the first user gesture).
 #pragma once
 
 #include "sound_plan.hpp"
@@ -21,22 +21,22 @@ public:
     Audio(const Audio&) = delete;
     Audio& operator=(const Audio&) = delete;
 
-    // Charge les sons du catalogue : pour chacun, le premier dossier de `dirs` qui l'a (les vrais sons, puis les
-    // sons Gameboy en secours). Oublie d'abord les sons chargés et coupe ceux en cours. Renvoie le nombre de fichiers.
+    // Loads the catalog's sounds: for each, the first folder in `dirs` that has it (the real sounds, then the
+    // Gameboy sounds as a fallback). First forgets loaded sounds and stops playing ones. Returns the file count.
     int load(const std::vector<std::string>& dirs);
-    // Programme une liste de sons ; renvoie l'instant de départ de chacun (secondes depuis maintenant), pour
-    // caler une animation dessus. `in_turn` : la liste attend que les sons déjà programmés aient commencé (les
-    // lots d'événements gardent leur ordre) ; sinon elle part tout de suite (boutons).
+    // Schedules a list of sounds; returns each one's start time (seconds from now), to sync an
+    // animation with it. `in_turn`: the list waits until already scheduled sounds have started (event
+    // batches keep their order); otherwise it starts right away (buttons).
     std::vector<float> play(const std::vector<snd::Cue>& cues, bool in_turn = false);
     void play(std::string_view id) { play(std::vector<snd::Cue>{{std::string(id)}}); }
-    // Fait avancer l'horloge : lance les sons arrivés à échéance.
+    // Advances the clock: starts sounds that are due.
     void update(float dt);
-    // Oublie les sons programmés pas encore partis (retour en arrière, nouvelle partie).
+    // Forgets scheduled sounds not yet started (going back, new game).
     void cancel_pending();
     bool has(std::string_view id) const;
-    // Citation lue (1.0.7) : un fichier à la fois, sur sa propre voie, au volume de la catégorie Voix. Faux (rien
-    // ne joue) si une citation est déjà lue (jamais deux à la fois), si Voix est muette ou si le fichier ne se
-    // charge pas.
+    // Spoken quote (1.0.7): one file at a time, on its own channel, at the Voice category volume. False (nothing
+    // plays) if a quote is already playing (never two at once), if Voice is muted or if the file fails to
+    // load.
     bool narrate(const std::string& path);
     bool narrating() const;
     void stop_narration();
@@ -45,15 +45,15 @@ public:
     float volume(snd::Category c) const { return volumes_[static_cast<std::size_t>(c)]; }
     void set_master(float v) { master_ = v; }
     float master() const { return master_; }
-    // Son actif ou coupé (par défaut : snd::on_by_default).
+    // Sound on or off (default: snd::on_by_default).
     void set_sound_enabled(std::string_view id, bool on) { enabled_[std::string(id)] = on; }
-    // Volumes et cases de chaque son revenus aux défauts.
+    // Resets every sound's volume and checkbox to the defaults.
     void reset_sounds() { sound_volumes_.clear(); enabled_.clear(); }
     bool sound_enabled(std::string_view id) const {
         const auto it = enabled_.find(std::string(id));
         return it == enabled_.end() ? snd::on_by_default(id) : it->second;
     }
-    // Volume propre d'un son (snd::default_sound_volume par défaut), qui multiplie celui de sa catégorie.
+    // A sound's own volume (snd::default_sound_volume by default), multiplied by its category's.
     void set_sound_volume(std::string_view id, float v) { sound_volumes_[std::string(id)] = v; }
     float sound_volume(std::string_view id) const {
         const auto it = sound_volumes_.find(std::string(id));

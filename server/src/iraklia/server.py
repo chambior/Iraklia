@@ -1,4 +1,4 @@
-"""Couche réseau : WebSocket + MessagePack. Aucune règle de jeu ici."""
+"""Network layer: WebSocket + MessagePack. No game rules here."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ log = logging.getLogger("iraklia")
 
 
 def make_session(hub: Hub) -> Callable[[ServerConnection], Awaitable[None]]:
-    """Gestionnaire de connexion : un seul `Hub` partagé par toutes les connexions."""
+    """Connection handler: a single `Hub` shared by all connections."""
     connections: dict[int, ServerConnection] = {}
 
     async def send(conn_id: int, message: Message) -> None:
@@ -54,7 +54,7 @@ def make_session(hub: Hub) -> Callable[[ServerConnection], Awaitable[None]]:
             pass
         finally:
             connections.pop(conn_id, None)
-            for out in hub.disconnect(conn_id):  # les autres joueurs voient qu'il est parti
+            for out in hub.disconnect(conn_id):  # the other players see that they left
                 await send(out.conn, out.message)  # type: ignore[arg-type]
 
     return session
@@ -68,7 +68,7 @@ async def start(
         try:
             resumed = lobby.restore(load_resumable(game_logs))
             log.info("salons repris depuis les journaux : %d", resumed)
-        except Exception:  # la reprise des parties ne doit jamais empêcher le serveur de démarrer
+        except Exception:  # resuming games must never stop the server from starting
             log.exception("reprise des parties impossible : le serveur démarre sans elles")
     return await serve(make_session(Hub(lobby)), host, port)
 
@@ -83,14 +83,14 @@ async def _main(host: str, port: int, game_logs: Path | None) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Serveur Iraklia (WebSocket + MessagePack)")
-    parser.add_argument("--host", default="127.0.0.1", help="adresse d'écoute (0.0.0.0 : réseau)")
+    parser = argparse.ArgumentParser(description="Iraklia server (WebSocket + MessagePack)")
+    parser.add_argument("--host", default="127.0.0.1", help="listen address (0.0.0.0: network)")
     parser.add_argument("--port", type=int, default=39039)
     parser.add_argument(
-        "--game-logs", type=Path, default=Path("logs/games"), help="dossier des parties (JSONL)"
+        "--game-logs", type=Path, default=Path("logs/games"), help="game logs folder (JSONL)"
     )
     parser.add_argument(
-        "--no-game-logs", action="store_true", help="ne pas enregistrer les parties"
+        "--no-game-logs", action="store_true", help="do not record games"
     )
     args = parser.parse_args()
     asyncio.run(_main(args.host, args.port, None if args.no_game_logs else args.game_logs))

@@ -1,4 +1,4 @@
-// Noms et effets des 17 créatures (texte d'aide ; les règles font foi dans docs/rules.md §6).
+// Names and effects of the 17 creatures (help text; docs/rules.md §6 is authoritative).
 #pragma once
 #include <string>
 
@@ -7,7 +7,7 @@ namespace iraklia {
 struct CreatureInfo {
     const char* id;
     const char* name;
-    bool figurine;  // effet durable avec figurine sur le plateau
+    bool figurine;  // lasting effect with a figurine on the board
     const char* effect;
 };
 

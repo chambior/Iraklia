@@ -1,8 +1,8 @@
-"""Vérifie le son du client navigateur (client/web/sfml/Audio.cpp) dans Chromium.
+"""Checks the browser client's sound (client/web/sfml/Audio.cpp) in Chromium.
 
-Usage : web_audio.py <dossier contenant audio_probe.html>
-Sert le dossier, ouvre la sonde, clique quand elle attend un geste, puis contrôle window.audioProbe.
-Sortie 0 si tout est conforme.
+Usage: web_audio.py <folder containing audio_probe.html>
+Serves the folder, opens the probe, clicks when it waits for a gesture, then checks window.audioProbe.
+Exits 0 if everything matches.
 """
 
 import functools
@@ -15,20 +15,20 @@ from playwright.sync_api import sync_playwright
 
 EXPECTED = {
     "load_wav": True,
-    "load_ogg": False,  # faux OGG : refusé proprement
-    "load_real_ogg": True,  # vrai son du client en OGG Vorbis
+    "load_ogg": False,  # fake OGG: cleanly rejected
+    "load_real_ogg": True,  # a real client sound in OGG Vorbis
     "ogg_playing": "playing",
     "load_missing": False,
     "load_8bit": True,
-    "before_gesture": "stopped",  # aucun son avant un geste de l'utilisateur
+    "before_gesture": "stopped",  # no sound before a user gesture
     "after_gesture": "playing",
-    "fast_ended": "stopped",  # hauteur 2 : 0,5 s jouées en 0,25 s
+    "fast_ended": "stopped",  # pitch 2: 0.5 s played in 0.25 s
     "paused": "paused",
     "resumed": "playing",
     "stopped": "stopped",
     "voices_left": 0,
 }
-APPROX = {  # valeur, tolérance
+APPROX = {  # value, tolerance
     "duration": (0.5, 0.001),
     "ogg_rate": (44100, 0),
     "ogg_duration": (2.45, 0.01),  # batiment.ogg
@@ -61,7 +61,7 @@ def main() -> int:
             page.wait_for_function("window.audioProbeWaiting === true", timeout=60000)
             page.keyboard.press(
                 "Shift"
-            )  # le geste qui débloque l'AudioContext (pas de clic : liens de la page)
+            )  # the gesture that unlocks the AudioContext (no click: the page has links)
             page.evaluate("window.irakliaGesture = true")
             page.wait_for_function("window.audioProbe !== undefined", timeout=60000)
             got = page.evaluate("window.audioProbe")

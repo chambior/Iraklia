@@ -2,8 +2,8 @@
 
 namespace iraklia {
 
-// Windows : ferme la console si elle a été créée pour ce seul processus (lancement par double-clic) ;
-// lancé depuis un terminal, rien ne change. Ailleurs : ne fait rien.
+// Windows: closes the console if it was created for this process alone (launched by double-click);
+// launched from a terminal, nothing changes. Elsewhere: does nothing.
 void hide_own_console();
 
 }  // namespace iraklia

@@ -1,15 +1,15 @@
-# Polices
+# Fonts
 
-Polices libres, embarquées avec le client (et préchargées par le client navigateur). Les textes de
-licence sont à côté des fichiers ; ils doivent rester joints à toute redistribution.
+Free fonts, shipped with the client (and preloaded by the browser client). The license texts sit
+next to the files; they must be included with any redistribution.
 
-| Fichier | Police | Licence | Usage |
+| File | Font | License | Use |
 |---|---|---|---|
-| `Cinzel.ttf` | Cinzel (The Cinzel Project Authors) | SIL OFL 1.1 (`Cinzel-OFL.txt`) | titres : dieux, créatures, réserve |
-| `Marcellus-Regular.ttf` | Marcellus (Astigmatic) | SIL OFL 1.1 (`Marcellus-OFL.txt`) | mots de la piste |
-| `CourierPrime-Bold.ttf` | Courier Prime Bold (The Courier Prime Project Authors ; google/fonts) | SIL OFL 1.1 (`CourierPrime-OFL.txt`) | nombres de la piste et du plateau |
+| `Cinzel.ttf` | Cinzel (The Cinzel Project Authors) | SIL OFL 1.1 (`Cinzel-OFL.txt`) | titles: gods, creatures, reserve |
+| `Marcellus-Regular.ttf` | Marcellus (Astigmatic) | SIL OFL 1.1 (`Marcellus-OFL.txt`) | words on the track |
+| `CourierPrime-Bold.ttf` | Courier Prime Bold (The Courier Prime Project Authors; google/fonts) | SIL OFL 1.1 (`CourierPrime-OFL.txt`) | numbers on the track and the board |
 
-Les chiffres elzéviriens de Cinzel et Marcellus rendent `1` et `10` ambigus (`I` et `IO`) : les nombres
-ont leur propre police, Courier Prime Bold (chasse fixe, vrai gras, un « 1 » à pied qui se centre bien et un « 0 » simple), la même en natif et dans le
-navigateur. Ils sont centrés dans leurs ronds par `client/src/number_text.hpp`. Sans ces fichiers, le
-client se rabat sur la police système.
+The old-style figures of Cinzel and Marcellus make `1` and `10` ambiguous (`I` and `IO`), so numbers
+have their own font, Courier Prime Bold (monospaced, true bold, a "1" with a foot that centers well and a plain "0"), the same in native and in the
+browser. They are centered in their circles by `client/src/number_text.hpp`. Without these files, the
+client falls back to the system font.

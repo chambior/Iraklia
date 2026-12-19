@@ -1,5 +1,5 @@
-// Connexion WebSocket au serveur. Les callbacks arrivent sur un thread réseau :
-// les messages sont mis en file et récupérés par poll() depuis le thread principal.
+// WebSocket connection to the server. Callbacks arrive on a network thread:
+// messages are queued and fetched by poll() from the main thread.
 #pragma once
 #include "protocol.hpp"
 
@@ -25,34 +25,34 @@ public:
     Net(const Net&) = delete;
     Net& operator=(const Net&) = delete;
 
-    // `address` : l'hôte tapé par le joueur (server_url.hpp) ; on essaie wss:// puis ws://. Si aucun ne répond,
-    // un seul message d'erreur, et plus de tentative tant que le joueur ne relance pas.
+    // `address`: the host typed by the player (server_url.hpp); we try wss:// then ws://. If neither answers,
+    // a single error message, and no further attempt until the player retries.
     void connect(const std::string& address);
-    // Ferme la connexion sans en rouvrir (quitter la partie) ; aucune reconnexion automatique ne suit.
+    // Closes the connection without reopening one (leaving the game); no automatic reconnection follows.
     void disconnect();
     void send(const protocol::Message& msg);
     bool connected() const { return connected_; }
-    // Adresse (sans protocole) de la connexion en cours ou en attente : le jeton de place n'est envoyé qu'au
-    // serveur qui l'a donné (main.cpp), quel que soit le texte du champ « Serveur ».
+    // Address (without protocol) of the current or pending connection: the seat token is only sent to the
+    // server that issued it (main.cpp), whatever the text of the `Serveur` field.
     const std::string& url() const { return url_; }
 
-    // Vide la file ; chaque entrée est un message décodé ou un évènement texte.
+    // Drains the queue; each entry is a decoded message or a text event.
     struct Event { std::string text; std::optional<protocol::Message> msg; };
     std::deque<Event> poll();
 
 #ifdef __EMSCRIPTEN__
-    // Navigateur (client/web/net_web.cpp) : événements du WebSocket du navigateur.
+    // Browser (client/web/net_web.cpp): events from the browser's WebSocket.
     enum class WebEvent { Open, Close, Error, Message };
     void on_web_event(WebEvent kind, const std::uint8_t* data, std::size_t size);
 #endif
 
 private:
     void push(Event e);
-    void start_attempt();  // ouvre candidates_[attempt_]
-    std::vector<std::string> candidates_;  // wss://, puis ws://
+    void start_attempt();  // opens candidates_[attempt_]
+    std::vector<std::string> candidates_;  // wss://, then ws://
     std::size_t attempt_ = 0;
-    std::atomic<bool> opened_{false};      // la connexion a abouti une fois : les erreurs suivantes se disent
-    std::atomic<int> failed_{-1};          // tentative qui a échoué avant d'aboutir (traitée par poll)
+    std::atomic<bool> opened_{false};      // the connection succeeded once: later errors are reported
+    std::atomic<int> failed_{-1};          // attempt that failed before connecting (handled by poll)
     std::string last_reason_;
 #ifdef __EMSCRIPTEN__
     int ws_ = 0;  // EMSCRIPTEN_WEBSOCKET_T

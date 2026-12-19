@@ -14,7 +14,7 @@ constexpr unsigned kAllTypes = 0b1111;
 
 unsigned bit_of(Building type) { return 1U << (static_cast<unsigned>(type) - 1U); }
 
-/// Les types de bâtiments (hors Métropole) que le joueur possède, en masque de bits.
+/// The building types (Metropolis excluded) the player owns, as a bit mask.
 unsigned owned_types(const Board& board, const State& state, PlayerId player) {
     unsigned mask = 0;
     for (const IslandId island : board.island_ids) {
@@ -27,7 +27,7 @@ unsigned owned_types(const Board& board, const State& state, PlayerId player) {
     return mask;
 }
 
-/// Le bâtiment que le dieu permet de construire (Apollon : aucun).
+/// The building the god allows to build (Apollo: none).
 Building building_of(God god) {
     switch (god) {
         case God::poseidon: return Building::port;
@@ -46,7 +46,7 @@ bool key_creature(Creature creature) {
            creature == Creature::chimera;
 }
 
-/// Un coefficient entre 0 et 1 : 1 au début de la partie, 0 vers le cycle 6.
+/// A coefficient between 0 and 1: 1 at the start of the game, 0 around round 6.
 double earliness(const State& state) { return std::clamp((6.0 - static_cast<double>(state.cycle)) / 6.0, 0.0, 1.0); }
 double lateness(const State& state) { return std::clamp(static_cast<double>(state.cycle) / 8.0, 0.0, 1.0); }
 
@@ -58,9 +58,9 @@ unsigned metropolises_with(const Board& board, const State& state, PlayerId play
     const Building type = building_of(god);
     if (type != Building::none && me.gold >= 2) {
         const unsigned owned = owned_types(board, state, player);
-        if ((owned | bit_of(type)) == kAllTypes && (owned & bit_of(type)) == 0) ++count;  // le dernier type
+        if ((owned | bit_of(type)) == kAllTypes && (owned & bit_of(type)) == 0) ++count;  // the last type
     }
-    if (god == God::athena) {  // 1 Philosophe gratuit, un 2e pour 4 PO ; le 4e devient une Métropole
+    if (god == God::athena) {  // 1 free Philosopher, a 2nd for 4 gold; the 4th becomes a Metropolis
         if (me.philosophers + 1U >= 4U) {
             ++count;
         } else if (me.philosophers + 2U >= 4U && me.gold >= 4) {
@@ -74,7 +74,7 @@ double god_value(const Board& board, const State& state, PlayerId me, God god, c
     const PlayerState& self = state.player(me);
     double value = 0;
 
-    // Les Métropoles : presque la victoire, et la victoire si elles suffisent.
+    // Metropolises: nearly victory, and victory if they are enough.
     const unsigned gained = metropolises_with(board, state, me, god);
     if (gained > 0) {
         const bool wins = metropolis_count(board, state, me) + gained >= metropolises_to_win(state);
@@ -87,13 +87,13 @@ double god_value(const Board& board, const State& state, PlayerId me, God god, c
     const unsigned owned = owned_types(board, state, me);
     const Building type = building_of(god);
     if (type != Building::none && (owned & bit_of(type)) == 0 && self.gold >= 2) {
-        value += w.building_type + w.building;  // un type de plus vers les 4
+        value += w.building_type + w.building;  // one more type towards the 4
     }
 
     switch (god) {
         case God::apollo:
             value += (islands <= 1 ? 4.0 : 1.0) * w.gold;
-            if (state.apollo_order.empty()) value += w.income;  // le premier à Apollon bénit une île
+            if (state.apollo_order.empty()) value += w.income;  // the first on Apollo blesses an island
             break;
         case God::poseidon: {
             unsigned fleets = 0;
@@ -128,7 +128,7 @@ double god_value(const Board& board, const State& state, PlayerId me, God god, c
             break;
     }
 
-    // Priver les adversaires : ce qu'ils obtiendraient de ce dieu, pondéré par `denial`.
+    // Denying the opponents: what they would get from this god, weighted by `denial`.
     for (PlayerId other = 1; other <= state.player_count; ++other) {
         if (other == me) continue;
         const unsigned theirs = metropolises_with(board, state, other, god);
@@ -142,7 +142,7 @@ double god_value(const Board& board, const State& state, PlayerId me, God god, c
 double bid_score(const Board& board, const State& state, const PlaceBid& bid, const Weights& w) {
     const PlayerId me = bid.player;
     const double value = god_value(board, state, me, bid.god, w);
-    if (bid.god == God::apollo) return value;  // gratuit, partagé : on le garde
+    if (bid.god == God::apollo) return value;  // free, shared: we keep it
     const double hold = std::clamp(w.hold_base + w.hold_slope * bid.amount, 0.0, 1.0);
     const double paid = offering_cost(state.player(me), bid.amount);
     return hold * value - w.bid_cost * w.gold * paid;

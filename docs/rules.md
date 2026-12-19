@@ -1,370 +1,370 @@
-# Règles implémentées par Iraklia
+# Rules implemented by Iraklia
 
-Référence du moteur de jeu (jeu de base, 2 à 5 joueurs). Texte rédigé dans nos propres mots à partir
-du livret et de la fiche récapitulative ; en cas de doute sur un point, c'est le jeu physique qui
-fait foi. Les points à vérifier sont regroupés en fin de document (**Questions ouvertes**).
-Les extensions (Hadès, Titans, Monuments) viendront dans des documents séparés.
+Reference for the game engine (base game, 2 to 5 players). Written in our own words from the
+rulebook and the summary sheet; when in doubt on a point, the physical game is
+authoritative. Points to check are gathered at the end of the document (**Open questions**).
+The expansions (Hades, Titans, Monuments) will come in separate documents.
 
-Les noms ci-dessous (« PO », « troupe », « flotte »…) sont ceux utilisés dans le code.
+The names below ("gold", "troop", "fleet"...) are the ones used in the code.
 
-## 1. But du jeu
+## 1. Goal of the game
 
-Posséder **2 Métropoles à la fin d'un cycle** (3 à 2 joueurs). Si plusieurs joueurs y arrivent le
-même cycle, celui qui a le plus de PO l'emporte. La partie n'est jamais arrêtée en milieu de cycle.
+Own **2 Metropolises at the end of a round** (3 with 2 players). If several players manage it in
+the same round, the one with the most gold wins. The game is never stopped mid-round.
 
-## 2. Éléments
+## 2. Components
 
-- **PO** (pièces d'or) : secrètes ; chaque joueur en commence avec 5.
-- Par joueur : 8 flottes, 8 troupes, 3 marqueurs territoire, 1 ou 2 pions Offrande.
-- **Plateau** : cases de mer et îles. Une île compte comme **une seule case** quelle que soit sa
-  taille : un Port agit sur toutes les mers qui la bordent, une troupe protège toute l'île.
-  Chaque île a un emplacement de bâtiment par case, numérotés ; la Métropole écrase les emplacements
-  1 et 2 (seulement le 1 sur une île d'une case).
-- **Revenus** : marqueurs prospérité sur les îles (certaines en ont à l'origine, Apollon en
-  ajoute) et sur certaines cases de mer « commerce maritime ».
-- Cartes : 17 créatures (voir §6), 18 Prêtres, 17 Philosophes (édition de l'auteur ; la v1.0.0
-  du moteur comptait 16 Prêtres et des Philosophes sans limite, voir `Material` dans
-  `core/include/iraklia/board.hpp`). Plus de carte à prendre : « plus de Prêtres / Philosophes ».
-  4 tuiles Dieux : Poséidon, Arès,
-  Zeus, Athéna, plus Apollon qui a sa place fixe.
-- Bâtiments : Port, Forteresse, Temple, Université (10 de chaque), 10 Métropoles.
-- Dés spéciaux : un par combattant et par assaut (voir **Questions ouvertes**).
+- **Gold** (gold pieces): secret; each player starts with 5.
+- Per player: 8 fleets, 8 troops, 3 territory markers, 1 or 2 Offering tokens.
+- **Board**: sea hexes and islands. An island counts as **a single hex** whatever its
+  size: a Port acts on every sea bordering it, a troop protects the whole island.
+  Each island has one numbered building slot per hex; the Metropolis overwrites slots
+  1 and 2 (only slot 1 on a one-hex island).
+- **Income**: prosperity markers on islands (some have them from the start, Apollo
+  adds more) and on some "maritime trade" sea hexes.
+- Cards: 17 creatures (see §6), 18 Priests, 17 Philosophers (author's edition; v1.0.0
+  of the engine had 16 Priests and unlimited Philosophers, see `Material` in
+  `core/include/iraklia/board.hpp`). No card left to take: "no more Priests / Philosophers".
+  4 God tiles: Poseidon, Ares,
+  Zeus, Athena, plus Apollo who has a fixed place.
+- Buildings: Port, Fortress, Temple, University (10 of each), 10 Metropolises.
+- Special dice: one per combatant and per assault (see **Open questions**).
 
-### Mise en place
+### Setup
 
-Chaque joueur place 2 flottes et 2 troupes selon la carte (donc 2 îles de départ, 2 PO de revenu).
-Depuis la 1.0.9, les départs de la carte sont tirés au sort entre les sièges (`shuffle_starts`) : le siège
-ne fixe plus que la couleur et l'ordre d'arrivée dans le salon.
-Les pions Offrande sont mélangés au hasard pour fixer l'ordre du premier cycle. Cartes créatures
-mélangées en pioche.
+Each player places 2 fleets and 2 troops according to the map (so 2 starting islands, 2 gold of income).
+Since 1.0.9, the map's starting positions are drawn at random among the seats (`shuffle_starts`): the seat
+now only sets the colour and the order of arrival in the lobby.
+The Offering tokens are shuffled at random to set the order of the first round. Creature cards are
+shuffled into a draw pile.
 
-## 3. Déroulement d'un cycle
+## 3. Course of a round
 
-1. **Piste des créatures** — 3 emplacements (coût 4, 3, 2 PO). La créature à 2 PO est défaussée si
-   elle n'a pas servi. Les autres glissent vers la droite, on complète avec la pioche (qu'on remélange
-   avec la défausse quand elle est vide), de la case libre la moins chère vers la plus chère : la
-   dernière carte de la pioche va moins cher que la première tirée après le remélange (depuis la
-   1.0.8 ; avant, on complétait depuis la case à 4 PO). Au 1er cycle on ne pose qu'une carte (à 4 PO) ; au 2e on
-   pose une carte sur la case libérée si la première a été prise, sinon deux cartes (4 et 3 PO).
-2. **Piste des dieux** — on mélange les 4 dieux et on les range. À 4 joueurs le 4e est face cachée
-   et ouvrira le cycle suivant (les trois autres sont mélangés). À 3 joueurs les 2 premiers sont
-   visibles et les 2 autres cachés, ils jouent le cycle suivant, puis on retire au sort deux paires.
-3. **Revenus** — chaque joueur reçoit 1 PO par marqueur prospérité qu'il contrôle.
-4. **Offrandes** (enchères) — voir §4.
-5. **Actions** — les dieux agissent dans l'ordre de la piste (§5). Après avoir joué, le joueur place
-   son pion Offrande sur la case de la piste du tour de jeu qui a le numéro le plus élevé encore libre.
-   Le dernier joueur à agir ouvre donc les enchères au cycle suivant.
-6. **Fin de cycle** — si au moins un joueur a 2 Métropoles, la partie est finie.
+1. **Creature track** — 3 slots (cost 4, 3, 2 gold). The creature at 2 gold is discarded if
+   it was not used. The others slide to the right and the track is refilled from the draw pile (reshuffled
+   with the discard pile when empty), from the cheapest free slot to the most expensive: the
+   last card of the draw pile goes cheaper than the first one drawn after the reshuffle (since
+   1.0.8; before, refilling started from the 4-gold slot). In round 1 only one card is placed (at 4 gold); in round 2
+   one card is placed on the freed slot if the first was taken, otherwise two cards (4 and 3 gold).
+2. **God track** — the 4 gods are shuffled and lined up. With 4 players the 4th is face down
+   and will open the next round (the other three are shuffled). With 3 players the first 2 are
+   visible and the other 2 hidden; they play the next round, then two pairs are removed at random.
+3. **Income** — each player receives 1 gold per prosperity marker they control.
+4. **Offerings** (bidding) — see §4.
+5. **Actions** — the gods act in track order (§5). After playing, the player places
+   their Offering token on the highest-numbered free space of the turn order track.
+   The last player to act therefore opens the bidding in the next round.
+6. **End of round** — if at least one player has 2 Metropolises, the game is over.
 
-## 4. Offrandes
+## 4. Offerings
 
-Dans l'ordre du tour, chaque joueur place son pion Offrande sur un dieu avec une mise. Un dieu
-n'accorde ses faveurs qu'à la plus haute mise.
+In turn order, each player places their Offering token on a god with a bid. A god
+grants its favours only to the highest bid.
 
-- Surenchérir sur un dieu pris exige une mise strictement supérieure. Le joueur délogé reprend son
-  pion et doit **immédiatement** miser sur un **autre** dieu, ce qui peut en déloger un troisième,
-  etc. Toute la chaîne se résout avant que le joueur suivant ne joue.
-- Mise > 10 : marqueur territoire sur « +10 », le pion Offrande donne l'excédent (13 = +10 et 3).
-  **Pas de mise maximale** (règle officielle, confirmée par l'auteur) : au-delà de 20, le marqueur
-  compte autant de dizaines qu'il faut (35 = +30 et 5). Un plafond est une variante (§8).
-- **Apollon est gratuit** et plusieurs joueurs peuvent le prendre (case 1, puis 2, etc.).
-- Il est **interdit de miser plus que ce qu'on peut payer** (ce serait vérifiable à la fin).
-- Quand tout le monde est placé, chacun paie sa mise, **diminuée de 1 PO par Prêtre**, sans jamais
-  descendre sous 1 PO (sauf Apollon, gratuit).
-- **À 2 joueurs** (livret p. 6) : chacun a 2 pions Offrande ; les 4 pions sont mélangés dans
-  l'ordre du tour ; on joue comme à 4 joueurs (3 dieux visibles, le 4e face cachée et en tête au
-  cycle suivant). Un joueur peut déloger son propre pion. Il doit pouvoir payer **la totalité** de
-  ses offrandes ; chaque Prêtre économise 1 PO sur ce total, et chaque offrande coûte au moins 1 PO
-  (deux offrandes : 2 PO au moins, même avec beaucoup de Prêtres). Sources (recherche du 14/12/2026) :
-  règle française de 2009 p. 6 (« Un Prêtre permet d'économiser 1PO sur la totalité des offrandes »),
-  FAQ de BoardGameGeek revue par l'auteur, lue dans sa traduction italienne (« si deve pagare almeno
-  1 GP per offerta »). La règle anglaise (« save 1 GP on each offering ») est une traduction trompeuse. Chaque pion sur Apollon rapporte son revenu, mais seul le
-  premier pion Apollon du cycle pose le marqueur de prospérité. La partie se termine à
-  **3 Métropoles** au lieu de 2.
+- Outbidding on a taken god requires a strictly higher bid. The displaced player takes back their
+  token and must **immediately** bid on **another** god, which may displace a third one,
+  and so on. The whole chain is resolved before the next player plays.
+- Bid > 10: territory marker on "+10", the Offering token gives the rest (13 = +10 and 3).
+  **No maximum bid** (official rule, confirmed by the author): above 20, the marker
+  counts as many tens as needed (35 = +30 and 5). A cap is a variant (§8).
+- **Apollo is free** and several players may take him (space 1, then 2, etc.).
+- **Bidding more than you can pay is forbidden** (it would be checkable at the end).
+- When everyone is placed, each player pays their bid, **reduced by 1 gold per Priest**, never
+  below 1 gold (except Apollo, who is free).
+- **With 2 players** (rulebook p. 6): each has 2 Offering tokens; the 4 tokens are shuffled into
+  the turn order; play as with 4 players (3 visible gods, the 4th face down and first in the
+  next round). A player may displace their own token. They must be able to pay **the total** of
+  their offerings; each Priest saves 1 gold on that total, and each offering costs at least 1 gold
+  (two offerings: at least 2 gold, even with many Priests). Sources (research of 14/12/2026):
+  2009 French rules p. 6 (« Un Prêtre permet d'économiser 1PO sur la totalité des offrandes »),
+  BoardGameGeek FAQ reviewed by the author, read in its Italian translation (« si deve pagare almeno
+  1 GP per offerta »). The English rules ("save 1 GP on each offering") are a misleading translation. Each token on Apollo brings its income, but only the
+  first Apollo token of the round places the prosperity marker. The game ends at
+  **3 Metropolises** instead of 2.
 
-## 5. Actions des dieux
+## 5. God actions
 
-Le gagnant d'un dieu enchaîne ses actions **dans l'ordre qu'il veut**, en les alternant à volonté,
-puis passe la main. Actions possibles : appeler des créatures, recruter, construire, action spéciale.
+The winner of a god performs their actions **in any order**, alternating them at will,
+then passes. Possible actions: summon creatures, recruit, build, special action.
 
-| Dieu | Recruter | Construire | Action spéciale |
+| God | Recruit | Build | Special action |
 |---|---|---|---|
-| **Poséidon** | 1 flotte gratuite ; la 2e coûte 1, la 3e 2, la 4e 3 PO (max 4 par tour, 8 en jeu) | Port | 1 PO : déplacer des flottes (max 3 cases) |
-| **Arès** | 1 troupe gratuite ; 2e : 2, 3e : 3, 4e : 4 PO (max 4 par tour, 8 en jeu) | Forteresse | 1 PO : déplacer des troupes d'une île à une autre |
-| **Zeus** | 1 Prêtre gratuit ; 1 de plus pour 4 PO | Temple | 1 PO : défausser une créature visible et la remplacer par la pioche |
-| **Athéna** | 1 Philosophe gratuit ; 1 de plus pour 4 PO | Université | — |
-| **Apollon** | — | — | revenus (voir plus bas) |
+| **Poseidon** | 1 free fleet; the 2nd costs 1, the 3rd 2, the 4th 3 gold (max 4 per turn, 8 in play) | Port | 1 gold: move fleets (max 3 hexes) |
+| **Ares** | 1 free troop; 2nd: 2, 3rd: 3, 4th: 4 gold (max 4 per turn, 8 in play) | Fortress | 1 gold: move troops from one island to another |
+| **Zeus** | 1 free Priest; 1 more for 4 gold | Temple | 1 gold: discard a visible creature and replace it from the draw pile |
+| **Athena** | 1 free Philosopher; 1 more for 4 gold | University | — |
+| **Apollo** | — | — | income (see below) |
 
-- Construire coûte **2 PO** par bâtiment (plusieurs du même type permis, même sur une île).
-- Les actions spéciales de Poséidon, Arès et Zeus se répètent tant qu'on peut payer.
-- Nouvelle flotte : sur une case de mer adjacente à une île du joueur, vide, occupée par ses flottes,
-  ou **occupée par un adversaire** : toutes les flottes recrutées dans l'action arrivent alors
-  ensemble sur cette case (une seule case par action) et l'attaquent (bataille navale). Nouvelle troupe : sur une île du joueur.
-- **Apollon** : pas d'action autre que celle-ci. Il joue en dernier. Il donne 1 PO si le joueur a
-  plusieurs îles, **4 PO s'il n'en a qu'une**. Le **premier** joueur d'Apollon du cycle place en plus
-  un marqueur prospérité sur une île de son choix (+1 PO par cycle, définitif, cumulable).
+- Building costs **2 gold** per building (several of the same type allowed, even on one island).
+- The special actions of Poseidon, Ares and Zeus can be repeated as long as you can pay.
+- New fleet: on a sea hex adjacent to one of the player's islands, empty, occupied by their fleets,
+  or **occupied by an opponent**: all fleets recruited in the action then arrive
+  together on that hex (a single hex per action) and attack it (sea battle). New troop: on one of the player's islands.
+- **Apollo**: no other action than this one. He plays last. He gives 1 gold if the player has
+  several islands, **4 gold if they have only one**. The **first** Apollo player of the round also places
+  a prosperity marker on an island of their choice (+1 gold per round, permanent, stackable).
 
-**Annulation du tour** (aide de jeu en ligne, pas une règle du livret ; conception :
-[annulation.md](annulation.md)). Pendant le tour d'un dieu, le joueur peut annuler ses coups un par
-un, jamais pendant les enchères ni après être passé au dieu suivant. Le cœur classe chaque coup
-(`undo_step`, `core/include/iraklia/undo.hpp`) :
+**Turn undo** (online play aid, not a rulebook rule; design:
+[annulation.md](annulation.md)). During a god's turn, the player can undo their moves one by
+one, never during the bidding nor after passing to the next god. The core classifies each move
+(`undo_step`, `core/include/iraklia/undo.hpp`):
 
-- **irréversible** s'il a révélé une information ou fait décider un autre joueur : tout combat (dés),
-  le Griffon (or de la cible), même copié par la Chimère, la carte retournée par Zeus, et toute décision
-  d'un autre joueur (retraite ou « tenir bon ») ou tout coup joué en plein combat ;
-- **fin de tour** s'il a fait passer au dieu suivant (ou fini le cycle, ou la partie) ;
-- **réversible** sinon, y compris le remélange de la Chimère (la vue d'un joueur ne donne que le nombre
-  de cartes de la pioche) et le Sphinx.
+- **irreversible** if it revealed information or made another player decide: any battle (dice),
+  the Griffin (the target's gold), even when copied by the Chimera, the card turned over by Zeus, and any decision
+  by another player (retreat or `Stand`) or any move played mid-battle;
+- **end of turn** if it passed to the next god (or ended the round, or the game);
+- **reversible** otherwise, including the Chimera's reshuffle (a player's view only gives the number
+  of cards in the draw pile) and the Sphinx.
 
-On ne remonte jamais avant le dernier coup irréversible. Le hasard n'est pas sauvegardé : un remélange
-caché refait après une annulation peut différer, ce qui ne donne rien au joueur puisqu'il ne le voit pas.
+You never go back before the last irreversible move. Randomness is not saved: a hidden reshuffle
+redone after an undo may differ, which gives the player nothing since they do not see it.
 
-### Effets des bâtiments et des cartes
+### Effects of buildings and cards
 
-- **Port** : +1 au dé du défenseur dans les batailles navales sur les mers voisines de l'île, par Port.
-- **Forteresse** : +1 au dé du défenseur dans les batailles sur l'île, par Forteresse.
-- **Temple** : −1 PO sur l'achat de créatures, une fois par Temple et par cycle ; **minimum 1 PO** par
-  créature, quel que soit le nombre de Temples. Compte par joueur (1.0.4) : x réductions utilisées ce
-  cycle, y Temples possédés (Métropoles comprises), max(y − x, 0) réductions disponibles.
-  - x revient à 0 au début de chaque cycle. À 2 joueurs, un Temple ne sert donc pas pour les deux
-    dieux d'un même joueur.
-  - Gagner un Temple (île prise, construction, Cyclope) : y + 1. Un Temple pris se « recharge » pour
-    son nouveau propriétaire (FAQ relue par l'auteur).
-  - Perdre un Temple (île prise par un autre, Géant, Cyclope, Métropole posée par-dessus) : y − 1 et
-    x − 1 (jamais sous 0), pour garder la réduction de ses autres Temples.
-  - Seule exception : la conversion des 4 bâtiments en Métropole. La Métropole remplace le Temple,
-    x et y ne changent pas : pas de recharge (FAQ relue par l'auteur).
-- **Université** : aucun pouvoir, mais elle compte pour la Métropole.
-- **Prêtre** : voir §4. **Philosophe** : le 4e est défaussé immédiatement contre une Métropole.
+- **Port**: +1 to the defender's die in sea battles on the seas next to the island, per Port.
+- **Fortress**: +1 to the defender's die in battles on the island, per Fortress.
+- **Temple**: −1 gold on creature purchases, once per Temple and per round; **minimum 1 gold** per
+  creature, whatever the number of Temples. Counted per player (1.0.4): x reductions used this
+  round, y Temples owned (Metropolises included), max(y − x, 0) reductions available.
+  - x goes back to 0 at the start of each round. With 2 players, a Temple therefore does not serve both
+    gods of the same player.
+  - Gaining a Temple (island taken, building, Cyclops): y + 1. A captured Temple "recharges" for
+    its new owner (FAQ reviewed by the author).
+  - Losing a Temple (island taken by someone else, Giant, Cyclops, Metropolis placed on top of it): y − 1 and
+    x − 1 (never below 0), to keep the reduction of one's other Temples.
+  - The only exception: converting the 4 buildings into a Metropolis. The Metropolis replaces the Temple,
+    x and y do not change: no recharge (FAQ reviewed by the author).
+- **University**: no power, but it counts towards the Metropolis.
+- **Priest**: see §4. **Philosopher**: the 4th is discarded immediately in exchange for a Metropolis.
 
-### Déplacements
+### Movement
 
-- **Flottes (Poséidon)** : des flottes d'une même case partent ensemble, avancent de 3 cases au plus,
-  peuvent en ramasser ou en laisser en route. Entrer dans une case occupée par une flotte adverse
-  **met fin au mouvement** et lance une bataille navale. (Pathfinding : `reachable_in`, recherche en largeur.)
-- **Troupes (Arès)** : de tout ou partie des troupes d'une île vers une autre île **reliée par une
-  chaîne de flottes de leur couleur** (`army_destinations`).
-  - Débarquer sur une île sans troupe ennemie : on la prend sans combat, **même avec une
-    Forteresse**.
-  - Si on quitte entièrement l'île de départ, on y pose un marqueur territoire : elle reste à nous
-    tant que personne n'y débarque (une île possédée ne redevient jamais neutre).
-  - **Dernière île** : on n'attaque pas la dernière île d'un joueur, sauf si l'attaquant a, juste après la
-    conquête, le nombre de Métropoles de la victoire (2, ou 3 à 2 joueurs) : les siennes, celle de l'île
-    visée, et celle qui lui est due si la conquête lui donne les 4 types de bâtiments, à condition qu'il ait
-    une île sans Métropole pour la recevoir (1.0.4 ; avant, cette dernière était oubliée). Depuis la
-    1.0.4, il faut aussi prouver que la partie se termine forcément à la fin du cycle, quoi que fassent
-    les joueurs qui jouent encore (certificat, `core/src/last_island.cpp`), vérifié au débarquement,
-    avant le combat. Si la preuve ne tient qu'avec la piste des créatures vide, la conquête est permise
-    à condition que l'attaquant puisse acheter toutes les créatures restantes (plan d'achats) : il ne
-    peut alors rien faire d'autre avant (`pending_clear_track`). Jusqu'à la fin de son tour, une action
-    de l'attaquant qui casserait la preuve est refusée, et toute action qui ouvrirait un nouveau combat
-    aussi (prudent). Spécification : `docs/derniere-ile.md`.
+- **Fleets (Poseidon)**: fleets from the same hex leave together, advance at most 3 hexes,
+  and may pick up or leave fleets along the way. Entering a hex occupied by an enemy fleet
+  **ends the movement** and starts a sea battle. (Pathfinding: `reachable_in`, breadth-first search.)
+- **Troops (Ares)**: all or part of the troops of an island to another island **connected by a
+  chain of fleets of their colour** (`army_destinations`).
+  - Landing on an island without enemy troops: it is taken without a battle, **even with a
+    Fortress**.
+  - If the starting island is left entirely, a territory marker is placed on it: it stays ours
+    as long as nobody lands there (an owned island never becomes neutral again).
+  - **Last island**: a player's last island cannot be attacked, unless the attacker has, right after the
+    conquest, the number of Metropolises needed to win (2, or 3 with 2 players): their own, the one on the
+    targeted island, and the one owed to them if the conquest gives them all 4 building types, provided they have
+    an island without a Metropolis to receive it (1.0.4; before, this last one was forgotten). Since
+    1.0.4, it must also be proven that the game necessarily ends at the end of the round, whatever
+    the players still to play do (certificate, `core/src/last_island.cpp`), checked on landing,
+    before the battle. If the proof only holds with an empty creature track, the conquest is allowed
+    provided the attacker can buy all the remaining creatures (purchase plan): they then
+    cannot do anything else first (`pending_clear_track`). Until the end of their turn, any action
+    of the attacker that would break the proof is refused, and so is any action that would open a new battle
+    (to be safe). Specification: `docs/derniere-ile.md`.
 
-### Combat
+### Battle
 
-Assaut répété jusqu'à ce qu'il ne reste qu'un camp :
-1. Chaque camp lance un dé et ajoute son nombre de troupes (ou de flottes) engagées, plus les bonus de
-   Forteresse (défenseur sur l'île) ou de Port (défenseur en mer voisine).
-2. Le **plus petit total perd une unité** (rendue à sa réserve). À égalité, **les deux** en perdent une.
-3. S'il reste des unités des deux côtés, le **défenseur** peut battre en retraite, sinon l'attaquant
-   le peut, sinon nouvel assaut.
-   - Retraite terrestre : vers une île du joueur reliée par ses flottes à l'île du combat.
-   - Retraite navale : vers une case de mer adjacente vide ou contrôlée par lui.
-   - Sans destination valable, la retraite est impossible.
-4. Le vainqueur contrôle l'île ou la mer, et **gagne tous les bâtiments** de l'île.
+Assaults repeat until only one side is left:
+1. Each side rolls a die and adds its number of engaged troops (or fleets), plus the
+   Fortress bonus (defender on the island) or Port bonus (defender on a neighbouring sea).
+2. The **lower total loses one unit** (returned to its reserve). On a tie, **both** lose one.
+3. If units remain on both sides, the **defender** may retreat, otherwise the attacker
+   may, otherwise a new assault.
+   - Land retreat: to one of the player's islands connected by their fleets to the battle island.
+   - Sea retreat: to an adjacent sea hex that is empty or controlled by them.
+   - With no valid destination, retreat is impossible.
+4. The winner controls the island or sea, and **gains all the buildings** of the island.
 
-Dans le moteur (`combat.py`) : le premier assaut se joue dès que le déplacement entre chez
-l'adversaire. Ensuite, chaque joueur qui peut se replier est interrogé (défenseur d'abord) par
-`Retreat(player, to)` ou `Stand(player)` ; si personne ne le peut, les assauts s'enchaînent. Une
-Métropole compte comme une Forteresse (terre) et comme un Port (mer). Tant qu'un combat est ouvert,
-aucune autre action n'est acceptée.
+In the engine (`combat.py`): the first assault is played as soon as the move enters the
+opponent's position. Then each player who can fall back is asked (defender first) for
+`Retreat(player, to)` or `Stand(player)`; if nobody can, the assaults follow one another. A
+Metropolis counts as a Fortress (land) and as a Port (sea). While a battle is open,
+no other action is accepted.
 
-Si les deux camps s'annihilent sur une île, le défenseur la garde (marqueur à sa couleur) : elle lui
-rapporte et ses bâtiments fonctionnent, mais elle n'a plus de défense tant qu'il n'a pas recruté.
+If both sides wipe each other out on an island, the defender keeps it (marker in their colour): it
+still brings income and its buildings work, but it has no defence until they recruit.
 
-### Métropoles
+### Metropolises
 
-Deux voies :
-- **Économique** : les 4 types de bâtiments (même répartis sur plusieurs îles) sont retirés et
-  remplacés par une Métropole sur une île du joueur : elle écrase les emplacements 1 et 2 de
-  cette île (les bâtiments qui s'y trouvaient disparaissent). Si le joueur a plusieurs bâtiments
-  d'un même type, **il choisit** lequel retirer.
-- **Intellectuelle** : 4 Philosophes défaussés contre une Métropole, mêmes règles d'emplacement ; s'il
-  n'a qu'une île et qu'elle contient déjà une Métropole, les Philosophes sont simplement perdus.
-- **Conquête des 4 types** : un joueur qui prend une île (débarquement sans combat, combat gagné,
-  y compris par la retraite du défenseur, Pégase…) et possède ainsi les 4 types de bâtiments sur
-  l'ensemble de ses îles fonde aussitôt une Métropole, exactement comme par la voie économique :
-  il choisit l'île de la Métropole et, s'il a plusieurs bâtiments d'un même type, lesquels retirer
-  (règle confirmée par l'auteur du jeu).
-- **Conquête** : prendre une île qui en contient une.
+Ways to get one:
+- **Economic**: the 4 building types (even spread over several islands) are removed and
+  replaced by a Metropolis on one of the player's islands: it overwrites slots 1 and 2 of
+  that island (the buildings that stood there disappear). If the player has several buildings
+  of the same type, **they choose** which one to remove.
+- **Intellectual**: 4 Philosophers discarded in exchange for a Metropolis, same slot rules; if
+  they have only one island and it already holds a Metropolis, the Philosophers are simply lost.
+- **Conquering the 4 types**: a player who takes an island (landing without a battle, battle won,
+  including by the defender's retreat, Pegasus...) and thereby owns the 4 building types across
+  all their islands immediately founds a Metropolis, exactly as by the economic way:
+  they choose the Metropolis island and, if they have several buildings of the same type, which ones to remove
+  (rule confirmed by the game's author).
+- **Conquest**: taking an island that holds one.
 
-Une Métropole cumule les effets de tous les bâtiments.
+A Metropolis combines the effects of all the buildings.
 
-Dans le moteur (`engine.cpp`) : `Build` et le Cyclope fondent la Métropole dans la même action
-(`finish_buildings`, champs `metropolis_island` et `remove`). Pour la conquête, la vérification est
-générique : après **toute** action réussie, s'il n'y a pas de combat ouvert et qu'un joueur qui
-vient de prendre une île pendant cette action (son propriétaire a changé) possède les 4 types,
-`State::pending_metropolis` reçoit son numéro (`arm_pending_metropolis`). Un combat qui se termine
-par `Retreat` ou `Stand` arme donc la Métropole à ce moment-là. Une position préparée où un joueur
-aurait déjà les 4 types sans conquête (traces figées de `core/tests/data`) n'arme rien. Tant qu'il
-est armé, seule `FoundMetropolis(player, metropolis_island, remove)` de ce joueur est acceptée
-(erreur `metropolis_pending` pour toute autre action, comme le verrou de combat) ; elle réutilise
-`finish_buildings`, émet `MetropolisCreated` et désarme. Si toutes ses îles ont déjà une Métropole,
-les 4 bâtiments sont retirés sans nouvelle Métropole (comme pour `Build`).
+In the engine (`engine.cpp`): `Build` and the Cyclops found the Metropolis in the same action
+(`finish_buildings`, fields `metropolis_island` and `remove`). For conquest, the check is
+generic: after **any** successful action, if no battle is open and a player who
+has just taken an island during that action (its owner changed) owns the 4 types,
+`State::pending_metropolis` receives their number (`arm_pending_metropolis`). A battle that ends
+with `Retreat` or `Stand` therefore arms the Metropolis at that moment. A prepared position where a player
+would already have the 4 types without a conquest (frozen traces in `core/tests/data`) arms nothing. While it
+is armed, only `FoundMetropolis(player, metropolis_island, remove)` from that player is accepted
+(error `metropolis_pending` for any other action, like the battle lock); it reuses
+`finish_buildings`, emits `MetropolisCreated` and disarms. If all their islands already have a Metropolis,
+the 4 buildings are removed without a new Metropolis (as for `Build`).
 
-## 6. Créatures mythologiques
+## 6. Mythological creatures
 
-Appeler une créature : payer le prix de son emplacement (4, 3 ou 2 PO, moins Temples), prendre la
-carte et **appliquer l'effet immédiatement** ; elle va ensuite à la défausse (on ne garde rien en
-main). Le gagnant d'un dieu peut en appeler plusieurs ; les derniers joueurs du cycle risquent de
-n'en plus trouver. Apollon ne permet pas d'en appeler.
+Summoning a creature: pay the price of its slot (4, 3 or 2 gold, minus Temples), take the
+card and **apply the effect immediately**; it then goes to the discard pile (nothing is kept in
+hand). The winner of a god may summon several; the last players of the round risk
+finding none left. Apollo does not allow summoning.
 
-**Effet obligatoire** (FAQ relue par l'auteur, règles 1.0.4, `mandatory_effects`) : on peut acheter une
-créature dont l'effet est impossible, elle ne fait alors rien (`NoEffect`) ; mais si l'effet est
-possible, il est **obligatoire**, même contre soi. Seuls le Sphinx et le Zéphyr sont facultatifs (0
-unité revendue, 0 pas), ainsi que le déplacement payant du Kraken. La Harpie peut retirer une de ses
-propres troupes, le Géant détruire un de ses propres bâtiments. La Chimère doit prendre une carte de la
-défausse si elle n'est pas vide, mais peut choisir une carte dont l'effet est impossible. Détail carte
-par carte : `docs/derniere-ile.md` §6.3. Avant la 1.0.4 : achat refusé sans cible, Sphinx et Zéphyr à au
-moins un pion ou un pas, Harpie sur une troupe adverse seulement.
+**Mandatory effect** (FAQ reviewed by the author, 1.0.4 rules, `mandatory_effects`): you may buy a
+creature whose effect is impossible, it then does nothing (`NoEffect`); but if the effect is
+possible, it is **mandatory**, even against yourself. Only the Sphinx and the Zephyr are optional (0
+units sold back, 0 steps), as well as the Kraken's paid movement. The Harpy may remove one of your
+own troops, the Giant destroy one of your own buildings. The Chimera must take a card from the
+discard pile if it is not empty, but may choose a card whose effect is impossible. Card-by-card
+details: `docs/derniere-ile.md` §6.3. Before 1.0.4: purchase refused without a target, Sphinx and Zephyr with at
+least one piece or one step, Harpy on an enemy troop only.
 
-### Effets instantanés
+### Instant effects
 
-| Créature | Effet |
+| Creature | Effect |
 |---|---|
-| **Sirène** | Retire une flotte **isolée** adverse du plateau et la remplace par une des nôtres (si la réserve est vide, on en reprend une ailleurs sur le plateau). |
-| **Pégase** | Déplace tout ou partie des troupes d'une île à une autre, **sans chaîne de flottes** ; seul moyen d'envahir sans Arès. |
-| **Géant** | Détruit un bâtiment (pas une Métropole). |
-| **Chimère** | Prend la carte de son choix dans la défausse et l'applique, puis remélange défausse et pioche. |
-| **Cyclope** | Remplace un de nos bâtiments par un autre type ; si on a ensuite 4 types différents, Métropole. |
-| **Sphinx** | « Revend » flottes, troupes, Prêtres, Philosophes à **2 PO l'unité** (pions en réserve, cartes à la pioche). |
-| **Harpie** | Retire une troupe du plateau (rendue à son propriétaire). |
-| **Griffon** | Vole la moitié (arrondie à l'inférieur) des PO d'un joueur, qui doit **montrer sa fortune** à tous. |
-| **Les Grées** | Touche de nouveau ses revenus, comme au début du cycle. |
-| **Pan** (`satyr`) | Vole un Philosophe au joueur de son choix. |
-| **Dryade** | Vole un Prêtre au joueur de son choix. |
-| **Zéphyr** (`sylph`) | **10 pas d'une case au total**, partagés librement entre nos flottes (détails en §7) ; seul moyen de bouger ses flottes sans Poséidon. |
+| **Siren** | Removes an **isolated** enemy fleet from the board and replaces it with one of ours (if the reserve is empty, one is taken back from elsewhere on the board). |
+| **Pegasus** | Moves all or part of the troops of an island to another, **without a chain of fleets**; the only way to invade without Ares. |
+| **Giant** | Destroys a building (not a Metropolis). |
+| **Chimera** | Takes the card of your choice from the discard pile and applies it, then reshuffles discard and draw piles. |
+| **Cyclops** | Replaces one of our buildings with another type; if we then have 4 different types, Metropolis. |
+| **Sphinx** | "Sells back" fleets, troops, Priests, Philosophers at **2 gold each** (tokens to the reserve, cards to the draw pile). |
+| **Harpy** | Removes a troop from the board (returned to its owner). |
+| **Griffin** | Steals half (rounded down) of a player's gold, who must **show their fortune** to everyone. |
+| **The Graeae** | Collects income again, as at the start of the round. |
+| **Pan** (`satyr`) | Steals a Philosopher from the player of your choice. |
+| **Dryad** | Steals a Priest from the player of your choice. |
+| **Zephyr** (`sylph`) | **10 one-hex steps in total**, shared freely among our fleets (details in §7); the only way to move one's fleets without Poseidon. |
 
-Dans le moteur (`creatures.py`) : `BuyCreature(player, slot, effect)` où `effect` est la classe de
-paramètres propre à la créature (cible, île, emplacement...). La **réduction de Temple** (−1 PO par
-Temple, Métropole comprise) est répartie sur les achats du cycle (§5, Temple), jamais en dessous de 1 PO par
-créature. Zeus peut aussi payer `ReplaceCreature` (1 PO). La Chimère remélange pioche et défausse,
-elle-même comprise. 
-### Créatures à figurine (effet durable)
+In the engine (`creatures.py`): `BuyCreature(player, slot, effect)` where `effect` is the
+creature's own parameter class (target, island, slot...). The **Temple reduction** (−1 gold per
+Temple, Metropolis included) is spread over the round's purchases (§5, Temple), never below 1 gold per
+creature. Zeus can also pay for `ReplaceCreature` (1 gold). The Chimera reshuffles draw and discard piles,
+itself included. 
+### Creatures with a figurine (lasting effect)
 
-Cinq créatures ont une figurine car leur effet reste sur le plateau. Quatre (Minotaure, Méduse,
-Chiron, Polyphème) suivent la même règle : on pose la figurine sur l'île de son choix, l'effet vaut
-tant qu'elle y est, jusqu'au début de notre prochain tour, et la carte n'est défaussée que lorsqu'on
-joue les actions de son dieu au cycle suivant. **Deux figurines sur la même île s'annulent** : cartes
-défaussées, figurines retirées. Le Kraken fait exception (voir plus bas).
+Five creatures have a figurine because their effect stays on the board. Four (Minotaur, Medusa,
+Chiron, Polyphemus) follow the same rule: the figurine is placed on the island of your choice, the effect lasts
+as long as it is there, until the start of our next turn, and the card is only discarded when we
+play our god's actions in the next round. **Two figurines on the same island cancel out**: cards
+discarded, figurines removed. The Kraken is the exception (see below).
 
-| Créature | Effet |
+| Creature | Effect |
 |---|---|
-| **Minotaure** | Compte comme 2 troupes pour protéger l'île, ne bat jamais en retraite. En combat, les troupes du défenseur sont éliminées d'abord ; quand il ne reste que lui, il est éliminé si le défenseur perd un assaut de plus. |
-| **Méduse** | Les troupes de l'île ne peuvent pas être déplacées (on peut y débarquer). |
-| **Chiron** | Protège l'île contre Pégase, Géant et Harpie : aucun ne peut viser ses troupes ou bâtiments. |
-| **Polyphème** | Les flottes adjacentes à l'île sont repoussées d'une case, aucune flotte ne peut y accoster. Le joueur qui l'a joué les déplace dans l'ordre et la direction de son choix ; deux flottes de couleurs différentes ne partagent pas une case ; un déplacement impossible détruit la flotte. |
-| **Kraken** | Se pose sur une case de mer : les flottes présentes sont détruites (pions rendus). Pour chaque PO de plus, il avance d'une case en détruisant les flottes rencontrées. Il reste ensuite sur sa case, interdite à toute flotte jusqu'à ce qu'on le rejoue ; le joueur suivant qui l'appelle peut le faire replonger et réapparaître où il veut. |
+| **Minotaur** | Counts as 2 troops to protect the island, never retreats. In battle, the defender's troops are eliminated first; when only the Minotaur remains, it is eliminated if the defender loses one more assault. |
+| **Medusa** | The island's troops cannot be moved (you may land there). |
+| **Chiron** | Protects the island against Pegasus, Giant and Harpy: none of them can target its troops or buildings. |
+| **Polyphemus** | Fleets adjacent to the island are pushed back one hex, no fleet can land there. The player who played it moves them in the order and direction of their choice; two fleets of different colours do not share a hex; an impossible move destroys the fleet. |
+| **Kraken** | Is placed on a sea hex: the fleets there are destroyed (tokens returned). For each extra gold, it advances one hex, destroying the fleets it meets. It then stays on its hex, which no fleet may enter until it is played again; the next player who summons it can make it dive and reappear wherever they want. |
 
-Dans le moteur (`core/src/engine.cpp`, `end_turn`) : une figurine d'île quitte le plateau au **début
-du prochain tour de son propriétaire** (carte défaussée). **À 2 joueurs**, où l'on joue deux fois par
-cycle, c'est son **premier tour du cycle suivant** (aide de jeu officielle) : son second tour du même
-cycle ne la retire pas. Les règles 1.0.2 et avant la retiraient à chaque tour de son propriétaire
-(gardé pour rejouer les anciennes parties : `Rules::figurines_until_first_turn`). Interprétations retenues, à vérifier au jeu physique :
-- **Minotaure** : 2 troupes de défense pour son propriétaire sur l'île, même sans troupe ; on perd
-  d'abord les vraies troupes, puis le Minotaure d'un seul coup ; le défenseur ne bat pas en retraite.
-- **Méduse** : les troupes de l'île ne peuvent ni partir ni battre en retraite ; on peut débarquer.
-- **Chiron** : Pégase (île d'arrivée), Géant et Harpie ne peuvent pas viser cette île.
-- **Polyphème** : aucune flotte ne s'arrête sur une case voisine de l'île (déplacement, dépôt,
-  recrutement) ni ne la **traverse** (Legendary Edition : « No Fleet may occupy or move through these
-  Sea Areas » ; le livret de base dit seulement « no fleet can land » et ne parle pas de traversée).
-  Variante : traverser sans s'arrêter (lecture littérale de la base, règles 1.0.2 et avant). Les
-  flottes repoussées vont sur une case voisine hors du rivage ; une case occupée par une autre
-  couleur est exclue ; destruction seulement si aucune case ne convient.
-- **Kraken** : 1 PO par case d'avance en plus du prix ; il détruit aussi vos propres flottes ;
-  la case qu'il occupe est interdite d'entrée à toute flotte.
+In the engine (`core/src/engine.cpp`, `end_turn`): an island figurine leaves the board at the **start
+of its owner's next turn** (card discarded). **With 2 players**, where each plays twice per
+round, it is their **first turn of the next round** (official play aid): their second turn of the same
+round does not remove it. The 1.0.2 and earlier rules removed it on each of its owner's turns
+(kept to replay old games: `Rules::figurines_until_first_turn`). Chosen interpretations, to check on the physical game:
+- **Minotaur**: 2 defending troops for its owner on the island, even without troops; the real
+  troops are lost first, then the Minotaur all at once; the defender does not retreat.
+- **Medusa**: the island's troops can neither leave nor retreat; you may land there.
+- **Chiron**: Pegasus (destination island), Giant and Harpy cannot target this island.
+- **Polyphemus**: no fleet stops on a hex next to the island (move, drop-off,
+  recruitment) or **crosses** it (Legendary Edition: "No Fleet may occupy or move through these
+  Sea Areas"; the base rulebook only says "no fleet can land" and does not mention crossing).
+  Variant: cross without stopping (literal reading of the base game, rules 1.0.2 and earlier). The
+  pushed-back fleets go to a neighbouring hex off the shore; a hex occupied by another
+  colour is excluded; destruction only if no hex fits.
+- **Kraken**: 1 gold per hex of advance on top of the price; it also destroys your own fleets;
+  no fleet may enter the hex it occupies.
 
-## 7. Points tranchés et questions ouvertes
+## 7. Settled points and open questions
 
-Confirmés sur le jeu physique :
-- **Emplacements** : une case de bâtiment par case d'île, numérotés. Les emplacements 1 et 2 sont
-  ceux que la Métropole **écrase** (seul le 1 sur une île d'une case). Le joueur choisit l'emplacement
-  quand il construit ; rien n'est choisi après coup (dans le code : emplacements 0 et 1).
-- **17 créatures** dans le jeu de base (aucune carte supplémentaire utile).
-- **Dés** : faces `0, 1, 1, 2, 2, 3`.
-- **Kraken** : sa carte est défaussée immédiatement ; seule la figurine reste en mer.
-- **Sirène** : « flotte isolée » = la seule flotte de ce joueur dans sa case.
-- **Apollon** : revenus de 1 PO (plusieurs îles) ou 4 PO (une seule île).
-- **Chimère** : elle remélange bien pioche et défausse après usage (vérifié après la partie du
-  11/12/2026, où les remélanges avant la fin de la pioche venaient tous d'elle).
-- **Flottes** : en route, un déplacement peut **laisser et ramasser** des flottes (`FleetStep.drop`,
+Confirmed on the physical game:
+- **Slots**: one building slot per island hex, numbered. Slots 1 and 2 are
+  the ones the Metropolis **overwrites** (only slot 1 on a one-hex island). The player chooses the slot
+  when building; nothing is chosen afterwards (in the code: slots 0 and 1).
+- **17 creatures** in the base game (no useful extra card).
+- **Dice**: faces `0, 1, 1, 2, 2, 3`.
+- **Kraken**: its card is discarded immediately; only the figurine stays at sea.
+- **Siren**: "isolated fleet" = that player's only fleet on its hex.
+- **Apollo**: income of 1 gold (several islands) or 4 gold (a single island).
+- **Chimera**: it does reshuffle draw and discard piles after use (checked after the game of
+  11/12/2026, where the reshuffles before the draw pile ran out all came from it).
+- **Fleets**: along the way, a move can **leave and pick up** fleets (`FleetStep.drop`,
   `FleetStep.pickup`).
-- **Zéphyr** : « The Sylph gives ten moves in total, and you can spend them on any of your fleets in
+- **Zephyr**: "The Sylph gives ten moves in total, and you can spend them on any of your fleets in
   any order. […] Moving every fleet on one sea space to an adjacent one counts as a single move,
-  however many ships it holds. The Sylph moves fleets only, never troops. » (consensus des joueurs,
-  RulesPal / BoardGameGeek, retenu par l'auteur). Un pas emmène autant de navires qu'on veut d'une
-  case de mer à sa voisine ; on n'est pas obligé d'emmener toute la flotte, et un navire déjà déplacé
-  peut repartir. Il n'y a donc ni « ramassage » ni « dépôt » comme avec Poséidon : on enchaîne des
-  pas. Le livret dit que « les pouvoirs des créatures doivent être utilisés immédiatement » : les
-  10 pas se jouent d'une traite (pas d'Arès au milieu). Entrer chez une flotte adverse ouvre un combat
-  naval, ce qui ne peut être que le **dernier** pas. Le Kraken barre sa case, le rivage d'un
-  Polyphème aussi (voir plus haut).
+  however many ships it holds. The Sylph moves fleets only, never troops." (players' consensus,
+  RulesPal / BoardGameGeek, adopted by the author). A step takes as many ships as you want from one
+  sea hex to a neighbouring one; you do not have to take the whole fleet, and a ship already moved
+  may move again. So there is no "pick-up" or "drop-off" as with Poseidon: you chain
+  steps. The rulebook says that "creature powers must be used immediately": the
+  10 steps are played in one go (no Ares in between). Entering an enemy fleet's hex opens a sea
+  battle, which can only be the **last** step. The Kraken blocks its hex, and so does a
+  Polyphemus's shore (see above).
 
-Points ouverts, tranchés d'après les textes officiels (`docs/private/regles/`, résumés des cartes) :
-- **Dernière île** : le livret dit « sauf si l'attaquant prouve qu'il peut gagner la partie en
-  réussissant la conquête » ; la Métropole n'est qu'un exemple. Seul le nombre de Métropoles fait
-  gagner : le moteur (`check_last_island`) compte les Métropoles du conquérant juste après la conquête
-  (§5). La preuve que la partie se termine alors à la fin du cycle est décrite dans `docs/derniere-ile.md`.
-- **Méduse** : « les troupes de l'île ne peuvent pas être déplacées, mais on peut y en déplacer ».
-  Une retraite est un déplacement : elle est donc interdite aux troupes de l'île (comportement actuel).
-- **Polyphème** : les flottes adjacentes sont repoussées d'une case, par le joueur qui joue la carte,
-  dans l'ordre et la direction de son choix ; deux couleurs ne partagent pas une case ; un déplacement
-  impossible détruit la flotte ; aucune flotte n'accoste tant qu'il est là (comportement actuel).
-- **Kraken** : « chaque flotte rencontrée est détruite », sans distinction de couleur : vos propres
-  flottes comprises (comportement actuel).
-- **Apollon à 2 joueurs** : chaque pion Apollon rapporte son revenu (c'est un tour d'action
-  distinct) ; un seul marqueur de prospérité par cycle. Le livret ne précise pas le cas d'un joueur
-  qui poserait ses deux pions sur Apollon : on le laisse autorisé. À confirmer au jeu physique.
-- **Prêtres à 2 joueurs** : réduction sur le total, 1 PO minimum par offrande (§4 ; confirmé par la FAQ
-  revue par l'auteur). La Legendary Edition supprime ce minimum et ne fait plus jouer deux offrandes
-  par joueur (deux factions par joueur) : autre règle, non suivie ici.
-- **Plateaux 2/3/4 joueurs** : reconstitués d'après les plans du livret (voir `docs/board.md`).
+Open points, settled from the official texts (`docs/private/regles/`, card summaries):
+- **Last island**: the rulebook says "unless the attacker proves they can win the game by
+  succeeding in the conquest"; the Metropolis is only an example. Only the number of Metropolises wins
+  the game: the engine (`check_last_island`) counts the conqueror's Metropolises right after the conquest
+  (§5). The proof that the game then ends at the end of the round is described in `docs/derniere-ile.md`.
+- **Medusa**: "the island's troops cannot be moved, but troops can be moved there".
+  A retreat is a move: it is therefore forbidden to the island's troops (current behaviour).
+- **Polyphemus**: adjacent fleets are pushed back one hex, by the player who plays the card,
+  in the order and direction of their choice; two colours do not share a hex; an impossible
+  move destroys the fleet; no fleet lands while it is there (current behaviour).
+- **Kraken**: "every fleet it meets is destroyed", regardless of colour: your own
+  fleets included (current behaviour).
+- **Apollo with 2 players**: each Apollo token brings its income (it is a separate action
+  turn); only one prosperity marker per round. The rulebook does not cover a player
+  who would put both tokens on Apollo: we leave it allowed. To confirm on the physical game.
+- **Priests with 2 players**: reduction on the total, 1 gold minimum per offering (§4; confirmed by the FAQ
+  reviewed by the author). The Legendary Edition drops this minimum and no longer has each player make two offerings
+  (two factions per player): a different rule, not followed here.
+- **2/3/4-player boards**: reconstructed from the rulebook's maps (see `docs/board.md`).
 
-## 8. Variantes
+## 8. Variants
 
-Choisies à la création d'un salon (panneau « Connexion », « Variantes ») ; le salon les annonce à
-chaque joueur et le journal de partie les note. Ce sont, pour l'essentiel, les règles que nous avons
-lues autrement au fil des versions. Dans le code : `Rules` (`core/include/iraklia/board.hpp`), en JSON
-par `rules_to_json` / `rules_from_json` (`"version"` : `"1.0.9"`, ou `"1.0.0"` / `"1.0.2"` / `"1.0.3"` /
-`"1.0.4"` / `"1.0.8"` pour les règles de ces versions ; champ inconnu ou valeur hors bornes : refusé).
+Chosen when creating a lobby (`Connexion` panel, `Variantes` section); the lobby announces them to
+each player and the game log records them. They are, for the most part, the rules we have
+read differently across versions. In the code: `Rules` (`core/include/iraklia/board.hpp`), in JSON
+through `rules_to_json` / `rules_from_json` (`"version"`: `"1.0.9"`, or `"1.0.0"` / `"1.0.2"` / `"1.0.3"` /
+`"1.0.4"` / `"1.0.8"` for the rules of those versions; unknown field or out-of-range value: refused).
 
-| Variante | Champ JSON | Par défaut (officiel) | Variante |
+| Variant | JSON field | Default (official) | Variant |
 |---|---|---|---|
-| Plafond d'offrande | `bid_cap` | `0` : aucun | `20` (nos versions 1.0.0 à 1.0.2), `25` (Legendary Edition), `10` (règle maison à 2 joueurs) |
-| Matériel | `priests`, `philosophers` | `0`, `0` : sans limite (depuis la 1.0.9) | `18`, `17` (édition de l'auteur ; défaut de la 1.0.1 à la 1.0.8), `16`, `0` (1.0.0) |
-| Zéphyr en un seul déplacement | `zephyr_jump` | `false` : 10 pas d'une case (§7) | tout ou partie d'une flotte, un seul déplacement jusqu'à 10 cases ; chemin le plus court vérifié par le moteur (ni Kraken, ni flotte adverse traversée, ni rivage d'un Polyphème ; finir sur une flotte adverse ouvre un combat) |
-| Remélange par la Chimère | `chimera_reshuffle` | `true` | `false` : la carte copiée et la Chimère vont à la défausse ; la pioche n'est remélangée que vide |
-| Ramassage de navires | `fleet_pickup` | `true` | `false` : en route, une flotte peut laisser des navires, pas en ramasser |
-| Rivage d'un Polyphème | `polyphemus_blocks_passage` | `true` : infranchissable (Legendary Edition) | `false` : on le traverse sans s'y arrêter (lecture littérale de la base ; 1.0.2 et avant) |
-| Figurines sur une même île | `figurines_coexist` | `false` : elles s'annulent, les deux cartes vont à la défausse (livret) | `true` : les deux restent, chacune avec son effet (1.0.4) |
+| Offering cap | `bid_cap` | `0`: none | `20` (our versions 1.0.0 to 1.0.2), `25` (Legendary Edition), `10` (2-player house rule) |
+| Components | `priests`, `philosophers` | `0`, `0`: unlimited (since 1.0.9) | `18`, `17` (author's edition; default from 1.0.1 to 1.0.8), `16`, `0` (1.0.0) |
+| Zephyr in a single move | `zephyr_jump` | `false`: 10 one-hex steps (§7) | all or part of a fleet, a single move of up to 10 hexes; shortest path checked by the engine (no Kraken, no enemy fleet crossed, no Polyphemus shore; ending on an enemy fleet opens a battle) |
+| Chimera reshuffle | `chimera_reshuffle` | `true` | `false`: the copied card and the Chimera go to the discard pile; the draw pile is only reshuffled when empty |
+| Ship pick-up | `fleet_pickup` | `true` | `false`: along the way, a fleet may leave ships but not pick any up |
+| Polyphemus shore | `polyphemus_blocks_passage` | `true`: impassable (Legendary Edition) | `false`: it can be crossed without stopping (literal reading of the base game; 1.0.2 and earlier) |
+| Figurines on the same island | `figurines_coexist` | `false`: they cancel out, both cards go to the discard pile (rulebook) | `true`: both stay, each with its effect (1.0.4) |
 
-Corrections de règle, pas des variantes : `figurines_until_first_turn` (figurines à 2 joueurs, §6) et
-`temple_once_per_cycle` (réduction de Temple par cycle et non plus par tour d'action, 1.0.4) et
-`last_island_proof` (dernière île : Métropole due pour les 4 types comptée, 1.0.4) et
-`mandatory_effects` (effets de créature obligatoires, achat sans effet, §6 ; 1.0.4) et
-`refill_cheapest_first` (piste des créatures complétée de la moins chère à la plus chère, §3 ; 1.0.8) et
-`shuffle_starts` (départs de la carte tirés au sort entre les sièges, §2 ; 1.0.9), réglées
-seulement par la version des règles pour rejouer les anciennes parties.
+Rule fixes, not variants: `figurines_until_first_turn` (figurines with 2 players, §6) and
+`temple_once_per_cycle` (Temple reduction per round rather than per action turn, 1.0.4) and
+`last_island_proof` (last island: Metropolis owed for the 4 types is counted, 1.0.4) and
+`mandatory_effects` (mandatory creature effects, purchase with no effect, §6; 1.0.4) and
+`refill_cheapest_first` (creature track refilled from cheapest to most expensive, §3; 1.0.8) and
+`shuffle_starts` (map starting positions drawn at random among the seats, §2; 1.0.9), set
+only by the rules version, to replay old games.
 
-Restent tranchés sans variante, faute de texte qui les remette en cause (§7) : le minimum de 1 PO par
-offrande à 2 joueurs avec les Prêtres, deux pions sur Apollon à 2 joueurs, la retraite interdite sous
-la Méduse, le Kraken qui détruit aussi nos propres flottes.
+Still settled without a variant, for lack of a text that calls them into question (§7): the 1-gold minimum per
+offering with 2 players with Priests, two tokens on Apollo with 2 players, retreat forbidden under
+Medusa, the Kraken also destroying our own fleets.
 
-## 9. Pour les extensions
+## 9. For the expansions
 
-Hadès (modules : héros, objets magiques, créatures et prêtresses supplémentaires), Titans (jusqu'à 6
-joueurs, nouveau plateau) et Monuments modifient surtout des **données** (cartes, dieux, plateaux) et
-ajoutent quelques actions. Le moteur doit donc :
-- déclarer les créatures, les dieux et les bâtiments comme des données plutôt que du code en dur ;
-- permettre d'ajouter de nouveaux types d'action sans changer le cycle ;
-- paramétrer le nombre de joueurs, la taille du plateau et la condition de victoire.
+Hades (modules: heroes, magic items, extra creatures and priestesses), Titans (up to 6
+players, new board) and Monuments mostly change **data** (cards, gods, boards) and
+add a few actions. The engine must therefore:
+- declare creatures, gods and buildings as data rather than hard-coded logic;
+- allow new action types to be added without changing the round;
+- parametrize the number of players, the board size and the victory condition.

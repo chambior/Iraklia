@@ -1,15 +1,15 @@
-"""Prépare les illustrations : `ressources/sans fond final/` (sinon `sans_fond/`, sinon `ressources/`), fichiers `<nom>_x2[_corrected].png` -> `client/assets/art/<id>.png`.
+"""Prepares the artwork: `ressources/sans fond final/` (else `sans_fond/`, else `ressources/`), files `<name>_x2[_corrected].png` -> `client/assets/art/<id>.png`.
 
-Chaque image est recadrée selon `tools/art_crops.json` : `{"id": {"x": 0.5, "y": 0.25, "zoom": 1.4}}`
-(x, y : centre du cadrage en fraction de l'image ; zoom 1 = toute la largeur). Les créatures sortent
-en 17:20 (cartes de la piste, hautes depuis que l'ordre du tour est à gauche), les dieux en 3:4 (bandes de portrait). Sans entrée, un cadrage par
-défaut est utilisé. Une planche-contact `client/assets/art/_contact.png` montre, pour chaque image,
-la source avec son cadre rouge et le résultat : on ajuste le JSON, on relance, on regarde.
+Each image is cropped according to `tools/art_crops.json`: `{"id": {"x": 0.5, "y": 0.25, "zoom": 1.4}}`
+(x, y: crop centre as a fraction of the image; zoom 1 = full width). Creatures come out
+in 17:20 (track cards, tall since the turn order moved to the left), gods in 3:4 (portrait strips). With no entry, a default
+crop is used. A contact sheet `client/assets/art/_contact.png` shows, for each image,
+the source with its red frame and the result: tweak the JSON, rerun, look.
 
-Le dossier de sortie est ignoré par git : la provenance des illustrations n'est pas établie.
-Le canal alpha des images détourées est conservé.
+The output folder is ignored by git: the provenance of the artwork is not established.
+The alpha channel of cut-out images is kept.
 
-    py tools/prepare_art.py [id ...]     # sans id : tout ; avec des id : seulement ces illustrations
+    py tools/prepare_art.py [id ...]     # no id: everything; with ids: only those images
 """
 from __future__ import annotations
 
@@ -28,15 +28,15 @@ NAMES = {
     "dryade": "dryad", "kraken": "kraken",
 }
 GODS = {"apollo", "zeus", "ares", "athena", "poseidon", "hades"}
-ASPECT = {"god": 3 / 4, "creature": 17 / 20}  # largeur / hauteur de sortie
+ASPECT = {"god": 3 / 4, "creature": 17 / 20}  # output width / height
 OUT_W = {"god": 360, "creature": 480}
 DEFAULTS = {"god": {"x": 0.5, "y": 0.4, "zoom": 1.0}, "creature": {"x": 0.5, "y": 0.28, "zoom": 1.5}}
 
 
 def square_box(alpha: Image.Image, margin: float = 0.04) -> tuple[int, int, int, int]:
-    """Carré centré sur le centre de masse du contenu visible (canal alpha), assez grand pour tout contenir.
+    """Square centred on the centre of mass of the visible content (alpha channel), big enough to hold it all.
 
-    Le centre de masse donne le centre optique : une longue crête ou une queue ne décale pas l'icône.
+    The centre of mass gives the optical centre: a long crest or a tail does not shift the icon.
     """
     import numpy as np
 
@@ -52,10 +52,10 @@ def square_box(alpha: Image.Image, margin: float = 0.04) -> tuple[int, int, int,
 
 
 def split_helmet(path: Path, dst: Path) -> None:
-    """Casque en deux calques en niveaux de gris : le corps, et la crête (pixels rouges de l'original).
+    """Helmet as two greyscale layers: the body, and the crest (the original's red pixels).
 
-    Le client dessine le corps tel quel et la crête multipliée par la couleur du joueur : la
-    luminosité (canal max) est conservée, donc les traits sombres restent sombres.
+    The client draws the body as is and the crest multiplied by the player colour: the
+    brightness (max channel) is kept, so dark lines stay dark.
     """
     import numpy as np
 
@@ -63,22 +63,22 @@ def split_helmet(path: Path, dst: Path) -> None:
         a = np.asarray(im.convert("RGBA"), dtype=np.float32)
     r, g, b, alpha = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
     redness = (r - np.maximum(g, b)) / 255.0
-    w = np.clip((redness - 0.3) / 0.15, 0.0, 1.0)  # 0 = corps, 1 = crête (transition douce)
+    w = np.clip((redness - 0.3) / 0.15, 0.0, 1.0)  # 0 = body, 1 = crest (smooth transition)
     grey = 0.299 * r + 0.587 * g + 0.114 * b
-    value = np.minimum(np.maximum(np.maximum(r, g), b) * 1.35, 255)  # éclaircie : la teinte doit ressortir ; crête : valeur max, sinon le rouge sombre noircirait la teinte
+    value = np.minimum(np.maximum(np.maximum(r, g), b) * 1.35, 255)  # brightened so the tint shows; crest: max value, otherwise the dark red would darken the tint
     body = np.stack([grey] * 3 + [alpha * (1 - w)], axis=-1)
     crest = np.stack([value] * 3 + [alpha * w], axis=-1)
-    box = square_box(Image.fromarray(alpha.astype("uint8"), "L"))  # même cadrage pour les deux calques
+    box = square_box(Image.fromarray(alpha.astype("uint8"), "L"))  # same crop for both layers
     for name, arr in (("icon_soldier_body", body), ("icon_soldier_crest", crest)):
         Image.fromarray(arr.clip(0, 255).astype("uint8"), "RGBA").crop(box).resize((256, 256), Image.LANCZOS).save(
             dst / f"{name}.png", optimize=True)
 
 
 def split_ship(path: Path, dst: Path) -> None:
-    """Trirème en deux calques : la coque en couleurs, la voile (crème + liseré rouge) en niveaux de gris.
+    """Trireme as two layers: the hull in colour, the sail (cream + red trim) in greyscale.
 
-    La voile est repérée comme claire et peu saturée ; le liseré rouge de la vergue est ajouté. Le client
-    multiplie ce calque par la couleur du joueur, comme la crête du casque.
+    The sail is detected as light and low-saturated; the yard's red trim is added. The client
+    multiplies this layer by the player colour, like the helmet crest.
     """
     import numpy as np
 
@@ -101,18 +101,18 @@ def split_ship(path: Path, dst: Path) -> None:
 
 
 def flat(im: Image.Image) -> Image.Image:
-    """Aperçu RGB : les images détourées sont posées sur un fond brun comme celui de la piste."""
+    """RGB preview: cut-out images are laid on a brown background like the track's."""
     im = im.convert("RGBA")
     bg = Image.new("RGBA", im.size, (52, 38, 30, 255))
     return Image.alpha_composite(bg, im).convert("RGB")
 
 
 def crop_box(size: tuple[int, int], c: dict[str, float], aspect: float) -> tuple[float, float, float, float]:
-    """Rectangle (gauche, haut, droite, bas) en pixels source, borné à l'image."""
+    """Rectangle (left, top, right, bottom) in source pixels, clamped to the image."""
     w, h = size
     cw = w / max(c["zoom"], 1.0)
     ch = cw / aspect
-    if ch > h:  # image trop courte pour ce cadrage : on réduit
+    if ch > h:  # image too short for this crop: shrink it
         ch, cw = h, h * aspect
     left = min(max(c["x"] * w - cw / 2, 0), w - cw)
     top = min(max(c["y"] * h - ch / 2, 0), h - ch)
@@ -120,24 +120,24 @@ def crop_box(size: tuple[int, int], c: dict[str, float], aspect: float) -> tuple
 
 
 def rim_mask(img: "Image.Image", width: int = 9, feather: float = 3.0) -> "Image.Image":
-    """Bande de `width` px juste à l'intérieur du contour de l'île, adoucie sur `feather` px.
+    """Band of `width` px just inside the island outline, softened over `feather` px.
 
-    Le contour est le gradient de Sobel du canal alpha ; la bande va de ce bord vers l'intérieur
-    (érosion de la forme), puis on la floute. Résultat : blanc, alpha = bande. Le client la teinte
-    à la couleur du joueur.
+    The outline is the Sobel gradient of the alpha channel; the band runs from that edge inwards
+    (erosion of the shape), then is blurred. Result: white, alpha = band. The client tints it
+    with the player colour.
     """
     import numpy as np
     from PIL import ImageFilter
 
-    # La terre est la partie opaque : l'image a autour un halo d'écume semi-transparent qu'on ignore.
+    # The land is the opaque part: the image has a semi-transparent foam halo around it, ignored.
     alpha = img.getchannel("A").point(lambda v: 255 if v >= 235 else 0)
     a = np.asarray(alpha.filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32) / 255.0
     pad = np.pad(a, 1, mode="edge")
     gx = (pad[:-2, 2:] + 2 * pad[1:-1, 2:] + pad[2:, 2:]) - (pad[:-2, :-2] + 2 * pad[1:-1, :-2] + pad[2:, :-2])
     gy = (pad[2:, :-2] + 2 * pad[2:, 1:-1] + pad[2:, 2:]) - (pad[:-2, :-2] + 2 * pad[:-2, 1:-1] + pad[:-2, 2:])
-    edge = np.clip(np.hypot(gx, gy) / 4.0, 0.0, 1.0) * (a > 0.5)  # le trait de bord, côté intérieur
+    edge = np.clip(np.hypot(gx, gy) / 4.0, 0.0, 1.0) * (a > 0.5)  # the edge line, inner side
     edge_img = Image.fromarray((edge * 255).astype("uint8"))
-    band = edge_img.filter(ImageFilter.MaxFilter(2 * width + 1))  # épaissit le trait vers l'intérieur
+    band = edge_img.filter(ImageFilter.MaxFilter(2 * width + 1))  # thickens the line inwards
     inside = alpha.point(lambda v: 255 if v > 127 else 0)
     band = Image.fromarray(np.minimum(np.asarray(band), np.asarray(inside)))
     band = band.filter(ImageFilter.GaussianBlur(feather))
@@ -147,10 +147,10 @@ def rim_mask(img: "Image.Image", width: int = 9, feather: float = 3.0) -> "Image
 
 
 def make_busts(src: Path, dst: Path) -> None:
-    """Plans torse + tête des prêtres et philosophes (aides de jeu sous Zeus et Athéna) : `bust_<id>.png`.
+    """Head-and-torso shots of priests and philosophers (player aids under Zeus and Athena): `bust_<id>.png`.
 
-    Haut du personnage détouré, centré sur la tête, en 5:6 ; le bas s'efface (alpha dégressif sur les
-    42 % du bas) pour se fondre dans la piste.
+    Top of the cut-out figure, centred on the head, in 5:6; the bottom fades out (alpha ramp over the
+    bottom 42%) to blend into the track.
     """
     import numpy as np
 
@@ -167,14 +167,14 @@ def make_busts(src: Path, dst: Path) -> None:
             cx = int((cols.min() + cols.max()) / 2) if cols.size else w // 2
             rows = np.nonzero(alpha.max(axis=1) > 40)[0]
             top = max(0, (int(rows.min()) if rows.size else 0) - int(h * 0.01))
-            bw, bh = int(h * 0.30), int(h * 0.36)  # tête et épaules : la moitié haute du buste
+            bw, bh = int(h * 0.30), int(h * 0.36)  # head and shoulders: the upper half of the bust
             x0 = min(max(cx - bw // 2, 0), max(0, w - bw))
             bust = im.crop((x0, top, x0 + bw, top + bh)).resize((400, 480), Image.LANCZOS)
             a = np.asarray(bust.getchannel("A"), dtype=np.float32)
             fade = np.ones(a.shape[0], dtype=np.float32)
             start = int(a.shape[0] * 0.58)
             ramp = np.linspace(1.0, 0.0, a.shape[0] - start)
-            fade[start:] = ramp * ramp * (3 - 2 * ramp)  # smoothstep : fondu doux vers le bas
+            fade[start:] = ramp * ramp * (3 - 2 * ramp)  # smoothstep: soft fade towards the bottom
             bust.putalpha(Image.fromarray((a * fade[:, None]).astype(np.uint8)))
             bust.save(dst / f"{out}.png", optimize=True)
 
@@ -187,20 +187,20 @@ def main(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
 
 
 def extras(src: Path, dst: Path) -> None:
-    """Icônes, bustes, bâtiments, îles et textures (seulement quand on prépare tout)."""
-    # Icônes (ressources/icones) : soldat en niveaux de gris (teinté ensuite par le client), pièce en couleur.
+    """Icons, busts, buildings, islands and textures (only when preparing everything)."""
+    # Icons (ressources/icones): soldier in greyscale (tinted later by the client), coin in colour.
     icons = (src.parent if src.name != "ressources" else src) / "icones"
     if (icons / "casque_corinthien_zimage.png").exists():
         split_helmet(icons / "casque_corinthien_zimage.png", dst)
     if (icons / "trireme_cote_zimage_seed1.png").exists():
         split_ship(icons / "trireme_cote_zimage_seed1.png", dst)
-    # La pièce de la 1.0.4 (retouchée sans liseré blanc le 14/12) n'a pas de source ici : on ne l'écrase pas avec
-    # l'ancienne pièce, qui ne sert que si art/ n'en a pas encore.
+    # The 1.0.4 coin (retouched without the white rim on 14/12) has no source here: do not overwrite it with
+    # the old coin, which is only used if art/ has none yet.
     if (icons / "piece_athena_zimage_seed2.png").exists() and not (dst / "icon_coin.png").exists():
         with Image.open(icons / "piece_athena_zimage_seed2.png") as im:
             im = im.convert("RGBA")
             im.crop(square_box(im.getchannel("A"))).resize((256, 256), Image.LANCZOS).save(dst / "icon_coin.png", optimize=True)
-    # Bustes des prêtres / philosophes (icônes de la réserve) : haut du personnage détouré, recadré en carré.
+    # Priest / philosopher busts (reserve icons): top of the cut-out figure, cropped to a square.
     import numpy as np
 
     for name, out in (("pretre", "icon_priest"), ("philosophe", "icon_philosopher"), ("pretresse", "icon_priestess")):
@@ -219,12 +219,12 @@ def extras(src: Path, dst: Path) -> None:
             x0 = min(max(cx - side // 2, 0), w - side)
             im.crop((x0, top, x0 + side, top + side)).resize((192, 192), Image.LANCZOS).save(dst / f"{out}.png", optimize=True)
     make_busts(src, dst)
-    # Lingot d'or : cornes d'abondance (revenu) sur le plateau.
+    # Gold ingot: cornucopias (income) on the board.
     if (icons / "lingot_or_zimage_seed0.png").exists():
         with Image.open(icons / "lingot_or_zimage_seed0.png") as im:
             im = im.convert("RGBA")
             im.crop(square_box(im.getchannel("A"))).resize((256, 256), Image.LANCZOS).save(dst / "icon_ingot.png", optimize=True)
-    # Bâtiments (ressources/icones) : recadrés sur le dessin, centrés dans un carré de 192 px.
+    # Buildings (ressources/icones): cropped to the drawing, centred in a 192 px square.
     for fr, out in (("port", "port"), ("forteresse", "fortress"), ("temple", "temple"),
                     ("universite", "university"), ("metropole", "metropolis")):
         hits = sorted(icons.glob(f"{fr}_*.png")) if icons.exists() else []
@@ -234,12 +234,12 @@ def extras(src: Path, dst: Path) -> None:
             im = im.convert("RGBA")
             box = im.getchannel("A").point(lambda v: 255 if v > 16 else 0).getbbox()
             im = im.crop(box)
-            if out == "temple":  # toit (tuiles rouges) et dorures passés au violet : se distingue de l'université
+            if out == "temple":  # roof (red tiles) and gilding turned purple: tells it apart from the university
                 import numpy as np
                 hsv = np.asarray(im.convert("RGB").convert("HSV")).copy()
                 h, sat, val = hsv[..., 0].astype(int), hsv[..., 1], hsv[..., 2]
-                warm = ((h <= 46) | (h >= 234)) & (sat > 90) & (val > 70)  # rouge, orange, or
-                hsv[..., 0] = np.where(warm, 196, hsv[..., 0])  # ~277° : violet
+                warm = ((h <= 46) | (h >= 234)) & (sat > 90) & (val > 70)  # red, orange, gold
+                hsv[..., 0] = np.where(warm, 196, hsv[..., 0])  # ~277°: purple
                 hsv[..., 1] = np.where(warm, np.minimum(255, sat * 1.15), sat).astype("uint8")
                 rgb = Image.fromarray(hsv, "HSV").convert("RGB")
                 im = Image.merge("RGBA", (*rgb.split(), im.getchannel("A")))
@@ -248,8 +248,8 @@ def extras(src: Path, dst: Path) -> None:
             canvas = Image.new("RGBA", (192, 192), (0, 0, 0, 0))
             canvas.alpha_composite(im, ((192 - im.width) // 2, (192 - im.height) // 2))
             canvas.save(dst / f"building_{out}.png", optimize=True)
-    # Îles entières (ressources/iles) : une image par forme, réduites de moitié ; le client les pose,
-    # tournées/retournées si besoin, sur les îles dont la forme correspond (shapes.json = cases en rayons).
+    # Whole islands (ressources/iles): one image per shape, halved in size; the client lays them,
+    # rotated/flipped if needed, on islands of matching shape (shapes.json = hexes in radii).
     iles = (src if src.name == "ressources" else src.parent) / "iles"
     if (iles / "manifest.json").exists():
         man = json.loads((iles / "manifest.json").read_text(encoding="utf-8"))
@@ -264,25 +264,25 @@ def extras(src: Path, dst: Path) -> None:
             with Image.open(img) as im:
                 w, h = im.size
                 small = im.convert("RGBA").resize((w // 2, h // 2), Image.LANCZOS)
-                # Saturation relevée (surtout les verts) ; la bande de bord est calculée sur l'alpha, donc inchangée.
+                # Saturation raised (greens especially); the rim band is computed from alpha, so unchanged.
                 from PIL import ImageEnhance
                 rgb = ImageEnhance.Color(small.convert("RGB")).enhance(1.35)
                 rgb = ImageEnhance.Contrast(rgb).enhance(1.05)
                 small = Image.merge("RGBA", (*rgb.split(), small.getchannel("A")))
             small.save(out_dir / f"{key}.png", optimize=True)
             rim_mask(small).save(out_dir / f"{key}_rim.png", optimize=True)
-            # Variante décolorée, posée à moitié opaque sur les îles sans propriétaire.
+            # Desaturated variant, laid half-opaque on islands with no owner.
             grey = ImageEnhance.Color(small.convert("RGB")).enhance(0.15)
             Image.merge("RGBA", (*grey.split(), small.getchannel("A"))).save(out_dir / f"{key}_gray.png", optimize=True)
             shapes.append({
                 "file": f"islands/{key}.png", "radius": half,
                 "origin": [sh["origin_px"][0] / 2, sh["origin_px"][1] / 2],
-                # case (a, b) du manifeste -> position écran en rayons, relative à la case (0, 0)
+                # manifest hex (a, b) -> screen position in radii, relative to hex (0, 0)
                 "tiles": [[0.8660254 * (a + b), 1.5 * (b - a)] for a, b in sh["tiles"]],
             })
         (dst / "islands.json").write_text(json.dumps(shapes), encoding="utf-8")
     cities(src if src.name == "ressources" else src.parent, dst)
-    # Textures de terrain répétables (ressources/textures) : mer et terre, réduites à 512 px.
+    # Tileable terrain textures (ressources/textures): sea and land, scaled down to 512 px.
     for name, out in (("eau2_seed4", "terrain_sea"), ("olive_seed1", "terrain_land")):
         tex = src.parent / "textures" / f"{name}.png" if src.name != "ressources" else src / "textures" / f"{name}.png"
         if tex.exists():
@@ -291,9 +291,9 @@ def extras(src: Path, dst: Path) -> None:
 
 
 def cities(res: Path, dst: Path) -> None:
-    """Cités sur deux cases (ressources/cites, session des illustrations) : une image par orientation de la paire,
-    réduite au tiers (rayon de case 300 -> 100 px), et cities.json (clé -> fichier, rayon, centre de la 1re case et
-    de la 2e, en pixels de l'image réduite). Le client choisit l'image selon le vecteur écran entre les deux cases."""
+    """Two-hex cities (ressources/cites, artwork session): one image per orientation of the pair,
+    scaled to a third (hex radius 300 -> 100 px), and cities.json (key -> file, radius, centre of the 1st hex and
+    of the 2nd, in pixels of the scaled image). The client picks the image from the screen vector between the hexes."""
     folder = res / "cites"
     if not (folder / "manifest.json").exists():
         return
@@ -315,8 +315,8 @@ def cities(res: Path, dst: Path) -> None:
     (dst / "cities.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
 
 
-# Défilé de l'écran d'attente (avant le début d'une partie) : l'image entière, détourée, posée sur le fond sombre
-# de cet écran (FULL_BG, le même que le client) et réduite à FULL_H de haut, en JPEG (léger, sans transparence).
+# Waiting screen slideshow (before a game starts): the whole cut-out image, laid on that screen's dark
+# background (FULL_BG, same as the client) and scaled to FULL_H high, as JPEG (light, no transparency).
 FULL_H = 1600
 FULL_BG = (16, 12, 10)
 
@@ -331,12 +331,12 @@ def save_full(im: Image.Image, out: Path) -> None:
 
 
 def illustrations(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int:
-    """Portraits des dieux et cartes de créatures, recadrés ; planche-contact."""
+    """God portraits and creature cards, cropped; contact sheet."""
     crops = json.loads(crops_file.read_text(encoding="utf-8")) if crops_file.exists() else {}
     cells: list[tuple[str, Image.Image, Image.Image]] = []
-    # Une seule source par illustration : la plus retouchée l'emporte (« _final », détourage final de la
-    # session des illustrations, 1.0.7 ; puis « _fixed », « _fixedborder », puis « _nosun » sans halo solaire,
-    # puis « _corrected », puis la version de base).
+    # One source per image: the most retouched wins ("_final", final cut-out from the artwork
+    # session, 1.0.7; then "_fixed", "_fixedborder", then "_nosun" without the sun halo,
+    # then "_corrected", then the base version).
     best: dict[str, tuple[tuple[bool, int, bool, bool], Path]] = {}
     for f in src.glob("*_x2*.png"):
         stem = f.name.removesuffix(".png")
@@ -363,7 +363,7 @@ def illustrations(src: Path, dst: Path, crops_file: Path, only: set[str]) -> int
             k = 160 / im.width
             ImageDraw.Draw(thumb).rectangle([v * k for v in box], outline=(255, 40, 40), width=2)
             cells.append((key, thumb, flat(Image.open(dst / f"{key}.png")).resize((144, round(144 / ASPECT[kind])))))
-    # Planche-contact : source + cadre rouge, résultat, nom.
+    # Contact sheet: source + red frame, result, name.
     cols, cw, chh = 4, 330, 250
     sheet = Image.new("RGB", (cols * cw, ((len(cells) + cols - 1) // cols) * chh), (30, 26, 24))
     d = ImageDraw.Draw(sheet)

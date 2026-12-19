@@ -1,4 +1,4 @@
-// Portage de server/tests/test_cycle.py : revenus, piste des créatures, ordre des dieux.
+// Port of server/tests/test_cycle.py: income, creature track, god order.
 
 #include "helpers.hpp"
 #include "iraklia/cycle.hpp"
@@ -7,7 +7,7 @@ using namespace testing_helpers;
 
 namespace {
 
-/// État vide (aucune île) pour tester les briques une à une.
+/// Empty state (no island) to test the building blocks one by one.
 Game bare_game(int players = 5, std::uint16_t cycle = 1) {
     Game game(make_board({{0, 0}, {1, 0}}, {}, {}, players), 0);
     game.state.cycle = cycle;
@@ -44,28 +44,28 @@ const std::vector<God> kMain = sorted(std::vector<God>(kMainGods.begin(), kMainG
 
 }  // namespace
 
-// --- revenus ---------------------------------------------------------------------------------
+// --- income ----------------------------------------------------------------------------------
 
-TEST_CASE("chaque joueur démarre avec 2 PO de revenu sur la carte à cinq joueurs") {
+TEST_CASE("each player starts with 2 gold of income on the five-player map") {
     const auto game = start(5, 1);
     for (PlayerId p = 1; p <= 5; ++p) CHECK(income(game.board, game.state, p) == 2);
 }
 
-TEST_CASE("le revenu compte îles, prospérité et commerce maritime") {
+TEST_CASE("income counts islands, prosperity and sea trade") {
     Game game(make_board({{0, 0}, {1, 0}, {2, 0}}, {{1, {{5, 5}}}, {2, {{6, 6}}}}, {{1, 2, 0}}, 3,
                          /*horns=*/{{2, 0}}),
               0);
     game.state.island_owner[1] = 1;
     game.state.island_owner[2] = 2;
     game.state.extra_prosperity[1] = 2;
-    CHECK(income(game.board, game.state, 1) == 0 + 2 + 1);  // île 1 (0 corne + 2 marqueurs) + commerce
+    CHECK(income(game.board, game.state, 1) == 0 + 2 + 1);  // island 1 (0 cornucopias + 2 markers) + trade
     CHECK(income(game.board, game.state, 2) == 0);
     CHECK(income(game.board, game.state, 3) == 0);
 }
 
-// --- piste des créatures ---------------------------------------------------------------------
+// --- creature track --------------------------------------------------------------------------
 
-TEST_CASE("la piste grandit pendant les trois premiers cycles") {
+TEST_CASE("the track grows during the first three rounds") {
     auto game = bare_game(5, 1);
     Pcg32Rng rng(0);
     refresh_creatures(game.state, rng, false);
@@ -76,7 +76,7 @@ TEST_CASE("la piste grandit pendant les trois premiers cycles") {
     const Creature first = game.state.creature_track[0];
     game.state.cycle = 2;
     refresh_creatures(game.state, rng, false);
-    // la carte non utilisée glisse d'une case, une nouvelle prend la case à 4 PO
+    // the unused card slides one slot, a new one takes the 4-gold slot
     CHECK(game.state.creature_track[1] == first);
     CHECK(game.state.creature_track[0] != Creature::none);
     CHECK(game.state.creature_track[0] != first);
@@ -87,7 +87,7 @@ TEST_CASE("la piste grandit pendant les trois premiers cycles") {
     for (const Creature c : game.state.creature_track) CHECK(c != Creature::none);
 }
 
-TEST_CASE("deuxième cycle après que la première créature a servi") {
+TEST_CASE("second round after the first creature was used") {
     auto game = bare_game(5, 1);
     Pcg32Rng rng(0);
     refresh_creatures(game.state, rng, false);
@@ -99,7 +99,7 @@ TEST_CASE("deuxième cycle après que la première créature a servi") {
     CHECK(game.state.creature_track[2] == Creature::none);
 }
 
-TEST_CASE("la créature la moins chère inutilisée est défaussée et les autres glissent") {
+TEST_CASE("the cheapest unused creature is discarded and the others slide") {
     auto game = bare_game(5, 5);
     game.state.creature_track = {Creature::siren, Creature::pegasus, Creature::giant};
     game.state.creature_draw.clear();
@@ -110,8 +110,8 @@ TEST_CASE("la créature la moins chère inutilisée est défaussée et les autre
     CHECK(game.state.creature_track == Track{Creature::sphinx, Creature::siren, Creature::pegasus});
 }
 
-TEST_CASE("exemple du livret : un trou, puis tassement") {
-    // Cycle précédent : la créature à 3 PO a été prise ; Minotaure (2 PO) défaussé, Pégase glisse.
+TEST_CASE("rulebook example: a gap, then packing") {
+    // Previous round: the 3-gold creature was taken; Minotaur (2 gold) discarded, Pegasus slides.
     auto game = bare_game(5, 5);
     game.state.creature_track = {Creature::pegasus, Creature::none, Creature::minotaur};
     game.state.creature_draw.clear();
@@ -123,7 +123,7 @@ TEST_CASE("exemple du livret : un trou, puis tassement") {
     CHECK(game.state.creature_discard == SmallVec<Creature, kCreatureCount>{Creature::minotaur});
 }
 
-TEST_CASE("une pioche vide remélange la défausse") {
+TEST_CASE("an empty draw pile reshuffles the discard pile") {
     auto game = bare_game(5, 5);
     game.state.creature_track = {Creature::none, Creature::none, Creature::chiron};
     game.state.creature_draw.clear();
@@ -136,8 +136,8 @@ TEST_CASE("une pioche vide remélange la défausse") {
     for (const Creature c : game.state.creature_track) CHECK(c != Creature::none);
 }
 
-TEST_CASE("1.0.8 : la piste se complète de la case la moins chère vers la plus chère") {
-    // Même départ que l'exemple du livret : la première carte piochée va à 3 PO, la suivante à 4 PO.
+TEST_CASE("1.0.8: the track fills from the cheapest slot to the most expensive") {
+    // Same start as the rulebook example: the first card drawn goes to 3 gold, the next to 4 gold.
     auto game = bare_game(5, 5);
     game.state.creature_track = {Creature::pegasus, Creature::none, Creature::minotaur};
     game.state.creature_draw.clear();
@@ -149,7 +149,7 @@ TEST_CASE("1.0.8 : la piste se complète de la case la moins chère vers la plus
     CHECK(game.state.creature_discard == SmallVec<Creature, kCreatureCount>{Creature::minotaur});
 }
 
-TEST_CASE("1.0.8 : la dernière carte de la pioche va à la case la moins chère, le remélange à la plus chère") {
+TEST_CASE("1.0.8: the last card of the draw pile goes to the cheapest slot, the reshuffle to the most expensive") {
     auto game = bare_game(5, 5);
     game.state.creature_track = {Creature::none, Creature::pegasus, Creature::chiron};
     game.state.creature_draw.clear();
@@ -158,13 +158,13 @@ TEST_CASE("1.0.8 : la dernière carte de la pioche va à la case la moins chère
     game.state.creature_discard.push_back(Creature::satyr);
     Pcg32Rng rng(0);
     refresh_creatures(game.state, rng, true);
-    // Chiron (2 PO) est défaussé puis remélangé avec le Satyre : l'un des deux arrive à 4 PO.
+    // Chiron (2 gold) is discarded then reshuffled with the Satyr: one of them lands at 4 gold.
     CHECK(game.state.creature_track[1] == Creature::sphinx);
     CHECK((game.state.creature_track[0] == Creature::satyr || game.state.creature_track[0] == Creature::chiron));
     CHECK(game.state.creature_track[2] == Creature::pegasus);
 }
 
-TEST_CASE("1.0.8 : au deuxième cycle, deux cartes posées à 3 puis 4 PO") {
+TEST_CASE("1.0.8: in the second round, two cards placed at 3 then 4 gold") {
     auto game = bare_game(5, 2);
     game.state.creature_track = {Creature::none, Creature::none, Creature::none};
     game.state.creature_draw.clear();
@@ -175,16 +175,16 @@ TEST_CASE("1.0.8 : au deuxième cycle, deux cartes posées à 3 puis 4 PO") {
     CHECK(game.state.creature_track == Track{Creature::cyclops, Creature::griffin, Creature::none});
 }
 
-// --- ordre des dieux -------------------------------------------------------------------------
+// --- god order -------------------------------------------------------------------------------
 
-TEST_CASE("à cinq joueurs les quatre dieux sont visibles") {
+TEST_CASE("with five players the four gods are visible") {
     Pcg32Rng rng(3);
     const auto a = arrange_gods(1, 5, {}, {}, rng);
     CHECK(sorted(as_vector(a.visible)) == kMain);
     CHECK(a.hidden.empty());
 }
 
-TEST_CASE("à quatre joueurs le dieu caché ouvre le cycle suivant") {
+TEST_CASE("with four players the hidden god opens the next round") {
     Pcg32Rng rng(3);
     const auto first = arrange_gods(1, 4, {}, {}, rng);
     CHECK(first.visible.size() == 3);
@@ -197,7 +197,7 @@ TEST_CASE("à quatre joueurs le dieu caché ouvre le cycle suivant") {
     CHECK(next.hidden.size() == 1);
 }
 
-TEST_CASE("à trois joueurs les paires alternent puis sont retirées au sort") {
+TEST_CASE("with three players the pairs alternate then are redrawn at random") {
     Pcg32Rng rng(3);
     const auto first = arrange_gods(1, 3, {}, {}, rng);
     CHECK(first.visible.size() == 2);
@@ -211,23 +211,23 @@ TEST_CASE("à trois joueurs les paires alternent puis sont retirées au sort") {
     CHECK(all_gods(third) == kMain);
 }
 
-TEST_CASE("à deux joueurs on utilise la rotation à quatre") {
+TEST_CASE("with two players the four-player rotation is used") {
     Pcg32Rng rng(0);
     const auto first = arrange_gods(1, 2, {}, {}, rng);
     CHECK(first.visible.size() == 3);
     CHECK(first.hidden.size() == 1);
     Pcg32Rng other(1);
     const auto next = arrange_gods(2, 2, first.visible, first.hidden, other);
-    CHECK(next.visible[0] == first.hidden[0]);  // le dieu caché ouvre le cycle suivant
+    CHECK(next.visible[0] == first.hidden[0]);  // the hidden god opens the next round
     CHECK(all_gods(next) == kMain);
 }
 
-TEST_CASE("coût des offrandes : les Prêtres rabattent, jamais sous 1 PO par offrande") {
+TEST_CASE("offerings cost: Priests discount, never below 1 gold per offering") {
     PlayerState player{20, 1, 0};
     const std::array<std::uint8_t, 2> two{3, 4};
-    CHECK(offerings_cost(player, two) == 6);  // 7 PO − 1 pour la totalité
+    CHECK(offerings_cost(player, two) == 6);  // 7 gold − 1 for the whole
     player.priests = 9;
-    CHECK(offerings_cost(player, two) == 2);  // au moins 1 PO par offrande
+    CHECK(offerings_cost(player, two) == 2);  // at least 1 gold per offering
     CHECK(offerings_cost(player, {}) == 0);
     player.priests = 1;
     const std::array<std::uint8_t, 1> one{5};

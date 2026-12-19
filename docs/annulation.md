@@ -1,119 +1,119 @@
-# Annulation du tour (1.0.5) — conception validée
+# Turn undo (1.0.5) — approved design
 
-Statut : conception validée par l'utilisateur le 13/12/2026, codée pour la 1.0.5 : classement des coups
-dans le cœur (`core/include/iraklia/undo.hpp`, tests `core/tests/test_undo.cpp`), pile et journal au
-serveur (`Room.undo`, tests `server/tests/test_undo.py`), message `undo` et événement `TurnRewound`
-(`docs/protocol.md`), Ctrl+Z et boutons « Annuler » / « Recommencer le tour » dans le client.
+Status: design approved by the user on 13/12/2026, implemented for 1.0.5: move classification
+in the core (`core/include/iraklia/undo.hpp`, tests `core/tests/test_undo.cpp`), stack and log on the
+server (`Room.undo`, tests `server/tests/test_undo.py`), `undo` message and `TurnRewound` event
+(`docs/protocol.md`), Ctrl+Z and the `Annuler` (undo) / `Recommencer le tour` (restart the turn) buttons in the client.
 
-## Principe
+## Principle
 
-- Pendant qu'il joue un dieu, le joueur annule ses actions **une par une** (Ctrl+Z), de la plus
-  récente à la plus ancienne.
-- On remonte au plus loin jusqu'au **début du dieu en cours**, ou jusqu'à l'état **juste après la
-  dernière action irréversible** si une a eu lieu depuis.
-- Le bouton **« Recommencer le tour »** ramène d'un coup à ce point.
-- **Jamais pendant les enchères.** Plus aucune annulation possible dès qu'on passe au dieu suivant.
-- **Pas de limite** au nombre d'annulations par tour.
+- While playing a god, the player undoes their actions **one by one** (Ctrl+Z), from the most
+  recent to the oldest.
+- Undo goes back at most to the **start of the current god**, or to the state **right after the
+  last irreversible action** if one has happened since.
+- The **`Recommencer le tour`** button goes back to that point in one step.
+- **Never during bidding.** No undo is possible once play moves on to the next god.
+- **No limit** on the number of undos per turn.
 
-## Actions irréversibles
+## Irreversible actions
 
-Règle unique : **une action est irréversible si elle a révélé une information à quelqu'un, ou si elle
-a fait décider un autre joueur.**
+Single rule: **an action is irreversible if it revealed information to someone, or if it
+made another player decide something.**
 
-Irréversibles :
+Irreversible:
 
-- les lancers de dés (combats) ;
-- le Griffon : l'or de la cible est révélé ;
-- la carte retournée par Zeus ;
-- tout ce qui a fait prendre une décision à un autre joueur, par exemple une retraite.
+- dice rolls (battles);
+- the Griffin: the target's gold is revealed;
+- the card turned over by Zeus;
+- anything that made another player make a decision, for example a retreat.
 
-Réversibles :
+Reversible:
 
-- le remélange de la Chimère : les cartes restent face cachée, rien n'est pioché ni révélé (la vue
-  d'un joueur ne donne que le nombre de cartes de la pioche, `core/src/json_io.cpp`) ;
-- le Sphinx ;
-- un remélange de pioche suivi d'une carte révélée par Zeus reste irréversible, à cause de cette
-  carte.
+- the Chimera's reshuffle: the cards stay face down, nothing is drawn or revealed (a
+  player's view only gives the number of cards in the draw pile, `core/src/json_io.cpp`);
+- the Sphinx;
+- a draw pile reshuffle followed by a card revealed by Zeus stays irreversible, because of that
+  card.
 
-Pour tout autre cas, appliquer la règle unique.
+For any other case, apply the single rule.
 
-## Serveur
+## Server
 
-- Une **pile de sauvegardes d'état**, une sauvegarde par action réversible.
-- Annuler : dépiler et restaurer l'état sauvegardé.
-- La pile est **vidée** à chaque action irréversible et au passage au dieu suivant.
-- Elle vit **en mémoire vive seulement**, pas dans la sauvegarde de la partie : elle est vide après
-  une reprise de partie (redémarrage du serveur).
-- **L'état du hasard n'est pas sauvegardé.** Le hasard révélé (dés, carte de Zeus) est irréversible,
-  donc jamais annulé : on ne peut pas relancer les dés. Un remélange caché peut être refait
-  autrement, ce qui ne donne aucun avantage puisqu'il ne révèle rien.
+- A **stack of saved states**, one save per reversible action.
+- Undo: pop and restore the saved state.
+- The stack is **cleared** on every irreversible action and when play moves on to the next god.
+- It lives **in memory only**, not in the game save: it is empty after
+  a game is resumed (server restart).
+- **The randomness state is not saved.** Revealed randomness (dice, Zeus's card) is irreversible,
+  so never undone: dice cannot be rerolled. A hidden reshuffle may come out
+  differently when redone, which gives no advantage since it reveals nothing.
 
-## Journal de partie
+## Game log
 
-- Chaque annulation y est écrite, avec :
-  - qui annule ;
-  - quelle action est annulée ;
-  - à quel moment ;
-  - l'état auquel on revient, décrit.
-- **Les coups annulés restent dans le journal.**
-- But : rejouer tout le déroulement de la partie, notamment pour les bots qui analysent.
-- Conséquence pour la reprise (`Room.restore`) : le hasard avance aussi pendant les coups annulés.
-  Le rejeu applique donc chaque coup, y compris ceux qui seront annulés, puis chaque annulation
-  dans l'ordre du journal ; c'est ce qui redonne la même partie.
+- Each undo is written to it, with:
+  - who undoes;
+  - which action is undone;
+  - when;
+  - the state returned to, described.
+- **Undone moves stay in the log.**
+- Goal: replay the whole course of the game, in particular for bots doing analysis.
+- Consequence for resuming (`Room.restore`): the randomness also moves on during undone moves.
+  The replay therefore applies every move, including those that will be undone, then each undo
+  in log order; that is what gives back the same game.
 
 ## Clients
 
-- Nouvel événement **`TurnRewound`** (qui annule, jusqu'où), envoyé dans une mise à jour ordinaire
-  qui porte l'état restauré. Ajouté des deux côtés, dans `docs/protocol.md`, avec un test.
-- À la réception, le client efface la sélection en cours, les animations et les aides de la piste
-  calculées à partir des coups annulés, puis se réaffiche depuis l'état reçu.
-- Un **toast « retour en arrière »**, mis dans l'historique.
-- Dans l'historique, les annonces des coups annulés restent visibles, **grisées**.
-- Le client web partage ce code : vérifier Ctrl+Z et le bouton dans le navigateur.
+- New **`TurnRewound`** event (who undoes, how far back), sent in an ordinary update
+  that carries the restored state. Added on both sides, in `docs/protocol.md`, with a test.
+- On receipt, the client clears the current selection, the animations and the track hints
+  computed from the undone moves, then redraws from the received state.
+- A **"rewind" toast**, added to the history.
+- In the history, the announcements of undone moves stay visible, **grayed out**.
+- The web client shares this code: check Ctrl+Z and the button in the browser.
 
-## Tests (exigence : des tests béton)
+## Tests (requirement: rock-solid tests)
 
-Aucune partie n'est livrée sans ses tests. Au minimum :
+No part ships without its tests. At a minimum:
 
-- **Cœur (Catch2)** : pour chaque action, si elle est réversible ou non, en suivant la règle unique.
-  - Dés, Griffon, carte de Zeus et retraite sont irréversibles.
-  - Remélange de la Chimère et Sphinx sont réversibles.
-  - Chimère qui copie une carte irréversible, par exemple le Griffon : irréversible.
-  - Un combat ouvert par Pégase est irréversible dès le premier lancer de dés.
-- **Serveur (pytest)** :
-  - Annuler une action redonne exactement l'état d'avant, comparé champ par champ : vue de chaque
-    joueur et état complet.
-  - Plusieurs annulations de suite remontent dans l'ordre inverse. « Recommencer le tour » revient
-    au même état que N annulations.
-  - Annuler est refusé :
-    - pendant les enchères ;
-    - après une action irréversible, pour les actions qui la précèdent ;
-    - après le passage au dieu suivant ;
-    - par un autre joueur que celui qui joue ;
-    - quand il n'y a rien à annuler.
-  - La pile est vide après une reprise de partie.
-- **Journal** : une partie avec des annulations, rejouée depuis son journal, redonne le même état
-  final et les mêmes événements. Les coups annulés et les lignes d'annulation y figurent avec tous
-  leurs champs.
-- **Hasard** : après une annulation, les dés et les cartes déjà révélés ne changent jamais. Un
-  remélange caché refait peut différer, sans que le joueur en voie quoi que ce soit.
-- **Protocole** : `TurnRewound` et le message de demande d'annulation, encodés et décodés des deux
-  côtés (tests des deux côtés, comme les autres messages).
-- **Client** :
-  - à la réception de `TurnRewound`, la sélection, les animations et les aides sont effacées ;
-  - le toast est ajouté à l'historique ;
-  - les annonces annulées sont grisées.
-- **Partie aléatoire (fuzz)** : des parties jouées par des bots qui annulent au hasard.
-  - Après chaque annulation, l'état doit être identique à la sauvegarde.
-  - Les parties doivent se terminer et se rejouer depuis leur journal.
-- **Bots** : `netbot` continue de jouer correctement après un `TurnRewound` reçu d'un autre
-  joueur.
+- **Core (Catch2)**: for each action, whether it is reversible or not, following the single rule.
+  - Dice, Griffin, Zeus's card and retreat are irreversible.
+  - Chimera reshuffle and Sphinx are reversible.
+  - A Chimera copying an irreversible card, for example the Griffin: irreversible.
+  - A battle opened by Pegasus is irreversible from the first dice roll.
+- **Server (pytest)**:
+  - Undoing an action gives back exactly the state from before, compared field by field: each
+    player's view and the full state.
+  - Several undos in a row go back in reverse order. `Recommencer le tour` gives
+    the same state as N undos.
+  - Undo is refused:
+    - during bidding;
+    - after an irreversible action, for the actions before it;
+    - after moving on to the next god;
+    - by a player other than the one playing;
+    - when there is nothing to undo.
+  - The stack is empty after a game is resumed.
+- **Log**: a game with undos, replayed from its log, gives the same final state
+  and the same events. The undone moves and the undo lines appear in it with all
+  their fields.
+- **Randomness**: after an undo, dice and cards already revealed never change. A
+  redone hidden reshuffle may differ, without the player seeing anything of it.
+- **Protocol**: `TurnRewound` and the undo request message, encoded and decoded on both
+  sides (tests on both sides, like the other messages).
+- **Client**:
+  - on receipt of `TurnRewound`, the selection, animations and hints are cleared;
+  - the toast is added to the history;
+  - the undone announcements are grayed out.
+- **Random game (fuzz)**: games played by bots that undo at random.
+  - After each undo, the state must be identical to the save.
+  - The games must finish and replay from their log.
+- **Bots**: `netbot` keeps playing correctly after a `TurnRewound` received from another
+  player.
 
-## Points annexes
+## Side points
 
-- Nouveau message client → serveur pour demander l'annulation (et « Recommencer le tour ») :
-  ajouté des deux côtés, dans `docs/protocol.md`, avec un test.
-- `netbot` doit accepter un `TurnRewound` sans en faire lui-même : il repart de l'état reçu.
-  Prévenir la session des bots.
-- Le moteur (`core/`) doit dire si la dernière action était irréversible, pour que le serveur sache
-  quand vider la pile ; règle décrite dans `docs/rules.md` et testée (Catch2).
+- New client → server message to request an undo (and `Recommencer le tour`):
+  added on both sides, in `docs/protocol.md`, with a test.
+- `netbot` must accept a `TurnRewound` without doing any itself: it starts again from the received state.
+  Tell the bots session.
+- The engine (`core/`) must say whether the last action was irreversible, so that the server knows
+  when to clear the stack; rule described in `docs/rules.md` and tested (Catch2).

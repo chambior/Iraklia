@@ -1,11 +1,11 @@
-"""Génère un état de partie « avec un peu de tout » pour les captures du client.
+"""Generates a game state "with a bit of everything" for client screenshots.
 
-Usage : py tools/demo_state.py [carte.json] [sortie.json]
-        build/bin/Release/iraklia-client.exe --board <carte> --state <sortie> --screenshot out.png
+Usage: py tools/demo_state.py [map.json] [output.json]
+       build/bin/Release/iraklia-client.exe --board <map> --state <output> --screenshot out.png
 
-Toutes les îles sont possédées (sauf une neutre), avec bâtiments de chaque type, une Métropole,
-des armées et flottes de tailles variées, une figurine, le Kraken et des marqueurs d'Apollon.
-Déterministe : mêmes entrées, même image, pour comparer d'une version à l'autre.
+Every island is owned (except one neutral), with buildings of every type, a Metropolis,
+armies and fleets of various sizes, a figurine, the Kraken and Apollo markers.
+Deterministic: same inputs, same image, to compare one version with the next.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ BUILDINGS = ["port", "fortress", "temple", "university"]
 def main(board_path: Path, out: Path) -> None:
     board = json.loads(board_path.read_text(encoding="utf-8"))
     players = board["players"]
-    # Cases par île, d'après le schéma de la carte.
+    # Hexes per island, from the map layout.
     islands: dict[int, list[tuple[int, int]]] = {}
     sea: list[tuple[int, int]] = []
     for t in board["tiles"]:
@@ -28,7 +28,7 @@ def main(board_path: Path, out: Path) -> None:
         else:
             islands.setdefault(t["island"], []).append((t["x"], t["y"]))
     ids = sorted(islands)
-    owner = {i: (n % players) + 1 if n != len(ids) - 1 else 0 for n, i in enumerate(ids)}  # la dernière reste neutre
+    owner = {i: (n % players) + 1 if n != len(ids) - 1 else 0 for n, i in enumerate(ids)}  # the last one stays neutral
     buildings, troops, extra = [], [], []
     for n, i in enumerate(ids):
         slots: list[str | None] = [None] * len(islands[i])

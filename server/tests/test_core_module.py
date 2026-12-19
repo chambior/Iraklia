@@ -1,6 +1,6 @@
-"""Le module Python du cœur C++ (bindings/). Sauté s'il n'est pas compilé.
+"""The Python module of the C++ core (bindings/). Skipped if it is not built.
 
-cmake -S core -B build-core -DIRAKLIA_BUILD_PYTHON=ON -DPython_EXECUTABLE=<python du venv>
+cmake -S core -B build-core -DIRAKLIA_BUILD_PYTHON=ON -DPython_EXECUTABLE=<venv python>
 cmake --build build-core --config Release --target iraklia_core
 """
 
@@ -15,7 +15,7 @@ from types import ModuleType
 import pytest
 
 ROOT = Path(__file__).parents[2]
-# Visual Studio range le module dans un sous-dossier par configuration, Make/Ninja non.
+# Visual Studio puts the module in a per-configuration subfolder, Make/Ninja do not.
 BUILDS = [ROOT / "build-core" / "bindings" / "Release", ROOT / "build-core" / "bindings"]
 MAPS = ROOT / "server" / "src" / "iraklia" / "maps"
 
@@ -25,7 +25,7 @@ def core() -> ModuleType:
     for build in BUILDS:
         if build.is_dir() and str(build) not in sys.path:
             sys.path.insert(0, str(build))
-    if os.environ.get("IRAKLIA_REQUIRE_CORE"):  # en CI : un module absent est une erreur
+    if os.environ.get("IRAKLIA_REQUIRE_CORE"):  # in CI: a missing module is an error
         return importlib.import_module("iraklia_core")
     module = pytest.importorskip("iraklia_core")
     assert isinstance(module, ModuleType)
@@ -47,7 +47,7 @@ def test_snapshot_has_the_fields_of_the_recorded_traces(core: ModuleType) -> Non
 
 
 def test_view_has_the_shape_the_client_reads(core: ModuleType) -> None:
-    """La vue du protocole garde les champs du fichier de référence du client."""
+    """The protocol view keeps the fields of the client's reference file."""
     reference = json.loads(
         (ROOT / "client" / "tests" / "data" / "state_p1.json").read_text("utf-8")
     )
@@ -60,8 +60,8 @@ def test_view_has_the_shape_the_client_reads(core: ModuleType) -> None:
     assert view["creature_draw"] == 16 and view["gods_hidden"] in (
         0,
         1,
-    )  # des nombres, pas des cartes
-    assert all(p["gold"] is None for p in json.loads(state.view(0))["players"])  # spectateur
+    )  # numbers, not cards
+    assert all(p["gold"] is None for p in json.loads(state.view(0))["players"])  # spectator
 
 
 def test_binding_errors_become_python_exceptions(core: ModuleType) -> None:
@@ -97,7 +97,7 @@ def test_refused_actions_change_nothing_and_cost_no_dice(core: ModuleType) -> No
     board = core.Board.load(str(MAPS / "2p.json"))
     state = core.new_game(board, 3)
     before, view_before = state.snapshot(), state.view(1)
-    other = 3 - state.current_player  # pas au tour de ce joueur
+    other = 3 - state.current_player  # not this player's turn
     wrong_player = {"_": "PlaceBid", "player": other, "god": "zeus", "amount": 1}
     with pytest.raises(core.IllegalAction):
         state.apply(json.dumps(wrong_player))

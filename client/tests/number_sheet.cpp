@@ -1,14 +1,14 @@
-// Planche de contrôle des nombres : dessine hors écran des vues 1920x1080 telles que le client les montre
-// panneau F1 replié (piste à gauche sur 30 % de la largeur, plateau à droite, pas de journal), découpe chaque
-// emplacement où un nombre s'affiche et assemble les vignettes, agrandies, en une seule image.
+// Number check sheet: draws offscreen 1920x1080 views as the client shows them with the
+// F1 panel collapsed (track on the left over 30% of the width, board on the right, no log), crops each
+// spot where a number is displayed and assembles the enlarged thumbnails into a single image.
 //
-//   build\bin\Release\number_sheet.exe server/src/iraklia/maps/5p.json planche.png
+//   build\bin\Release\number_sheet.exe server/src/iraklia/maps/5p.json sheet.png
 //
-// À lancer depuis la racine du dépôt (illustrations : client/assets/art, polices : client/assets/fonts).
-// Outil de développement : pas un test ctest.
+// Run from the repository root (illustrations: client/assets/art, fonts: client/assets/fonts).
+// Development tool: not a ctest test.
 
-// Les fonctions internes de la piste (géométrie, case d'enchère) sont dans un espace de noms anonyme :
-// on compile track_view.cpp dans cette unité pour s'en servir telles quelles.
+// The track's internal functions (geometry, bid box) are in an anonymous namespace:
+// track_view.cpp is compiled into this unit to use them as they are.
 #include "../src/track_view.cpp"
 
 #include <cstdio>
@@ -23,9 +23,9 @@ using namespace iraklia;
 namespace {
 
 constexpr unsigned kW = 1920, kH = 1080;
-constexpr float kTrackW = 576.f;  // main.cpp : clamp(30 % de la largeur, 480, 680), panneau replié (x = 0)
-constexpr float kEndBar = 52.f;   // main.cpp : bandeau « Fin de tour » sous le plateau
-const sf::FloatRect kArea({0.f, 0.f}, {kTrackW, static_cast<float>(kH)});  // journal replié : toute la hauteur
+constexpr float kTrackW = 576.f;  // main.cpp: clamp(30% of the width, 480, 680), panel collapsed (x = 0)
+constexpr float kEndBar = 52.f;   // main.cpp: `Fin de tour` (end turn) bar below the board
+const sf::FloatRect kArea({0.f, 0.f}, {kTrackW, static_cast<float>(kH)});  // log collapsed: the full height
 
 sf::Font g_digits, g_label_font;
 
@@ -42,7 +42,7 @@ sf::Image crop(const sf::Image& frame, sf::Vector2f center, sf::Vector2f size) {
 }
 sf::Image crop_rect(const sf::Image& frame, sf::FloatRect r) { return crop(frame, r.position + r.size / 2.f, r.size); }
 
-// Une vue : la piste (et le plateau si `board`) dessinés comme dans main.cpp.
+// One view: the track (and the board if `board`) drawn as in main.cpp.
 sf::Image render(const GameView& v, int seat, bool can_bid, const std::optional<std::string>& plus10_god, int plus_tens,
                  std::optional<int> income, const Board* board, const HexLayout* layout,
                  const std::function<void(sf::RenderTarget&)>& extra = {}) {
@@ -68,7 +68,7 @@ GameView base_view(int seat) {
     return v;
 }
 
-// --- Composition ---------------------------------------------------------------------------------
+// --- Layout --------------------------------------------------------------------------------------
 
 constexpr unsigned kMargin = 16, kGap = 10, kCaptionH = 18, kLineLabelW = 200, kTitleH = 34, kNoteH = 20;
 
@@ -111,7 +111,7 @@ sf::Image draw_section(const Section& s, unsigned width) {
             sp.setPosition({x, y});
             rt.draw(sp);
             const float tw = static_cast<float>(t.img.getSize().x * t.scale);
-            sf::RectangleShape frame({tw, static_cast<float>(t.img.getSize().y * t.scale)});  // cadre fin : bord de la vignette
+            sf::RectangleShape frame({tw, static_cast<float>(t.img.getSize().y * t.scale)});  // thin frame: thumbnail edge
             frame.setPosition({x, y});
             frame.setFillColor(sf::Color::Transparent);
             frame.setOutlineColor(sf::Color(70, 70, 70));
@@ -137,15 +137,15 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "police système introuvable\n");
         return 1;
     }
-    // Police des nombres : celle du client (DejaVu Sans Bold), ou --font <ttf> pour en essayer une autre.
+    // Number font: the client's (DejaVu Sans Bold), or --font <ttf> to try another one.
     if (!g_digits.openFromFile("client/assets/fonts/CourierPrime-Bold.ttf")) g_digits = g_label_font;
     for (int i = 3; i + 1 < argc; ++i)
         if (std::string(argv[i]) == "--font" && !g_digits.openFromFile(argv[++i])) { std::fprintf(stderr, "police illisible : %s\n", argv[i]); return 1; }
-    // --nudge-x <px> : décale tous les nombres (avant l'arrondi au pixel), pour comparer des planches.
+    // --nudge-x <px>: shifts all numbers (before rounding to the pixel), to compare sheets.
     for (int i = 3; i + 1 < argc; ++i)
         if (std::string(argv[i]) == "--nudge-x") g_number_nudge.x = std::stof(argv[++i]);
-    // Autres méthodes, pour comparer : --mass (centre de masse de l'encre), --round (arrondi au pixel),
-    // --font-only (la chasse de la police, rien de mesuré).
+    // Other methods, for comparison: --mass (ink center of mass), --round (rounding to the pixel),
+    // --font-only (the font's advance, nothing measured).
     for (int i = 3; i < argc; ++i) {
         if (std::string(argv[i]) == "--mass") g_number_edges = false;
         if (std::string(argv[i]) == "--round") g_number_subpixel = false;
@@ -153,14 +153,14 @@ int main(int argc, char** argv) {
         if (std::string(argv[i]) == "--multi-bonus" && i + 1 < argc) g_number_multi_bonus = static_cast<unsigned>(std::stoi(argv[i + 1]));
         if (std::string(argv[i]) == "--spacing" && i + 1 < argc) g_number_spacing = std::stof(argv[i + 1]);
     }
-    sf::Font text_font, title_font;  // comme main.cpp : Marcellus pour les mots, Cinzel pour les titres
+    sf::Font text_font, title_font;  // like main.cpp: Marcellus for words, Cinzel for headings
     if (text_font.openFromFile("client/assets/fonts/Marcellus-Regular.ttf")) set_text_font(&text_font);
     if (title_font.openFromFile("client/assets/fonts/Cinzel.ttf")) set_title_font(&title_font);
     set_art_dir("client/assets/art");
     set_terrain_dir("client/assets/art");
 
-    // --measure : au lieu de la planche, l'écart (en pixels) entre le centre de chaque case d'enchère et
-    // le nombre qui y est écrit (boîte de l'encre, puis centre de masse de l'encre), pour 1 à 29.
+    // --measure: instead of the sheet, the offset (in pixels) between the center of each bid box and
+    // the number written in it (ink box, then ink center of mass), for 1 to 29.
     for (int i = 3; i < argc; ++i)
         if (std::string(argv[i]) == "--measure") {
             const Geo g = geometry(kArea);
@@ -168,8 +168,8 @@ int main(int argc, char** argv) {
             for (int n = 1; n <= 29; ++n) {
                 const int col = n - 10 * bid_tens(n);
                 const sf::Vector2f c = cell_center(g, 0, col);
-                // L'anneau de la case (rouge pur, intérieur vide) et le nombre (vert pur) dans la même image :
-                // le centre de référence est celui de l'anneau tel qu'il est tramé, pas son centre théorique.
+                // The box's ring (pure red, empty inside) and the number (pure green) in the same image:
+                // the reference center is that of the ring as rasterized, not its theoretical center.
                 sf::RenderTexture rt({kW, kH});
                 rt.clear(sf::Color::Transparent);
                 disc(rt, c, g.cell_r, sf::Color::Transparent, sf::Color::Red, 2.f);
@@ -178,20 +178,20 @@ int main(int argc, char** argv) {
                 const sf::Image img = rt.getTexture().copyToImage();
                 double mx = 0, my = 0, m = 0, rx = 0, ry = 0, rm = 0;
                 int y0 = 1 << 30, y1 = -1;
-                std::map<unsigned, double> column;  // encre la plus forte de chaque colonne (bords au sous-pixel)
+                std::map<unsigned, double> column;  // strongest ink of each column (sub-pixel edges)
                 for (unsigned y = static_cast<unsigned>(c.y - 20); y < static_cast<unsigned>(c.y + 20); ++y)
                     for (unsigned x = static_cast<unsigned>(c.x - 20); x < static_cast<unsigned>(c.x + 20); ++x) {
                         const auto p = img.getPixel({x, y});
-                        if (p.r) { rx += (x + 0.5) * p.r; ry += (y + 0.5) * p.r; rm += p.r; }  // anneau : centre de masse
+                        if (p.r) { rx += (x + 0.5) * p.r; ry += (y + 0.5) * p.r; rm += p.r; }  // ring: center of mass
                         const auto a = p.g;
                         if (a == 0) continue;
                         mx += (x + 0.5) * a; my += (y + 0.5) * a; m += a;
                         column[x] = std::max(column[x], static_cast<double>(a));
                         if (a > 96) { y0 = std::min<int>(y0, y); y1 = std::max<int>(y1, y); }
                     }
-                const double ox = rx / rm, oy = ry / rm;  // centre de l'anneau tramé
+                const double ox = rx / rm, oy = ry / rm;  // center of the rasterized ring
                 if (n == 1) std::printf("anneau tramé : (%+5.2f, %+5.2f) du centre théorique\n", ox - c.x, oy - c.y);
-                // bords : la colonne extrême comptée pour la part de pixel qu'elle couvre (comme number_text.hpp)
+                // edges: the outermost column counted for the fraction of a pixel it covers (like number_text.hpp)
                 const double left = column.begin()->first + 1.0 - column.begin()->second / 255.0;
                 const double right = column.rbegin()->first + column.rbegin()->second / 255.0;
                 const double bx = (left + right) / 2.0 - ox, by = (y0 + y1 + 1) / 2.0 - oy;
@@ -203,18 +203,18 @@ int main(int argc, char** argv) {
             return 0;
         }
 
-    HexLayout layout = HexLayout::fit(board, {kW - kTrackW, kH - kEndBar}, 64.f);  // main.cpp : refit()
+    HexLayout layout = HexLayout::fit(board, {kW - kTrackW, kH - kEndBar}, 64.f);  // main.cpp: refit()
     layout.origin.x += kTrackW;
 
     constexpr int seat = 3;
     const Geo g = geometry(kArea);
     const auto rows = row_gods(base_view(seat));
-    const float cell_tile = std::ceil(g.cell_r * 2.f + 10.f);  // case + son anneau, avec un peu de fond
+    const float cell_tile = std::ceil(g.cell_r * 2.f + 10.f);  // box + its ring, with a bit of background
     const float pawn_tile = std::ceil(g.cell_r * 1.3f * 2.f + 8.f);
     std::vector<Section> sections;
 
-    // 1. Cases d'enchère, mode normal : c'est à nous de miser, 0 Prêtre. Dizaines 1-10, puis case « +10 »
-    //    armée une ou deux fois sur la ligne (11-20, 21-30).
+    // 1. Bid boxes, normal mode: our turn to bid, 0 Priests. Tens 1-10, then the "+10" box
+    //    armed once or twice on the row (11-20, 21-30).
     {
         Section s{"Cases d'enchère — mode normal (à vous de miser, 0 Prêtre)", "Chaque ligne : un dieu, une dizaine ; la dernière vignette est la case « +10 »."};
         for (int tens = 0; tens <= 2; ++tens) {
@@ -230,12 +230,12 @@ int main(int argc, char** argv) {
         }
         sections.push_back(std::move(s));
     }
-    // 2. Cases d'enchère, teinte de réduction (Prêtres) : le dessin de la case avec l'intérieur violet,
-    //    pour chaque nombre (en partie, une case violette affiche toujours 1 : il reste 1 PO à payer).
+    // 2. Bid boxes, discount tint (Priests): the box drawn with the purple inside,
+    //    for each number (in a game, a purple box always shows 1: 1 gold is left to pay).
     {
         Section s{"Cases d'enchère — teinte de réduction des Prêtres", "En partie une case violette affiche toujours 1 (les Prêtres laissent 1 PO) ; ici, tous les nombres pour le centrage."};
         GameView v = base_view(seat);
-        v.gods_visible.clear();  // aucune case dessinée par la piste : on les dessine nous-mêmes, mêmes positions
+        v.gods_visible.clear();  // no box drawn by the track: we draw them ourselves, same positions
         for (int tens = 0; tens <= 2; ++tens)
             for (int r = 0; r < 4; ++r) {
                 const auto frame = render(v, seat, true, std::nullopt, 1, std::nullopt, nullptr, nullptr, [&](sf::RenderTarget& t) {
@@ -249,9 +249,9 @@ int main(int argc, char** argv) {
             }
         sections.push_back(std::move(s));
     }
-    // 3. Pion d'un joueur posé (mise 1 à 29) : un pion par dieu, une couleur de joueur par ligne ; au-delà de 10,
-    //    le marqueur « +10 » / « +20 » sur la dernière case.
-    // 4. Pion fantôme d'un joueur délogé (même chose, translucide).
+    // 3. A player's placed pawn (bid 1 to 29): one pawn per god, one player color per row; beyond 10,
+    //    the "+10" / "+20" marker on the last box.
+    // 4. Ghost pawn of a displaced player (same thing, translucent).
     for (const bool ghost : {false, true}) {
         Section s{ghost ? "Cases d'enchère — pion fantôme (joueur délogé)" : "Cases d'enchère — un joueur posé dessus",
                   "Mises 1 à 29 ; à partir de 11, la vignette suivante montre le marqueur de dizaines sur la case « +10 »."};
@@ -266,7 +266,7 @@ int main(int argc, char** argv) {
                     else v.bids[rows[static_cast<std::size_t>(r)]] = {player, n};
                     const auto frame = render(v, seat, false, std::nullopt, 1, std::nullopt, nullptr, nullptr);
                     l.tiles.push_back({crop(frame, cell_center(g, r, n - 10 * bid_tens(n)), {pawn_tile, pawn_tile}), std::to_string(n)});
-                    if (n > 10 && n % 10 == 1)  // marqueur de dizaines : une vignette par dizaine suffit
+                    if (n > 10 && n % 10 == 1)  // tens marker: one thumbnail per ten is enough
                         l.tiles.push_back({crop(frame, cell_center(g, r, kTrackLevels + 1), {pawn_tile, pawn_tile}), "+" + std::to_string(10 * bid_tens(n))});
                 }
                 s.lines.push_back(std::move(l));
@@ -274,7 +274,7 @@ int main(int argc, char** argv) {
         }
         sections.push_back(std::move(s));
     }
-    // 5. Nombres 1 à 9 ailleurs sur la piste.
+    // 5. Numbers 1 to 9 elsewhere on the track.
     {
         Section s{"Piste — autres nombres, de 1 à 9", "Ordre du tour, Apollon, piles, Prêtres et Philosophes des adversaires, réserve du joueur."};
         Line order1{"Ordre, place 1", {}}, order3{"Ordre, place 3", {}}, order5{"Ordre, place 5", {}};
@@ -292,10 +292,10 @@ int main(int argc, char** argv) {
             v.creature_discard.assign(static_cast<std::size_t>(n), "pegasus");
             for (auto& p : v.players) { p.priests = n; p.philosophers = n; }
             v.players[static_cast<std::size_t>(seat - 1)].gold = n;
-            v.fleets[{90, 90}] = {seat, 8 - std::min(n, 8)};  // hors carte : seule la réserve compte
+            v.fleets[{90, 90}] = {seat, 8 - std::min(n, 8)};  // off the map: only the reserve matters
             v.troops[900] = {seat, 8 - std::min(n, 8)};
             for (int k = 0; k < n; ++k) { v.island_owner[1000 + k] = seat; v.buildings[1000 + k] = {std::string("temple")}; }
-            v.bid_cursor = -1;  // personne ne mise : pas de case « à vous » en surbrillance
+            v.bid_cursor = -1;  // nobody is bidding: no highlighted "your turn" box
             const auto frame = render(v, seat, false, std::nullopt, 1, n, nullptr, nullptr);
             const std::string c = std::to_string(n);
             const float step = (g.card_h - 28.f) / 4.f;
@@ -314,7 +314,7 @@ int main(int argc, char** argv) {
             }
             reserve[1].tiles.push_back({crop_rect(frame, {{kArea.position.x + 8.f + 40.f, g.reserve_y + 26.f}, {50.f, 26.f}}), c, 3});
         }
-        // Apollon vide : les numéros des cases (1 à 4), dans une vue à part
+        // empty Apollo: the box numbers (1 to 4), in a separate view
         Line apollo_empty{"Apollon vide", {}};
         {
             GameView v = base_view(seat);
@@ -326,7 +326,7 @@ int main(int argc, char** argv) {
         for (auto& l : reserve) s.lines.push_back(std::move(l));
         sections.push_back(std::move(s));
     }
-    // 6. Plateau : effectifs des troupes (chaque île), des flottes (une case de mer sur quatre), cornes (4 à 9).
+    // 6. Board: troop counts (each island), fleet counts (one sea hex in four), cornucopias (4 to 9).
     {
         Section s{"Plateau — effectifs et cornes, de 1 à 9", "Troupes : pastille de chaque île ; flottes : une case de mer sur quatre ; cornes : le nombre ne s'affiche qu'à partir de 4."};
         std::vector<Hex> seas;
@@ -370,11 +370,11 @@ int main(int argc, char** argv) {
         sections.push_back(std::move(s));
     }
 
-    // Assemblage : les sections l'une sous l'autre, à la largeur de la plus large.
+    // Assembly: sections one below the other, at the width of the widest.
     unsigned width = 0, height = 0;
     for (const auto& s : sections) { const auto sz = section_size(s); width = std::max(width, sz.x); height += sz.y; }
     sf::Image sheet({width, height}, sf::Color(28, 24, 22));
-    // Chaque section est aussi écrite seule (<sortie>-1.png, -2.png…) : la planche entière est très haute.
+    // Each section is also written on its own (<output>-1.png, -2.png…): the full sheet is very tall.
     const std::string out = argv[2];
     const std::string stem = out.size() > 4 && out.ends_with(".png") ? out.substr(0, out.size() - 4) : out;
     unsigned y = 0;

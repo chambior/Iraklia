@@ -1,7 +1,7 @@
-// Fenêtre SFML dans le navigateur : sf::WindowBase, sf::Window, sf::RenderWindow sur un <canvas>
-// (#canvas) avec un contexte WebGL2, les événements DOM traduits en sf::Event, sf::Mouse et
-// sf::VideoMode. La boucle principale du client (while (window.isOpen()) …) est gardée telle quelle :
-// display() rend la main au navigateur (ASYNCIFY, emscripten_sleep) le temps d'afficher l'image.
+// SFML window in the browser: sf::WindowBase, sf::Window, sf::RenderWindow on a <canvas>
+// (#canvas) with a WebGL2 context, DOM events translated into sf::Event, sf::Mouse and
+// sf::VideoMode. The client's main loop (while (window.isOpen()) ...) is kept as is:
+// display() yields to the browser (ASYNCIFY, emscripten_sleep) while it shows the frame.
 #include "web_gl.hpp"
 
 #include <SFML/Graphics/RenderWindow.hpp>
@@ -26,7 +26,7 @@
 namespace sf {
 
 namespace priv {
-// État de la fenêtre unique (un seul canvas par page).
+// State of the single window (one canvas per page).
 class WindowImpl {
 public:
     std::deque<Event> events;
@@ -44,12 +44,12 @@ public:
 
 namespace {
 constexpr const char* kCanvas = "#canvas";
-priv::WindowImpl* g_window = nullptr;  // la fenêtre ouverte (pour les callbacks DOM et sf::Mouse)
+priv::WindowImpl* g_window = nullptr;  // the open window (for DOM callbacks and sf::Mouse)
 bool g_mouse_buttons[5] = {};
 
-// Pixels réels de l'écran par pixel CSS (mise à l'échelle de Windows, zoom du navigateur, écrans
-// haute densité). La fenêtre SFML a la taille du canvas en pixels réels : le rendu est net, sans
-// agrandissement par le navigateur.
+// Physical screen pixels per CSS pixel (Windows scaling, browser zoom, high-density screens).
+// The SFML window has the canvas size in physical pixels: rendering is sharp, with no upscaling
+// by the browser.
 double pixel_ratio() {
     const double r = emscripten_get_device_pixel_ratio();
     return r > 0 ? r : 1.0;
@@ -76,8 +76,8 @@ Mouse::Button dom_button(unsigned short b) {
     }
 }
 
-// Touches du DOM (KeyboardEvent.code) vers sf::Keyboard::Key et Scancode, pour ce qu'utilisent le
-// client et ImGui.
+// DOM keys (KeyboardEvent.code) to sf::Keyboard::Key and Scancode, for what the client and
+// ImGui use.
 struct KeyMap {
     Keyboard::Key key;
     Keyboard::Scancode scan;
@@ -145,7 +145,7 @@ bool on_mouse(int type, const EmscriptenMouseEvent* e, void*) {
 bool on_wheel(int, const EmscriptenWheelEvent* e, void*) {
     const double r = pixel_ratio();
     const Vector2i pos{static_cast<int>(std::lround(e->mouse.targetX * r)), static_cast<int>(std::lround(e->mouse.targetY * r))};
-    // DOM : delta en pixels (≈ 100 par cran) ou en lignes (≈ 3) ; SFML : 1 par cran, vers le haut positif
+    // DOM: delta in pixels (≈ 100 per notch) or in lines (≈ 3); SFML: 1 per notch, up is positive
     const double unit = e->deltaMode == DOM_DELTA_PIXEL ? 100.0 : e->deltaMode == DOM_DELTA_LINE ? 3.0 : 1.0;
     if (e->deltaY != 0) push(Event::MouseWheelScrolled{Mouse::Wheel::Vertical, static_cast<float>(-e->deltaY / unit), pos});
     if (e->deltaX != 0) push(Event::MouseWheelScrolled{Mouse::Wheel::Horizontal, static_cast<float>(-e->deltaX / unit), pos});
@@ -153,13 +153,13 @@ bool on_wheel(int, const EmscriptenWheelEvent* e, void*) {
 }
 
 bool on_key(int type, const EmscriptenKeyboardEvent* e, void*) {
-    // F11 appartient au navigateur (plein écran de la page, que le jeu suit par Resized) : le client
-    // ne la reçoit pas, sinon il recréerait sa fenêtre et son contexte ImGui comme en natif.
+    // F11 belongs to the browser (page fullscreen, which the game follows through Resized): the client
+    // does not receive it, otherwise it would recreate its window and ImGui context as in native.
     if (std::strcmp(e->code, "F11") == 0) return false;
     const auto it = keymap().find(e->code);
     KeyMap k = it == keymap().end() ? KeyMap{Keyboard::Key::Unknown, Keyboard::Scancode::Unknown} : it->second;
-    // Comme SFML en natif, Key suit la disposition du clavier (AZERTY : Ctrl+A reste Ctrl+A) et
-    // Scancode la position physique : les lettres et chiffres viennent de `key`, pas de `code`.
+    // As in native SFML, Key follows the keyboard layout (AZERTY: Ctrl+A stays Ctrl+A) and
+    // Scancode the physical position: letters and digits come from `key`, not `code`.
     if (std::strlen(e->key) == 1) {
         const char c = e->key[0];
         if (c >= 'a' && c <= 'z') k.key = static_cast<Keyboard::Key>(static_cast<int>(Keyboard::Key::A) + (c - 'a'));
@@ -169,11 +169,11 @@ bool on_key(int type, const EmscriptenKeyboardEvent* e, void*) {
     }
     if (type == EMSCRIPTEN_EVENT_KEYDOWN) {
         push(Event::KeyPressed{k.key, k.scan, e->altKey, e->ctrlKey, e->shiftKey, e->metaKey});
-        // Caractère saisi (TextEntered) : une seule lettre UTF-8 dans `key`, hors raccourcis.
-        // AltGr arrive comme Ctrl+Alt sous Windows : ses caractères (@ # { } [ ] | \ ~ €) passent,
-        // seuls Ctrl sans Alt et Cmd sont des raccourcis.
-        // Ctrl+Alt + lettre ou chiffre ASCII sans caractère AltGr (Chrome envoie alors key = « s »)
-        // reste un raccourci.
+        // Typed character (TextEntered): a single UTF-8 character in `key`, except for shortcuts.
+        // AltGr arrives as Ctrl+Alt on Windows: its characters (@ # { } [ ] | \ ~ €) go through,
+        // only Ctrl without Alt and Cmd are shortcuts.
+        // Ctrl+Alt + an ASCII letter or digit with no AltGr character (Chrome then sends key = "s")
+        // stays a shortcut.
         const bool ascii_alnum = std::strlen(e->key) == 1 && std::isalnum(static_cast<unsigned char>(e->key[0]));
         const bool shortcut = (e->ctrlKey && (!e->altKey || ascii_alnum)) || e->metaKey;
         if (!shortcut) {
@@ -192,7 +192,7 @@ bool on_key(int type, const EmscriptenKeyboardEvent* e, void*) {
     } else {
         push(Event::KeyReleased{k.key, k.scan, e->altKey, e->ctrlKey, e->shiftKey, e->metaKey});
     }
-    // Ne pas laisser le navigateur interpréter Tab, Retour arrière, F1… : le jeu les gère.
+    // Do not let the browser handle Tab, Backspace, F1...: the game handles them.
     return !(e->ctrlKey || e->metaKey) || k.key == Keyboard::Key::Unknown ? true : false;
 }
 
@@ -216,7 +216,7 @@ void install_callbacks() {
 }
 }  // namespace
 
-// --- Contexte WebGL2 unique, créé au premier besoin -----------------------------------------
+// --- Single WebGL2 context, created when first needed -------------------------------------
 namespace web {
 namespace {
 EMSCRIPTEN_WEBGL_CONTEXT_HANDLE g_context = 0;
@@ -231,13 +231,13 @@ void ensure_context(bool antialias) {
     attrs.depth = false;
     attrs.stencil = false;
     attrs.antialias = antialias;
-    attrs.preserveDrawingBuffer = true;  // captures (canvas.toDataURL) et rendu hors boucle
+    attrs.preserveDrawingBuffer = true;  // screenshots (canvas.toDataURL) and rendering outside the loop
     g_context = emscripten_webgl_create_context(kCanvas, &attrs);
     emscripten_webgl_make_context_current(g_context);
 }
 }  // namespace web
 
-// --- GlResource : un seul contexte WebGL, rien à partager ---------------------------------------
+// --- GlResource: a single WebGL context, nothing to share ---------------------------------------
 GlResource::GlResource() = default;
 void GlResource::registerUnsharedGlObject(std::shared_ptr<void>) {}
 void GlResource::unregisterUnsharedGlObject(std::shared_ptr<void>) {}
@@ -271,7 +271,7 @@ void WindowBase::create(VideoMode mode, const String&, std::uint32_t, State) {
     if (!m_impl) m_impl = std::make_unique<priv::WindowImpl>();
     m_impl->open = true;
     g_window = m_impl.get();
-    // Le canvas prend la taille demandée sauf si la page lui en impose une (CSS) : on suit la page.
+    // The canvas takes the requested size unless the page imposes one (CSS): follow the page.
     Vector2u css = canvas_css_size();
     if (css.x == 0 || css.y == 0) css = mode.size;
     emscripten_set_canvas_element_size(kCanvas, static_cast<int>(css.x), static_cast<int>(css.y));
@@ -294,7 +294,7 @@ bool WindowBase::isOpen() const { return m_impl && m_impl->open; }
 
 std::optional<Event> WindowBase::pollEvent() {
     if (!m_impl) return std::nullopt;
-    // Redimensionnement de la page : le canvas suit sa taille CSS.
+    // Page resize: the canvas follows its CSS size.
     const Vector2u css = canvas_css_size();
     if (css.x > 0 && css.y > 0 && css != m_impl->size) {
         emscripten_set_canvas_element_size(kCanvas, static_cast<int>(css.x), static_cast<int>(css.y));
@@ -350,7 +350,7 @@ void WindowBase::initialize() {
     onCreate();
 }
 
-// --- Window : contexte WebGL2 et cadence ------------------------------------------------------
+// --- Window: WebGL2 context and frame rate ----------------------------------------------------
 Window::Window() = default;
 Window::~Window() = default;
 Window::Window(Window&&) noexcept = default;
@@ -402,7 +402,7 @@ void Window::setFramerateLimit(unsigned int limit) { m_frameTimeLimit = limit > 
 bool Window::setActive(bool) const { return m_context != nullptr; }
 
 void Window::display() {
-    // Rend la main au navigateur, qui affiche l'image ; respecte la limite de cadence.
+    // Yield to the browser, which shows the frame; honors the frame rate limit.
     const Time spent = m_clock.restart();
     const int wait = m_frameTimeLimit > spent ? static_cast<int>((m_frameTimeLimit - spent).asMilliseconds()) : 0;
     emscripten_sleep(static_cast<unsigned>(std::max(wait, 1)));

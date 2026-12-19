@@ -1,49 +1,49 @@
-# Principes de jeu (donnés par l'auteur du projet, joueur expérimenté)
+# Game principles (from the project author, an experienced player)
 
-Ces principes guident les bots (`docs/bots.md`) et servent à juger leur force : un taux de victoire
-bots contre bots ne mesure pas la force réelle de jeu. Texte rédigé d'après les messages de l'auteur.
+These principles guide the bots (`docs/bots.md`) and are used to judge their strength: a bot-versus-bot
+win rate does not measure real playing strength. Written from the author's messages.
 
-## Économie et blocage
+## Economy and blocking
 
-- Un bon joueur commence par l'**économie** : l'essentiel du jeu est d'**empêcher les autres
-  d'atteindre leurs conditions de victoire**, et une économie permet d'être un meilleur
-  « empêcheur » ou d'être plus dur à empêcher.
-- Les **cornes d'abondance** sont très importantes : il faut des pièces pour tout faire. Quitter
-  une corne en mer avec la flotte qui la tient est une **perte sèche** d'une ressource convoitée
-  (1 PO par tour) : mauvais dans 99 % des cas, et à ne faire que si cela permet ensuite un énorme
+- A good player starts with the **economy**: the heart of the game is **preventing the others
+  from reaching their victory conditions**, and an economy makes you a better
+  "preventer", or harder to prevent.
+- **Cornucopias** are very important: you need coins to do anything. Leaving a
+  cornucopia at sea with the fleet holding it is a **dead loss** of a coveted resource
+  (1 gold per turn): wrong 99% of the time, and only worth doing if it then enables a huge
   gain.
-- **Classique** : jouer Poséidon dès le début pour aller prendre les cornes d'abondance maritimes
-  des autres, quitte à se battre pour elles.
-- Les parties serrées se terminent quand un joueur **met 20 sur un dieu qui le fait gagner**,
-  souvent Zeus.
+- **Classic**: play Poseidon from the start to go take the others' sea cornucopias,
+  even if it means fighting for them.
+- Close games end when a player **bids 20 on a god that makes them win**,
+  often Zeus.
 
-## Dieux
+## Gods
 
-- Le meilleur dieu à prendre est un équilibre entre son **coût**, les **opportunités** qu'il crée
-  pour les tours suivants et sa capacité à **empêcher les autres** d'atteindre leur victoire. Un
-  joueur bien défendu à qui il ne manque qu'un Port n'a rien à faire sur Athéna en fin de partie.
-- Poséidon et Arès sont plus prisés en début de partie, Zeus et Athéna en fin. À un certain
-  revenu, Poséidon devient bien moins utile : la victoire se décide sur la prochaine sortie de
-  Pégase avec Arès, ou sur Zeus.
-- Les 2/3 des parties se terminent avec **Zeus** qui fait tourner les créatures pour chercher
-  Pégase, le Cyclope, Pan ou la Chimère.
-- **L'ordre du tour** compte : le premier dieu est très avantagé en fin de partie, car il achète
-  les créatures en premier. L'ordre est aléatoire au début, puis dépend de la partie : c'est une
-  part de la stratégie.
-- Le **placement de départ** donne un avantage (mesuré : voir « Sièges déséquilibrés » dans
-  `docs/bots.md`) ; c'est une donnée normale du jeu.
+- The best god to take balances its **cost**, the **opportunities** it creates
+  for the following turns and its ability to **stop the others** from reaching victory. A
+  well-defended player who only lacks a Port has no business on Athena late in the game.
+- Poseidon and Ares are more sought after early in the game, Zeus and Athena late. Past a certain
+  income, Poseidon becomes much less useful: victory is decided on the next appearance of
+  Pegasus with Ares, or on Zeus.
+- Two thirds of games end with **Zeus** cycling the creatures to look for
+  Pegasus, the Cyclops, Pan or the Chimera.
+- **Turn order** matters: the first god has a big advantage late in the game, since it buys
+  creatures first. The order is random at the start, then depends on the game: it is
+  part of the strategy.
+- **Starting position** gives an advantage (measured: see the section on unbalanced seats in
+  `docs/bots.md`); it is a normal part of the game.
 
-## Armées et conquête
+## Armies and conquest
 
-- Une **grosse armée** (4 ou 5 soldats) sur une même île ouvre des attaques contre de fortes
-  positions ennemies.
-- **Pégase** est l'action la plus forte du jeu, surtout avec une grosse armée. **Piquer une cité
-  adverse avec Pégase + une grosse armée** est une stratégie très prisée.
+- A **big army** (4 or 5 soldiers) on a single island opens up attacks on strong
+  enemy positions.
+- **Pegasus** is the strongest action in the game, especially with a big army. **Snatching an
+  opponent's city with Pegasus + a big army** is a very popular strategy.
 
-## Voies de victoire
+## Paths to victory
 
-- **Multiplier les voies de victoire** (bâtiments + Philosophes + menace sur une cité adverse)
-  est souvent la clé : il devient de plus en plus difficile de nous empêcher d'avoir les dieux
-  voulus.
-- On peut construire **deux cités en un tour** avec Athéna si on a deux Philosophes et les trois
-  autres bâtiments : cela peut arriver dès le 5e tour, sans créature ni attaque.
+- **Multiplying the paths to victory** (buildings + Philosophers + threat on an opponent's city)
+  is often the key: it becomes harder and harder to stop us from getting the gods
+  we want.
+- You can build **two cities in one turn** with Athena if you have two Philosophers and the three
+  other buildings: this can happen as early as turn 5, without a creature or an attack.

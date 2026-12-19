@@ -1,5 +1,5 @@
-// Les fonctions d'imgui-sfml qu'utilise le client (imgui-SFML.h, v3.0), pour le navigateur : la
-// traduction des sf::Event en entrées ImGui, et le rendu par le backend officiel d'ImGui pour
+// The imgui-sfml functions the client uses (imgui-SFML.h, v3.0), for the browser: translating
+// sf::Event into ImGui input, and rendering through ImGui's official backend for
 // OpenGL ES 3 / WebGL2 (backends/imgui_impl_opengl3.cpp).
 #include <SFML/Graphics/RenderTarget.hpp>
 #include <SFML/Graphics/RenderTexture.hpp>
@@ -73,10 +73,10 @@ void modifiers(ImGuiIO& io, bool ctrl, bool shift, bool alt, bool system) {
 
 bool g_backend_ready = false;
 
-// --- Presse-papiers du navigateur (donc du système) -----------------------------------------------
-// Copier : navigator.clipboard (HTTPS) ou, sinon, l'ancienne commande « copy » sur un champ caché.
-// Coller : le navigateur ne laisse pas lire le presse-papiers à la demande, mais Ctrl+V déclenche un
-// événement « paste » qui contient le texte : on le garde, et ImGui le lit à l'image suivante.
+// --- Browser clipboard (and so the system's) ------------------------------------------------------
+// Copy: navigator.clipboard (HTTPS) or, failing that, the old "copy" command on a hidden field.
+// Paste: the browser does not let us read the clipboard on demand, but Ctrl+V fires a "paste"
+// event that carries the text: we keep it, and ImGui reads it on the next frame.
 EM_JS_DEPS(iraklia_clipboard, "$stringToUTF8,$lengthBytesUTF8,$UTF8ToString");
 
 EM_JS(void, web_clipboard_install, (), {
@@ -91,7 +91,7 @@ EM_JS(void, web_clipboard_install, (), {
 
 EM_JS(void, web_clipboard_copy, (const char* text), {
     const s = UTF8ToString(text);
-    window.irakliaPaste = s;  // coller dans le jeu même si le navigateur refuse la copie
+    window.irakliaPaste = s;  // paste in the game even if the browser refuses the copy
     const fallback = () => {
         const ta = document.createElement('textarea');
         ta.value = s;
@@ -178,7 +178,7 @@ void ProcessEvent(const sf::Window&, const sf::Event& event) {
         modifiers(io, e->control, e->shift, e->alt, e->system);
         io.AddKeyEvent(imgui_key(e->code), false);
     } else if (const auto* e = event.getIf<sf::Event::TextEntered>()) {
-        // comme imgui-sfml : pas les caractères de contrôle ni « supprimer »
+        // like imgui-sfml: no control characters, no "delete"
         if (e->unicode >= ' ' && e->unicode != 127) io.AddInputCharacter(e->unicode);
     } else if (event.is<sf::Event::FocusGained>()) {
         io.AddFocusEvent(true);
@@ -270,7 +270,7 @@ void Image(const sf::RenderTexture& texture, const sf::Color& tintColor, const s
 }
 
 void Image(const sf::RenderTexture& texture, const sf::Vector2f& size, const sf::Color& tintColor, const sf::Color& borderColor) {
-    // pixels retournés : on inverse les coordonnées verticales
+    // flipped pixels: invert the vertical coordinates
     ImGui::Image(id_of(texture.getTexture()), ImVec2(size.x, size.y), ImVec2(0, 1), ImVec2(1, 0), vec4(tintColor), vec4(borderColor));
 }
 

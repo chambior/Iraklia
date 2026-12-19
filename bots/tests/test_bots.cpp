@@ -1,5 +1,5 @@
-// Les bots et l'arène : les parties vont à leur terme, sont reproductibles, et l'évaluation
-// donne un sens aux scores.
+// Bots and the arena: games run to completion, are reproducible, and the evaluation gives
+// the scores a meaning.
 
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -34,7 +34,7 @@ std::vector<std::unique_ptr<Bot>> seats(unsigned players, std::string_view first
 
 }  // namespace
 
-TEST_CASE("les bots connus se fabriquent, les autres non", "[bots]") {
+TEST_CASE("known bots can be built, others cannot", "[bots]") {
     for (const std::string_view name : bot_names()) {
         const auto bot = make_bot(name);
         REQUIRE(bot);
@@ -51,7 +51,7 @@ TEST_CASE("les bots connus se fabriquent, les autres non", "[bots]") {
     }
 }
 
-TEST_CASE("les poids se sauvent et se relisent, et un bot peut les prendre d'un fichier", "[bots][evaluation]") {
+TEST_CASE("weights are saved and read back, and a bot can take them from a file", "[bots][evaluation]") {
     Weights weights;
     for (std::size_t i = 0; i < Weights::kCount; ++i) weights.at(i) = 1.0 + 0.25 * static_cast<double>(i);
     const auto file = std::filesystem::temp_directory_path() / "iraklia-test-weights.json";
@@ -62,14 +62,14 @@ TEST_CASE("les poids se sauvent et se relisent, et un bot peut les prendre d'un 
     REQUIRE(make_bot("heuristic@" + file.string()));
     REQUIRE(make_bot("beam:2:2@" + file.string()));
 
-    {  // un poids absent garde sa valeur par défaut
+    {  // a missing weight keeps its default value
         std::ofstream(file) << R"({"island": 9.5})";
         const auto partial = load_weights(file);
         REQUIRE(partial.has_value());
         REQUIRE(partial->island == 9.5);
         REQUIRE(partial->metropolis == Weights{}.metropolis);
     }
-    {  // fichier invalide, poids non numérique, fichier absent
+    {  // invalid file, non-numeric weight, missing file
         std::ofstream(file) << "pas du json";
         REQUIRE_FALSE(load_weights(file).has_value());
         std::ofstream(file) << R"({"island": "beaucoup"})";
@@ -82,8 +82,8 @@ TEST_CASE("les poids se sauvent et se relisent, et un bot peut les prendre d'un 
     REQUIRE_FALSE(save_weights(std::filesystem::temp_directory_path() / "dossier-inexistant" / "w.json", weights).has_value());
 }
 
-TEST_CASE("les poids réglés par auto-jeu battent ceux écrits à la main", "[bots]") {
-    // mesuré : ≈ 79 % à 2 joueurs (tuned-v3 contre tuned-v1) ; on joue 300 parties, sièges alternés
+TEST_CASE("self-play tuned weights beat the hand-written ones", "[bots]") {
+    // measured: ≈ 79% with 2 players (tuned-v3 against tuned-v1); 300 games are played, alternating seats
     const Board board = board_for(2);
     const std::string tuned = "heuristic@" + (std::filesystem::path(WEIGHTS_DIR) / "tuned-v3.json").string();
     const std::string reference = "heuristic@" + (std::filesystem::path(WEIGHTS_DIR) / "tuned-v1.json").string();
@@ -102,7 +102,7 @@ TEST_CASE("les poids réglés par auto-jeu battent ceux écrits à la main", "[b
     REQUIRE(wins * 100 >= kGames * 53);
 }
 
-TEST_CASE("chaque bot mène des parties à leur terme à 2, 3, 4 et 5 joueurs", "[bots]") {
+TEST_CASE("each bot plays games to completion with 2, 3, 4 and 5 players", "[bots]") {
     for (unsigned players = 2; players <= 5; ++players) {
         const Board board = board_for(players);
         for (const std::string_view name : bot_names()) {
@@ -119,7 +119,7 @@ TEST_CASE("chaque bot mène des parties à leur terme à 2, 3, 4 et 5 joueurs", 
     }
 }
 
-TEST_CASE("une partie dépend de sa graine et d'elle seule", "[bots]") {
+TEST_CASE("a game depends on its seed and on its seed only", "[bots]") {
     const Board board = board_for(4);
     const auto bots = seats(4, "heuristic", "random");
     const GameResult first = play_game(board, bots, 7, 20000);
@@ -135,7 +135,7 @@ TEST_CASE("une partie dépend de sa graine et d'elle seule", "[bots]") {
     REQUIRE(differs);
 }
 
-TEST_CASE("la limite d'actions arrête une partie sans la déclarer finie", "[bots]") {
+TEST_CASE("the action limit stops a game without declaring it finished", "[bots]") {
     const Board board = board_for(3);
     const auto bots = seats(3, "random", "random");
     const GameResult result = play_game(board, bots, 1, 10);
@@ -144,14 +144,14 @@ TEST_CASE("la limite d'actions arrête une partie sans la déclarer finie", "[bo
     REQUIRE(result.actions == 10);
 }
 
-TEST_CASE("l'heuristique bat nettement le hasard", "[bots]") {
-    // À 2 joueurs le hasard gagne ~4 % des parties : 60 % de victoires sur 100 parties laisse une
-    // marge énorme, un échec ici veut dire que l'évaluation ou le bot est cassé.
+TEST_CASE("the heuristic clearly beats random", "[bots]") {
+    // With 2 players random wins ~4% of games: 60% wins over 100 games leaves a huge margin,
+    // so a failure here means the evaluation or the bot is broken.
     const Board board = board_for(2);
     unsigned wins = 0;
     for (std::uint64_t seed = 1; seed <= 100; ++seed) {
         std::vector<std::unique_ptr<Bot>> bots;
-        const bool first = seed % 2 == 0;  // on alterne les sièges
+        const bool first = seed % 2 == 0;  // alternate the seats
         bots.push_back(make_bot(first ? "heuristic" : "random"));
         bots.push_back(make_bot(first ? "random" : "heuristic"));
         const GameResult result = play_game(board, bots, seed, 20000);
@@ -162,8 +162,8 @@ TEST_CASE("l'heuristique bat nettement le hasard", "[bots]") {
     REQUIRE(wins >= 60);
 }
 
-TEST_CASE("la recherche en faisceau bat l'heuristique à un coup", "[bots]") {
-    // mesuré : ≈ 61 % de victoires à 2 joueurs ; le seuil laisse de la marge au bruit
+TEST_CASE("beam search beats the one-move heuristic", "[bots]") {
+    // measured: ≈ 61% wins with 2 players; the threshold leaves room for noise
     const Board board = board_for(2);
     unsigned wins = 0;
     constexpr unsigned kGames = 300;
@@ -179,7 +179,7 @@ TEST_CASE("la recherche en faisceau bat l'heuristique à un coup", "[bots]") {
     REQUIRE(wins * 100 >= kGames * 52);
 }
 
-TEST_CASE("l'évaluation : début de partie symétrique, victoire hors de portée", "[bots][evaluation]") {
+TEST_CASE("evaluation: symmetric game start, victory out of reach", "[bots][evaluation]") {
     const Board board = board_for(4);
     Pcg32Rng rng(3);
     NullSink sink;
@@ -192,12 +192,12 @@ TEST_CASE("l'évaluation : début de partie symétrique, victoire hors de porté
         REQUIRE(start.score[player - 1U] > 0);
         REQUIRE(start.score[player - 1U] < kWinScore);
     }
-    // l'avantage est un écart : la somme des avantages sur les joueurs vaut zéro
+    // the advantage is a difference: the advantages sum to zero over the players
     double total = 0;
     for (PlayerId player = 1; player <= 4; ++player) total += advantage(start, player, 4);
     REQUIRE(std::abs(total) < 1e-9);
 
-    // une partie finie : les vainqueurs passent devant tout le monde
+    // a finished game: the winners rank above everyone
     state.phase = Phase::finished;
     state.winners = 0b0100;
     const Evaluation end = evaluate(board, state);
@@ -206,7 +206,7 @@ TEST_CASE("l'évaluation : début de partie symétrique, victoire hors de porté
     REQUIRE(advantage(end, 3, 4) > advantage(end, 1, 4));
 }
 
-TEST_CASE("les offrandes : ce que chaque dieu permet, à soi et aux autres", "[bots][offerings]") {
+TEST_CASE("offerings: what each god allows, for oneself and for the others", "[bots][offerings]") {
     const Board board = board_for(4);
     Pcg32Rng rng(5);
     NullSink sink;
@@ -215,12 +215,12 @@ TEST_CASE("les offrandes : ce que chaque dieu permet, à soi et aux autres", "[b
     const State start = *created;
     const Weights weights;
 
-    // au début, aucun dieu ne donne de Métropole
+    // at the start, no god gives a Metropolis
     for (const God god : {God::apollo, God::poseidon, God::ares, God::zeus, God::athena}) {
         REQUIRE(metropolises_with(board, start, 1, god) == 0);
     }
 
-    // 3 types de bâtiments (Port, Forteresse, Temple) et 5 PO : l'Université manquante, donc Athéna
+    // 3 building types (Port, Fortress, Temple) and 5 gold: the missing University, so Athena
     State state = start;
     state.player(1).gold = 5;
     std::size_t placed = 0;
@@ -231,12 +231,12 @@ TEST_CASE("les offrandes : ce que chaque dieu permet, à soi et aux autres", "[b
         ++placed;
     }
     REQUIRE(metropolises_with(board, state, 1, God::athena) == 1);
-    REQUIRE(metropolises_with(board, state, 1, God::zeus) == 0);   // le Temple, elle l'a déjà
+    REQUIRE(metropolises_with(board, state, 1, God::zeus) == 0);   // the Temple is already owned
     REQUIRE(metropolises_with(board, state, 2, God::athena) == 0);
-    state.player(1).gold = 1;  // construire coûte 2 PO
+    state.player(1).gold = 1;  // building costs 2 gold
     REQUIRE(metropolises_with(board, state, 1, God::athena) == 0);
 
-    // le 4e Philosophe : gratuit avec Athéna s'il y en a déjà 3 ; 4 PO pour en prendre 2
+    // the 4th Philosopher: free with Athena if there are already 3; 4 gold to take 2
     state = start;
     state.player(1).philosophers = 3;
     REQUIRE(metropolises_with(board, state, 1, God::athena) == 1);
@@ -246,16 +246,16 @@ TEST_CASE("les offrandes : ce que chaque dieu permet, à soi et aux autres", "[b
     state.player(1).gold = 4;
     REQUIRE(metropolises_with(board, state, 1, God::athena) == 1);
 
-    // Athéna vaut bien plus quand elle donne une Métropole, et on la prive aussi à l'adversaire
+    // Athena is worth much more when she gives a Metropolis, and denying her to the opponent counts too
     State ready = start;
     ready.player(1).philosophers = 3;
     const double with = god_value(board, ready, 1, God::athena, weights);
     const double without = god_value(board, start, 1, God::athena, weights);
     REQUIRE(with > without + weights.metropolis * 0.9);
-    const double denied = god_value(board, ready, 2, God::athena, weights);  // le joueur 2 en prive le joueur 1
+    const double denied = god_value(board, ready, 2, God::athena, weights);  // player 2 denies it to player 1
     REQUIRE(denied > god_value(board, start, 2, God::athena, weights) + 0.4 * weights.metropolis);
 
-    // une mise coûte : à valeur égale, la moins chère passe devant ; Apollon est gratuit
+    // a bid costs: at equal value, the cheaper one wins; Apollo is free
     const PlaceBid cheap{.player = 1, .god = God::zeus, .amount = 1};
     const PlaceBid dear{.player = 1, .god = God::zeus, .amount = 5};
     REQUIRE(bid_score(board, start, cheap, weights) != bid_score(board, start, dear, weights));
@@ -263,8 +263,8 @@ TEST_CASE("les offrandes : ce que chaque dieu permet, à soi et aux autres", "[b
     REQUIRE(bid_score(board, start, apollo, weights) == god_value(board, start, 1, God::apollo, weights));
 }
 
-TEST_CASE("les mises contextuelles battent les anciennes", "[bots][offerings]") {
-    // mesuré : ≈ 69 % à 2 joueurs avec les poids tuned-v1 ; les anciennes mises = smart_bids à 0
+TEST_CASE("contextual bids beat the old ones", "[bots][offerings]") {
+    // measured: ≈ 69% with 2 players with the tuned-v1 weights; the old bids = smart_bids at 0
     const Board board = board_for(2);
     const auto loaded = load_weights(std::filesystem::path(WEIGHTS_DIR) / "tuned-v1.json");
     REQUIRE(loaded.has_value());

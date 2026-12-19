@@ -1,10 +1,10 @@
-"""Lance le client compilé pour le navigateur dans Chromium sans écran et récupère un fichier qu'il
-écrit (capture hors-ligne), pour le comparer au même rendu natif (check.sh).
+"""Runs the browser build of the client in headless Chromium and fetches a file it writes
+(offline screenshot), to compare it with the same native render (check.sh).
 
-    python web_shot.py <dossier servi> <sortie locale> <chemin dans le client> -- <arguments du client…>
+    python web_shot.py <served folder> <local output> <path in the client> -- <client arguments...>
 
-Exemple : web_shot.py build-web/bin /tmp/b.png /out.png -- --board /server/src/iraklia/maps/5p.json --screenshot /out.png
-Nécessite Playwright et Chromium (WebGL2 logiciel : SwiftShader).
+Example: web_shot.py build-web/bin /tmp/b.png /out.png -- --board /server/src/iraklia/maps/5p.json --screenshot /out.png
+Requires Playwright and Chromium (software WebGL2: SwiftShader).
 """
 
 from __future__ import annotations
@@ -40,9 +40,9 @@ def main() -> int:
         js = "p => { try { return Module.FS.analyzePath(p).exists; } catch (e) { return false; } }"
         try:
             page.wait_for_function(js, arg=client_out, timeout=120_000, polling=250)
-            page.wait_for_timeout(300)  # fin de l'écriture
+            page.wait_for_timeout(300)  # let the write finish
             data = page.evaluate("p => Array.from(Module.FS.readFile(p))", client_out)
-        except Exception as exc:  # noqa: BLE001 — on rapporte tout pour le diagnostic
+        except Exception as exc:  # noqa: BLE001 — report everything for diagnosis
             print(f"pas de fichier {client_out} : {exc}\n" + "\n".join(errors[-20:]))
             browser.close()
             return 1

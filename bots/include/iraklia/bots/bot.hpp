@@ -1,7 +1,7 @@
 #pragma once
 
-// Un bot choisit une action parmi les coups légaux quand c'est à lui de jouer. Il peut garder de la
-// mémoire d'un appel à l'autre (une partie = un bot par siège).
+// A bot picks an action among the legal moves when it is its turn. It may keep memory from one
+// call to the next (one game = one bot per seat).
 
 #include <memory>
 #include <span>
@@ -19,19 +19,19 @@ class Bot {
 public:
     virtual ~Bot() = default;
 
-    /// L'action à jouer. `state.phase` n'est pas `finished` et c'est à `current_player(state)`.
+    /// The action to play. `state.phase` is not `finished` and it is `current_player(state)`'s turn.
     [[nodiscard]] virtual Action choose(const Board& board, const State& state, Pcg32Rng& rng) = 0;
     [[nodiscard]] virtual std::string_view name() const noexcept = 0;
 };
 
-/// `random` : un coup légal au hasard (il termine rarement son tour avant d'avoir joué).
-/// `heuristic` : joue le coup qui améliore le plus l'évaluation ; voir evaluation.hpp.
-/// `name` peut finir par `@fichier.json` : les poids de l'évaluation viennent alors de ce fichier
-/// (voir `Weights`) ; nullptr si le nom ou le fichier est invalide.
+/// `random`: a random legal move (it rarely ends its turn before having played).
+/// `heuristic`: plays the move that improves the evaluation most; see evaluation.hpp.
+/// `name` may end with `@file.json`: the evaluation weights then come from that file
+/// (see `Weights`); nullptr if the name or the file is invalid.
 [[nodiscard]] std::unique_ptr<Bot> make_bot(std::string_view name);
 [[nodiscard]] std::unique_ptr<Bot> make_heuristic_bot(const Weights& weights);
-/// `finalists` > 0 : les meilleures fins de tour sont jouées jusqu'au tour suivant, les adversaires
-/// répondant avec l'heuristique.
+/// `finalists` > 0: the best turn endings are played out until the next turn, with the opponents
+/// answering with the heuristic.
 [[nodiscard]] std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights& weights,
                                                  unsigned finalists = 0);
 [[nodiscard]] std::span<const std::string_view> bot_names();

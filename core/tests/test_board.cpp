@@ -4,7 +4,7 @@
 
 using namespace testing_helpers;
 
-TEST_CASE("les quatre cartes du serveur se chargent") {
+TEST_CASE("the four server maps load") {
     struct Expected {
         int players;
         std::size_t sea, islands, fleets, horns;
@@ -24,7 +24,7 @@ TEST_CASE("les quatre cartes du serveur se chargent") {
     }
 }
 
-TEST_CASE("recherche d'une case de mer ou de terre") {
+TEST_CASE("looking up a sea or land hex") {
     const Board board = load_map(5);
     for (std::size_t i = 0; i < board.sea.size(); ++i) {
         REQUIRE(board.sea_index(board.sea[i]) == i);
@@ -38,17 +38,17 @@ TEST_CASE("recherche d'une case de mer ou de terre") {
     CHECK(board.island_at(Hex{99, 99}) == 0);
 }
 
-TEST_CASE("les îles de la carte à 5 joueurs") {
+TEST_CASE("the islands of the 5-player map") {
     const Board board = load_map(5);
     const Island& first = board.islands[1];
     CHECK(first.id == 1);
     CHECK(first.size == 3);
     CHECK(first.owner == 3);
     CHECK(first.tiles[0] == Hex{0, 1});
-    CHECK(board.islands[0].id == 0);  // la case 0 reste vide
+    CHECK(board.islands[0].id == 0);  // slot 0 stays empty
 }
 
-TEST_CASE("les voisins d'une case") {
+TEST_CASE("the neighbours of a hex") {
     const auto n = Hex{0, 0}.neighbors();
     CHECK(n[0] == Hex{1, 0});
     CHECK(n[1] == Hex{1, 1});
@@ -72,7 +72,7 @@ nlohmann::json valid() {
 
 }  // namespace
 
-TEST_CASE("cartes invalides") {
+TEST_CASE("invalid maps") {
     REQUIRE(board_from_json(valid()).has_value());
 
     auto data = valid();
@@ -84,7 +84,7 @@ TEST_CASE("cartes invalides") {
     CHECK_FALSE(board_from_json(data).has_value());
 
     data = valid();
-    data["tiles"].push_back({{"x", 0}, {"y", 0}, {"kind", "sea"}});  // case dupliquée
+    data["tiles"].push_back({{"x", 0}, {"y", 0}, {"kind", "sea"}});  // duplicate hex
     CHECK_FALSE(board_from_json(data).has_value());
 
     data = valid();
@@ -92,31 +92,31 @@ TEST_CASE("cartes invalides") {
     CHECK_FALSE(board_from_json(data).has_value());
 
     data = valid();
-    data["fleets"][0]["x"] = 1;  // flotte sur la terre
+    data["fleets"][0]["x"] = 1;  // fleet on land
     CHECK_FALSE(board_from_json(data).has_value());
 
     data = valid();
-    data["armies"][0]["island"] = 7;  // île inconnue
+    data["armies"][0]["island"] = 7;  // unknown island
     CHECK_FALSE(board_from_json(data).has_value());
 
     data = valid();
-    data["tiles"][1]["island"] = 2;  // terre rattachée à une île absente
+    data["tiles"][1]["island"] = 2;  // land attached to a missing island
     CHECK_FALSE(board_from_json(data).has_value());
 
     data = valid();
-    data["islands"][0]["tiles"] = {{1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}};  // trop grande
+    data["islands"][0]["tiles"] = {{1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}};  // too large
     CHECK_FALSE(board_from_json(data).has_value());
 
     data = valid();
-    data["islands"][0]["id"] = 16;  // identifiant hors limites
+    data["islands"][0]["id"] = 16;  // id out of range
     CHECK_FALSE(board_from_json(data).has_value());
 
     data = valid();
-    data.erase("fleets");  // champ manquant
+    data.erase("fleets");  // missing field
     CHECK_FALSE(board_from_json(data).has_value());
 }
 
-TEST_CASE("fichier de carte absent ou illisible") {
+TEST_CASE("missing or unreadable map file") {
     CHECK_FALSE(load_board("n'existe/pas.json").has_value());
     const auto garbage = std::filesystem::temp_directory_path() / "iraklia_garbage.json";
     {

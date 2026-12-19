@@ -1,7 +1,7 @@
-"""Robot de jeu réseau : un client WebSocket qui joue des coups légaux au hasard.
+"""Network game bot: a WebSocket client that plays random legal moves.
 
-Sert à remplir un salon pour tester le client humain. Il ne voit que ce que le serveur envoie
-à un joueur (la vue filtrée) et essaie des actions jusqu'à ce que le serveur en accepte une.
+Used to fill a lobby to test the human client. It only sees what the server sends to a
+player (the filtered view) and tries actions until the server accepts one.
 
     python -m iraklia.bot --url ws://127.0.0.1:39039 --room salle --count 4
 """
@@ -40,7 +40,7 @@ def _pairs(data: list[Any]) -> dict[Any, Any]:
 class Bot:
     def __init__(self, name: str, rng: random.Random | None = None, delay: float = 0.0) -> None:
         self.name = name
-        self.delay = delay  # pause avant chaque coup, pour qu'un humain puisse suivre
+        self.delay = delay  # pause before each move, so a human can follow
         self.rng = rng or random.Random()
         self.seat = 0
         self.board: Board | None = None
@@ -50,13 +50,13 @@ class Bot:
         self._acts = 0
         self.errors = 0
 
-    # --- décision ---------------------------------------------------------------------------
+    # --- decision ---------------------------------------------------------------------------
 
     def _my_turn(self) -> bool:
         v = self.view
         if v is None or v["phase"] == "finished":
             return False
-        if v.get("pending_metropolis"):  # Métropole à fonder après une conquête
+        if v.get("pending_metropolis"):  # Metropolis to found after a conquest
             return bool(v["pending_metropolis"] == self.seat)
         if v["phase"] == "offerings":
             bidder = v["displaced"][0] if v["displaced"] else v["turn_order"][v["bid_cursor"]]
@@ -67,7 +67,7 @@ class Bot:
         return bool(v["action_order"][v["action_cursor"]][0] == self.seat)
 
     def candidates(self) -> list[dict[str, Any]]:
-        """Actions à essayer, de la plus intéressante à la moins intéressante."""
+        """Actions to try, from most to least interesting."""
         v = self.view
         assert v is not None and self.board is not None
         me = self.seat
@@ -129,8 +129,8 @@ class Bot:
         return [*moves, end]
 
     def found_metropolis(self) -> list[dict[str, Any]]:
-        """Une conquête a réuni les 4 types : la Métropole sur une de nos îles, en retirant le
-        premier bâtiment trouvé de chaque type (toujours 4 emplacements, donc jamais ambigu)."""
+        """A conquest brought together the 4 types: the Metropolis on one of our islands, removing
+        the first building found of each type (always 4 slots, so never ambiguous)."""
         v = self.view
         assert v is not None
         me = self.seat
@@ -150,7 +150,7 @@ class Bot:
             for i in islands
         ]
 
-    # --- boucle -----------------------------------------------------------------------------
+    # --- loop -------------------------------------------------------------------------------
 
     def on_update(self, update: Update) -> None:
         self.view = update.state
@@ -210,13 +210,13 @@ async def run_bots(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Robots de test pour un salon Iraklia")
+    parser = argparse.ArgumentParser(description="Test bots for an Iraklia lobby")
     parser.add_argument("--url", default="ws://127.0.0.1:39039")
     parser.add_argument("--room", default="salle")
-    parser.add_argument("--count", type=int, default=4, help="nombre de robots à lancer")
-    parser.add_argument("--players", type=int, default=5, help="places du salon")
+    parser.add_argument("--count", type=int, default=4, help="number of bots to start")
+    parser.add_argument("--players", type=int, default=5, help="lobby seats")
     parser.add_argument("--seed", type=int, default=None)
-    parser.add_argument("--delay", type=float, default=0.6, help="pause entre deux coups (s)")
+    parser.add_argument("--delay", type=float, default=0.6, help="pause between two moves (s)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     asyncio.run(run_bots(args.url, args.room, args.count, args.players, args.seed, args.delay))

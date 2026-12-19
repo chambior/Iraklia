@@ -1,4 +1,4 @@
-// Modèle de plateau côté client (miroir de server/src/iraklia/board.py ; format : docs/board.md).
+// Client-side board model (mirrors server/src/iraklia/board.py; format: docs/board.md).
 #pragma once
 #include <nlohmann/json.hpp>
 
@@ -20,8 +20,8 @@ struct Hex {
 struct Tile {
     Hex pos;
     bool land = false;
-    int island = 0;  // terre uniquement
-    bool horn = false;  // mer uniquement
+    int island = 0;  // land only
+    bool horn = false;  // sea only
 };
 
 struct Island {
@@ -47,7 +47,7 @@ struct Board {
     }
 };
 
-// Lève std::runtime_error si la carte est mal formée.
+// Throws std::runtime_error if the map is malformed.
 inline Board board_from_json(const nlohmann::json& j) {
     try {
         if (j.at("version").get<int>() != 1) throw std::runtime_error("version de carte non supportée");

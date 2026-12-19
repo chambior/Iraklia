@@ -1,400 +1,400 @@
-# Notes de version
+# Release notes
 
-Une section par version, la plus récente en haut. Chaque version qui part sur `main` ajoute la sienne
-dans la même PR (ce qui change pour les joueurs d'abord, puis pour qui fait tourner un serveur, puis
-les outils).
+One section per version, most recent at the top. Each version that goes to `main` adds its own
+in the same PR (what changes for players first, then for whoever runs a server, then
+the tools).
 
 ## 1.1.0 — 18/12/2026
 
 ### Illustrations
-- **Les illustrations entrent dans le dépôt** (`client/assets/art/`) : portraits des dieux, cartes des créatures, bustes,
-  icônes, bâtiments, îles, textures, cités et images de l'écran d'attente. Avant, elles venaient d'un dépôt privé.
-  Passe sur leurs droits (modèle de chaque série, licences lues en entier, verdicts) : `client/assets/art/README.md` ;
-  crédits dans le `README.md`.
-- Détourages retouchés par l'auteur : Apollon, Arès, Chimère, Chiron, Géant, Harpie, Minotaure, Poséidon, Satyre,
-  Sphinx, Sylphe.
+- **The illustrations enter the repository** (`client/assets/art/`): god portraits, creature cards, busts,
+  icons, buildings, islands, textures, cities and the waiting-screen images. Before, they came from a private repository.
+  Rights review (model of each series, licenses read in full, verdicts): `client/assets/art/README.md`;
+  credits in the `README.md`.
+- Cutouts retouched by the author: Apollo, Ares, Chimera, Chiron, Giant, Harpy, Minotaur, Poseidon, Satyr,
+  Sphinx, Sylph.
 
 ## 1.0.9 — 18/12/2026
 
-### Règles
-- **Couleur de chaque joueur** : un clic sur sa pastille dans l'ordre du tour
-  ouvre le choix de la couleur et du fond de ses pions (sombre ou clair). Tous les joueurs la voient ; une couleur
-  trop proche de celle d'un autre joueur est refusée.
-- **Prêtres et Philosophes sans limite** par défaut. La limite de l'édition de l'auteur (18 et 17) reste une
-  variante du salon (« Matériel limité »).
-- **Départs tirés au sort** : au début de la partie, chaque siège reçoit au hasard l'un des départs de la carte
-  (îles, armée, flottes). Le premier arrivé dans le salon n'a plus toujours le même.
+### Rules
+- **Each player's color**: a click on one's badge in the turn order
+  opens the choice of color and piece backdrop (dark or light). All players see it; a color
+  too close to another player's is refused.
+- **Priests and Philosophers unlimited** by default. The limit of the author's edition (18 and 17) stays a
+  lobby variant (`Matériel limité`, "limited material").
+- **Random starts**: at the start of the game, each seat gets one of the map's starts at random
+  (islands, army, fleets). The first to arrive in the lobby no longer always gets the same one.
 
 ### Interface
-- Toasts : liseré de couleur et barre du temps restant en traits fins, qui ne dépassent plus des coins arrondis.
-- **Pseudos** : partout où le client écrivait « le joueur N » ou sa couleur (journal, toasts, combat, panneaux,
-  vols de créatures), il écrit le pseudo.
-- **Survol d'une case** : le nombre de cornes d'abondance de l'île (carte et Apollon), et pour une mer, si elle
-  porte une corne.
-- **Construire** : le bâtiment va sur la case cliquée de l'île si elle est libre, sinon sur la case libre la plus
-  proche.
-- Aides des dieux : les pièces ne clignotent plus quand un bot enchaîne recrutements et fin de tour.
-- **Compteur de PO pendant une animation** (Kraken, Pégase, combat) : il suit le prix au rythme des tintements et
-  ne remonte plus à l'ancien montant avant de rebaisser à la fin de l'animation.
-- Aides des dieux : pièces, bâtiments, casques et navires lissés comme sur le plateau.
-- **Dieux qui changent de place** (nouveau cycle, pas en redimensionnant la fenêtre) : chaque ligne glisse jusqu'à sa nouvelle place en 0,8 s, en
-  accélérant puis en ralentissant, sur un léger arc (à gauche si elle monte, à droite si elle descend).
-- **Dieux à 3 joueurs** : au cycle pair, les deux dieux grisés (ceux du cycle d'avant) portent les flèches du
-  remélange et « Remélange au prochain cycle » : les quatre seront tirés au sort au cycle suivant.
-- **Joueur qui réfléchit** (ordre du tour) : un arc vert de 3/4 de cercle, estompé aux deux bouts, tourne (un tour en 2,5 s) autour
-  de sa pastille, à la place de l'anneau fixe.
-- Figurines d'île sur le plateau : fond noir derrière l'illustration (l'île ne se voit plus à travers).
-- Pégase : la troupe reste sur sa case de départ jusqu'à ce que son vol commence (elle disparaissait pendant la carte).
-- **Métropole** : une cité dessinée sur ses deux cases, un peu plus petite qu'elles (trois images, une par
-  orientation de la paire, session des illustrations). Quand on peut construire, survoler une de ses îles sans Métropole entoure de pointillés les
-  deux cases de la future cité. En option (Réglages › Affichage, désactivée par défaut), le menu « Construire »
-  prévient si la case sera recouverte et propose une case hors de la future cité.
-- **Adresse du serveur** : l'hôte seul (`127.0.0.1:8765`, `iraklia.tchkll.fr/ws`), sans protocole. Le client
-  essaie une connexion chiffrée (`wss://`) ; avec un port, aussi en clair (`ws://`, d'abord sur une adresse
-  locale), jamais pour un serveur public sans port (le jeton de place ne part pas en clair) ; si aucune ne répond, un seul message
-  d'erreur, sans nouvelle tentative tant que le joueur ne relance pas.
+- Toasts: colored border and remaining-time bar in thin lines, which no longer stick out of the rounded corners.
+- **Nicknames**: everywhere the client wrote "player N" or their color (log, toasts, battle, panels,
+  creature thefts), it writes the nickname.
+- **Hovering a hex**: the island's number of cornucopias (map and Apollo), and for a sea hex, whether it
+  carries a cornucopia.
+- **Build**: the building goes on the clicked hex of the island if it is free, otherwise on the nearest free
+  hex.
+- God hints: the coins no longer flash when a bot chains recruitments and end of turn.
+- **Gold counter during an animation** (Kraken, Pegasus, battle): it follows the price in step with the clinks and
+  no longer jumps back to the old amount before dropping again at the end of the animation.
+- God hints: coins, buildings, helmets and ships smoothed like on the board.
+- **Gods changing places** (new round, not when resizing the window): each row glides to its new place in 0.8 s,
+  speeding up then slowing down, on a slight arc (to the left if it moves up, to the right if it moves down).
+- **Gods with 3 players**: on even rounds, the two grayed-out gods (those of the previous round) carry the
+  reshuffle arrows and `Remélange au prochain cycle` ("reshuffle next round"): all four will be drawn at random in the next round.
+- **Player thinking** (turn order): a green 3/4-circle arc, faded at both ends, spins (one turn in 2.5 s) around
+  their badge, instead of the fixed ring.
+- Island figurines on the board: black backdrop behind the illustration (the island no longer shows through).
+- Pegasus: the troop stays on its starting hex until its flight begins (it used to disappear during the card).
+- **Metropolis**: a city drawn over its two hexes, a bit smaller than them (three images, one per
+  orientation of the pair, illustrations session). When you can build, hovering one of your islands without a Metropolis outlines in dots the
+  two hexes of the future city. As an option (`Réglages` › `Affichage`, off by default), the `Construire` (build) menu
+  warns if the hex will be covered and offers a hex outside the future city.
+- **Server address**: the host alone (`127.0.0.1:8765`, `iraklia.tchkll.fr/ws`), without a protocol. The client
+  tries an encrypted connection (`wss://`); with a port, also in clear text (`ws://`, first on a local
+  address), never for a public server without a port (the seat token is not sent in clear text); if none answers, a single error
+  message, with no new attempt until the player tries again.
 
-### Protocole et serveur
-- Règles en version 1.0.9 (`shuffle_starts`, matériel sans limite). Une partie commencée en 1.0.8 reprend avec ses
-  règles.
-- Nouveau message `set_color` (client → serveur) et champ `colors` de `lobby` (`docs/protocol.md`).
+### Protocol and server
+- Rules at version 1.0.9 (`shuffle_starts`, unlimited material). A game started in 1.0.8 resumes with its
+  rules.
+- New `set_color` message (client → server) and `colors` field of `lobby` (`docs/protocol.md`).
 
 ## 1.0.8 — 18/12/2026
 
 ### Interface
-- **Combats sur le plateau** : plus de fenêtre « Combat ». Au-dessus du lieu du combat, chaque camp a son
-  emblème et son effectif ; à chaque assaut, sur chaque dé (fond blanc, bord à la couleur du joueur), les
-  six faces défilent comme un rouleau à vitesse constante pendant le son des dés, puis s'arrêtent sur la
-  valeur tirée, avec le total. La scène apparaît d'abord en fondu (300 ms, dés vides), puis les dés
-  roulent. Tous les joueurs voient la scène, pas seulement les deux camps. L'armée qui perd une unité tremble (« −1 » en rouge), celle qui n'a plus
-  personne s'efface. Pour décider, « Fuir » et « Combattre » apparaissent sous votre armée ; « Fuir » ne
-  laisse que le plateau pour cliquer la destination (Annuler pour revenir).
-- Pendant un combat, tout le plateau s'assombrit sauf son lieu.
-- Sur la case du combat, un emblème coupé en diagonale aux couleurs des deux camps (attaquant en haut à
-  gauche), sans effectif, remplace celui du défenseur.
-- **Aides des dieux** (sous la piste) : les recrues déjà achetées ce tour se grisent en fondu ; à chaque
-  recrutement, les pièces du prix partent de l'aide une par une, au rythme de leur tintement (le compteur de PO
-  suit). À la fin du tour, elles reviennent une à une, en fondu et en grossissant.
-- Poséidon : le « Déplacement avancé… » est proposé aussi pour un navire seul (case par case, il ramasse
-  d'autres navires en chemin).
-- **Piste des créatures** : au début du cycle, les cases libres se remplissent de la moins chère à la plus
-  chère. Quand la pioche se vide en route, sa dernière carte va donc à la case la moins chère et celle tirée
-  du remélange à la plus chère (avant, c'était l'inverse).
-- Dés du combat à coins arrondis ; voile du combat au bord adouci ; le voile « C'est à vous » attend la fin
-  de la scène de combat.
-- **Adresse du serveur** : `ws://` est facultatif (`127.0.0.1:8765` suffit) ; sans port, `wss://`
-  (serveur public), et `http(s)://` devient `ws(s)://`.
+- **Battles on the board**: no more `Combat` window. Above the battle site, each side has its
+  emblem and its strength; at each assault, on each die (white face, border in the player's color), the
+  six faces scroll like a reel at constant speed during the dice sound, then stop on the
+  value rolled, with the total. The scene first fades in (300 ms, blank dice), then the dice
+  roll. All players see the scene, not only the two sides. The army that loses a unit shakes ("−1" in red), the one with
+  no one left fades out. To decide, `Fuir` (flee) and `Combattre` (fight) appear under your army; `Fuir`
+  leaves only the board to click the destination (`Annuler` to go back).
+- During a battle, the whole board dims except its site.
+- On the battle hex, an emblem split diagonally in the colors of both sides (attacker top
+  left), without strength, replaces the defender's.
+- **God hints** (under the track): recruits already bought this turn fade to gray; at each
+  recruitment, the coins of the price leave the hint one by one, in step with their clink (the gold counter
+  follows). At the end of the turn, they come back one by one, fading in and growing.
+- Poseidon: the `Déplacement avancé…` (advanced move) is also offered for a single ship (hex by hex, it picks up
+  other ships on the way).
+- **Creature track**: at the start of the round, free slots fill from the cheapest to the most
+  expensive. When the draw pile runs out along the way, its last card therefore goes to the cheapest slot and the one drawn
+  from the reshuffle to the most expensive (before, it was the other way around).
+- Battle dice with rounded corners; battle veil with a softened edge; the `C'est à vous` ("your turn") veil waits for the end
+  of the battle scene.
+- **Server address**: `ws://` is optional (`127.0.0.1:8765` is enough); without a port, `wss://`
+  (public server), and `http(s)://` becomes `ws(s)://`.
 
-### Protocole et serveur
-- Règles en version 1.0.8, avec une correction réglée par la version (`refill_cheapest_first`). Une partie
-  commencée avant (règles 1.0.4) reprend avec l'ancien ordre ; un bot compilé avant la 1.0.8 refuse ces règles.
+### Protocol and server
+- Rules at version 1.0.8, with a fix gated by the version (`refill_cheapest_first`). A game
+  started before (rules 1.0.4) resumes with the old order; a bot compiled before 1.0.8 refuses these rules.
 
-### Outils
-- Cartes graphiques qui ne rendent pas les textures multi-échantillonnées (Mesa, llvmpipe) : la scène de
-  combat repasse sans lissage au lieu de rester vide.
-- Test `voices` : chaque citation lue s'ouvre avec SFML.
+### Tools
+- Graphics cards that do not render multisampled textures (Mesa, llvmpipe): the battle
+  scene falls back to no smoothing instead of staying empty.
+- `voices` test: each spoken quote opens with SFML.
 
 ## 1.0.7 — 17/12/2026
 
 ### Interface
-- **Nouveau thème des fenêtres** : nuit égéenne, pourpre et or, couleurs prises sur les illustrations.
-  L'ancien thème gris reste disponible (Réglages > Affichage, « Ancien thème des fenêtres (gris) »).
-- **Pièces gagnées** (revenus, Apollon, Griffon, Grées, Sphinx) : elles descendent dans la pièce de
-  votre réserve, chacune avec son tintement, et le compteur monte d'une à chaque arrivée.
-- **Kraken** : il s'enfonce à son ancienne case, remonte à sa case de plongée puis avance case par
-  case jusqu'à son arrivée, où il dévore les flottes. Son chemin se trace sur 16 cases au plus (le
-  serveur refusait les chemins plus longs).
-- Le Sphinx rapporte bien 2 pièces par pion vendu dans l'animation des gains.
-- **Coups enchaînés** (un bot qui joue vite) : le plateau avance coup par coup avec les animations, au
-  lieu de rester figé jusqu'à la fin de la série puis de tout montrer d'un coup.
-- **Cyclope** : le bâtiment remplacé s'efface en tournant et le nouveau surgit, sur un anneau d'or (la
-  Chimère qui rejoue le Cyclope est reconnue).
-- **Pièces volées** par le Griffon : elles s'envolent de votre réserve en ternissant, et le compteur
-  baisse d'une à chaque tintement du voleur.
-- **Pièces dépensées** (recrutement, construction, créature, offrandes) : le compteur baisse d'une à
-  chaque tintement, et la pièce s'envole de la réserve (des pions de mise pour les offrandes).
-- La fenêtre d'un combat terminé se ferme seule quelques secondes après le résultat, dès que la partie
-  continue (fin de tour, autre coup).
-- **Connexion** : un serveur injoignable n'est plus retenté en boucle ; l'erreur s'affiche une fois
-  et on réessaie soi-même. La reconnexion automatique en pleine partie ne change pas.
-- Un code caché, pour les tricheurs repentis.
-- Illustrations finales des dieux et des créatures (détourages retouchés).
+- **New window theme**: Aegean night, purple and gold, colors taken from the illustrations.
+  The old gray theme is still available (`Réglages` > `Affichage`, `Ancien thème des fenêtres (gris)`).
+- **Coins gained** (income, Apollo, Griffin, Graeae, Sphinx): they drop into the coin of
+  your reserve, each with its clink, and the counter goes up by one at each arrival.
+- **Kraken**: it sinks at its old hex, rises at its diving hex then advances hex by
+  hex to its destination, where it devours the fleets. Its path is drawn over 16 hexes at most (the
+  server refused longer paths).
+- The Sphinx now correctly brings in 2 coins per pawn sold in the gains animation.
+- **Chained moves** (a bot playing fast): the board advances move by move with the animations, instead
+  of staying frozen until the end of the series and then showing everything at once.
+- **Cyclops**: the replaced building fades out while spinning and the new one springs up, on a gold ring (the
+  Chimera replaying the Cyclops is recognized).
+- **Coins stolen** by the Griffin: they fly out of your reserve, tarnishing, and the counter
+  drops by one at each of the thief's clinks.
+- **Coins spent** (recruitment, building, creature, offerings): the counter drops by one at
+  each clink, and the coin flies out of the reserve (out of the bid pawns for offerings).
+- The window of a finished battle closes by itself a few seconds after the result, as soon as the game
+  continues (end of turn, another move).
+- **Connection**: an unreachable server is no longer retried in a loop; the error shows once
+  and you retry yourself. Automatic reconnection in the middle of a game does not change.
+- A hidden code, for repentant cheaters.
+- Final illustrations of the gods and creatures (retouched cutouts).
 
-### Son
-- **Citations lues** : à l'achat de vos Prêtres et Philosophes, la citation est lue à voix haute (une
-  à la fois). Voix de synthèse (XTTS-v2, licence Coqui CPML non commerciale), crédits dans
-  `client/assets/sounds/CREDITS.md`. Nouvelle catégorie de volume **Voix**, à 50 % par défaut.
-  Un test (`voices_tests`) vérifie que chaque citation se charge.
-- « C'est à vous » à 60 % par défaut.
+### Sound
+- **Spoken quotes**: when buying your Priests and Philosophers, the quote is read aloud (one
+  at a time). Synthetic voice (XTTS-v2, non-commercial Coqui CPML license), credits in
+  `client/assets/sounds/CREDITS.md`. New volume category **`Voix`** (voice), at 50% by default.
+  A test (`voices_tests`) checks that each quote loads.
+- `C'est à vous` ("your turn") at 60% by default.
 
-### Serveur
-- Le `CreatureEffect` du Kraken envoyé aux clients porte sa case de plongée et son chemin (`start`,
-  `path`, `docs/protocol.md`) ; le journal de partie garde l'événement du cœur.
+### Server
+- The Kraken's `CreatureEffect` sent to clients carries its diving hex and its path (`start`,
+  `path`, `docs/protocol.md`); the game log keeps the core's event.
 
-### Outils
-- `prepare_art.py` préfère les détourages `_final` et n'écrase plus la pièce de la 1.0.4.
+### Tools
+- `prepare_art.py` prefers the `_final` cutouts and no longer overwrites the 1.0.4 coin.
 
 ## 1.0.6 — 15/12/2026
 
-### Son
-- **Sons du jeu** (`docs/sons.md`) : interface, notifications (tour, rappel, arrivée et départ des
-  joueurs), enchères (pièces une à une, signature de chaque dieu), cartes, combats (dés, choc,
-  résultat), bâtiments, flottes, troupes, Kraken, victoire. Sons libres (CC0, MIT) ou composés pour
-  Iraklia, crédits dans `client/assets/sounds/CREDITS.md`.
-- **Réglages du son** : volume général, par catégorie, par sous-catégorie et par son, avec un bouton
-  d'écoute ; survol à 5 %, signatures des dieux, Prêtre, Philosophe et pion délogé coupés par défaut ;
-  « Rétablir les réglages par défaut ». Le jeu **« Sons Gameboy »** garde les sons synthétiques des
-  débuts.
-- Les animations attendent leurs sons : remélange avec le bruit des cartes, zone de combat avec les
-  dés, toasts d'une action avec son résultat. À 2 joueurs, chaque dieu sonne son propre prix à la fin
-  des enchères.
-- Dans le navigateur aussi (Web Audio, OGG décodé par libvorbis), préférences gardées d'une visite à
-  l'autre.
+### Sound
+- **Game sounds** (`docs/sons.md`): interface, notifications (turn, reminder, players arriving and
+  leaving), bidding (coins one by one, each god's signature), cards, battles (dice, clash,
+  result), buildings, fleets, troops, Kraken, victory. Free sounds (CC0, MIT) or composed for
+  Iraklia, credits in `client/assets/sounds/CREDITS.md`.
+- **Sound settings**: master volume, per category, per subcategory and per sound, with a play
+  button; hover at 5%, gods' signatures, Priest, Philosopher and dislodged pawn muted by default;
+  `Rétablir les réglages par défaut` (restore defaults). The **`Sons Gameboy`** set keeps the synthetic sounds from the
+  early days.
+- Animations wait for their sounds: reshuffle with the noise of the cards, battle area with the
+  dice, an action's toasts with its result. With 2 players, each god sounds its own price at the end
+  of bidding.
+- In the browser too (Web Audio, OGG decoded by libvorbis), preferences kept from one visit to
+  the next.
 
 ### Interface
-- **Créature appelée** : sa carte en grand au milieu du plateau, pour tous ; la Chimère se déchire
-  sur la créature qu'elle rejoue, dont on entend le cri. Le plateau attend la fin.
-- **Déplacements progressifs** : les flottes avancent case par case le long de leur chemin (Zéphyr
-  compris), les troupes en arc ; les dés attendent l'arrivée.
-- **Kraken** : il glisse vers sa case (ou surgit de la mer), la case tremble s'il dévore des flottes.
-- **Résumé de chaque combat** dans un toast : lieu, adversaires, assauts, pertes, retraite,
-  vainqueur ; si l'attaquant prend une île, ses bâtiments et son nouveau nombre de Métropoles.
-- **Citations** : à l'achat d'un Prêtre ou d'un Philosophe, un extrait d'Homère, d'Hésiode ou d'un
-  philosophe grec (traductions du domaine public, Wikisource).
-- **Écran de victoire** : « avec trois Métropoles en même temps ! » (ou plus) sous le vainqueur.
-- **Menus** : accueil dans le tiers gauche (Jouer, Réglages, Quitter le jeu), défilé des dieux et
-  des créatures en grand pendant l'attente ; fenêtre de réglages (Affichage, Son) ; menu **Échap** en
-  partie (reprendre, réglages, historique, quitter la partie). Panneau F1 et journal fermés par
-  défaut.
-- **Enchères à 2 joueurs** : le coût affiché d'une mise tient compte de l'autre mise (Prêtres
-  partagés entre les deux offrandes, 1 PO minimum par offrande).
+- **Summoned creature**: its card shown large in the middle of the board, for everyone; the Chimera tears apart
+  onto the creature it replays, whose cry is heard. The board waits for it to end.
+- **Gradual moves**: fleets advance hex by hex along their path (Zephyr
+  included), troops in an arc; the dice wait for the arrival.
+- **Kraken**: it glides to its hex (or bursts out of the sea), the hex shakes if it devours fleets.
+- **Summary of each battle** in a toast: site, opponents, assaults, losses, retreat,
+  winner; if the attacker takes an island, its buildings and their new number of Metropolises.
+- **Quotes**: when buying a Priest or a Philosopher, an excerpt from Homer, Hesiod or a
+  Greek philosopher (public-domain translations, Wikisource).
+- **Victory screen**: `avec trois Métropoles en même temps !` ("with three Metropolises at once!") (or more) under the winner.
+- **Menus**: home screen in the left third (`Jouer`, `Réglages`, `Quitter le jeu`: play, settings, quit), parade of the gods and
+  creatures shown large while waiting; settings window (`Affichage`, `Son`: display, sound); **Esc** menu in
+  game (resume, settings, history, leave the game). F1 panel and log closed by
+  default.
+- **Bidding with 2 players**: the displayed cost of a bid takes the other bid into account (Priests
+  shared between the two offerings, 1 gold minimum per offering).
 
-### Corrections
-- **Dernière île** : vérifier l'effet d'un Pégase encore sur la piste le comptait aussi dans la
-  défausse ; avec une pioche vide, la défausse débordait et le serveur s'arrêtait.
-- Le Prêtre ou le Philosophe gratuit de Zeus ou d'Athéna revient après une annulation ; Ctrl+Z
-  maintenu n'annule plus qu'un coup.
-- `--remember` enregistre la place de la partie rejointe, même si une autre partie était notée.
-- Texte du bouton « Recruter un philosophe » qui débordait.
+### Fixes
+- **Last island**: checking the effect of a Pegasus still on the track also counted it in the
+  discard pile; with an empty draw pile, the discard pile overflowed and the server stopped.
+- The free Priest or Philosopher from Zeus or Athena comes back after an undo; holding Ctrl+Z
+  now undoes only one move.
+- `--remember` saves the seat of the joined game, even if another game was recorded.
+- Text of the `Recruter un philosophe` (recruit a philosopher) button that overflowed.
 
-### Outils
-- `tools/deploy_dev_client.sh` : client de développement à un endroit fixe, mis à jour après chaque
-  compilation.
-- `tools/prepare_art.py` : illustrations en grand (`art/full`) pour l'écran d'attente.
-- `tools/make_placeholder_sounds.py` : le jeu « Sons Gameboy ».
-- Linux : le son du client demande `libogg-dev libvorbis-dev libflac-dev` (README).
+### Tools
+- `tools/deploy_dev_client.sh`: development client in a fixed place, updated after each
+  build.
+- `tools/prepare_art.py`: large illustrations (`art/full`) for the waiting screen.
+- `tools/make_placeholder_sounds.py`: the `Sons Gameboy` set.
+- Linux: the client's sound requires `libogg-dev libvorbis-dev libflac-dev` (README).
 
 ## 1.0.5 — 14/12/2026
 
 ### Interface
-- **Annulation du tour** (`docs/annulation.md`) : pendant son tour de dieu, **Ctrl+Z** ou le bouton
-  « Annuler » reprend le dernier coup, « Recommencer le tour » les reprend tous. Seuls les coups qui
-  n'ont rien révélé s'annulent : un combat (dés), le Griffon, une carte retournée par Zeus ou la
-  décision d'un autre joueur ferment l'annulation, et le bouton dit jusqu'où on peut revenir
-  (« Revenir après … »). Les autres joueurs voient les coups annulés dans leurs toasts.
-- **C'est ton tour** : l'icône clignote dans la barre des tâches Windows, le titre devient « À toi »
-  (aussi dans l'onglet du navigateur) et l'écran s'assombrit brièvement autour de ce qui est à jouer :
-  le dieu joué, toute la piste pendant les offrandes, ou le dieu perdu quand on vient d'être délogé
-  (plus longtemps et plus sombre). Le toast dit qui nous déloge, de quel dieu et pour combien.
-- **Historique** : un vrai bouton (et la touche **H**), annonces regroupées par cycle. Les toasts sont
-  **persistants** par défaut, façon Civilization 5 : ils restent jusqu'au clic droit (réglage dans
-  l'historique).
-- **Déconnexion visible** : le joueur coupé voit un logo pendant la reconnexion automatique, les autres
-  le voient en petit sur sa couleur. La reconnexion reprend enfin sa place (le jeton n'était pas
-  renvoyé, et le client du navigateur ne se reconnectait pas).
-- **Plein écran** sans bordure sur l'écran choisi (F11, ou menu F1 › Affichage : case « Plein écran » et
-  choix de l'écran), gardé d'une partie à l'autre ; il allait toujours sur l'écran principal.
-- **Apparence** : icône d'Iraklia (exécutable, fenêtre, onglet), chiffres en Courier Prime Bold centrés
-  sur l'encre, nouvelles icônes (dos de carte, cartes, déplacements, corne d'abondance, pièce dessinée
-  à la main), corne d'abondance sur le plateau à la place des lingots (réglage « lingots d'or » dans le
-  menu F1), Arès en rouge comme sa cape, dieu qui joue bordé à sa couleur, case d'Apollon redessinée
-  (corne, première place, autres places, revenu), prix des Prêtres et Philosophes dans le buste, cartes
-  des créatures plus hautes, illustrations retouchées (bords nettoyés) et portraits collés au cadre.
+- **Turn undo** (`docs/annulation.md`): during your god turn, **Ctrl+Z** or the
+  `Annuler` (undo) button takes back the last move, `Recommencer le tour` (restart the turn) takes them all back. Only moves that
+  revealed nothing can be undone: a battle (dice), the Griffin, a card turned over by Zeus or
+  another player's decision close undo, and the button says how far back you can go
+  (`Revenir après …`, "go back to after …"). The other players see the undone moves in their toasts.
+- **Your turn**: the icon flashes in the Windows taskbar, the title becomes `À toi` ("your move")
+  (also in the browser tab) and the screen briefly dims around what is to be played:
+  the god being played, the whole track during offerings, or the lost god when you have just been dislodged
+  (longer and darker). The toast says who dislodges you, from which god and for how much.
+- **History**: a real button (and the **H** key), announcements grouped by round. Toasts are
+  **persistent** by default, Civilization 5 style: they stay until right click (setting in
+  the history).
+- **Visible disconnection**: the disconnected player sees a logo during automatic reconnection, the others
+  see it small on their color. Reconnection finally takes back the seat (the token was not
+  sent again, and the browser client did not reconnect).
+- Borderless **full screen** on the chosen screen (F11, or F1 › `Affichage` menu: `Plein écran` (full screen) checkbox and
+  screen choice), kept from one game to the next; it always went to the primary screen.
+- **Appearance**: Iraklia icon (executable, window, tab), digits in Courier Prime Bold centered
+  on the ink, new icons (card back, cards, moves, cornucopia, hand-drawn
+  coin), cornucopia on the board instead of the ingots (`lingots d'or` (gold ingots) setting in the
+  F1 menu), Ares in red like his cape, the playing god bordered in its color, Apollo's slot redrawn
+  (cornucopia, first place, other places, income), price of Priests and Philosophers in the bust, taller creature
+  cards, retouched illustrations (cleaned edges) and portraits flush with the frame.
 
-### Corrections
-- **Fenêtre qui ne répondait plus** jusqu'à un Alt+Tab : l'interface croyait la fenêtre sans focus
-  quand un événement de focus se perdait ; son état est maintenant recalé à chaque image.
+### Fixes
+- **Window that stopped responding** until an Alt+Tab: the interface thought the window had no focus
+  when a focus event was lost; its state is now resynced every frame.
 
-### Protocole et serveur
-- Message `undo` (`all?`), événement `TurnRewound` émis par le serveur, champs d'état `undo` et
-  `undo_after` ; `lobby` porte `online` (qui est connecté), envoyé à tout le salon à chaque arrivée,
-  reconnexion et déconnexion (`docs/protocol.md`).
-- Journaux de partie : lignes `undo`, rejouées à la reprise d'une partie (`docs/game-logs.md`) ; après
-  un redémarrage du serveur, l'annulation repart du point de reprise (`undo_after: "resume"`).
-- Cœur : `undo_step` classe chaque coup (réversible, irréversible, fin du tour) ; le module Python
-  expose `apply_turn` (événements et classement) et `restore`.
+### Protocol and server
+- `undo` message (`all?`), `TurnRewound` event emitted by the server, state fields `undo` and
+  `undo_after`; `lobby` carries `online` (who is connected), sent to the whole lobby on each arrival,
+  reconnection and disconnection (`docs/protocol.md`).
+- Game logs: `undo` lines, replayed when a game is resumed (`docs/game-logs.md`); after
+  a server restart, undo starts again from the resume point (`undo_after: "resume"`).
+- Core: `undo_step` classifies each move (reversible, irreversible, end of turn); the Python module
+  exposes `apply_turn` (events and classification) and `restore`.
 
-### Outils
-- `tools/dev_scenario_server.py` : scénarios « annulation », « surenchere », « victoire » et
-  « defaite » pour essayer une version à la main.
-- `tools/prepare_art.py` prend la source la plus retouchée de chaque illustration (`_fixed`,
-  `_fixedborder`) et, avec des noms, ne régénère que ces illustrations.
-- `client/tests/number_sheet.cpp` : planche de contrôle du centrage des nombres.
+### Tools
+- `tools/dev_scenario_server.py`: scenarios `annulation`, `surenchere`, `victoire` and
+  `defaite` (undo, outbid, victory, defeat) to try a version by hand.
+- `tools/prepare_art.py` takes the most retouched source of each illustration (`_fixed`,
+  `_fixedborder`) and, given names, only regenerates those illustrations.
+- `client/tests/number_sheet.cpp`: check sheet for number centering.
 
 ## 1.0.4 — 13/12/2026
 
-### Règles
-- **Dernière île d'un joueur** (`docs/derniere-ile.md`) : on ne la prend que si, juste après la
-  conquête, on a le nombre de Métropoles de la victoire (la Métropole due pour les 4 types de
-  bâtiments compte désormais) **et** que la partie se termine forcément à la fin du cycle, quoi que
-  fassent les joueurs qui jouent encore, même avec des moyens infinis. La preuve est vérifiée au
-  débarquement, avant le combat : Pégase et la Chimère, la rotation de Zeus, les chaînes de flottes
-  d'Arès, les retraites navales sous un Poséidon qui joue avant, un Polyphème du plateau qui revient
-  dans la défausse. Si elle ne tient qu'avec la piste des créatures vide, l'attaque est permise à
-  condition de pouvoir acheter toutes les créatures restantes, et l'attaquant doit le faire avant
-  toute autre action. Jusqu'à la fin de son tour, une action qui rouvrirait la partie est refusée, et
-  il ne peut plus engager de combat. Le client demande confirmation avant l'attaque.
-- **Effets de créature obligatoires** (FAQ relue par l'auteur) : on peut acheter une créature dont
-  l'effet est impossible, elle ne fait alors rien (« Acheter sans effet ») ; mais un effet possible est
-  obligatoire, même contre soi. Le Sphinx et le Zéphyr sont facultatifs. La Harpie peut retirer une de
-  ses propres troupes (proposé seulement s'il n'y a aucune troupe adverse), le Géant détruire un de ses
-  propres bâtiments. La Chimère doit prendre une carte de la défausse, mais peut choisir une carte dont
-  l'effet est impossible.
-- **Temples** : une réduction par Temple et par cycle, et non plus par tour d'action. À 2 joueurs, un
-  Temple ne sert plus pour les deux dieux d'un même joueur. Un Temple pris à un adversaire se recharge
-  pour son nouveau propriétaire ; un Temple changé en Métropole avec les 4 bâtiments ne se recharge
-  pas ; un joueur qui perd un Temple (île prise, Géant, Cyclope, Métropole posée dessus) garde la
-  réduction de ses autres Temples.
-- **Nouvelle variante** : figurines cumulables, deux figurines posées sur une même île restent toutes
-  les deux (règle officielle : elles s'annulent). Quand elles s'annulent, un toast le dit à tous, et le
-  client prévient avant de poser une figurine sur une île qui en porte déjà une.
+### Rules
+- **A player's last island** (`docs/derniere-ile.md`): you can only take it if, right after the
+  conquest, you have the number of Metropolises needed for victory (the Metropolis owed for the 4 building
+  types now counts) **and** the game necessarily ends at the end of the round, whatever
+  the players still to play do, even with infinite means. The proof is checked at
+  landing, before the battle: Pegasus and the Chimera, Zeus's rotation, Ares's fleet
+  chains, naval retreats under a Poseidon playing earlier, a Polyphemus on the board coming back
+  to the discard pile. If it only holds with the creature track empty, the attack is allowed
+  provided all remaining creatures can be bought, and the attacker must do so before
+  any other action. Until the end of their turn, an action that would reopen the game is refused, and
+  they can no longer start a battle. The client asks for confirmation before the attack.
+- **Mandatory creature effects** (FAQ reviewed by the author): you can buy a creature whose
+  effect is impossible, it then does nothing (`Acheter sans effet`, "buy without effect"); but a possible effect is
+  mandatory, even against yourself. The Sphinx and the Zephyr are optional. The Harpy can remove one of
+  your own troops (offered only if there is no enemy troop), the Giant can destroy one of your
+  own buildings. The Chimera must take a card from the discard pile, but can choose a card whose
+  effect is impossible.
+- **Temples**: one discount per Temple per round, no longer per action turn. With 2 players, a
+  Temple no longer works for both gods of the same player. A Temple taken from an opponent recharges
+  for its new owner; a Temple turned into a Metropolis with the 4 buildings does not recharge;
+  a player who loses a Temple (island taken, Giant, Cyclops, Metropolis placed on it) keeps the
+  discount of their other Temples.
+- **New variant**: stackable figurines, two figurines placed on the same island both
+  stay (official rule: they cancel each other). When they cancel, a toast tells everyone, and the
+  client warns before placing a figurine on an island that already has one.
 
 ### Interface
-- **Aides de jeu sous la piste des dieux** : ce que donne chaque dieu, avec infobulles. Zeus et Athéna :
-  bustes des Prêtres et Philosophes et leur prix ; Poséidon et Arès : navires et troupes par prix ;
-  pouvoir et bâtiment de chaque dieu. Portraits des dieux en entier, cases d'offrande payées par les
-  Prêtres teintées de violet, pions posés en colonne cannelée vue de haut.
-- **Récapitulatif du joueur** à sa couleur, avec les réductions de Temple qui restent.
-- **Créatures** : dos de cartes sur la pioche, défausse empilée avec la dernière carte visible, galerie
-  de la défausse (aussi pour choisir la carte de la Chimère, à la place de l'ancienne fenêtre),
-  remélange animé.
-- **Toasts** : revenus du cycle ; un toast de 10 s par créature achetée, qui dit ce qu'a pris la
-  Chimère, prévient d'un remélange et des figurines annulées, avec une illustration sur le plateau
-  (îles et cases concernées) et la carte au survol ; historique des annonces.
+- **Game hints under the god track**: what each god gives, with tooltips. Zeus and Athena:
+  busts of Priests and Philosophers and their price; Poseidon and Ares: ships and troops by price;
+  each god's power and building. Full god portraits, offering slots paid by
+  Priests tinted purple, placed pawns as a fluted column seen from above.
+- **Player summary** in their color, with the Temple discounts remaining.
+- **Creatures**: card backs on the draw pile, stacked discard pile with the last card visible, discard pile
+  gallery (also for choosing the Chimera's card, replacing the old window),
+  animated reshuffle.
+- **Toasts**: round income; a 10 s toast per creature bought, which says what the
+  Chimera took, warns of a reshuffle and of cancelled figurines, with an illustration on the board
+  (islands and hexes concerned) and the card on hover; announcement history.
 
-### Corrections
-- **Apollon sans île** : un joueur qui n'a plus d'île et passe premier sur Apollon termine son tour
-  sans corne d'abondance. Le client lui demandait une île et envoyait celle d'un autre joueur, ce qui
-  bloquait la partie.
+### Fixes
+- **Apollo without an island**: a player who has no island left and goes first on Apollo ends their turn
+  without a cornucopia. The client asked them for an island and sent another player's, which
+  blocked the game.
 
-### Protocole et serveur
-- Règles en version 1.0.4, avec trois corrections réglées par la version (`temple_once_per_cycle`,
-  `last_island_proof`, `mandatory_effects`) et une variante (`figurines_coexist`). Une partie commencée
-  en 1.0.3 reprend avec les règles d'alors.
-- Nouveaux champs et messages : effet `NoEffect` (achat sans effet), `pending_clear_track` dans l'état
-  (créatures à acheter après la prise d'une dernière île), `temples_used` par joueur, événement
-  `FigurinesCancelled`, refus `effect_required` et `clear_track_pending` (`docs/protocol.md`).
-- Cœur : la liste des coups légaux passe à 2048 places (une Chimère devant une grosse défausse
-  dépassait 1024) ; `Rng::clone` pour essayer une action sans toucher au hasard.
-- Limite connue : le robot du serveur (`server/src/iraklia/bot.py`) ne sait pas acheter les créatures
-  imposées après la prise d'une dernière île ; les bots de `bots/` passent par les coups légaux.
+### Protocol and server
+- Rules at version 1.0.4, with three fixes gated by the version (`temple_once_per_cycle`,
+  `last_island_proof`, `mandatory_effects`) and a variant (`figurines_coexist`). A game started
+  in 1.0.3 resumes with the rules of the time.
+- New fields and messages: `NoEffect` effect (buying without effect), `pending_clear_track` in the state
+  (creatures to buy after taking a last island), `temples_used` per player, `FigurinesCancelled`
+  event, `effect_required` and `clear_track_pending` refusals (`docs/protocol.md`).
+- Core: the legal move list grows to 2048 slots (a Chimera facing a big discard pile
+  exceeded 1024); `Rng::clone` to try an action without touching the randomness.
+- Known limitation: the server's robot (`server/src/iraklia/bot.py`) cannot buy the creatures
+  required after taking a last island; the bots in `bots/` go through the legal moves.
 
 ## 1.0.3 — 12/12/2026
 
-### Règles
-- **Zéphyr** : dix pas d'une case au total, répartis librement entre ses flottes ; un pas emmène
-  autant de navires qu'on veut vers une case de mer voisine, un navire déjà déplacé peut repartir,
-  un combat ne peut venir que du dernier pas (règle des joueurs, retenue par l'auteur). Interface
-  dédiée : case choisie, cases voisines, nombre de navires, « Annuler le dernier pas ».
-- **Pas de plafond d'offrande** (règle officielle, confirmée par l'auteur) : au-delà de 20, on
-  clique « +10 » une fois par dizaine (« +20 », « +30 »…) puis la case numérotée ; seul ce qu'on peut
-  payer limite la mise.
-- **Polyphème** : son rivage ne se traverse plus (Legendary Edition ; le livret de base n'en parle
-  pas), que ce soit avec Poséidon ou le Zéphyr.
-- **À 2 joueurs**, une figurine d'île (Minotaure, Méduse, Chiron, Polyphème) reste jusqu'au premier
-  tour de son propriétaire au cycle suivant, et non plus jusqu'à son second tour du même cycle
-  (aide de jeu officielle).
+### Rules
+- **Zephyr**: ten one-hex steps in total, freely split among its fleets; a step takes
+  as many ships as you want to a neighboring sea hex, a ship already moved can move again,
+  a battle can only come from the last step (players' rule, adopted by the author). Dedicated
+  interface: chosen hex, neighboring hexes, number of ships, `Annuler le dernier pas` (undo last step).
+- **No offering cap** (official rule, confirmed by the author): beyond 20, you
+  click `+10` once per ten (`+20`, `+30`…) then the numbered slot; only what you can
+  pay limits the bid.
+- **Polyphemus**: his shore can no longer be crossed (Legendary Edition; the base rulebook does not mention
+  it), whether with Poseidon or the Zephyr.
+- **With 2 players**, an island figurine (Minotaur, Medusa, Chiron, Polyphemus) stays until its owner's first
+  turn in the next round, no longer until their second turn in the same round
+  (official player aid).
 
 ### Interface
-- **Toasts animés** : les annonces (vol du Griffon, créature appelée par un adversaire, attaque
-  subie), « à vous de parier / de jouer », les refus du serveur et la connexion arrivent en haut à
-  droite, glissent, s'empilent et s'effacent seuls ; le survol les met en pause, un clic les ferme.
-  Plus de fenêtre « Action refusée » ni de bandeau à fermer.
+- **Animated toasts**: announcements (Griffin theft, creature summoned by an opponent, attack
+  suffered), "your turn to bid / to play", server refusals and the connection arrive at the top
+  right, slide, stack up and fade out on their own; hovering pauses them, a click closes them.
+  No more `Action refusée` window nor banner to close.
 
-### Variantes
-- Au moment de créer un salon (« Connexion » → « Variantes »), on peut choisir : plafond d'offrande
-  (20, 25 ou 10), ancien matériel (16 Prêtres, Philosophes sans limite), Zéphyr en un seul
-  déplacement (tout ou partie d'une flotte, jusqu'à 10 cases), Chimère sans remélange, pas de
-  ramassage de navires, rivage d'un Polyphème traversable. Le salon affiche ses variantes à chacun.
-  Détail : `docs/rules.md` §8.
+### Variants
+- When creating a lobby (`Connexion` → `Variantes`), you can choose: offering cap
+  (20, 25 or 10), old material (16 Priests, unlimited Philosophers), Zephyr in a single
+  move (all or part of a fleet, up to 10 hexes), Chimera without reshuffle, no
+  ship pick-up, Polyphemus's shore crossable. The lobby shows its variants to everyone.
+  Details: `docs/rules.md` §8.
 
-### Serveur
-- `join` peut porter les règles du salon à sa création ; `joined` et `lobby` les renvoient. Des
-  règles invalides sont refusées. Le journal les note (`join`, `start`) ; une partie d'avant la 1.0.3
-  reprend avec les règles 1.0.2.
-- Une offrande au-delà de 255 est refusée au décodage au lieu d'être tronquée.
+### Server
+- `join` can carry the lobby's rules when creating it; `joined` and `lobby` send them back. Invalid
+  rules are refused. The log records them (`join`, `start`); a game from before 1.0.3
+  resumes with the 1.0.2 rules.
+- An offering above 255 is refused at decoding instead of being truncated.
 
-### Outils
-- `iraklia-replay` rejoue chaque partie avec les règles notées dans son journal.
+### Tools
+- `iraklia-replay` replays each game with the rules recorded in its log.
 
 ## 1.0.2 — 12/12/2026
 
-### Joueurs
-- **Le jeu dans le navigateur**, sans installation : c'est le même client que sur PC, compilé en
-  WebAssembly, avec le même rendu (comparé pixel à pixel au client natif).
-- « Reprendre ma place » marche après un rechargement de la page, y compris pour qui est arrivé par
-  un lien `?salon=…&nom=…`.
-- « Reprendre ma place » se reconnecte toujours au serveur où la place a été prise, et le jeton de
-  place n'est envoyé qu'à ce serveur (celui qui a vraiment répondu, pas le texte du champ) : un lien
-  vers un autre serveur ne peut plus le voler. Un lien d'invitation n'efface pas non plus la place
-  d'une partie en cours sur un autre serveur.
-- Navigateur : AltGr marche (@, #, {, }, €…), Ctrl+A / Ctrl+Z suivent la disposition du clavier
-  (AZERTY), le presse-papiers du système marche dans les deux sens (sur une page en HTTPS : en
-  `http://` sur le réseau local, le navigateur le bloque), « rechargez la page » s'affiche si le
-  navigateur perd le contexte graphique.
-- Navigateur : rendu net aux vrais pixels de l'écran (mise à l'échelle de Windows, zoom), F11 met la
-  page en plein écran, chiffres et fenêtres à la taille de Segoe UI et d'Arial (polices libres Selawik
-  et Liberation Sans).
-- Limites du navigateur : pas d'écran tactile, curseurs d'ImGui toujours en flèche, Shift+Insert ne
-  colle pas (Ctrl+V oui) ; voir `docs/todo.md`.
+### Players
+- **The game in the browser**, with no installation: it is the same client as on PC, compiled to
+  WebAssembly, with the same rendering (compared pixel by pixel with the native client).
+- `Reprendre ma place` (take back my seat) works after a page reload, including for those who arrived through
+  a `?salon=…&nom=…` link.
+- `Reprendre ma place` always reconnects to the server where the seat was taken, and the seat
+  token is only sent to that server (the one that actually answered, not the text of the field): a link
+  to another server can no longer steal it. An invite link no longer erases the seat
+  of a game in progress on another server either.
+- Browser: AltGr works (@, #, {, }, €…), Ctrl+A / Ctrl+Z follow the keyboard layout
+  (AZERTY), the system clipboard works both ways (on an HTTPS page: over
+  `http://` on the local network, the browser blocks it), `rechargez la page` ("reload the page") shows if the
+  browser loses the graphics context.
+- Browser: sharp rendering at the screen's real pixels (Windows scaling, zoom), F11 puts the
+  page in full screen, digits and windows at the size of Segoe UI and Arial (free fonts Selawik
+  and Liberation Sans).
+- Browser limitations: no touch screen, ImGui cursors always an arrow, Shift+Insert does not
+  paste (Ctrl+V does); see `docs/todo.md`.
 
-### Serveur
-- **Les parties survivent à un redémarrage** : au démarrage, le serveur reprend les salons non
-  terminés depuis leurs journaux, seulement si chaque coup se rejoue à l'identique (mise en place
-  comprise). Une partie commencée inactive depuis 72 h, ou un salon jamais commencé inactif depuis
-  24 h, n'est pas repris ; au plus 200 salons.
-- Un journal abîmé (coupure, disque plein) n'empêche plus le serveur de démarrer.
-- Une action mal formée (octets bruts) est refusée et notée au journal, sans couper la connexion.
-- Un serveur plein oublie les salons terminés ou inactifs, sauf ceux où des joueurs sont connectés.
-- Les journaux contiennent désormais les jetons de place : ils sont créés en 700/600 sous Unix, et
-  il faut retirer les `token` avant d'en partager un (`docs/game-logs.md`). Ils notent aussi
-  connexions, départs, messages illisibles et coups refusés.
+### Server
+- **Games survive a restart**: on startup, the server resumes unfinished lobbies
+  from their logs, only if every move replays identically (setup
+  included). A started game inactive for 72 h, or a lobby never started and inactive for
+  24 h, is not resumed; at most 200 lobbies.
+- A damaged log (power cut, full disk) no longer stops the server from starting.
+- A malformed action (raw bytes) is refused and recorded in the log, without closing the connection.
+- A full server forgets finished or inactive lobbies, except those where players are connected.
+- Logs now contain the seat tokens: they are created with 700/600 on Unix, and
+  the `token`s must be removed before sharing one (`docs/game-logs.md`). They also record
+  connections, departures, unreadable messages and rejected moves.
 
-### Pour construire
-- Client navigateur : `client/web/` (emsdk), servi en statique derrière un reverse proxy
-  (WebSocket `/ws`) ; `client/web/check.sh` compare son rendu au natif.
+### Building
+- Browser client: `client/web/` (emsdk), served statically behind a reverse proxy
+  (WebSocket `/ws`); `client/web/check.sh` compares its rendering with native.
 
 ## 1.0.1 — 12/12/2026
 
-Corrections après la partie à 4 du 11/12/2026.
+Fixes after the 4-player game of 11/12/2026.
 
-### Joueurs
-- **Métropole par conquête** : quand une conquête réunit les quatre types de bâtiments, on fonde
-  sa Métropole (choix des bâtiments et de l'île) avant de continuer.
-- **Polyphème** au choix du joueur et guidé sur le plateau (flottes à jouer, flèches de poussée,
-  flottes détruites).
-- **Kraken** : illustration sur tout l'hexagone, déplacement guidé case par case, arrêt quand l'or
-  ne suffit plus pour avancer.
-- Pégase emmène toute l'armée par défaut ; le prix des déplacements est affiché.
-- Bandeau « À vous de jouer » net, affiché sur les dieux, avec un vrai bouton de fermeture ;
-  annonce du Griffon à tous les joueurs.
-- Un mauvais clic est signalé en rouge sur la case visée.
-- Le client n'envoie plus de mise que le moteur refuse.
-- Windows : plus de fenêtre de console au double-clic.
+### Players
+- **Metropolis by conquest**: when a conquest brings together the four building types, you found
+  your Metropolis (choice of buildings and island) before continuing.
+- **Polyphemus** at the player's choice and guided on the board (fleets to play, push arrows,
+  destroyed fleets).
+- **Kraken**: illustration over the whole hexagon, guided hex-by-hex movement, stopping when the gold
+  is no longer enough to advance.
+- Pegasus takes the whole army by default; the cost of moves is shown.
+- Sharp `À vous de jouer` ("your turn") banner, shown over the gods, with a real close button;
+  Griffin announcement to all players.
+- A wrong click is flagged in red on the targeted hex.
+- The client no longer sends a bid the engine refuses.
+- Windows: no more console window on double-click.
 
-### Règles
-- Matériel de l'édition de l'auteur : 18 Prêtres et 17 Philosophes (« plus de Philosophes » quand
-  la pioche est vide). Les traces de partie sans version restent jouées avec les règles 1.0.0.
-- Chimère et ramassage de flottes confirmés ; variantes à venir notées dans `docs/rules.md`
-  (sans remélange de la Chimère, sans ramassage de navires, Zéphyr).
+### Rules
+- Material of the author's edition: 18 Priests and 17 Philosophers (`plus de Philosophes`, "no more Philosophers", when
+  the supply is empty). Game traces without a version are still played with the 1.0.0 rules.
+- Chimera and fleet pick-up confirmed; upcoming variants noted in `docs/rules.md`
+  (Chimera without reshuffle, no ship pick-up, Zephyr).
 
-### Serveur et outils
-- Le robot réseau fonde la Métropole due après une conquête.
-- `iraklia-replay` rejoue un journal de partie du serveur.
-- `tools/dev_game.py --replay … --upto N --seat S` reprend une vraie partie à un coup donné, en
-  local avec des robots.
+### Server and tools
+- The network robot founds the Metropolis owed after a conquest.
+- `iraklia-replay` replays a server game log.
+- `tools/dev_game.py --replay … --upto N --seat S` resumes a real game at a given move,
+  locally with robots.
 
 ## 1.0.0 — 11/12/2026
 
-Première version : moteur de règles en C++, serveur de parties en ligne (salons, robots), client
-Windows.
+First version: rules engine in C++, online game server (lobbies, robots), Windows
+client.

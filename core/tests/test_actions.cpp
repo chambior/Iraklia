@@ -1,4 +1,4 @@
-// Portage des tests d'actions, d'Apollon, de fin de cycle et de victoire de test_engine.py.
+// Port of the action, Apollo, end-of-round and victory tests from test_engine.py.
 
 #include "helpers.hpp"
 #include "iraklia/queries.hpp"
@@ -19,7 +19,7 @@ ErrorCode end_turn(Game& game, PlayerId player, IslandId island = 0) {
     return game.apply(Action::make(EndTurn{player, island}));
 }
 
-/// Le joueur dont c'est le tour d'actions termine son tour (île d'Apollon comprise).
+/// The player whose action turn it is ends their turn (Apollo island included).
 ErrorCode end_current_turn(Game& game) {
     const ActionSlot slot = game.state.action_order[game.state.action_cursor];
     const bool first_apollo = slot.god == God::apollo && game.state.action_cursor == 0 &&
@@ -27,7 +27,7 @@ ErrorCode end_current_turn(Game& game) {
     return end_turn(game, slot.player, first_apollo ? island_of(game, slot.player) : IslandId{0});
 }
 
-/// Fait jouer un cycle où tout le monde prend Apollon puis termine son tour.
+/// Plays a round where everyone takes Apollo then ends their turn.
 void play_cycle(Game& game) {
     all_bid_apollo(game);
     const auto turns = game.state.action_order.size();
@@ -52,9 +52,9 @@ std::vector<PlayerId> reversed(const SmallVec<ActionSlot, kMaxPlayers>& order) {
 
 }  // namespace
 
-// --- tour d'actions --------------------------------------------------------------------------
+// --- action turn -----------------------------------------------------------------------------
 
-TEST_CASE("seul le joueur dont c'est le tour d'actions peut le terminer") {
+TEST_CASE("only the player whose action turn it is can end it") {
     auto game = start();
     all_bid_apollo(game);
     const PlayerId current = game.state.action_order[0].player;
@@ -62,7 +62,7 @@ TEST_CASE("seul le joueur dont c'est le tour d'actions peut le terminer") {
     CHECK(end_turn(game, other) == ErrorCode::wrong_player);
 }
 
-TEST_CASE("EndTurn n'existe qu'en phase d'actions et hors combat") {
+TEST_CASE("EndTurn exists only in the actions phase and outside battle") {
     auto game = start();
     CHECK(end_turn(game, game.state.turn_order[0]) == ErrorCode::not_actions_phase);
     all_bid_apollo(game);
@@ -71,7 +71,7 @@ TEST_CASE("EndTurn n'existe qu'en phase d'actions et hors combat") {
     CHECK(end_turn(game, current) == ErrorCode::battle_in_progress);
 }
 
-TEST_CASE("un dieu autre qu'Apollon ne prend pas d'île à bénir") {
+TEST_CASE("a god other than Apollo takes no island to bless") {
     auto game = start();
     const God god = gods_of(game.state)[0];
     const PlayerId first = game.state.turn_order[0];
@@ -85,20 +85,20 @@ TEST_CASE("un dieu autre qu'Apollon ne prend pas d'île à bénir") {
     CHECK(game.count<ApolloIncome>() == 0);
 }
 
-// --- Apollon ---------------------------------------------------------------------------------
+// --- Apollo ----------------------------------------------------------------------------------
 
-TEST_CASE("Apollon rapporte 1 PO avec plusieurs îles et bénit une île") {
+TEST_CASE("Apollo yields 1 gold with several islands and blesses an island") {
     auto game = start();
     all_bid_apollo(game);
     const PlayerId first = game.state.action_order[0].player;
     const auto gold = game.state.player(first).gold;
-    CHECK(end_turn(game, first) == ErrorCode::bad_apollo_island);  // il faut choisir une île
-    IslandId foreign = 0;  // ... et une île à soi
+    CHECK(end_turn(game, first) == ErrorCode::bad_apollo_island);  // an island must be chosen
+    IslandId foreign = 0;  // ... and one of your own
     for (const IslandId id : game.board.island_ids) {
         if (game.state.island_owner[id] != 0 && game.state.island_owner[id] != first) foreign = id;
     }
     CHECK(end_turn(game, first, foreign) == ErrorCode::bad_apollo_island);
-    CHECK(end_turn(game, first, 200) == ErrorCode::bad_apollo_island);  // hors limites
+    CHECK(end_turn(game, first, 200) == ErrorCode::bad_apollo_island);  // out of range
     const IslandId island = island_of(game, first);
     REQUIRE(end_turn(game, first, island) == ErrorCode::ok);
     CHECK(game.state.player(first).gold == gold + 1);
@@ -110,7 +110,7 @@ TEST_CASE("Apollon rapporte 1 PO avec plusieurs îles et bénit une île") {
     CHECK(income->prosperity_island == island);
 }
 
-TEST_CASE("le deuxième joueur d'Apollon touche son revenu sans marqueur") {
+TEST_CASE("the second Apollo player gets their income without a marker") {
     auto game = start();
     all_bid_apollo(game);
     const PlayerId first = game.state.action_order[0].player;
@@ -126,7 +126,7 @@ TEST_CASE("le deuxième joueur d'Apollon touche son revenu sans marqueur") {
     CHECK(game.state.extra_prosperity[island_of(game, first)] == 1);
 }
 
-TEST_CASE("Apollon rapporte 4 PO avec une seule île") {
+TEST_CASE("Apollo yields 4 gold with a single island") {
     auto game = start();
     all_bid_apollo(game);
     const PlayerId first = game.state.action_order[0].player;
@@ -139,7 +139,7 @@ TEST_CASE("Apollon rapporte 4 PO avec une seule île") {
     CHECK(game.state.player(first).gold == gold + 4);
 }
 
-TEST_CASE("sans île, Apollon ne demande aucune île") {
+TEST_CASE("without islands, Apollo asks for no island") {
     auto game = start();
     all_bid_apollo(game);
     const PlayerId first = game.state.action_order[0].player;
@@ -151,9 +151,9 @@ TEST_CASE("sans île, Apollon ne demande aucune île") {
     CHECK(game.find<ApolloIncome>()->prosperity_island == 0);
 }
 
-// --- fin de cycle ----------------------------------------------------------------------------
+// --- end of round ----------------------------------------------------------------------------
 
-TEST_CASE("le cycle suivant commence par le dernier joueur à avoir joué") {
+TEST_CASE("the next round starts with the last player to have played") {
     auto game = start();
     all_bid_apollo(game);
     const auto expected = reversed(game.state.action_order);
@@ -169,18 +169,18 @@ TEST_CASE("le cycle suivant commence par le dernier joueur à avoir joué") {
     CHECK(game.count<CycleStarted>() == 1);
 }
 
-TEST_CASE("l'or s'accumule d'un cycle à l'autre") {
+TEST_CASE("gold accumulates from one round to the next") {
     auto game = start();
     int before = 0;
     for (PlayerId p = 1; p <= 5; ++p) before += game.state.player(p).gold;
     play_cycle(game);
     int after = 0;
     for (PlayerId p = 1; p <= 5; ++p) after += game.state.player(p).gold;
-    // Apollon (+1 PO, une île au moins) puis le revenu du cycle 2 (2 PO, +1 pour l'île bénie)
+    // Apollo (+1 gold, at least one island) then round 2 income (2 gold, +1 for the blessed island)
     CHECK(after - before == 5 * 1 + 5 * 2 + 1);
 }
 
-TEST_CASE("les cycles s'enchaînent et la piste grandit") {
+TEST_CASE("rounds follow one another and the track grows") {
     auto game = start();
     for (int cycle = 1; cycle <= 4; ++cycle) {
         CHECK(game.state.cycle == cycle);
@@ -190,9 +190,9 @@ TEST_CASE("les cycles s'enchaînent et la piste grandit") {
     for (const Creature c : game.state.creature_track) CHECK(c != Creature::none);
 }
 
-// --- victoire --------------------------------------------------------------------------------
+// --- victory ---------------------------------------------------------------------------------
 
-TEST_CASE("la partie continue avec une seule Métropole") {
+TEST_CASE("the game goes on with a single Metropolis") {
     auto game = start();
     add_metropolises(game, 1, 1);
     CHECK(metropolis_count(game.board, game.state, 1) == 1);
@@ -200,14 +200,14 @@ TEST_CASE("la partie continue avec une seule Métropole") {
     CHECK(game.state.phase == Phase::offerings);
 }
 
-TEST_CASE("deux Métropoles font gagner à la fin du cycle, jamais avant") {
+TEST_CASE("two Metropolises win at the end of the round, never before") {
     auto game = start();
     add_metropolises(game, 3, 2);
     all_bid_apollo(game);
     const auto turns = game.state.action_order.size();
     for (std::size_t i = 0; i < turns; ++i) {
         REQUIRE(end_current_turn(game) == ErrorCode::ok);
-        if (i + 1 < turns) CHECK(game.state.phase == Phase::actions);  // pas de victoire en milieu de cycle
+        if (i + 1 < turns) CHECK(game.state.phase == Phase::actions);  // no victory mid-round
     }
     CHECK(game.state.phase == Phase::finished);
     CHECK(game.state.winners == 0b00100);
@@ -217,7 +217,7 @@ TEST_CASE("deux Métropoles font gagner à la fin du cycle, jamais avant") {
     CHECK(end_turn(game, 1) == ErrorCode::game_finished);
 }
 
-TEST_CASE("le plus riche gagne quand plusieurs joueurs ont deux Métropoles") {
+TEST_CASE("the richest wins when several players have two Metropolises") {
     auto game = start();
     add_metropolises(game, 2, 2);
     add_metropolises(game, 4, 2);
@@ -227,14 +227,14 @@ TEST_CASE("le plus riche gagne quand plusieurs joueurs ont deux Métropoles") {
     CHECK(game.state.winners == 0b01000);
 }
 
-TEST_CASE("en cas d'égalité de fortune, tous les finalistes gagnent") {
+TEST_CASE("on equal wealth, all finalists win") {
     auto game = start(4, 5);
     add_metropolises(game, 1, 2);
     add_metropolises(game, 2, 2);
     all_bid_apollo(game);
     for (auto& p : game.state.players) p.gold = 9;
     const auto turns = game.state.action_order.size();
-    // neutralise les revenus d'Apollon : on retire les îles qui rapporteraient quelque chose
+    // cancel Apollo's income: remove the islands that would yield anything
     for (std::size_t i = 0; i < turns; ++i) {
         const ActionSlot slot = game.state.action_order[game.state.action_cursor];
         const auto saved = game.state.player(slot.player).gold;
@@ -246,9 +246,9 @@ TEST_CASE("en cas d'égalité de fortune, tous les finalistes gagnent") {
     CHECK(game.find<GameWon>()->winners == SmallVec<PlayerId, kMaxPlayers>{1, 2});
 }
 
-// --- deux joueurs ----------------------------------------------------------------------------
+// --- two players -----------------------------------------------------------------------------
 
-TEST_CASE("à deux joueurs, trois Métropoles font gagner, deux ne suffisent pas") {
+TEST_CASE("with two players, three Metropolises win, two are not enough") {
     auto two = start(2, 3);
     add_metropolises(two, 1, 2);
     play_cycle(two);
@@ -271,7 +271,7 @@ TEST_CASE("à deux joueurs, trois Métropoles font gagner, deux ne suffisent pas
     CHECK(three.count<GameWon>() == 1);
 }
 
-TEST_CASE("à deux joueurs, deux pions d'Apollon donnent deux revenus mais un seul marqueur") {
+TEST_CASE("with two players, two Apollo pawns give two incomes but a single marker") {
     auto game = start(2, 3);
     const IslandId island = island_of(game, 1);
     game.state.phase = Phase::actions;
@@ -280,18 +280,18 @@ TEST_CASE("à deux joueurs, deux pions d'Apollon donnent deux revenus mais un se
     game.state.action_cursor = 0;
     REQUIRE(end_turn(game, 1, island) == ErrorCode::ok);
     CHECK(game.state.extra_prosperity[island] == 1);
-    CHECK(end_turn(game, 1, island) == ErrorCode::unexpected_apollo_island);  // pas de 2e marqueur
+    CHECK(end_turn(game, 1, island) == ErrorCode::unexpected_apollo_island);  // no 2nd marker
     const auto before = game.state.player(1).gold;
     REQUIRE(end_turn(game, 1) == ErrorCode::ok);
     CHECK(game.find<ApolloIncome>()->player == 1);
     CHECK(game.state.extra_prosperity[island] == 1);
     CHECK(game.state.cycle == 2);
-    CHECK(game.state.player(1).gold > before);  // revenu d'Apollon + revenu du cycle
+    CHECK(game.state.player(1).gold > before);  // Apollo income + round income
 }
 
-// --- décodage et rechargement ---------------------------------------------------------------
+// --- decoding and reloading ------------------------------------------------------------------
 
-TEST_CASE("décodage de EndTurn") {
+TEST_CASE("decoding EndTurn") {
     const Board board = load_map(2);
     CHECK(action_from_json(board, {{"_", "EndTurn"}, {"player", 3}, {"apollo_island", 7}}).value() ==
           Action::make(EndTurn{3, 7}));
@@ -300,7 +300,7 @@ TEST_CASE("décodage de EndTurn") {
     CHECK(action_from_json(board, {{"_", "EndTurn"}, {"player", 3}}).value() == Action::make(EndTurn{3, 0}));
 }
 
-TEST_CASE("state_from_snapshot refuse ce qu'il ne sait pas représenter") {
+TEST_CASE("state_from_snapshot rejects what it cannot represent") {
     const auto game = start();
     const auto good = snapshot(game.board, game.state);
     REQUIRE(state_from_snapshot(game.board, good).has_value());
@@ -309,7 +309,7 @@ TEST_CASE("state_from_snapshot refuse ce qu'il ne sait pas représenter") {
     auto bad = good;
     bad["battle"] = "combat";
     CHECK_FALSE(state_from_snapshot(game.board, bad).has_value());
-    // figurines et Kraken sont rechargés, et ce qui est invalide refusé
+    // figurines and the Kraken are reloaded, and invalid ones rejected
     auto with_figurines = good;
     with_figurines["figurines"] = nlohmann::json::array({nlohmann::json::array({"medusa", 1, 1}),
                                                          nlohmann::json::array({"polyphemus", 2, 3})});
@@ -324,7 +324,7 @@ TEST_CASE("state_from_snapshot refuse ce qu'il ne sait pas représenter") {
     bad["figurines"] = nlohmann::json::array(
         {nlohmann::json::array({"medusa", 1, 1}), nlohmann::json::array({"chiron", 1, 2}),
          nlohmann::json::array({"minotaur", 1, 3}), nlohmann::json::array({"polyphemus", 1, 4}),
-         nlohmann::json::array({"polyphemus", 1, 5})});  // une de trop
+         nlohmann::json::array({"polyphemus", 1, 5})});  // one too many
     CHECK_FALSE(state_from_snapshot(game.board, bad).has_value());
     const Hex sea = game.board.sea[5];
     auto with_kraken = good;
@@ -334,13 +334,13 @@ TEST_CASE("state_from_snapshot refuse ce qu'il ne sait pas représenter") {
     CHECK(kraken->kraken == 5);
     CHECK(snapshot(game.board, *kraken)["kraken"] == with_kraken["kraken"]);
     bad = good;
-    bad["kraken"] = nlohmann::json::array({-9, -9});  // pas une case de mer
+    bad["kraken"] = nlohmann::json::array({-9, -9});  // not a sea hex
     CHECK_FALSE(state_from_snapshot(game.board, bad).has_value());
     bad = good;
     bad["phase"] = "limbes";
     CHECK_FALSE(state_from_snapshot(game.board, bad).has_value());
     bad = good;
-    bad["players"].push_back({0, 0, 0});  // un joueur de trop pour cette carte
+    bad["players"].push_back({0, 0, 0});  // one player too many for this map
     CHECK_FALSE(state_from_snapshot(game.board, bad).has_value());
     bad = good;
     bad["gods_visible"][0] = "hermes";
@@ -355,7 +355,7 @@ TEST_CASE("state_from_snapshot refuse ce qu'il ne sait pas représenter") {
     bad["buildings"][0][1] = nlohmann::json::array({"tour", nullptr, nullptr});
     CHECK_FALSE(state_from_snapshot(game.board, bad).has_value());
     bad = good;
-    bad["buildings"][0][1] = nlohmann::json::array({"dome"});  // mauvais nombre d'emplacements
+    bad["buildings"][0][1] = nlohmann::json::array({"dome"});  // wrong number of slots
     CHECK_FALSE(state_from_snapshot(game.board, bad).has_value());
     bad = good;
     bad.erase("cycle");

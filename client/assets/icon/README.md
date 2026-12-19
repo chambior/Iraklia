@@ -1,15 +1,14 @@
-# Icône
+# Icon
 
-Icône d'Iraklia (exécutable Windows, fenêtre du jeu, onglet du client navigateur) : une colonne dorique
-blanche sur un carré arrondi bleu égéen, avec une bande de mer ; à partir de 48 px, un soleil et des
-vagues.
+Iraklia's icon (Windows executable, game window, browser client tab): a white Doric column on a
+rounded Aegean-blue square, with a band of sea; from 48 px up, a sun and waves.
 
-Provenance : dessin procédural original (script `make_icon.py`, Pillow), sans modèle génératif ni
-ressource tierce. Auteur : chambior. Pour la régénérer : `python make_icon.py <dossier>` (Pillow requis).
+Origin: original procedural drawing (script `make_icon.py`, Pillow), with no generative model or
+third-party asset. Author: chambior. To regenerate it: `python make_icon.py <folder>` (requires Pillow).
 
-| Fichier | Usage |
+| File | Use |
 |---|---|
-| `iraklia.ico` | icône de l'exécutable Windows (16, 24, 32, 48, 64 et 256 px), via `client/src/iraklia.rc` |
-| `iraklia_64.png` | icône de la fenêtre une fois lancée (`setIcon`) |
-| `iraklia_32.png` | favicon du client navigateur (incorporé dans `client/web/shell.html`) |
-| `iraklia_256.png` | source de référence |
+| `iraklia.ico` | Windows executable icon (16, 24, 32, 48, 64 and 256 px), via `client/src/iraklia.rc` |
+| `iraklia_64.png` | window icon once the game is running (`setIcon`) |
+| `iraklia_32.png` | browser client favicon (embedded in `client/web/shell.html`) |
+| `iraklia_256.png` | reference source |
