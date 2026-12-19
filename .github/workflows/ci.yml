@@ -1,6 +1,7 @@
-# CI: a safety net, not a gate. Tests run locally first (CLAUDE.md); this also checks what a Windows PC
-# does not show: GCC and Clang, the server on Linux (as on gungnir) and the browser build (Emscripten: using a
-# part of SFML that is not ported breaks the link there).
+# CI: tests run locally first (CLAUDE.md); this also checks what a Windows PC does not show: GCC and Clang,
+# the server on Linux (as on gungnir) and the browser build (Emscripten: using a part of SFML that is not
+# ported breaks the link there). On `main` it is a gate: the branch is protected and a pull request can only
+# be merged once the `CI result` check (last job) passes.
 #
 # Fast: only the jobs affected by the change run (path filter), compilations go through a cache (sccache) and
 # a new push cancels the run in progress on the same branch.
@@ -9,9 +10,8 @@ on:
   push:
     branches: [dev, main]
     paths-ignore: ["docs/**", "**.md"]
-  pull_request:
+  pull_request:  # no paths-ignore: the required `CI result` check must report on every pull request to main
     branches: [main]
-    paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:  # by hand (Actions tab): all jobs
 
 concurrency:
@@ -119,3 +119,21 @@ jobs:
       - uses: seanmiddleditch/gha-setup-ninja@v5
       - run: emcmake cmake -S client -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build-web
+
+  # The one check required by the protection of `main`: the jobs above have variable names (matrix) and are
+  # skipped when their files did not change, so they cannot be required one by one. Passes when every job
+  # passed or was skipped, fails if one failed or was cancelled.
+  ci-result:
+    name: CI result
+    needs: [changes, core, server, client, web]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the results of the other jobs
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) echo "::error::a CI job ended with: $r"; exit 1 ;; esac
+          done
