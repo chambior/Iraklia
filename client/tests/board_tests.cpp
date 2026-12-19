@@ -76,5 +76,15 @@ int main() {
     broken = json;
     for (auto& t : broken["tiles"]) if (t["kind"] == "land") { t.erase("island"); break; }
     CHECK(throws(broken));
+    // Error texts: French by default, English when chosen (1.1.1).
+    auto message = [&](nlohmann::json bad) {
+        try { (void)board_from_json(bad); } catch (const std::runtime_error& e) { return std::string(e.what()); }
+        return std::string();
+    };
+    CHECK(message({{"version", 2}}) == "version de carte non supportée");
+    iraklia::i18n::set_lang(iraklia::i18n::Lang::en);
+    CHECK(message({{"version", 2}}) == "unsupported map version");
+    CHECK(message(nlohmann::json::object()).rfind("malformed map: ", 0) == 0);
+    iraklia::i18n::set_lang(iraklia::i18n::Lang::fr);
     std::puts("ok");
 }

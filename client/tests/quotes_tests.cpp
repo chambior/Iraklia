@@ -47,6 +47,29 @@ int main(int argc, char** argv) {
         CHECK(quote_toast("philosopher", 1, Quote{"les lois ressemblent à des toiles.", ""}) ==
               "Vous avez obtenu un philosophe.\n« … les lois ressemblent à des toiles. »");
     }
+    {   // English (1.1.1): the "en" version, no voice; French text (no voice) when a quote has none; English toast.
+        QuoteDeck deck;
+        deck.load(json{{"priest", json::array({{{"text", "Texte."}, {"source", "Homère"}, {"url", "https://fr"}, {"voice", "priest_01.ogg"},
+                                                {"en", {{"text", "Text."}, {"source", "Homer"}, {"url", "https://en"}}}}})},
+                       {"philosopher", json::array({{{"text", "Seul."}, {"voice", "philosopher_01.ogg"}}})}});
+        std::mt19937 rng(3);
+        i18n::set_lang(i18n::Lang::en);
+        const Quote* q = deck.draw("priest", rng);
+        CHECK(q->text == "Text." && q->source == "Homer" && q->url == "https://en" && q->voice.empty());
+        const Quote* p = deck.draw("philosopher", rng);
+        CHECK(p->text == "Seul." && p->voice.empty());
+        CHECK(quote_toast("priest", 1, *q) == "You got a Priest.\n“Text.”\n— Homer");
+        CHECK(quote_toast("philosopher", 3, *q).rfind("You got 3 Philosophers.\n", 0) == 0);
+        CHECK(quote_toast("priest", 1, Quote{"the unexamined life is not worth living", ""}) ==
+              "You got a Priest.\n“… the unexamined life is not worth living …”");
+        CHECK(quote_toast("priest", 1, Quote{"One whom heaven befriends is in himself a host", ""}) ==
+              "You got a Priest.\n“One whom heaven befriends is in himself a host …”");  // cut before the end
+        i18n::set_lang(i18n::Lang::fr);
+        deck.reset();
+        q = deck.draw("priest", rng);
+        CHECK(q->text == "Texte." && q->voice == "priest_01.ogg");
+        CHECK(quote_toast("priest", 1, *q) == "Vous avez obtenu un prêtre.\n« Texte. »\n— Homère");
+    }
     {   // Konami code: the whole sequence, only once; a mistake starts over; an extra "up" is forgiven.
         const auto run = [](KonamiCode& k, std::string_view keys) {
             int hits = 0;
@@ -77,7 +100,27 @@ int main(int argc, char** argv) {
                 CHECK(q.value("text", "").size() <= 320);  // a sentence, not a paragraph
                 if (const std::string voice = q.value("voice", ""); !voice.empty())  // spoken quote (1.0.7)
                     CHECK(std::filesystem::exists(std::filesystem::path(argv[1]).parent_path() / "sounds" / "citations" / voice));
+                // English (1.1.1): the same passage in an English translation, with its source and link, no voice.
+                CHECK(q.contains("en") && q["en"].is_object());
+                const json& en = q["en"];
+                CHECK(!en.value("text", "").empty() && !en.value("source", "").empty());
+                CHECK(en.value("url", "").rfind("https://", 0) == 0);
+                CHECK(en.value("text", "").size() <= 320);
+                CHECK(!en.contains("voice"));
             }
+        i18n::set_lang(i18n::Lang::en);  // in English, every drawn quote is the English one, without a voice
+        for (const char* kind : {"priest", "philosopher", "virtue"}) {
+            deck.reset();
+            std::mt19937 rng(5);
+            std::set<std::string> texts;
+            for (std::size_t i = 0; i < deck.size(kind); ++i) {
+                const Quote* q = deck.draw(kind, rng);
+                CHECK(q->voice.empty() && q->url.find("fr.wikisource.org") == std::string::npos);
+                texts.insert(q->text);
+            }
+            CHECK(texts.size() == deck.size(kind));
+        }
+        i18n::set_lang(i18n::Lang::fr);
     }
     std::printf("quotes : ok\n");
     return 0;

@@ -68,6 +68,8 @@ Reference voice imitated: "fabieng" from the Kyutai tts-voices repository (unmut
 
 Texts: `client/assets/quotes.json` (dev branch); public-domain French translations copied from fr.wikisource.org. The author's name is not read aloud, nor is the final period.
 
+English texts (1.1.1, `en` in `quotes.json`, shown in the English version of the game, never spoken: the voices are French): the same passages in public-domain English translations, copied word for word (source and URL per quote in the file). Homer, *Iliad* and *Odyssey*, trans. Samuel Butler (Project Gutenberg 2199, 1727), one Odyssey line in S. H. Butcher and Andrew Lang (Gutenberg 1728); Hesiod, *Theogony*, trans. Hugh G. Evelyn-White (Gutenberg 348); Diogenes Laërtius, *Lives*, trans. C. D. Yonge (Gutenberg 57342), and R. D. Hicks for one Pythagoras passage (en.wikisource.org); Plato, *Apology* and *Gorgias*, trans. Benjamin Jowett (Gutenberg 1656, 1672); Aristotle, *Nicomachean Ethics*, trans. D. P. Chase (Gutenberg 8438); Heraclitus in John Burnet, *Early Greek Philosophy* (en.wikisource.org). No English text was translated by Iraklia.
+
 Processing: light room reverb, leading silence removed, loudness -20 LUFS (±1.5), 24 kHz mono, Ogg Vorbis 64 kb/s.
 
 #### Files (in `citations/`)

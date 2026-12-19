@@ -2,6 +2,7 @@
 // Dictionaries with non-string keys arrive as lists of [key, value] pairs.
 #pragma once
 #include "board.hpp"
+#include "i18n.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -69,15 +70,17 @@ struct RoomRules {
     // Variants in effect, one line each (none: official rules).
     std::vector<std::string> variants() const {
         std::vector<std::string> out;
-        if (bid_cap != 0) out.push_back("offrande plafonnée à " + std::to_string(bid_cap));
-        if (priests != 0 || philosophers != 0)
-            out.push_back("matériel : " + (priests ? std::to_string(priests) : std::string("sans limite de")) + " Prêtres, " +
-                          (philosophers ? std::to_string(philosophers) : std::string("sans limite de")) + " Philosophes");
-        if (zephyr_jump) out.push_back("Zéphyr : un seul déplacement jusqu'à 10 cases");
-        if (!chimera_reshuffle) out.push_back("Chimère sans remélange");
-        if (!fleet_pickup) out.push_back("pas de ramassage de navires");
-        if (!polyphemus_blocks_passage) out.push_back("rivage d'un Polyphème traversable");
-        if (figurines_coexist) out.push_back("figurines cumulables sur une île");
+        if (bid_cap != 0) out.push_back(i18n::trf("offrande plafonnée à {}", {i18n::num(bid_cap)}));
+        if (priests != 0 || philosophers != 0) {
+            const char* unlimited = i18n::tr("sans limite de");
+            out.push_back(i18n::trf("matériel : {} Prêtres, {} Philosophes", {priests ? i18n::num(priests) : unlimited,
+                                                                               philosophers ? i18n::num(philosophers) : unlimited}));
+        }
+        if (zephyr_jump) out.push_back(i18n::tr("Zéphyr : un seul déplacement jusqu'à 10 cases"));
+        if (!chimera_reshuffle) out.push_back(i18n::tr("Chimère sans remélange"));
+        if (!fleet_pickup) out.push_back(i18n::tr("pas de ramassage de navires"));
+        if (!polyphemus_blocks_passage) out.push_back(i18n::tr("rivage d'un Polyphème traversable"));
+        if (figurines_coexist) out.push_back(i18n::tr("figurines cumulables sur une île"));
         return out;
     }
 };
@@ -178,7 +181,7 @@ inline GameView game_view_from_json(const nlohmann::json& j) {
     v.cycle = j.at("cycle").get<int>();
     v.phase = j.at("phase").get<std::string>();
     if (v.phase != "offerings" && v.phase != "actions" && v.phase != "finished")
-        throw std::runtime_error("phase inconnue : " + v.phase);
+        throw std::runtime_error(i18n::trf("phase inconnue : {}", {v.phase}));
     for (const auto& p : j.at("players")) {
         PlayerInfo info;
         info.id = p.at("id").get<int>();

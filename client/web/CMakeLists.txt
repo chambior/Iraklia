@@ -125,7 +125,7 @@ set_target_properties(imgui_web PROPERTIES CXX_STANDARD 20)
 set(CLIENT_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 add_executable(iraklia-client
     ${CLIENT_SRC}/main.cpp ${CLIENT_SRC}/board_view.cpp ${CLIENT_SRC}/track_view.cpp ${CLIENT_SRC}/console.cpp
-    ${CLIENT_SRC}/audio.cpp net_web.cpp)  # audio.cpp: on top of sfml/Audio.cpp (Web Audio)
+    ${CLIENT_SRC}/audio.cpp ${CLIENT_SRC}/i18n.cpp net_web.cpp)  # audio.cpp: on top of sfml/Audio.cpp (Web Audio)
 target_include_directories(iraklia-client PRIVATE ${CLIENT_SRC} ${CMAKE_CURRENT_SOURCE_DIR}/../../core/include)
 target_link_libraries(iraklia-client PRIVATE imgui_web nlohmann_json::nlohmann_json)
 target_compile_definitions(iraklia-client PRIVATE IRAKLIA_VERSION="${IRAKLIA_VERSION}")  # see client/CMakeLists.txt

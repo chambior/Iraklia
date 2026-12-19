@@ -37,7 +37,7 @@ def make_session(hub: Hub) -> Callable[[ServerConnection], Awaitable[None]]:
         try:
             async for raw in ws:
                 if isinstance(raw, str):
-                    await ws.send(encode(Error("binaire attendu")))
+                    await ws.send(encode(Error("binaire attendu", "protocol.binary_expected")))
                     continue
                 try:
                     replies = hub.handle(conn_id, decode(raw))
@@ -46,7 +46,7 @@ def make_session(hub: Hub) -> Callable[[ServerConnection], Awaitable[None]]:
                     hub.note(
                         conn_id, "invalid", reason=str(exc), size=len(raw), head=raw[:200].hex()
                     )
-                    await ws.send(encode(Error(str(exc))))
+                    await ws.send(encode(exc.to_message()))
                     continue
                 for out in replies:
                     await send(out.conn, out.message)  # type: ignore[arg-type]

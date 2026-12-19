@@ -1,149 +1,269 @@
 {
- "_": "Citations à l'achat d'un prêtre (Homère, Hésiode) ou d'un philosophe (philosophes grecs), dans des traductions du domaine public (traducteurs morts avant 1956), recopiées mot pour mot de fr.wikisource.org le 14/12/2026 ; url : la page d'où vient le texte. Un texte qui commence en minuscule est un extrait de phrase. voice : la citation lue (voix de synthèse XTTS-v2, session des sons), dans sounds/citations. « virtue » : citations du code Konami (1.0.7), sur la triche et la vertu, sans voix.",
+ "_": "Quotes shown when a Priest (Homer, Hesiod) or a Philosopher (Greek philosophers) is bought, in public domain translations (translators dead before 1956). text/source/url: the French, copied word for word from fr.wikisource.org on 14/12/2026; url: the page the text comes from. en: the same passage in an English public domain translation, copied word for word (Project Gutenberg, en.wikisource.org) on 19/12/2026, with its own source and url; a \"translator\" key would mark an English text translated by Iraklia rather than published (none so far). \" / \" separates lines of verse. A text that starts with a lowercase letter is an excerpt of a sentence. voice: the French quote read aloud (XTTS-v2 synthetic voice, sounds session), in sounds/citations; French only: in English no voice plays. \"virtue\": Konami code quotes (1.0.7), on cheating and virtue, no voice.",
  "priest": [
   {
    "text": "Si jamais j’ai orné ton beau temple, si jamais j’ai brûlé pour toi les cuisses grasses des taureaux et des chèvres, exauce mon vœu : que les Danaens expient mes larmes sous tes flèches !",
    "source": "Homère, Iliade, chant I, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I",
-   "voice": "priest_01.ogg"
+   "voice": "priest_01.ogg",
+   "en": {
+    "text": "If I have ever decked your temple with garlands, or burned your thigh-bones in fat of bulls or goats, grant my prayer, and let your arrows avenge these my tears upon the Danaans.",
+    "source": "Homer, Iliad, book I, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/2199"
+   }
   },
   {
    "text": "Hâtons-nous d’interroger un divinateur ou un sacrificateur, ou un interprète des songes, car le songe vient de Zeus.",
    "source": "Homère, Iliade, chant I, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I",
-   "voice": "priest_02.ogg"
+   "voice": "priest_02.ogg",
+   "en": {
+    "text": "Let us ask some priest or prophet, or some reader of dreams (for dreams, too, are of Jove)",
+    "source": "Homer, Iliad, book I, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/2199"
+   }
   },
   {
    "text": "Cela est pour le mieux sans doute, car les Dieux exaucent qui leur obéit.",
    "source": "Homère, Iliade, chant I, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I",
-   "voice": "priest_03.ogg"
+   "voice": "priest_03.ogg",
+   "en": {
+    "text": "This will be best, for the gods ever hear the prayers of him who has obeyed them.",
+    "source": "Homer, Iliad, book I, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/2199"
+   }
   },
   {
    "text": "Il parla ainsi en priant, et Phoibos Apollôn l’exauça.",
    "source": "Homère, Iliade, chant I, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I",
-   "voice": "priest_04.ogg"
+   "voice": "priest_04.ogg",
+   "en": {
+    "text": "Thus did he pray, and Apollo heard his prayer.",
+    "source": "Homer, Iliad, book I, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/2199"
+   }
   },
   {
    "text": "Père Zeus ! si jamais, entre les Immortels, je t’ai servi, soit par mes paroles, soit par mes actions, exauce ma prière.",
    "source": "Homère, Iliade, chant I, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_I",
-   "voice": "priest_05.ogg"
+   "voice": "priest_05.ogg",
+   "en": {
+    "text": "Father Jove, if I ever did you service in word or deed among the immortals, hear my prayer",
+    "source": "Homer, Iliad, book I, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/2199"
+   }
   },
   {
    "text": "Et chacun d’eux sacrifiait à l’un des Dieux qui vivent toujours, afin d’éviter les blessures d’Arès et la mort.",
    "source": "Homère, Iliade, chant II, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_II",
-   "voice": "priest_06.ogg"
+   "voice": "priest_06.ogg",
+   "en": {
+    "text": "offering sacrifice every man to one or other of the gods, and praying each one of them that he might live to come out of the fight.",
+    "source": "Homer, Iliad, book II, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/2199"
+   }
   },
   {
    "text": "Il parla ainsi, et le Kroniôn accepta le sacrifice, mais il ne l’exauça pas, lui réservant de plus longues fatigues.",
    "source": "Homère, Iliade, chant II, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_II",
-   "voice": "priest_07.ogg"
+   "voice": "priest_07.ogg",
+   "en": {
+    "text": "Thus he prayed, but the son of Saturn would not fulfil his prayer. He accepted the sacrifice, yet none the less increased their toil continually.",
+    "source": "Homer, Iliad, book II, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/2199"
+   }
   },
   {
    "text": "Ceci est un grand signe du très-sage Zeus ; et ces choses s’accompliront fort tard, mais la gloire n’en périra jamais.",
    "source": "Homère, Iliade, chant II, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_II",
-   "voice": "priest_08.ogg"
+   "voice": "priest_08.ogg",
+   "en": {
+    "text": "Jove has sent us this sign, long in coming, and long ere it be fulfilled, though its fame shall last for ever.",
+    "source": "Homer, Iliad, book II, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/2199"
+   }
   },
   {
    "text": "Un guerrier que Zeus aime dans son cœur l’emporte sur tous les guerriers.",
    "source": "Homère, Iliade, chant IX, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_IX",
-   "voice": "priest_09.ogg"
+   "voice": "priest_09.ogg",
+   "en": {
+    "text": "One whom heaven befriends is in himself a host",
+    "source": "Homer, Iliad, book IX, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/2199"
+   }
   },
   {
    "text": "Et le Kronide Zeus a lancé l’éclair, montrant à leur droite des signes propices.",
    "source": "Homère, Iliade, chant IX, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_IX",
-   "voice": "priest_10.ogg"
+   "voice": "priest_10.ogg",
+   "en": {
+    "text": "Jove, moreover, has sent his lightnings on their right",
+    "source": "Homer, Iliad, book IX, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/2199"
+   }
   },
   {
    "text": "Il est bon d’élever ses mains vers Zeus, afin qu’il ait pitié de nous.",
    "source": "Homère, Iliade, chant XXIV, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_XXIV",
-   "voice": "priest_11.ogg"
+   "voice": "priest_11.ogg",
+   "en": {
+    "text": "it is well to lift hands in prayer to Jove, if so be he may have mercy upon me.",
+    "source": "Homer, Iliad, book XXIV, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/2199"
+   }
   },
   {
    "text": "Il parla ainsi en priant, et le sage Zeus l’entendit, et il envoya le plus véridique des oiseaux, l’aigle noir, le chasseur, celui qu’on nomme le tacheté.",
    "source": "Homère, Iliade, chant XXIV, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_XXIV",
-   "voice": "priest_12.ogg"
+   "voice": "priest_12.ogg",
+   "en": {
+    "text": "So did he pray, and Jove the lord of counsel heard his prayer. Forthwith he sent an eagle, the most unerring portent of all birds that fly, the dusky hunter that men also call the Black Eagle.",
+    "source": "Homer, Iliad, book XXIV, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/2199"
+   }
   },
   {
    "text": "Jamais mon fils, quand il vivait, n’a oublié, dans ses demeures, les dieux qui habitent l’Olympos, et voici qu’ils se souviennent de lui dans la mort.",
    "source": "Homère, Iliade, chant XXIV, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_XXIV",
-   "voice": "priest_13.ogg"
+   "voice": "priest_13.ogg",
+   "en": {
+    "text": "for as sure as that he was born my son never forgot the gods that hold Olympus, and now they requite it to him even in death.",
+    "source": "Homer, Iliad, book XXIV, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/2199"
+   }
   },
   {
    "text": "Deux tonneaux sont au seuil de Zeus, et l’un contient les maux, et l’autre les biens.",
    "source": "Homère, Iliade, chant XXIV, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/Iliade/Rhapsodie_XXIV",
-   "voice": "priest_14.ogg"
+   "voice": "priest_14.ogg",
+   "en": {
+    "text": "on the floor of Jove’s palace there stand two urns, the one filled with evil gifts, and the other with good ones.",
+    "source": "Homer, Iliad, book XXIV, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/2199"
+   }
   },
   {
    "text": "Comment pourrais-je oublier le divin Odysseus, qui, par l’intelligence, est au-dessus de tous les hommes, et qui offrait le plus de sacrifices aux Dieux qui vivent toujours et qui habitent le large Ouranos ?",
    "source": "Homère, Odyssée, chant I, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/1",
-   "voice": "priest_15.ogg"
+   "voice": "priest_15.ogg",
+   "en": {
+    "text": "How can I forget Ulysses than whom there is no more capable man on earth, nor more liberal in his offerings to the immortal gods that live in heaven?",
+    "source": "Homer, Odyssey, book I, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/1727"
+   }
   },
   {
    "text": "Tous les hommes ont besoin des Dieux.",
    "source": "Homère, Odyssée, chant III, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/3",
-   "voice": "priest_16.ogg"
+   "voice": "priest_16.ogg",
+   "en": {
+    "text": "man cannot live without God in the world.",
+    "source": "Homer, Odyssey, book III, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/1727"
+   }
   },
   {
    "text": "Elle pria ainsi, exauçant elle-même ses vœux.",
    "source": "Homère, Odyssée, chant III, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/3",
-   "voice": "priest_17.ogg"
+   "voice": "priest_17.ogg",
+   "en": {
+    "text": "Now as she prayed on this wise, herself the while was fulfilling the prayer.",
+    "source": "Homer, Odyssey, book III, trans. S. H. Butcher and Andrew Lang",
+    "url": "https://www.gutenberg.org/ebooks/1728"
+   }
   },
   {
    "text": "Et l’insensé ne savait pas qu’il ne pourrait l’apaiser, car l’esprit des Dieux éternels ne change point aussi vite.",
    "source": "Homère, Odyssée, chant III, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/3",
-   "voice": "priest_18.ogg"
+   "voice": "priest_18.ogg",
+   "en": {
+    "text": "Fool that he was, he might have known that he would not prevail with her, for when the gods have made up their minds they do not change them lightly.",
+    "source": "Homer, Odyssey, book III, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/1727"
+   }
   },
   {
    "text": "Mais si quelque malheureux errant vient ici, il nous faut le secourir, car les hôtes et les mendiants viennent de Zeus, et le don, même modique, qu’on leur fait, lui est agréable.",
    "source": "Homère, Odyssée, chant VI, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/6",
-   "voice": "priest_19.ogg"
+   "voice": "priest_19.ogg",
+   "en": {
+    "text": "This is only some poor man who has lost his way, and we must be kind to him, for strangers and foreigners in distress are under Jove’s protection, and will take what they can get and be thankful",
+    "source": "Homer, Odyssey, book VI, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/1727"
+   }
   },
   {
    "text": "Mais les Dieux heureux n’aiment pas les actions impies, et ils aiment au contraire la justice et les actions équitables.",
    "source": "Homère, Odyssée, chant XIV, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/14",
-   "voice": "priest_20.ogg"
+   "voice": "priest_20.ogg",
+   "en": {
+    "text": "the blessed gods love not such shameful doings, and respect those who do what is lawful and right.",
+    "source": "Homer, Odyssey, book XIV, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/1727"
+   }
   },
   {
    "text": "Il parla ainsi, et il offrit les prémices aux Dieux éternels.",
    "source": "Homère, Odyssée, chant XIV, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/L’Odyssée/Traduction_Leconte_de_Lisle/14",
-   "voice": "priest_21.ogg"
+   "voice": "priest_21.ogg",
+   "en": {
+    "text": "As he spoke he cut off the first piece and offered it as a burnt sacrifice to the immortal gods",
+    "source": "Homer, Odyssey, book XIV, trans. Samuel Butler",
+    "url": "https://www.gutenberg.org/ebooks/1727"
+   }
   },
   {
    "text": "Et c’est depuis ce temps que la race des hommes, pour les Dieux, brûle les os blancs sur les autels parfumés.",
    "source": "Hésiode, Théogonie, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/La_Théogonie_(traduction_Leconte_de_Lisle)",
-   "voice": "priest_22.ogg"
+   "voice": "priest_22.ogg",
+   "en": {
+    "text": "because of this the tribes of men upon earth burn white bones to the deathless gods upon fragrant altars.",
+    "source": "Hesiod, Theogony, trans. Hugh G. Evelyn-White",
+    "url": "https://www.gutenberg.org/ebooks/348"
+   }
   },
   {
    "text": "C’est aux Muses, c’est à l’Archer Apollôn que sont dus, sur la terre, les Aoides et les Kitharistes ; mais les Rois viennent de Zeus.",
    "source": "Hésiode, Théogonie, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/La_Théogonie_(traduction_Leconte_de_Lisle)",
-   "voice": "priest_23.ogg"
+   "voice": "priest_23.ogg",
+   "en": {
+    "text": "For it is through the Muses and far-shooting Apollo that there are singers and harpers upon the earth; but princes are of Zeus",
+    "source": "Hesiod, Theogony, trans. Hugh G. Evelyn-White",
+    "url": "https://www.gutenberg.org/ebooks/348"
+   }
   },
   {
    "text": "Et ainsi s’accomplissait la volonté du grand Zeus.",
    "source": "Hésiode, Théogonie, trad. Leconte de Lisle",
    "url": "https://fr.wikisource.org/wiki/La_Théogonie_(traduction_Leconte_de_Lisle)",
-   "voice": "priest_24.ogg"
+   "voice": "priest_24.ogg",
+   "en": {
+    "text": "And the will of great Zeus was fulfilled.",
+    "source": "Hesiod, Theogony, trans. Hugh G. Evelyn-White",
+    "url": "https://www.gutenberg.org/ebooks/348"
+   }
   }
  ],
  "philosopher": [
@@ -151,138 +271,253 @@
    "text": "Ayant allumé une lanterne en plein jour, il s’en allait criant : « Je cherche un homme. »",
    "source": "Diogène, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VI",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VI",
-   "voice": "philosopher_01.ogg"
+   "voice": "philosopher_01.ogg",
+   "en": {
+    "text": "Having lighted a candle in the day time, he said, “I am looking for a man.”",
+    "source": "Diogenes, in Diogenes Laërtius, Lives of the Philosophers, trans. C. D. Yonge, book VI",
+    "url": "https://www.gutenberg.org/ebooks/57342"
+   }
   },
   {
    "text": "Alexandre vint un jour se placer devant lui, tandis qu’il se chauffait au soleil dans le Cranium, et lui dit : « Demande-moi ce que tu voudras. — Retire-toi de mon soleil, » reprit Diogène.",
    "source": "Diogène, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VI",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VI",
-   "voice": "philosopher_02.ogg"
+   "voice": "philosopher_02.ogg",
+   "en": {
+    "text": "Once, while he was sitting in the sun in the Craneum, Alexander was standing by, and said to him, “Ask any favour you choose of me.” And he replied, “Cease to shade me from the sun.”",
+    "source": "Diogenes, in Diogenes Laërtius, Lives of the Philosophers, trans. C. D. Yonge, book VI",
+    "url": "https://www.gutenberg.org/ebooks/57342"
+   }
   },
   {
    "text": "On lui demandait d’où il était : « Citoyen du monde, » répondit-il.",
    "source": "Diogène, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VI",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VI",
-   "voice": "philosopher_03.ogg"
+   "voice": "philosopher_03.ogg",
+   "en": {
+    "text": "The question was put to him what countryman he was, and he replied, “A Citizen of the world.”",
+    "source": "Diogenes, in Diogenes Laërtius, Lives of the Philosophers, trans. C. D. Yonge, book VI",
+    "url": "https://www.gutenberg.org/ebooks/57342"
+   }
   },
   {
    "text": "Un de ses amis se plaignait à lui d’avoir perdu ses mémoires : « Il fallait, lui dit-il, les écrire dans ton âme et non sur le papier. »",
    "source": "Antisthène, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VI",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VI",
-   "voice": "philosopher_04.ogg"
+   "voice": "philosopher_04.ogg",
+   "en": {
+    "text": "On one occasion one of his friends was lamenting to him that he had lost his memoranda, and he said to him, “You ought to have written them on your mind, and not on paper.”",
+    "source": "Antisthenes, in Diogenes Laërtius, Lives of the Philosophers, trans. C. D. Yonge, book VI",
+    "url": "https://www.gutenberg.org/ebooks/57342"
+   }
   },
   {
    "text": "Quelle est, lui disait-on, la chose la plus difficile ? — Se connaître soi-même, reprit-il. — La plus aisée ? — Donner des conseils.",
    "source": "Thalès, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre I",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_I",
-   "voice": "philosopher_05.ogg"
+   "voice": "philosopher_05.ogg",
+   "en": {
+    "text": "When he was asked what was very difficult, he said, “To know one’s self.” And what was easy, “To advise another.”",
+    "source": "Thales, in Diogenes Laërtius, Lives of the Philosophers, trans. C. D. Yonge, book I",
+    "url": "https://www.gutenberg.org/ebooks/57342"
+   }
   },
   {
    "text": "Avant de commander, apprenez à obéir.",
    "source": "Solon, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre I",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_I",
-   "voice": "philosopher_06.ogg"
+   "voice": "philosopher_06.ogg",
+   "en": {
+    "text": "Rule, after you have first learnt to submit to rule.",
+    "source": "Solon, in Diogenes Laërtius, Lives of the Philosophers, trans. C. D. Yonge, book I",
+    "url": "https://www.gutenberg.org/ebooks/57342"
+   }
   },
   {
    "text": "les lois ressemblent à des toiles d’araignées : si un insecte faible y tombe, il est enveloppé ; un plus fort les brise et s’échappe.",
    "source": "Solon, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre I",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_I",
-   "voice": "philosopher_07.ogg"
+   "voice": "philosopher_07.ogg",
+   "en": {
+    "text": "laws were like cobwebs—for that if any trifling or powerless thing fell into them, they held it fast; but if a thing of any size fell into them, it broke the meshes and escaped.",
+    "source": "Solon, in Diogenes Laërtius, Lives of the Philosophers, trans. C. D. Yonge, book I",
+    "url": "https://www.gutenberg.org/ebooks/57342"
+   }
   },
   {
    "text": "La force du corps est un don de la nature ; mais savoir donner à sa patrie un bon conseil est le propre de l’intelligence et de la sagesse.",
    "source": "Bias, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre I",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_I",
-   "voice": "philosopher_08.ogg"
+   "voice": "philosopher_08.ogg",
+   "en": {
+    "text": "Great strength of body is the gift of nature; / But to be able to advise whate’er / Is most expedient for one’s country’s good, / Is the peculiar work of sense and wisdom.",
+    "source": "Bias, in Diogenes Laërtius, Lives of the Philosophers, trans. C. D. Yonge, book I",
+    "url": "https://www.gutenberg.org/ebooks/57342"
+   }
   },
   {
    "text": "une vie sans examen n’est pas une vie",
    "source": "Socrate, d’après Platon, Apologie de Socrate, trad. Victor Cousin",
    "url": "https://fr.wikisource.org/wiki/Apologie_de_Socrate_(trad._Cousin)/Dialogue",
-   "voice": "philosopher_09.ogg"
+   "voice": "philosopher_09.ogg",
+   "en": {
+    "text": "the unexamined life is not worth living",
+    "source": "Socrates, in Plato, Apology, trans. Benjamin Jowett",
+    "url": "https://www.gutenberg.org/ebooks/1656"
+   }
   },
   {
    "text": "Mais il est temps que nous nous quittions, moi pour mourir, et vous pour vivre.",
    "source": "Socrate, d’après Platon, Apologie de Socrate, trad. Victor Cousin",
    "url": "https://fr.wikisource.org/wiki/Apologie_de_Socrate_(trad._Cousin)/Dialogue",
-   "voice": "philosopher_10.ogg"
+   "voice": "philosopher_10.ogg",
+   "en": {
+    "text": "The hour of departure has arrived, and we go our ways—I to die, and you to live.",
+    "source": "Socrates, in Plato, Apology, trans. Benjamin Jowett",
+    "url": "https://www.gutenberg.org/ebooks/1656"
+   }
   },
   {
    "text": "c’est un plus grand mal de commettre l’injustice que de la souffrir",
    "source": "Platon, Gorgias, trad. Victor Cousin",
    "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue",
-   "voice": "philosopher_11.ogg"
+   "voice": "philosopher_11.ogg",
+   "en": {
+    "text": "to do is a greater evil than to suffer injustice",
+    "source": "Plato, Gorgias, trans. Benjamin Jowett",
+    "url": "https://www.gutenberg.org/ebooks/1672"
+   }
   },
   {
    "text": "La vérité, cher hôte, est chose belle et durable ; mais il n’est pas facile de le persuader aux hommes.",
    "source": "Platon, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre III (Platon citant les Lois)",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_III/Platon",
-   "voice": "philosopher_12.ogg"
+   "voice": "philosopher_12.ogg",
+   "en": {
+    "text": "Truth, my friend, is a beautiful and a durable thing; but it is not easy to persuade men of this fact.",
+    "source": "Plato, in Diogenes Laërtius, Lives of the Philosophers, trans. C. D. Yonge, book III (Plato quoting his Laws)",
+    "url": "https://www.gutenberg.org/ebooks/57342"
+   }
   },
   {
    "text": "Les racines de l’instruction sont amères, disait-il encore, mais les fruits en sont doux.",
    "source": "Aristote, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre V",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_V",
-   "voice": "philosopher_13.ogg"
+   "voice": "philosopher_13.ogg",
+   "en": {
+    "text": "It was a saying of his that the roots of education were bitter, but the fruit sweet.",
+    "source": "Aristotle, in Diogenes Laërtius, Lives of the Philosophers, trans. C. D. Yonge, book V",
+    "url": "https://www.gutenberg.org/ebooks/57342"
+   }
   },
   {
    "text": "Quelqu’un lui ayant demandé ce que c’est qu’un ami, il répondit : « Une même âme en deux corps. »",
    "source": "Aristote, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre V",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_V",
-   "voice": "philosopher_14.ogg"
+   "voice": "philosopher_14.ogg",
+   "en": {
+    "text": "He was once asked what a friend is; and his answer was, “One soul abiding in two bodies.”",
+    "source": "Aristotle, in Diogenes Laërtius, Lives of the Philosophers, trans. C. D. Yonge, book V",
+    "url": "https://www.gutenberg.org/ebooks/57342"
+   }
   },
   {
    "text": "une seule hirondelle ne fait pas le printemps, non plus qu’un seul beau jour",
    "source": "Aristote, Morale à Nicomaque, livre I, trad. Jules Barthélemy-Saint-Hilaire",
    "url": "https://fr.wikisource.org/wiki/Morale_à_Nicomaque/1",
-   "voice": "philosopher_15.ogg"
+   "voice": "philosopher_15.ogg",
+   "en": {
+    "text": "it is not one swallow or one fine day that makes a spring",
+    "source": "Aristotle, Nicomachean Ethics, book I, trans. D. P. Chase",
+    "url": "https://www.gutenberg.org/ebooks/8438"
+   }
   },
   {
    "text": "On ne peut pas descendre deux fois dans le même fleuve.",
    "source": "Héraclite, Fragments (fr. 21), dans Pour l’histoire de la science hellène, trad. Paul Tannery",
    "url": "https://fr.wikisource.org/wiki/Pour_l’histoire_de_la_science_hellène/7",
-   "voice": "philosopher_16.ogg"
+   "voice": "philosopher_16.ogg",
+   "en": {
+    "text": "You cannot step twice into the same rivers; for fresh waters are ever flowing in upon you.",
+    "source": "Heraclitus, Fragments (fr. 41, 42), in John Burnet, Early Greek Philosophy",
+    "url": "https://en.wikisource.org/wiki/Early_Greek_Philosophy/Herakleitos_of_Ephesos"
+   }
   },
   {
    "text": "Le soleil est nouveau chaque jour.",
    "source": "Héraclite, Fragments (fr. 33), dans Pour l’histoire de la science hellène, trad. Paul Tannery",
    "url": "https://fr.wikisource.org/wiki/Pour_l’histoire_de_la_science_hellène/7",
-   "voice": "philosopher_17.ogg"
+   "voice": "philosopher_17.ogg",
+   "en": {
+    "text": "The sun is new every day.",
+    "source": "Heraclitus, Fragments (fr. 32), in John Burnet, Early Greek Philosophy",
+    "url": "https://en.wikisource.org/wiki/Early_Greek_Philosophy/Herakleitos_of_Ephesos"
+   }
   },
   {
    "text": "dans la vie les uns sont esclaves de la gloire, les autres convoitent la richesse ; mais le philosophe ne cherche que la vérité.",
    "source": "Pythagore, d’après Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre VIII",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_VIII",
-   "voice": "philosopher_18.ogg"
+   "voice": "philosopher_18.ogg",
+   "en": {
+    "text": "in life, some grow up with servile natures, greedy for fame and gain, but the philosopher seeks for truth.",
+    "source": "Pythagoras, in Diogenes Laërtius, Lives of the Eminent Philosophers, trans. R. D. Hicks, book VIII",
+    "url": "https://en.wikisource.org/wiki/Lives_of_the_Eminent_Philosophers/Book_VIII"
+   }
   },
   {
    "text": "Que le jeune homme ne diffère point l’étude de la philosophie ; que le vieillard ne s’en lasse pas ; car il n’est jamais trop tôt ni trop tard pour recourir au remède de l’âme.",
    "source": "Épicure, Lettre à Ménécée, dans Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre X",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_X/Épicure",
-   "voice": "philosopher_19.ogg"
+   "voice": "philosopher_19.ogg",
+   "en": {
+    "text": "Let no one delay to study philosophy while he is young, and when he is old let him not become weary of the study; for no man can ever find the time unsuitable or too late to study the health of his soul.",
+    "source": "Epicurus, Letter to Menoeceus, in Diogenes Laërtius, Lives of the Philosophers, trans. C. D. Yonge, book X",
+    "url": "https://www.gutenberg.org/ebooks/57342"
+   }
   },
   {
    "text": "De toutes les sources de bonheur que nous devons à la sagesse, la plus abondante de beaucoup est l’amitié.",
    "source": "Épicure, Maximes, dans Diogène Laërce, Vies des philosophes, trad. Charles Zévort, livre X",
    "url": "https://fr.wikisource.org/wiki/Vies_et_doctrines_des_philosophes_de_l’Antiquité/Livre_X/Épicure",
-   "voice": "philosopher_20.ogg"
+   "voice": "philosopher_20.ogg",
+   "en": {
+    "text": "Of all the things which wisdom provides for the happiness of the whole life, by far the most important is the acquisition of friendship.",
+    "source": "Epicurus, Principal Doctrines, in Diogenes Laërtius, Lives of the Philosophers, trans. C. D. Yonge, book X",
+    "url": "https://www.gutenberg.org/ebooks/57342"
+   }
   }
  ],
  "virtue": [
   {
    "text": "Je ne voudrais ni l’un ni l’autre ; mais s’il fallait absolument commettre une injustice ou la souffrir, j’aimerais mieux la souffrir que la commettre.",
    "source": "Socrate, dans Platon, Gorgias, trad. Victor Cousin",
-   "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue"
+   "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue",
+   "en": {
+    "text": "I should not like either, but if I must choose between them, I would rather suffer than do.",
+    "source": "Socrates, in Plato, Gorgias, trans. Benjamin Jowett",
+    "url": "https://www.gutenberg.org/ebooks/1672"
+   }
   },
   {
    "text": "C’est que le plus grand de tous les maux est de commettre l’injustice.",
    "source": "Socrate, dans Platon, Gorgias, trad. Victor Cousin",
-   "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue"
+   "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue",
+   "en": {
+    "text": "doing injustice is the greatest of evils.",
+    "source": "Socrates, in Plato, Gorgias, trans. Benjamin Jowett",
+    "url": "https://www.gutenberg.org/ebooks/1672"
+   }
   },
   {
    "text": "J’ai dit tout-à-l’heure que commettre une injustice est un plus grand mal que la souffrir.",
    "source": "Socrate, dans Platon, Gorgias, trad. Victor Cousin",
-   "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue"
+   "url": "https://fr.wikisource.org/wiki/Gorgias_(trad._Cousin)/Dialogue",
+   "en": {
+    "text": "I was saying that to do is worse than to suffer injustice?",
+    "source": "Socrates, in Plato, Gorgias, trans. Benjamin Jowett",
+    "url": "https://www.gutenberg.org/ebooks/1672"
+   }
   }
  ]
 }

@@ -30,7 +30,8 @@ TEST_CASE("creature events in the protocol format") {
     CHECK(event_to_json(board, Event::make(CreatureBought{2, Creature::fates, 1, 3})) ==
           nlohmann::json{{"_", "CreatureBought"}, {"player", 2}, {"creature", "fates"}, {"slot", 1}, {"cost", 3}});
     CHECK(event_to_json(board, Event::make(CreatureEffect{2, Creature::fates, {7, 0, 0}})) ==
-          nlohmann::json{{"_", "CreatureEffect"}, {"player", 2}, {"creature", "fates"}, {"detail", "revenus : 7 PO"}});
+          nlohmann::json{{"_", "CreatureEffect"}, {"player", 2}, {"creature", "fates"}, {"detail", "revenus : 7 PO"},
+                         {"args", {{"gold", 7}}}});
     CHECK(event_to_json(board, Event::make(TrackReplaced{1, 0, Creature::siren, Creature::sylph})) ==
           nlohmann::json{{"_", "TrackReplaced"}, {"player", 1}, {"slot", 0}, {"discarded", "siren"}, {"drawn", "sylph"}});
     CHECK(event_to_json(board, Event::make(TrackReplaced{1, 0, Creature::siren, Creature::none}))["drawn"].is_null());
@@ -451,6 +452,29 @@ TEST_CASE("figurine and Kraken texts match Python's") {
     const Hex cell = board.sea[3];
     CHECK(detail(Creature::kraken, {3, 5, 0}) ==
           "Kraken en Hex(x=" + std::to_string(cell.x) + ", y=" + std::to_string(cell.y) + "), 5 flotte(s) détruite(s)");
+}
+
+TEST_CASE("creature effect args name the values of the detail") {
+    using nlohmann::json;
+    const Board board = load_map(5);
+    const auto args = [&](Creature creature, std::array<std::uint16_t, 3> values) {
+        return event_to_json(board, Event::make(CreatureEffect{1, creature, values}))["args"];
+    };
+    const json hex = json::array({board.sea[3].x, board.sea[3].y});
+    CHECK(args(Creature::fates, {7, 0, 0}) == json{{"gold", 7}});
+    CHECK(args(Creature::siren, {3, 0, 0}) == json{{"hex", hex}});
+    CHECK(args(Creature::giant, {6, 0, 0}) == json{{"island", 6}});
+    CHECK(args(Creature::sphinx, {3, 0, 0}) == json{{"count", 3}});
+    CHECK(args(Creature::harpy, {7, 0, 0}) == json{{"island", 7}});
+    CHECK(args(Creature::griffin, {5, 2, 11}) == json{{"gold", 5}, {"player", 2}, {"fortune", 11}});
+    CHECK(args(Creature::satyr, {2, 0, 0}) == json{{"player", 2}});
+    CHECK(args(Creature::dryad, {4, 0, 0}) == json{{"player", 4}});
+    CHECK(args(Creature::minotaur, {6, 0, 0}) == json{{"island", 6}});
+    CHECK(args(Creature::medusa, {7, 0, 0}) == json{{"island", 7}});
+    CHECK(args(Creature::chiron, {8, 0, 0}) == json{{"island", 8}});
+    CHECK(args(Creature::polyphemus, {4, 2, 0}) == json{{"island", 4}, {"destroyed", 2}, {"cancelled", false}});
+    CHECK(args(Creature::polyphemus, {4, 0, 1}) == json{{"island", 4}, {"destroyed", 0}, {"cancelled", true}});
+    CHECK(args(Creature::kraken, {3, 5, 0}) == json{{"hex", hex}, {"destroyed", 5}});
 }
 
 TEST_CASE("queries on figurines and forbidden seas") {

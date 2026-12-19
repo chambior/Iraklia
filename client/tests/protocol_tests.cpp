@@ -133,6 +133,12 @@ int main() {
         };
         CHECK(std::get<Pong>(roundtrip(Pong{9})).seq == 9);
         CHECK(std::get<Error>(roundtrip(Error{"boum"})).reason == "boum");
+        {   // 1.1.1: code and named args of a refusal (English text)
+            const auto err = std::get<Error>(roundtrip(Error{"mise trop faible", "engine.bid_too_small", {{"min", 3}}}));
+            CHECK(err.code == "engine.bid_too_small");
+            CHECK(err.args.at("min") == 3);
+            CHECK(std::get<Error>(roundtrip(Error{"x"})).code.empty());
+        }
         CHECK(std::get<GetBoard>(roundtrip(GetBoard{3})).players == 3);
         CHECK(std::get<BoardMsg>(roundtrip(BoardMsg{{{"version", 1}}})).board.at("version") == 1);
         const auto joined = std::get<Joined>(roundtrip(Joined{"r", 4, "t", {std::nullopt, "bob"}, true}));

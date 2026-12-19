@@ -37,6 +37,17 @@ int main() {
         CHECK(find_sound("coin")->variants == 3 && find_sound("dice")->variants == 2 && find_sound("card")->variants == 4);
         CHECK(find_sound("coin")->pitch_jitter > 0.f && find_sound("kraken_move") && find_sound("kraken_eat"));
         CHECK(find_sound("absent") == nullptr);
+        // Displayed names follow the language; kCategoryNames (prefs keys) do not (1.1.1).
+        CHECK(std::string(category_label(Category::game)) == "Jeu" && std::string(sound_label(*find_sound("turn_start"))) == "C'est à vous");
+        iraklia::i18n::set_lang(iraklia::i18n::Lang::en);
+        CHECK(std::string(category_label(Category::game)) == "Game" && std::string(kCategoryNames[2]) == "Jeu");
+        CHECK(std::string(group_label(*find_sound("coin"))) == "Gold and track" && std::string(sound_label(*find_sound("turn_start"))) == "Your turn");
+        for (const auto& s : kSounds) {  // every group and label has its English (the catalog check cannot see table texts)
+            CHECK(iraklia::i18n::en_entry(s.group) != nullptr);
+            CHECK(iraklia::i18n::en_entry(s.label) != nullptr);
+        }
+        for (int c = 0; c < kCategories; ++c) CHECK(iraklia::i18n::en_entry(kCategoryNames[static_cast<std::size_t>(c)]) != nullptr);
+        iraklia::i18n::set_lang(iraklia::i18n::Lang::fr);
         for (const char* c : {"griffin", "kraken", "minotaur", "chiron", "medusa", "polyphemus", "siren", "pegasus", "giant", "chimera",
                               "cyclops", "sphinx", "sylph", "harpy", "fates", "satyr", "dryad"})
             CHECK(find_sound(std::string("creature_") + c));  // all 17 creatures have a cry

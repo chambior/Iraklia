@@ -5,6 +5,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "i18n.hpp"
+
 #include <algorithm>
 #include <array>
 #include <string>
@@ -14,6 +16,8 @@
 namespace iraklia::snd {
 
 // Categories, each with its own volume slider (F1 menu). Toasts are muted by default.
+// kCategoryNames are also the keys of the saved volumes (prefs JSON): never translate them, show
+// category_label() instead.
 // voices (1.0.7): quotes read aloud when a Priest or Philosopher is bought (Audio::narrate), outside the catalog.
 enum class Category { interface_, notifications, game, toasts, voices };
 inline constexpr int kCategories = 5;
@@ -23,8 +27,8 @@ inline constexpr std::array<float, kCategories> kCategoryDefaults = {0.8f, 1.f, 
 struct SoundDef {
     std::string_view id;
     Category category;
-    std::string_view group;    // subcategory (F1 menu › `Son`)
-    std::string_view label;    // displayed name
+    std::string_view group;    // subcategory (F1 menu › `Son`), in French: shown through group_label()
+    std::string_view label;    // displayed name, in French: shown through sound_label()
     float volume = 1.f;        // initial volume, relative to the category's other sounds
     float pitch_jitter = 0.f;  // random pitch variation, ± (0.05: ±5%)
     int variants = 1;          // number of expected files (picked at random): <id>_1 ... <id>_n
@@ -110,6 +114,12 @@ inline const SoundDef* find_sound(std::string_view id) {
         if (s.id == id) return &s;
     return nullptr;
 }
+
+// Displayed names, in the game language (the tables hold the French; group and label are string
+// literals, so their data() is null-terminated).
+inline const char* category_label(Category c) { return i18n::tr(kCategoryNames[static_cast<std::size_t>(c)]); }
+inline const char* group_label(const SoundDef& d) { return i18n::tr(d.group.data()); }
+inline const char* sound_label(const SoundDef& d) { return i18n::tr(d.label.data()); }
 
 // A sound to play, `at` seconds after a reference point: the start of the list, the start of the previous sound
 // (bursts) or the end of the previous sound (its duration is only known at playback: "the coins, then the troop").

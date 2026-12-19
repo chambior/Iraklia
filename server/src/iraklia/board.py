@@ -8,10 +8,12 @@ from importlib import resources
 from typing import Any
 
 from .hexgrid import Hex
+from .protocol import CodedError
 
 
-class MapError(Exception):
-    """Missing or invalid map."""
+class MapError(CodedError):
+    """Missing or invalid map (only `board.no_map` reaches clients: the other errors are about the
+    server's own map files)."""
 
 
 @dataclass(frozen=True)
@@ -90,7 +92,7 @@ def available_maps() -> list[int]:
 def load_map_dict(players: int) -> dict[str, Any]:
     path = resources.files("iraklia.maps") / f"{players}p.json"
     if not path.is_file():
-        raise MapError(f"pas de carte pour {players} joueurs")
+        raise MapError(f"pas de carte pour {players} joueurs", "board.no_map", players=players)
     data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return data
 

@@ -1,6 +1,8 @@
 // Taskbar flashing (Windows): kept separate so that <windows.h> does not touch the rest.
 #include "notify.hpp"
 
+#include "i18n.hpp"
+
 #if defined(_WIN32) && !defined(__EMSCRIPTEN__)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -40,8 +42,8 @@ BOOL CALLBACK collect(HMONITOR handle, HDC, LPRECT, LPARAM out) {
     // Windows number: the end of "\\.\DISPLAY2"
     const auto digit = m.id.find_first_of("0123456789");
     const std::string number = digit == std::string::npos ? m.id : m.id.substr(digit);
-    m.label = "Écran " + number + " — " + std::to_string(m.size.x) + " × " + std::to_string(m.size.y) +
-              (m.primary ? " (principal)" : "");
+    m.label = i18n::trf(m.primary ? "Écran {} — {} × {} (principal)" : "Écran {} — {} × {}",
+                        {number, i18n::num(m.size.x), i18n::num(m.size.y)});
     reinterpret_cast<std::vector<Monitor>*>(out)->push_back(std::move(m));
     return TRUE;
 }
@@ -54,7 +56,7 @@ std::vector<Monitor> monitors() {
     std::sort(list.begin(), list.end(), [](const Monitor& a, const Monitor& b) {
         return a.id.size() != b.id.size() ? a.id.size() < b.id.size() : a.id < b.id;  // DISPLAY2 before DISPLAY10
     });
-    if (list.empty()) list.push_back({"desktop", "Écran", {0, 0}, sf::VideoMode::getDesktopMode().size, true});
+    if (list.empty()) list.push_back({"desktop", i18n::tr("Écran"), {0, 0}, sf::VideoMode::getDesktopMode().size, true});
     return list;
 }
 

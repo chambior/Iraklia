@@ -61,6 +61,14 @@ add_library(iraklia_core INTERFACE)
 target_include_directories(iraklia_core INTERFACE src ${CMAKE_CURRENT_SOURCE_DIR}/../core/include)
 target_link_libraries(iraklia_core INTERFACE nlohmann_json::nlohmann_json)
 
+# --- Game language (French / English): translation catalog, OS language ---
+add_library(iraklia_i18n STATIC src/i18n.cpp)
+target_include_directories(iraklia_i18n PUBLIC src)
+if(MSVC)
+    target_compile_options(iraklia_i18n PRIVATE /W4 /utf-8)
+endif()
+target_link_libraries(iraklia_core INTERFACE iraklia_i18n)
+
 # --- Executable ---
 add_executable(iraklia-client src/main.cpp src/net.cpp src/board_view.cpp src/track_view.cpp src/console.cpp src/notify.cpp src/audio.cpp)
 target_compile_definitions(iraklia-client PRIVATE IRAKLIA_VERSION="${IRAKLIA_VERSION}")
@@ -78,6 +86,16 @@ enable_testing()
 add_executable(protocol_tests tests/protocol_tests.cpp)
 target_link_libraries(protocol_tests PRIVATE iraklia_core)
 add_test(NAME protocol COMMAND protocol_tests)
+
+add_executable(i18n_tests tests/i18n_tests.cpp)
+target_link_libraries(i18n_tests PRIVATE iraklia_i18n)
+add_test(NAME i18n COMMAND i18n_tests)
+
+# Every tr("...") / trf("...") text of the client has an English entry, with the same placeholders.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME i18n_catalog COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_i18n.py ${CMAKE_CURRENT_SOURCE_DIR}/src)
+endif()
 
 add_executable(board_tests tests/board_tests.cpp)
 target_link_libraries(board_tests PRIVATE iraklia_core)
@@ -119,12 +137,12 @@ add_test(NAME toasts COMMAND toasts_tests)
 
 add_executable(quotes_tests tests/quotes_tests.cpp)
 target_include_directories(quotes_tests PRIVATE src)
-target_link_libraries(quotes_tests PRIVATE nlohmann_json::nlohmann_json)
+target_link_libraries(quotes_tests PRIVATE nlohmann_json::nlohmann_json iraklia_i18n)
 add_test(NAME quotes COMMAND quotes_tests ${CMAKE_CURRENT_SOURCE_DIR}/assets/quotes.json)
 
 add_executable(sound_tests tests/sound_tests.cpp)
 target_include_directories(sound_tests PRIVATE src)
-target_link_libraries(sound_tests PRIVATE nlohmann_json::nlohmann_json)
+target_link_libraries(sound_tests PRIVATE nlohmann_json::nlohmann_json iraklia_i18n)
 add_test(NAME sound COMMAND sound_tests)
 
 add_executable(voices_tests tests/voices_tests.cpp)

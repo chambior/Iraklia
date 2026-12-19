@@ -123,6 +123,16 @@ int main() {
         CHECK(RoomRules::from_json({{"version", "1.0.3"}, {"bid_cap", 0}}).bid_cap == 0);
         CHECK(RoomRules::from_json({{"version", "1.0.3"}}).variants().empty());
         CHECK(RoomRules::from_json({{"zephyr_jump", true}, {"bid_cap", 25}}).variants().size() == 2);
+        // Texts: French by default, English when chosen (1.1.1).
+        CHECK(bid_refusal(offer, 1, "athena", 21) == "Offrande plafonnée à 20 dans cette partie.");
+        const auto mat = RoomRules::from_json({{"version", "1.0.3"}, {"bid_cap", 20}, {"priests", 3}}).variants();
+        CHECK(mat.size() == 2 && mat[0] == "offrande plafonnée à 20" && mat[1] == "matériel : 3 Prêtres, sans limite de Philosophes");
+        i18n::set_lang(i18n::Lang::en);
+        CHECK(bid_refusal(offer, 1, "athena", 21) == "Offerings are capped at 20 in this game.");
+        CHECK(bid_refusal(offer, 1, "zeus", 0) == "Invalid bid.");
+        const auto mat_en = RoomRules::from_json({{"version", "1.0.3"}, {"bid_cap", 20}, {"priests", 3}}).variants();
+        CHECK(mat_en.size() == 2 && mat_en[0] == "offerings capped at 20" && mat_en[1] == "components: 3 Priests, unlimited Philosophers");
+        i18n::set_lang(i18n::Lang::fr);
     }
 
     // Every box of every god in play can be found, and only it: we sweep the area.

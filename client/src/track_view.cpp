@@ -3,6 +3,7 @@
 #include "board_view.hpp"
 #include "creature_info.hpp"
 #include "hover_info.hpp"
+#include "i18n.hpp"
 #include "number_text.hpp"
 
 #include <iraklia/prices.hpp>
@@ -124,11 +125,11 @@ sf::Color vivid_god_color(const std::string& god) {
 }
 
 const char* god_name(const std::string& god) {
-    if (god == "zeus") return "Zeus";
-    if (god == "athena") return "Athéna";
-    if (god == "poseidon") return "Poséidon";
-    if (god == "ares") return "Arès";
-    return "Apollon";
+    if (god == "zeus") return i18n::tr("Zeus");
+    if (god == "athena") return i18n::tr("Athéna");
+    if (god == "poseidon") return i18n::tr("Poséidon");
+    if (god == "ares") return i18n::tr("Arès");
+    return i18n::tr("Apollon");
 }
 
 // Illustrations (<folder>/<id>.png, optional): loaded on demand, falling back to shapes.
@@ -486,15 +487,15 @@ int offering_cost(const GameView& v, int seat, const std::string& god, int amoun
 }
 
 std::optional<std::string> bid_refusal(const GameView& v, int seat, const std::string& god, int amount) {
-    if (v.phase != "offerings" || v.bidder() != seat) return "Ce n'est pas à vous de miser.";
+    if (v.phase != "offerings" || v.bidder() != seat) return i18n::tr("Ce n'est pas à vous de miser.");
     if (v.displaced && v.displaced->second == god)
-        return "Votre mise vient d'être dépassée sur ce dieu : misez sur un autre dieu.";
+        return i18n::tr("Votre mise vient d'être dépassée sur ce dieu : misez sur un autre dieu.");
     if (god == "apollo") return std::nullopt;
-    if (amount < 1 || amount > 255) return "Mise impossible.";
+    if (amount < 1 || amount > 255) return i18n::tr("Mise impossible.");
     if (v.rules.bid_cap != 0 && amount > v.rules.bid_cap)
-        return "Offrande plafonnée à " + std::to_string(v.rules.bid_cap) + " dans cette partie.";
+        return i18n::trf("Offrande plafonnée à {} dans cette partie.", {i18n::num(v.rules.bid_cap)});
     if (const auto bid = v.bids.find(god); bid != v.bids.end() && amount <= bid->second.amount)
-        return "Il faut miser plus de " + std::to_string(bid->second.amount) + " sur ce dieu.";
+        return i18n::trf("Il faut miser plus de {} sur ce dieu.", {i18n::num(bid->second.amount)});
     const auto me = v.player(seat);
     if (!me || !me->gold) return std::nullopt;  // gold unknown: the server will decide
     int sum = amount, count = 1;  // all our offerings must stay affordable (several at 2 players)
@@ -502,7 +503,7 @@ std::optional<std::string> bid_refusal(const GameView& v, int seat, const std::s
         if (g != god && b.player == seat) sum += b.amount, ++count;
     const int cost = std::max(count, sum - me->priests);
     if (cost > *me->gold)
-        return "Offrande trop chère : " + std::to_string(cost) + " PO à payer, vous en avez " + std::to_string(*me->gold) + ".";
+        return i18n::trf("Offrande trop chère : {} PO à payer, vous en avez {}.", {i18n::num(cost), i18n::num(*me->gold)});
     return std::nullopt;
 }
 
@@ -651,7 +652,7 @@ void card_face(sf::RenderTarget& t, const std::string& id, sf::FloatRect r, cons
     const sf::Color white(255, 255, 255, static_cast<std::uint8_t>(255.f * std::max(dim, 0.5f)));
     if (band >= 28.f) {
         text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - band * 0.68f}, size, white, false, true);
-        text(t, font, info && info->figurine ? "figurine" : "effet immédiat", {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - band * 0.26f},
+        text(t, font, info && info->figurine ? i18n::tr("figurine") : i18n::tr("effet immédiat"), {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - band * 0.26f},
              std::max(9u, size - 3), info && info->figurine ? sf::Color(220, 170, 255) : sf::Color(200, 200, 180));
     } else {
         text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - 2.f - band / 2.f}, size, white, false, true);
@@ -859,10 +860,10 @@ const char* building_of(const std::string& god) {
 }
 
 const char* building_help(const std::string& god) {
-    if (god == "poseidon") return "Construire un Port : 2 PO.\nUn Port donne +1 en combat naval sur les cases voisines de l'île.";
-    if (god == "ares") return "Construire une Forteresse : 2 PO.\nUne Forteresse donne +1 en défense de l'île.";
-    if (god == "zeus") return "Construire un Temple : 2 PO.\nChaque Temple réduit de 1 PO un achat de créature, une fois par cycle\n(jamais moins de 1 PO par créature).";
-    return "Construire une Université : 2 PO.\nLes 4 types de bâtiments (Port, Forteresse, Temple, Université) réunis\ndeviennent une Métropole.";
+    if (god == "poseidon") return i18n::tr("Construire un Port : 2 PO.\nUn Port donne +1 en combat naval sur les cases voisines de l'île.");
+    if (god == "ares") return i18n::tr("Construire une Forteresse : 2 PO.\nUne Forteresse donne +1 en défense de l'île.");
+    if (god == "zeus") return i18n::tr("Construire un Temple : 2 PO.\nChaque Temple réduit de 1 PO un achat de créature, une fois par cycle\n(jamais moins de 1 PO par créature).");
+    return i18n::tr("Construire une Université : 2 PO.\nLes 4 types de bâtiments (Port, Forteresse, Temple, Université) réunis\ndeviennent une Métropole.");
 }
 
 // Horizontal line in the god's color (darkened), fading towards both edges.
@@ -947,7 +948,7 @@ void recruit_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, 
     grey_icon(t, unit, {x + kPlus + s / 2.f, cy}, s, grey);
     const float cx = x + kPlus + s + 4.f;
     if (price == 0) {
-        if (!bought) text(t, font, "gratuit", {cx, cy}, static_cast<unsigned>(std::clamp(s * 0.42f, 9.f, 15.f)), greyed({150, 220, 130}, grey), true);
+        if (!bought) text(t, font, i18n::tr("gratuit"), {cx, cy}, static_cast<unsigned>(std::clamp(s * 0.42f, 9.f, 15.f)), greyed({150, 220, 130}, grey), true);
         return;
     }
     float cs = 0.f;
@@ -1008,7 +1009,7 @@ void bust_hint(sf::RenderTarget& t, const sf::Font* font, sf::FloatRect box, con
         if (bought) return;
         const sf::Font* f = g_text_font ? g_text_font : font;
         if (!f) return;
-        sf::Text txt(*f, "gratuit", static_cast<unsigned>(std::clamp(cs * 0.7f, 9.f, 15.f)));
+        sf::Text txt(*f, i18n::tr("gratuit"), static_cast<unsigned>(std::clamp(cs * 0.7f, 9.f, 15.f)));
         txt.setFillColor({150, 220, 130});
         const auto lb = txt.getLocalBounds();
         soft_oval(t, mid, {lb.size.x * 0.5f + 12.f, lb.size.y * 0.5f + 9.f}, 200);
@@ -1104,8 +1105,8 @@ void draw_god_hints(sf::RenderTarget& t, const GameView& v, int seat, const std:
             recruit_hint(t, font, recruit_cell(h, god, k), god == "poseidon" ? "fleet" : "troop", prices[k], pc,
                          static_cast<int>(k) < bought, hidden_of(k));
         spots.explain(t, left, god == "poseidon"
-            ? "Recruter des flottes : la 1re gratuite, puis 1, 2 et 3 PO (4 au plus par tour).\nElles arrivent sur une case de mer voisine d'une de vos îles."
-            : "Recruter des troupes : la 1re gratuite, puis 2, 3 et 4 PO (4 au plus par tour).\nElles arrivent sur une de vos îles.");
+            ? i18n::tr("Recruter des flottes : la 1re gratuite, puis 1, 2 et 3 PO (4 au plus par tour).\nElles arrivent sur une case de mer voisine d'une de vos îles.")
+            : i18n::tr("Recruter des troupes : la 1re gratuite, puis 2, 3 et 4 PO (4 au plus par tour).\nElles arrivent sur une de vos îles."));
     } else {
         const bool zeus = god == "zeus";
         const auto& prices = zeus ? iraklia::prices::kPriest : iraklia::prices::kPhilosopher;
@@ -1113,8 +1114,8 @@ void draw_god_hints(sf::RenderTarget& t, const GameView& v, int seat, const std:
             bust_hint(t, font, recruit_cell(h, god, k), zeus ? "bust_priest" : "bust_philosopher",
                       zeus ? "priest" : "philosopher", prices[k], pc, static_cast<int>(k) < bought, hidden_of(k));
         spots.explain(t, left, zeus
-            ? "Recruter des Prêtres : le 1er gratuit, le 2e pour 4 PO.\nChaque Prêtre réduit de 1 PO vos offrandes (jamais moins de 1 PO)."
-            : "Recruter des Philosophes : le 1er gratuit, le 2e pour 4 PO.\nAu 4e Philosophe, les 4 deviennent une Métropole, posée sur une de vos îles.");
+            ? i18n::tr("Recruter des Prêtres : le 1er gratuit, le 2e pour 4 PO.\nChaque Prêtre réduit de 1 PO vos offrandes (jamais moins de 1 PO).")
+            : i18n::tr("Recruter des Philosophes : le 1er gratuit, le 2e pour 4 PO.\nAu 4e Philosophe, les 4 deviennent une Métropole, posée sur une de vos îles."));
     }
 
     if (god == "athena") {
@@ -1129,9 +1130,9 @@ void draw_god_hints(sf::RenderTarget& t, const GameView& v, int seat, const std:
     fade_rule(t, right.position.x + 4.f, right.position.x + right.size.x - 4.f, right.position.y + H / 2.f,
               {static_cast<std::uint8_t>(gc.r * 0.6f), static_cast<std::uint8_t>(gc.g * 0.6f), static_cast<std::uint8_t>(gc.b * 0.6f)});
     building_hint(t, bottom, god, pc);
-    spots.explain(t, top, god == "poseidon" ? "Déplacer des flottes : 1 PO par déplacement, jusqu'à 3 cases.\nUne flotte qui entre sur une case adverse engage un combat naval."
-                          : god == "ares"   ? "Déplacer des troupes : 1 PO par déplacement, d'une de vos îles vers une île\nreliée par une chaîne de vos flottes. Une île adverse engage un combat."
-                                            : "1 PO : défausser une créature de la piste et la remplacer par la pioche.");
+    spots.explain(t, top, god == "poseidon" ? i18n::tr("Déplacer des flottes : 1 PO par déplacement, jusqu'à 3 cases.\nUne flotte qui entre sur une case adverse engage un combat naval.")
+                          : god == "ares"   ? i18n::tr("Déplacer des troupes : 1 PO par déplacement, d'une de vos îles vers une île\nreliée par une chaîne de vos flottes. Une île adverse engage un combat.")
+                                            : i18n::tr("1 PO : défausser une créature de la piste et la remplacer par la pioche."));
     spots.explain(t, bottom, building_help(god));
 }
 
@@ -1213,37 +1214,38 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                         disc(t, cc, kCoin / 2.f - 1.f, sf::Color(kPurple.r, kPurple.g, kPurple.b, 140), sf::Color(215, 170, 255), 1.5f);
                 }
                 hover_spots().explain(t, {{r.position.x + 3.f, r.position.y + 3.f}, {kCoin, kCoin * (1.f + 0.5f * static_cast<float>(price - 1))}},
-                                      "Prix : " + std::to_string(price) + " PO" + (temple_left > 0 ? ", " + std::to_string(std::max(1, price - temple_left)) + " PO avec vos Temples.\n" + kTempleHelp : ".\n" + std::string(kTempleHelp)));
+                                      (temple_left > 0 ? i18n::trf("Prix : {} PO, {} PO avec vos Temples.", {i18n::num(price), i18n::num(std::max(1, price - temple_left))})
+                                                       : i18n::trf("Prix : {} PO.", {i18n::num(price)})) + "\n" + i18n::tr(kTempleHelp));
             } else {
                 disc(t, {r.position.x + 16.f, r.position.y + 16.f}, 12.f, gold, {150, 110, 30}, 1.5f);
                 text(t, font, std::to_string(price), {r.position.x + 16.f, r.position.y + 15.f}, 13, {30, 20, 10});
             }
         };
-        if (!have) { draw_price(); text(t, font, "vide", {r.position.x + r.size.x / 2.f, r.position.y + r.size.y / 2.f}, 12, {110, 100, 90}); continue; }
+        if (!have) { draw_price(); text(t, font, i18n::tr("vide"), {r.position.x + r.size.x / 2.f, r.position.y + r.size.y / 2.f}, 12, {110, 100, 90}); continue; }
         const auto& id = *v.creature_track[static_cast<std::size_t>(i)];
         const auto* info = creature_info(id);
         if (const auto* tex = art(id)) {
             draw_art(t, *tex, {{r.position.x + 2.f, r.position.y + 2.f}, {r.size.x - 4.f, r.size.y - 4.f}}, false);
             rect(t, {{r.position.x + 2.f, r.position.y + r.size.y - 38.f}, {r.size.x - 4.f, 36.f}}, sf::Color(20, 14, 26, 205), sf::Color::Transparent);
             text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - 27.f}, 14, sf::Color::White, false, true);
-            text(t, font, info && info->figurine ? "figurine" : "effet immédiat", {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - 11.f}, 11,
+            text(t, font, info && info->figurine ? i18n::tr("figurine") : i18n::tr("effet immédiat"), {r.position.x + r.size.x / 2.f, r.position.y + r.size.y - 11.f}, 11,
                  info && info->figurine ? sf::Color(220, 170, 255) : sf::Color(200, 200, 180));
             draw_price();
             continue;
         }
         text(t, font, creature_name(id), {r.position.x + r.size.x / 2.f, r.position.y + 48.f}, 14, sf::Color::White, false, true);
-        text(t, font, info && info->figurine ? "figurine" : "effet immédiat", {r.position.x + r.size.x / 2.f, r.position.y + 70.f}, 11,
+        text(t, font, info && info->figurine ? i18n::tr("figurine") : i18n::tr("effet immédiat"), {r.position.x + r.size.x / 2.f, r.position.y + 70.f}, 11,
              info && info->figurine ? sf::Color(220, 170, 255) : sf::Color(190, 190, 170));
     }
     // Draw pile (card backs) and discard pile (the last discarded card, face up), as offset piles.
-    for (const auto& [rc, label, n, kind] : {std::tuple{draw_pile_rect(g), "Pioche", v.creature_draw, CreatureHit::Kind::Draw},
-                                              std::tuple{discard_pile_rect(g), "Défausse", static_cast<int>(v.creature_discard.size()), CreatureHit::Kind::Discard}}) {
+    for (const auto& [rc, label, n, kind] : {std::tuple{draw_pile_rect(g), i18n::tr("Pioche"), v.creature_draw, CreatureHit::Kind::Draw},
+                                              std::tuple{discard_pile_rect(g), i18n::tr("Défausse"), static_cast<int>(v.creature_discard.size()), CreatureHit::Kind::Discard}}) {
         const bool hot = creature_hover && creature_hover->kind == kind;
         const bool draw_pile = kind == CreatureHit::Kind::Draw;
         if (n == 0) {
             rect(t, rc, sf::Color(36, 28, 24), sf::Color(90, 72, 100));
             text(t, font, label, {rc.position.x + rc.size.x / 2.f, rc.position.y + 14.f}, 12, {170, 160, 180}, false, true);
-            text(t, font, "vide", {rc.position.x + rc.size.x / 2.f, rc.position.y + 31.f}, 11, {110, 100, 90});
+            text(t, font, i18n::tr("vide"), {rc.position.x + rc.size.x / 2.f, rc.position.y + 31.f}, 11, {110, 100, 90});
             continue;
         }
         const sf::FloatRect top = pile(t, rc, n);
@@ -1255,8 +1257,8 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         text(t, font, std::string(label) + "  ", {top.position.x + 5.f, top.position.y + 11.f}, 10, {225, 215, 235}, true, true);
         text(t, font, std::to_string(n), {top.position.x + top.size.x - (n < 10 ? 11.f : 14.f), top.position.y + 11.f}, 12);
         hover_spots().explain(t, rc, draw_pile
-            ? std::to_string(n) + " carte(s) dans la pioche. Quand une case de la piste se vide, elle se remplit depuis la pioche."
-            : std::to_string(n) + " carte(s) dans la défausse, la dernière face visible.\nClic : voir toute la défausse.");
+            ? i18n::trf("{} carte(s) dans la pioche. Quand une case de la piste se vide, elle se remplit depuis la pioche.", {i18n::num(n)})
+            : i18n::trf("{} carte(s) dans la défausse, la dernière face visible.\nClic : voir toute la défausse.", {i18n::num(n)}));
     }
     // Reshuffle: card backs fly from the discard pile to the draw pile.
     if (shuffle >= 0.f && shuffle <= 1.f) {
@@ -1284,9 +1286,9 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         const sf::FloatRect ar(g.apollo.position, {g.art_w, g.apollo.size.y});  // flush with the edge: rect()'s outline is drawn outside
         if (const auto* tex = art("apollo")) draw_fade_art(t, *tex, ar, 1.f);
         draw_fade_band(t, {{ar.position.x, ar.position.y + ar.size.y - 38.f}, {ar.size.x, 38.f}}, 170);
-        text_right(t, font, "Apollon", {ar.position.x + ar.size.x - 6.f, ar.position.y + ar.size.y - 26.f}, 14, gold, true);
-        text_right(t, font, "gratuit", {ar.position.x + ar.size.x - 6.f, ar.position.y + ar.size.y - 10.f}, 11, {200, 180, 150});
-        hover_spots().explain(t, ar, "Apollon : gratuit, plusieurs joueurs peuvent le choisir.\nRevenu : 1 PO, ou 4 PO si vous n'avez qu'une île.\nLe premier sur Apollon pose la corne d'abondance sur une de ses îles :\n+1 prospérité pour le reste de la partie.");
+        text_right(t, font, i18n::tr("Apollon"), {ar.position.x + ar.size.x - 6.f, ar.position.y + ar.size.y - 26.f}, 14, gold, true);
+        text_right(t, font, i18n::tr("gratuit"), {ar.position.x + ar.size.x - 6.f, ar.position.y + ar.size.y - 10.f}, 11, {200, 180, 150});
+        hover_spots().explain(t, ar, i18n::tr("Apollon : gratuit, plusieurs joueurs peuvent le choisir.\nRevenu : 1 PO, ou 4 PO si vous n'avez qu'une île.\nLe premier sur Apollon pose la corne d'abondance sur une de ses îles :\n+1 prospérité pour le reste de la partie."));
     }
     // Apollo boxes: order matters, only the first wins the cornucopia.
     const int slots = apollo_slots(v);
@@ -1308,7 +1310,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     {  // cornucopia left of box 1, separators, and "+" the income (1 coin, 4 for a single island)
         const ApolloLayout l = apollo_layout(g);
         const char* horn_id = prosperity_ingots() && art("icon_ingot") ? "icon_ingot" : "icon_horn";  // F1 menu setting
-        const char* horn_help = "Corne d'abondance : le premier sur Apollon la pose sur une de ses îles\n(+1 prospérité, donc +1 PO de revenu à chaque cycle).";
+        const char* horn_help = i18n::tr("Corne d'abondance : le premier sur Apollon la pose sur une de ses îles\n(+1 prospérité, donc +1 PO de revenu à chaque cycle).");
         if (art(horn_id)) icon_fit(t, horn_id, {l.horn_x, l.cy}, l.horn_size);
         else {  // same golden hexagon as on the board
             sf::CircleShape horn(l.horn_size * 0.3f, 6);
@@ -1331,7 +1333,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             coin(t, {l.coin_x0 + static_cast<float>(k) * l.coin_size * kApolloCoinStep, l.cy}, l.coin_size);
         const float coins_w = l.coin_size * (1.f + kApolloCoinStep * static_cast<float>(income - 1));
         hover_spots().explain(t, {{l.plus_x - 8.f, l.cy - l.coin_size / 2.f}, {l.coin_x0 - l.plus_x + 8.f + coins_w, l.coin_size}},
-                              "Revenu d'Apollon : 1 PO, ou 4 PO si vous n'avez qu'une île.");
+                              i18n::tr("Revenu d'Apollon : 1 PO, ou 4 PO si vous n'avez qu'une île."));
     }
     // Turn order: column of discs left of the cards, top to bottom.
     const auto bidder = v.bidder(), actor = v.actor();
@@ -1399,10 +1401,9 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
             const sf::Color ink(205, 185, 140);
             const float R = std::max(6.f, cell_r * 0.85f);
             rotation_arrows(t, {x0 + w * 0.28f, y}, R, std::max(1.5f, R * 0.2f), ink);
-            text(t, font, "Remélange au prochain cycle", {x0 + w * 0.28f + R + 10.f, y}, 13, ink, true);
+            text(t, font, i18n::tr("Remélange au prochain cycle"), {x0 + w * 0.28f + R + 10.f, y}, 13, ink, true);
             hover_spots().explain(t, {{x0, y - cell_r}, {w, 2.f * cell_r}},
-                                  "À 3 joueurs, les dieux sont tirés au sort tous les deux cycles : les deux grisés jouent\n"
-                                  "le cycle suivant, puis les quatre sont remélangés.");
+                                  i18n::tr("À 3 joueurs, les dieux sont tirés au sort tous les deux cycles : les deux grisés jouent\nle cycle suivant, puis les quatre sont remélangés."));
         }
         if (!in_play) continue;
         const auto bid = v.bids.find(god);
@@ -1463,11 +1464,11 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         }
     }
     if (can_bid && plus10_god)
-        text(t, font, "Case +10 armée : cliquez la case numérotée (mise = " + std::to_string(10 * plus_tens) + " + n), ou +10 encore.",
+        text(t, font, i18n::trf("Case +10 armée : cliquez la case numérotée (mise = {} + n), ou +10 encore.", {i18n::num(10 * plus_tens)}),
              {area.position.x + 14.f, g.apollo.position.y + g.apollo.size.y + 16.f}, 12, {255, 230, 120}, true);
     else if (can_bid)
-        text(t, font, v.rules.bid_cap == 20 ? "Cliquez une case pour miser ; '+10' puis une case pour miser jusqu'à 20."
-                                         : "Cliquez une case pour miser ; '+10' (une fois par dizaine) puis une case pour miser plus.",
+        text(t, font, v.rules.bid_cap == 20 ? i18n::tr("Cliquez une case pour miser ; '+10' puis une case pour miser jusqu'à 20.")
+                                         : i18n::tr("Cliquez une case pour miser ; '+10' (une fois par dizaine) puis une case pour miser plus."),
              {area.position.x + 14.f, g.apollo.position.y + g.apollo.size.y + 16.f}, 11, {190, 170, 130}, true);
 
     // --- Other players' Priests and Philosophers: a row above the reserve ---------------------------
@@ -1493,7 +1494,7 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
                     }
                     text(t, font, std::to_string(priest ? others[k]->priests : others[k]->philosophers), {cx + 29.f, cy}, 13,
                          priest ? sf::Color(190, 150, 235) : sf::Color(235, 235, 235));
-                    hover_spots().explain(t, {{cx, cy - 10.f}, {36.f, 20.f}}, priest ? kPriestHelp : kPhilosopherHelp);
+                    hover_spots().explain(t, {{cx, cy - 10.f}, {36.f, 20.f}}, i18n::tr(priest ? kPriestHelp : kPhilosopherHelp));
                     cx += 44.f;
                 }
             }
@@ -1513,12 +1514,12 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
     int temples_owned = 0;
     const int temples_left = temple_discounts_left(v, seat, &temples_owned);
     const std::array<Item, 6> items = {{
-        {"PO", me && me->gold ? std::to_string(gold_shown ? *gold_shown : *me->gold) : "?", gold},
-        {"Flottes", std::to_string(res.fleets) + "/" + std::to_string(kMaxFleets), player_color(seat)},
-        {"Troupes", std::to_string(res.troops) + "/" + std::to_string(kMaxTroops), player_color(seat)},
-        {"Prêtres", me ? std::to_string(me->priests) : "?", {170, 120, 220}},
-        {"Philos.", me ? std::to_string(me->philosophers) : "?", {235, 235, 235}},
-        {"Temples", std::to_string(temples_left) + "/" + std::to_string(temples_owned), {200, 160, 240}},
+        {i18n::tr("PO"), me && me->gold ? std::to_string(gold_shown ? *gold_shown : *me->gold) : "?", gold},
+        {i18n::tr("Flottes"), std::to_string(res.fleets) + "/" + std::to_string(kMaxFleets), player_color(seat)},
+        {i18n::tr("Troupes"), std::to_string(res.troops) + "/" + std::to_string(kMaxTroops), player_color(seat)},
+        {i18n::tr("Prêtres"), me ? std::to_string(me->priests) : "?", {170, 120, 220}},
+        {i18n::tr("Philos."), me ? std::to_string(me->philosophers) : "?", {235, 235, 235}},
+        {i18n::tr("Temples"), std::to_string(temples_left) + "/" + std::to_string(temples_owned), {200, 160, 240}},
     }};
     const float slot_w = (area.size.x - 16.f) / static_cast<float>(items.size());
     const float s = std::clamp(slot_w / 118.f, 0.6f, 1.f);  // smaller icons when the strip is narrow
@@ -1577,12 +1578,12 @@ void draw_track(sf::RenderTarget& t, const GameView& v, int seat, sf::FloatRect 
         if (label != it.name)
             text(t, font, "+" + std::to_string(*income), {x0 + 8.f + 44.f * s + 18.f, cy + 11.f}, 12, {150, 220, 130}, true);
         const sf::FloatRect zone{{x0, ry}, {slot_w, 52.f}};
-        if (i == 0) hover_spots().explain(t, zone, "Pièces d'or (PO). Le vert : revenu attendu au prochain cycle\n(prospérité de vos îles et de vos flottes sur les cornes).");
-        else if (i == 1) hover_spots().explain(t, zone, "Flottes en réserve / 8. Poséidon en recrute et les déplace.");
-        else if (i == 2) hover_spots().explain(t, zone, "Troupes en réserve / 8. Arès en recrute et les déplace.");
-        else if (i == 3) hover_spots().explain(t, zone, kPriestHelp);
-        else if (i == 4) hover_spots().explain(t, zone, kPhilosopherHelp);
-        else hover_spots().explain(t, zone, "Réductions de Temple qui vous restent ce cycle / vos Temples (Métropoles comprises).\n" + std::string(kTempleHelp));
+        if (i == 0) hover_spots().explain(t, zone, i18n::tr("Pièces d'or (PO). Le vert : revenu attendu au prochain cycle\n(prospérité de vos îles et de vos flottes sur les cornes)."));
+        else if (i == 1) hover_spots().explain(t, zone, i18n::tr("Flottes en réserve / 8. Poséidon en recrute et les déplace."));
+        else if (i == 2) hover_spots().explain(t, zone, i18n::tr("Troupes en réserve / 8. Arès en recrute et les déplace."));
+        else if (i == 3) hover_spots().explain(t, zone, i18n::tr(kPriestHelp));
+        else if (i == 4) hover_spots().explain(t, zone, i18n::tr(kPhilosopherHelp));
+        else hover_spots().explain(t, zone, std::string(i18n::tr("Réductions de Temple qui vous restent ce cycle / vos Temples (Métropoles comprises).")) + "\n" + i18n::tr(kTempleHelp));
     }
 }
 
@@ -1640,8 +1641,8 @@ void draw_gallery(sf::RenderTarget& t, sf::Vector2f window, const std::vector<Ga
         card_face(t, c.id, r, font, c.enabled ? 1.f : 0.35f);
         rect(t, r, sf::Color::Transparent, hot && c.enabled ? sf::Color::White : sf::Color(150, 120, 70));
         std::string help = creature_name(c.id);
-        if (const auto* info = creature_info(c.id)) help += std::string(info->figurine ? " (figurine)" : " (effet immédiat)") + "\n" + info->effect;
-        if (!c.enabled) help += "\n\nLa Chimère ne peut pas copier cette carte.";
+        if (const auto* info = creature_info(c.id)) help += std::string(info->figurine ? i18n::tr(" (figurine)") : i18n::tr(" (effet immédiat)")) + "\n" + creature_effect(*info);
+        if (!c.enabled) help += std::string("\n\n") + i18n::tr("La Chimère ne peut pas copier cette carte.");
         spots.explain(t, r, help);
     }
 }

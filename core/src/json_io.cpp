@@ -380,6 +380,28 @@ std::string effect_detail(const Board& board, const CreatureEffect& e) {
     }
 }
 
+/// The values of `CreatureEffect` events by name (`args`, docs/protocol.md): what `detail` says, for
+/// clients that write it in another language.
+json effect_args(const Board& board, const CreatureEffect& e) {
+    const auto& v = e.values;
+    switch (e.creature) {
+        case Creature::fates: return {{"gold", v[0]}};
+        case Creature::siren: return {{"hex", hex_json(board.sea[v[0]])}};
+        case Creature::giant:
+        case Creature::harpy:
+        case Creature::minotaur:
+        case Creature::medusa:
+        case Creature::chiron: return {{"island", v[0]}};
+        case Creature::sphinx: return {{"count", v[0]}};
+        case Creature::griffin: return {{"gold", v[0]}, {"player", v[1]}, {"fortune", v[2]}};
+        case Creature::satyr:
+        case Creature::dryad: return {{"player", v[0]}};
+        case Creature::polyphemus: return {{"island", v[0]}, {"destroyed", v[1]}, {"cancelled", v[2] != 0}};
+        case Creature::kraken: return {{"hex", hex_json(board.sea[v[0]])}, {"destroyed", v[1]}};
+        default: return json::object();
+    }
+}
+
 std::string kind_name(BattleKind kind) { return kind == BattleKind::sea ? "sea" : "land"; }
 
 /// Battle location: `[x, y]` for a sea hex, the id for an island.
@@ -505,7 +527,7 @@ json event_to_json(const Board& board, const Event& event) {
         case EventKind::creature_effect: {
             const auto e = event.get<CreatureEffect>();
             return {{"_", "CreatureEffect"}, {"player", e.player}, {"creature", std::string(to_string(e.creature))},
-                    {"detail", effect_detail(board, e)}};
+                    {"detail", effect_detail(board, e)}, {"args", effect_args(board, e)}};
         }
         case EventKind::track_replaced: {
             const auto e = event.get<TrackReplaced>();

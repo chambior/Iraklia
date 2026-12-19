@@ -99,8 +99,11 @@ def test_refused_actions_change_nothing_and_cost_no_dice(core: ModuleType) -> No
     before, view_before = state.snapshot(), state.view(1)
     other = 3 - state.current_player  # not this player's turn
     wrong_player = {"_": "PlaceBid", "player": other, "god": "zeus", "amount": 1}
-    with pytest.raises(core.IllegalAction):
+    with pytest.raises(core.IllegalAction) as refused:
         state.apply(json.dumps(wrong_player))
+    # the French message, and the stable code clients translate (docs/protocol.md)
+    assert str(refused.value) == "ce n'est pas à ce joueur de jouer"
+    assert refused.value.code == "wrong_player"
     assert state.snapshot() == before and state.view(1) == view_before
     assert issubclass(core.IllegalAction, ValueError)
     for garbage in ("pas du json", json.dumps({"_": "Teleport"}), json.dumps({"player": 1})):

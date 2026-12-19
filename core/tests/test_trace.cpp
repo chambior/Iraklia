@@ -11,9 +11,15 @@ using nlohmann::json;
 
 namespace {
 
+/// The events as the Python engine wrote them: the `args` of `CreatureEffect` (added in 1.1.1, after
+/// the traces were frozen) are left out of the comparison.
 json events_json(const Board& board, const EventLog& log) {
     json out = json::array();
-    for (const Event& event : log.events) out.push_back(event_to_json(board, event));
+    for (const Event& event : log.events) {
+        json written = event_to_json(board, event);
+        if (written.at("_") == "CreatureEffect") written.erase("args");
+        out.push_back(std::move(written));
+    }
     return out;
 }
 

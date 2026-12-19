@@ -2,6 +2,8 @@
 #pragma once
 #include <string>
 
+#include "i18n.hpp"
+
 namespace iraklia {
 
 struct CreatureInfo {
@@ -35,9 +37,11 @@ inline const CreatureInfo* creature_info(const std::string& id) {
     for (const auto& c : kCreatures) if (id == c.id) return &c;
     return nullptr;
 }
+// Displayed name and effect, in the game language (the table holds the French).
 inline std::string creature_name(const std::string& id) {
     const auto* c = creature_info(id);
-    return c ? c->name : id;
+    return c ? i18n::tr(c->name) : id;
 }
+inline const char* creature_effect(const CreatureInfo& c) { return i18n::tr(c.effect); }
 
 }  // namespace iraklia
