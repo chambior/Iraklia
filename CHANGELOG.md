@@ -4,7 +4,7 @@ One section per version, most recent at the top. Each version that goes to `main
 in the same PR (what changes for players first, then for whoever runs a server, then
 the tools).
 
-## 1.1.1 — unreleased
+## 1.1.1 — 19/12/2026
 
 ### Players
 - **Downloads on GitHub**: each version is published in the
