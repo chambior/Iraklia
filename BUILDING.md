@@ -1,6 +1,6 @@
 # Building Iraklia
 
-To play, you don't need to build anything: the Windows client is in the
+To play, you don't need to build anything: the Windows and Linux clients are in the
 [releases](https://github.com/chambior/Iraklia/releases). What follows is for changing the game or running a
 server.
 
@@ -45,6 +45,15 @@ release CI uses the same script.
     cmake --build build
     ctest --test-dir build
     build/bin/iraklia-client
+
+Linux archive, as published in the releases:
+
+    tools/package-linux.sh 1.2.3 build
+
+Result: `dist/Iraklia-1.2.3-linux-x64.tar.gz` (executable, launcher `iraklia`, `assets/`, `README.txt`,
+`CHANGELOG.md`). The release CI uses the same script, on a client configured with
+`-DSFML_USE_SYSTEM_DEPS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc"`: SFML's audio and font
+libraries are then built in, and the executable only needs X11, OpenGL, udev and glibc 2.38 or newer.
 
 ## Browser client
 
@@ -105,8 +114,8 @@ The server listens on port 39039. A full local game (server, 4 bots and the clie
        git tag v1.2.3
        git push origin v1.2.3
 
-3. The CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) builds the Windows client and the
-   browser client with that version, runs the client tests and publishes the release with both zips. Its
+3. The CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) builds the Windows, Linux and
+   browser clients with that version, runs the client tests and publishes the release with the three archives. Its
    notes are the CHANGELOG section: without it, nothing is published. It takes about ten minutes.
 
 A tag with a hyphen (`v1.2.3-rc1`) gives a pre-release. To publish a tag that already exists (created before
