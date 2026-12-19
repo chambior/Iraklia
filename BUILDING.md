@@ -29,7 +29,7 @@ The client looks for its files (`client/assets`: art, fonts, sounds) from the cu
 the root of the repository, or from a folder that contains `assets/` (as in the zip). The executable needs no
 DLL: the Visual C++ runtime is linked statically.
 
-To show a version number on the home screen (otherwise: "Version de développement"):
+To show a version number on the home screen (otherwise: "Version de développement", i.e. development version):
 `cmake -S client -B build -DIRAKLIA_VERSION=1.2.3`.
 
 ### Making the zip
