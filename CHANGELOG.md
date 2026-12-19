@@ -11,9 +11,20 @@ the tools).
   [releases](https://github.com/chambior/Iraklia/releases), with the Windows client and the browser client.
 - The Windows client needs no DLL next to it any more (the Visual C++ runtime is linked statically).
 - The home screen shows the version number instead of "Version de développement".
+- **The game is available in English.** By default it follows the language of the system (French on a French
+  system, English otherwise); `Settings` › `Display` › `Langue / Language` switches between French and English at
+  once. The browser client follows the browser's language.
+- Priest and Philosopher quotes in English come from public-domain translations (Butler, Evelyn-White, Yonge,
+  Hicks, Jowett, Chase, Burnet), with sources in `client/assets/sounds/CREDITS.md`; they have no voice, the
+  recordings being in French.
+
+### Server
+- `error` messages carry a `code` and its `args` next to the French `reason`, and `CreatureEffect` events carry
+  `args` next to `detail`, so the client can show them in its own language (`docs/protocol.md`, "Error codes").
+  Both are additions: a 1.1.0 client still works with a 1.1.1 server, in French.
 
 ### Repository in English
-- **The repository is now in English**: code comments, test names, docs (`docs/`, ADRs, rules), READMEs, `CLAUDE.md` and the release notes in this file, older versions included. The game itself is unchanged and still in French.
+- **The repository is now in English**: code comments, test names, docs (`docs/`, ADRs, rules), READMEs, `CLAUDE.md` and the release notes in this file, older versions included.
 
 ### Tools
 - **Releases from tags** (`.github/workflows/release.yml`): pushing `vX.Y.Z` builds the Windows and browser

@@ -504,3 +504,6 @@
 {"vous", "you"},
 {"Connexion perdue : reconnexion en cours…", "Connection lost: reconnecting…"},
 {"À toi — Iraklia", "Your turn — Iraklia"},
+{"connecté", "connected"},
+{"déconnecté", "disconnected"},
+{"message reçu", "message received"},

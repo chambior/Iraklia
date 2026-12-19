@@ -956,7 +956,7 @@ int main(int argc, char** argv) {
             if (creature == "griffin" && i18n::lang() == i18n::Lang::fr)
                 if (const auto g = griffin_theft(detail))
                     return who(pl) + " : le Griffon vole " + std::to_string((*g)[0]) + " PO à " + who((*g)[1]) + ", qui garde " + std::to_string((*g)[2]) + " PO";
-            if (creature == "griffin" && ev.contains("args") && ev["args"].is_object()) {
+            if (creature == "griffin" && i18n::lang() == i18n::Lang::en && ev.contains("args") && ev["args"].is_object()) {
                 const json& a = ev["args"];
                 const int gold = a.value("gold", 0), fortune = a.value("fortune", 0);
                 return trf("{} : le Griffon vole {} PO à {}, qui garde {} PO", {who(pl), i18n::num(gold), who(a.value("player", 0)), i18n::num(fortune - gold)});
@@ -1632,7 +1632,7 @@ int main(int argc, char** argv) {
 
         for (auto& e : net.poll()) {
             if (!e.msg) {
-                say(e.text);
+                say(tr(e.text));  // net tokens ("connecté"...) are in the catalog; other texts come translated
                 // During the game, a drop (the connection closed, and nothing else: an unreadable message or
                 // an error on an open connection is not one) is announced once, then the reconnection
                 // logo, and the return once: failed attempts in between make no toast.
