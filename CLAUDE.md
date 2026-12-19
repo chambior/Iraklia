@@ -10,5 +10,6 @@
 - La logique de jeu reste pure (pas d'I/O) ; tout nouveau message de protocole est ajouté des deux côtés + `docs/protocol.md` + un test.
 - Ne jamais committer d'assets sous copyright (voir `docs/adr/0001-architecture.md`).
 - Notes de version : chaque version ajoute sa section dans `CHANGELOG.md` (en tête), dans la PR qui la fusionne sur `main`.
+- Releases: a `vX.Y.Z` tag pushed on `main` triggers `.github/workflows/release.yml`, which builds, tests, packages the zips (`tools/package.ps1`) and publishes the release with the `## X.Y.Z` section of the CHANGELOG as notes (see `BUILDING.md`). The CI (`ci.yml`) is a safety net: tests run locally first.
 - Pas d'attribution Claude dans les commits (commits au nom de l'utilisateur uniquement).
 - Moteur : `core/src/engine.cpp` (`apply`), règles dans `docs/rules.md` ; toute règle ajoutée y est décrite et testée. Les références sous copyright vont dans `docs/private/` (ignoré par git).
