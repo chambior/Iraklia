@@ -4,6 +4,19 @@ One section per version, most recent at the top. Each version that goes to `main
 in the same PR (what changes for players first, then for whoever runs a server, then
 the tools).
 
+## 1.1.2 — 19/12/2026
+
+### Players
+- **Linux client in the releases**: each version now also comes with `Iraklia-X.Y.Z-linux-x64.tar.gz`
+  (x86-64, glibc 2.38 or newer: Ubuntu 24.04, Debian 13, Fedora 39 or newer). Unpack it and run `./iraklia`.
+  It only needs the usual desktop libraries (X11, OpenGL, udev); sound and fonts are built in.
+
+### Tools
+- `.github/workflows/release.yml`: a `linux` job builds the client on Ubuntu 24.04 with SFML's bundled audio and
+  font libraries and the static C++ runtime, runs the client tests, packages it (`tools/package-linux.sh`,
+  `client/README-release-linux.txt`) and checks the unpacked archive with an offline board screenshot. No game
+  code changes.
+
 ## 1.1.1 — 19/12/2026
 
 ### Players
