@@ -14,7 +14,9 @@ inline constexpr int kVersion = 1;
 
 struct Ping { std::int64_t seq; };
 struct Pong { std::int64_t seq; };
-struct Error { std::string reason; };
+// `code` and `args` (1.1.1): the refusal as a catalog key with named values, for the English text
+// (i18n_en_server.inc); `reason` stays the French text.
+struct Error { std::string reason; std::string code = {}; nlohmann::json args = nlohmann::json::object(); };
 struct GetBoard { std::int64_t players; };
 struct BoardMsg { nlohmann::json board; };
 // Lobby and game: see docs/protocol.md (lobby and game section).
@@ -62,7 +64,11 @@ inline std::vector<std::uint8_t> encode(const Message& msg) {
             using T = std::decay_t<decltype(m)>;
             if constexpr (std::is_same_v<T, Ping>) { j["type"] = "ping"; j["seq"] = m.seq; }
             else if constexpr (std::is_same_v<T, Pong>) { j["type"] = "pong"; j["seq"] = m.seq; }
-            else if constexpr (std::is_same_v<T, Error>) { j["type"] = "error"; j["reason"] = m.reason; }
+            else if constexpr (std::is_same_v<T, Error>) {
+                j["type"] = "error"; j["reason"] = m.reason;
+                if (!m.code.empty()) j["code"] = m.code;
+                if (m.args.is_object() && !m.args.empty()) j["args"] = m.args;
+            }
             else if constexpr (std::is_same_v<T, GetBoard>) { j["type"] = "get_board"; j["players"] = m.players; }
             else if constexpr (std::is_same_v<T, BoardMsg>) { j["type"] = "board"; j["board"] = m.board; }
             else if constexpr (std::is_same_v<T, Join>) {
@@ -119,7 +125,12 @@ inline std::optional<Message> decode(const std::uint8_t* data, std::size_t size)
         const auto type = j.value("type", std::string{});
         if (type == "ping") return Ping{j.at("seq").get<std::int64_t>()};
         if (type == "pong") return Pong{j.at("seq").get<std::int64_t>()};
-        if (type == "error") return Error{j.value("reason", std::string{})};
+        if (type == "error") {
+            Error m{j.value("reason", std::string{})};
+            if (j.contains("code") && j.at("code").is_string()) m.code = j.at("code").get<std::string>();
+            if (j.contains("args") && j.at("args").is_object()) m.args = j.at("args");
+            return m;
+        }
         if (type == "get_board") return GetBoard{j.at("players").get<std::int64_t>()};
         if (type == "board" && j.at("board").is_object()) return BoardMsg{j.at("board")};
         if (type == "join") {

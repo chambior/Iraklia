@@ -10,6 +10,8 @@
 #include <SFML/Window/VideoMode.hpp>
 #include <SFML/Window/WindowHandle.hpp>
 
+#include "i18n.hpp"
+
 #include <string>
 #include <vector>
 
@@ -31,7 +33,7 @@ std::string monitor_of(sf::WindowHandle window);  // id of the screen holding th
 inline void flash_taskbar(sf::WindowHandle) {}
 inline std::vector<Monitor> monitors() {
     const auto d = sf::VideoMode::getDesktopMode().size;
-    return {Monitor{"desktop", "Écran", {0, 0}, d, true}};
+    return {Monitor{"desktop", i18n::tr("Écran"), {0, 0}, d, true}};
 }
 inline std::string monitor_of(sf::WindowHandle) { return "desktop"; }
 #endif

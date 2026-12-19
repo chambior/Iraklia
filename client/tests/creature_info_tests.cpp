@@ -31,5 +31,20 @@ int main() {
     CHECK(creature_name("nope") == "nope");  // unknown: the id is shown as is
     CHECK(std::strcmp(creature_info("fates")->name, "Les Grées") == 0);
     CHECK(creature_info("kraken")->figurine && !creature_info("harpy")->figurine);
+    CHECK(std::strcmp(creature_effect(*creature_info("fates")), "Touche de nouveau ses revenus.") == 0);
+
+    // English (1.1.1): every name and effect has a translation; unknown ids stay as they are.
+    i18n::set_lang(i18n::Lang::en);
+    std::set<std::string> en_names;
+    for (const auto& c : kCreatures) {
+        CHECK(creature_name(c.id) != c.name || std::strcmp(c.name, "Sphinx") == 0 || std::strcmp(c.name, "Chiron") == 0 ||
+              std::strcmp(c.name, "Kraken") == 0 || std::strcmp(c.name, "Pan") == 0);
+        CHECK(std::strcmp(creature_effect(c), c.effect) != 0);
+        CHECK(en_names.insert(creature_name(c.id)).second);
+    }
+    CHECK(creature_name("fates") == "The Graeae" && creature_name("sylph") == "Zephyr" && creature_name("satyr") == "Pan");
+    CHECK(creature_name("nope") == "nope");
+    i18n::set_lang(i18n::Lang::fr);
+    CHECK(creature_name("fates") == "Les Grées");
     std::puts("ok");
 }

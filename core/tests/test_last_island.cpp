@@ -52,6 +52,9 @@ TEST_CASE("last island, P0: the victory count right after the conquest") {
     const LastIslandCheck check = last_island_certificate(p.board, p.state, 1);
     CHECK_FALSE(check.allowed);
     CHECK(check.reason == "il faut avoir 2 Métropoles après la conquête (tu en aurais 1)");
+    CHECK(check.code == "too_few_metropolises");
+    using Args = decltype(check.args);
+    CHECK(check.args == Args{{"needed", 2}, {"have", 1}});
     p.own(2, 1, true);
     CHECK(p.allowed());
 }
@@ -157,6 +160,21 @@ TEST_CASE("last island with 5 players: two threats in a row") {
     const LastIslandCheck check = last_island_certificate(p.board, p.state, 1);
     CHECK_FALSE(check.allowed);
     CHECK(check.reason.find("Métropole de l'île") != std::string::npos);
+    // the same refusal, for translation: the first take of the sequence, then how many follow
+    REQUIRE(check.args.size() >= 3);
+    CHECK((check.code == "metropolis_take") == (check.args.size() == 3));
+    CHECK((check.code == "metropolis_takes") == (check.args.size() == 4));
+    CHECK(check.args[0].first == "player");
+    CHECK(check.args[1].first == "god");
+    CHECK(check.args[2].first == "island");
+    const std::string first = "le joueur " + std::to_string(std::get<int>(check.args[0].second)) + " (" +
+                              std::get<std::string>(check.args[1].second) + ") peut prendre la Métropole de l'île " +
+                              std::to_string(std::get<int>(check.args[2].second));
+    CHECK(check.reason.starts_with(first));
+    if (check.args.size() == 4) {
+        CHECK(check.args[3].first == "more");
+        CHECK(check.reason.find(", puis ") != std::string::npos);
+    }
 }
 
 TEST_CASE("last island: Polyphemus from the board returning to the discard pile (§5.2.1)") {

@@ -103,7 +103,7 @@ async def test_text_frames_are_refused() -> None:
     try:
         async with connect(f"ws://127.0.0.1:{port}") as ws:
             await ws.send("texte")
-            assert decode(await _recv(ws)) == Error("binaire attendu")
+            assert decode(await _recv(ws)) == Error("binaire attendu", "protocol.binary_expected")
     finally:
         srv.close()
         await srv.wait_closed()

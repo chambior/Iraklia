@@ -77,6 +77,8 @@ address, most useful first:
   Turbo; cut-outs with SAM 2.1 and ViTMatte. Provenance of each series, licences and rights: `client/assets/art/README.md`.
 - **Sounds and voices**: `client/assets/sounds/CREDITS.md` (the quote voices, XTTS-v2, are under the Coqui CPML licence,
   non-commercial).
+- **Priest and Philosopher quotes** (`client/assets/quotes.json`): public-domain translations, French from
+  fr.wikisource.org, English from Project Gutenberg and en.wikisource.org; source and link per quote in the file.
 
 ## Principles
 

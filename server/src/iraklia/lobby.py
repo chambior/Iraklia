@@ -18,6 +18,7 @@ from typing import Any
 
 from ._core import core, load_board
 from .board import available_maps
+from .protocol import CodedError
 
 log = logging.getLogger("iraklia.lobby")
 
@@ -49,7 +50,7 @@ def _rgb(color: str) -> tuple[int, int, int]:
 Recorder = Callable[[dict[str, Any]], None]
 
 
-class LobbyError(Exception):
+class LobbyError(CodedError):
     """Request refused (lobby full, invalid token, another player's action...)."""
 
 
@@ -80,9 +81,14 @@ class Room:
         rules: dict[str, Any] | None = None,
     ) -> None:
         if not _ROOM_ID.match(room_id):
-            raise LobbyError("nom de salon invalide (1 à 32 caractères : lettres, chiffres, - _)")
+            raise LobbyError(
+                "nom de salon invalide (1 à 32 caractères : lettres, chiffres, - _)",
+                "lobby.bad_room_name",
+            )
         if players not in available_maps():
-            raise LobbyError(f"pas de carte pour {players} joueurs")
+            raise LobbyError(
+                f"pas de carte pour {players} joueurs", "board.no_map", players=players
+            )
         self.id = room_id
         self.players = players
         self.rules = normalize_rules(rules)
@@ -134,12 +140,12 @@ class Room:
         """Player `seat` picks their colour ("#rrggbb", empty: the seat's colour) and their
         pieces' backdrop. Refused if it is too close to another player's colour."""
         if backdrop not in ("dark", "light"):
-            raise LobbyError("fond des pions : « dark » ou « light »")
+            raise LobbyError("fond des pions : « dark » ou « light »", "lobby.bad_backdrop")
         if color and not _HEX_COLOR.fullmatch(color):
-            raise LobbyError("couleur attendue au format #rrggbb")
+            raise LobbyError("couleur attendue au format #rrggbb", "lobby.bad_color")
         seat_obj = self.seats[seat - 1]
         if seat_obj is None:
-            raise LobbyError("place libre")
+            raise LobbyError("place libre", "lobby.free_seat")
         wanted = color.lower() if color else SEAT_COLORS[(seat - 1) % len(SEAT_COLORS)]
         mine = _rgb(wanted)
         for other in range(1, self.players + 1):  # free seats included: their seat colour
@@ -149,8 +155,17 @@ class Room:
             distance = sum((a - b) ** 2 for a, b in zip(mine, theirs, strict=True)) ** 0.5
             if distance < MIN_COLOR_DISTANCE:
                 taken = self.seats[other - 1]
-                who = taken.name if taken is not None else f"la place {other} (libre)"
-                raise LobbyError(f"couleur trop proche de celle de {who}")
+                if taken is None:
+                    raise LobbyError(
+                        f"couleur trop proche de celle de la place {other} (libre)",
+                        "lobby.color_too_close_free_seat",
+                        seat=other,
+                    )
+                raise LobbyError(
+                    f"couleur trop proche de celle de {taken.name}",
+                    "lobby.color_too_close",
+                    name=taken.name,
+                )
         seat_obj.color = color.lower() if color else None
         seat_obj.backdrop = backdrop
         self._record("color", seat=seat, color=seat_obj.color, backdrop=backdrop)
@@ -161,14 +176,16 @@ class Room:
             for index, seat in enumerate(self.seats):
                 if seat is not None and secrets.compare_digest(seat.token, token):
                     return index + 1, seat.token
-            raise LobbyError("jeton inconnu pour ce salon")
+            raise LobbyError("jeton inconnu pour ce salon", "lobby.unknown_token")
         name = name.strip()
         if not 1 <= len(name) <= MAX_NAME:
-            raise LobbyError(f"le nom doit faire 1 à {MAX_NAME} caractères")
+            raise LobbyError(
+                f"le nom doit faire 1 à {MAX_NAME} caractères", "lobby.bad_name", max=MAX_NAME
+            )
         if self.started:
-            raise LobbyError("la partie a déjà commencé")
+            raise LobbyError("la partie a déjà commencé", "lobby.already_started")
         if any(s is not None and s.name == name for s in self.seats):
-            raise LobbyError("ce nom est déjà pris dans le salon")
+            raise LobbyError("ce nom est déjà pris dans le salon", "lobby.name_taken")
         for index, seat in enumerate(self.seats):  # pragma: no branch  (full => started)
             if seat is None:
                 fresh = Seat(name, secrets.token_hex(16))
@@ -184,7 +201,7 @@ class Room:
                     token=fresh.token,
                 )
                 return index + 1, fresh.token
-        raise LobbyError("salon complet")  # pragma: no cover  (defensive)
+        raise LobbyError("salon complet", "lobby.full")  # pragma: no cover  (defensive)
 
     @property
     def full(self) -> bool:
@@ -192,9 +209,9 @@ class Room:
 
     def start(self) -> list[dict[str, Any]]:
         if self.started:
-            raise LobbyError("la partie a déjà commencé")
+            raise LobbyError("la partie a déjà commencé", "lobby.already_started")
         if not self.full:
-            raise LobbyError("il manque des joueurs")
+            raise LobbyError("il manque des joueurs", "lobby.missing_players")
         self.game, raw = core.start_game(
             load_board(self.players), self.seed, json.dumps(self.rules)
         )
@@ -227,7 +244,7 @@ class Room:
     def act(self, player: int, action: dict[str, Any]) -> list[dict[str, Any]]:
         """Applies `player`'s action; the action must carry the player's own number."""
         if self.game is None:
-            raise LobbyError("la partie n'a pas commencé")
+            raise LobbyError("la partie n'a pas commencé", "lobby.not_started")
         if action.get("player") != player:
             self._record(
                 "rejected",
@@ -235,21 +252,25 @@ class Room:
                 action=_loggable(action),
                 reason="pas son numéro de joueur",
             )
-            raise LobbyError("cette action ne vous appartient pas")
+            raise LobbyError("cette action ne vous appartient pas", "lobby.not_your_action")
         try:
             text = json.dumps(action)
         except (TypeError, ValueError) as exc:
             self._record("rejected", player=player, action=repr(action), reason=str(exc))
-            raise LobbyError(f"action illisible : {exc}") from exc
+            raise LobbyError(
+                f"action illisible : {exc}", "lobby.unreadable_action", detail=str(exc)
+            ) from exc
         before = self.game.copy()
         try:
             raw, step = self.game.apply_turn(text)
         except core.IllegalAction as exc:  # the core consumes no dice when it refuses
             self._record("rejected", player=player, action=action, reason=str(exc))
-            raise LobbyError(f"action refusée : {exc}") from exc
+            raise LobbyError(f"action refusée : {exc}", f"engine.{exc.code}") from exc
         except ValueError as exc:  # malformed action
             self._record("rejected", player=player, action=action, reason=f"mal formée : {exc}")
-            raise LobbyError(f"action invalide : {exc}") from exc
+            raise LobbyError(
+                f"action invalide : {exc}", "lobby.invalid_action", detail=str(exc)
+            ) from exc
         events: list[dict[str, Any]] = json.loads(raw)
         self._record("action", player=player, action=action, events=events)
         self._track_undo(before, action, step, events)
@@ -277,13 +298,15 @@ class Room:
         Only the player playing their god can undo, and only reversible moves played since
         the start of the god or since the last irreversible move (docs/annulation.md)."""
         if self.game is None:
-            raise LobbyError("la partie n'a pas commencé")
+            raise LobbyError("la partie n'a pas commencé", "lobby.not_started")
         if self.game.phase != "actions" or self.game.current_player != player:
             self._record("rejected", player=player, action={"_": "Undo"}, reason="pas son tour")
-            raise LobbyError("vous ne pouvez annuler que pendant votre tour de dieu")
+            raise LobbyError(
+                "vous ne pouvez annuler que pendant votre tour de dieu", "lobby.undo_not_your_turn"
+            )
         if not self._undo:
             self._record("rejected", player=player, action={"_": "Undo"}, reason="rien à annuler")
-            raise LobbyError("rien à annuler")
+            raise LobbyError("rien à annuler", "lobby.nothing_to_undo")
         events = self._rewind(player, len(self._undo) if all_steps else 1, all_steps)
         undone = events[0]["actions"]
         self._record(
@@ -467,7 +490,7 @@ class Lobby:
         if len(self.rooms) >= self.MAX_ROOMS:
             self.purge()
         if len(self.rooms) >= self.MAX_ROOMS:
-            raise LobbyError("trop de salons ouverts")
+            raise LobbyError("trop de salons ouverts", "lobby.too_many_rooms")
         created = Room(
             room_id,
             players,
@@ -483,11 +506,13 @@ def normalize_rules(rules: Any) -> dict[str, Any]:
     if rules is None:
         rules = {}
     if not isinstance(rules, dict):
-        raise LobbyError("règles invalides : objet attendu")
+        raise LobbyError("règles invalides : objet attendu", "lobby.rules_not_object")
     try:
         complete: dict[str, Any] = json.loads(core.rules(json.dumps(rules)))
     except (TypeError, ValueError) as exc:
-        raise LobbyError(f"règles invalides : {exc}") from exc
+        raise LobbyError(
+            f"règles invalides : {exc}", "lobby.invalid_rules", detail=str(exc)
+        ) from exc
     return complete
 
 

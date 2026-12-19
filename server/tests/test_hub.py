@@ -89,13 +89,15 @@ def test_actions_are_broadcast_and_impersonation_is_refused() -> None:
     god = state["gods_visible"][0]
     other = first % 5 + 1
     out = hub.handle(other, ActionMessage(bid(first, god, 1)))
-    assert isinstance(out[0].message, Error)  # impersonation
+    assert out[0].message == Error("cette action ne vous appartient pas", "lobby.not_your_action")
     out = hub.handle(first, ActionMessage(bid(first, god, 1)))
     assert sorted(int(str(o.conn)) for o in out) == [1, 2, 3, 4, 5]
     updates = [o.message for o in out]
     assert all(isinstance(u, Update) and u.events[0]["_"] == "BidPlaced" for u in updates)
     bad = hub.handle(first, ActionMessage(bid(first, "apollo")))
-    assert isinstance(bad[0].message, Error)  # out of turn
+    assert isinstance(bad[0].message, Error)  # out of turn: the core's code
+    assert bad[0].message.code == "engine.wrong_player" and bad[0].message.args is None
+    assert bad[0].message.reason == "action refusée : ce n'est pas à ce joueur de jouer"
 
 
 def test_malformed_action_gives_an_error_not_a_crash() -> None:
@@ -283,7 +285,9 @@ def test_a_player_picks_a_color_everyone_sees_it_and_it_survives_a_restore() -> 
         assert lobby.colors == (("#e0e0e0", "light"), None)
     # too close to another player (grey chosen, seat 2's yellow): refused, nothing changes
     refused = hub.handle(2, SetColor("#e2e2de"))
-    assert isinstance(refused[0].message, Error) and "ana" in refused[0].message.reason
+    assert refused[0].message == Error(
+        "couleur trop proche de celle de ana", "lobby.color_too_close", {"name": "ana"}
+    )
     assert isinstance(hub.handle(1, SetColor("#EDC92A"))[0].message, Error)
     assert isinstance(hub.handle(1, SetColor("rouge"))[0].message, Error)
     assert isinstance(hub.handle(1, SetColor("#123456", "gris"))[0].message, Error)
@@ -300,4 +304,8 @@ def test_a_color_too_close_to_an_empty_seat_is_refused() -> None:
     hub = Hub()
     hub.handle(1, Join("v", "ana", 2))
     out = hub.handle(1, SetColor("#ecc829"))
-    assert isinstance(out[0].message, Error) and "libre" in out[0].message.reason
+    assert out[0].message == Error(
+        "couleur trop proche de celle de la place 2 (libre)",
+        "lobby.color_too_close_free_seat",
+        {"seat": 2},
+    )

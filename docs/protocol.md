@@ -17,7 +17,7 @@ A malformed message or one with an unknown version gets an `error`; the connecti
 |---------|-----------------|---------------|-------------------------------|
 | `ping`  | client → server | `seq: int`    | Link test                     |
 | `pong`  | server → client | `seq: int`    | Reply to `ping` (same `seq`)  |
-| `error` | server → client | `reason: str` | Rejection of a message        |
+| `error` | server → client | `reason: str`, `code?: str`, `args?: map` | Rejection of a message. `reason`: French text; `code`/`args` (1.1.1): see "Error codes" |
 | `get_board` | client → server | `players: int` | Requests the map for that number of players (`error` if unavailable) |
 | `board` | server → client | `board: map` | Map in the `docs/board.md` format |
 
@@ -96,6 +96,24 @@ Kraken (1.0.7): in the `update`s it sends, the server adds to the Kraken's `Crea
 the Chimera) `"start": [x, y]` (diving hex) and `"path": [[x, y], …]` (the hexes advanced through, in order), taken
 from the action's `KrakenEffect`, so that clients can show the path. The core does not emit them and the game
 log keeps the core's event (without these fields); a client must accept their absence.
+`CreatureEffect` also carries (1.1.1) `"args"`, the values its French `"detail"` is written from (unchanged),
+so that a client can write it in another language:
+
+| creature | `args` |
+|----------|--------|
+| `fates` | `gold`: income received |
+| `siren` | `hex: [x, y]`: the hex where a fleet was placed |
+| `giant` | `island`: where a building was destroyed |
+| `sphinx` | `count`: pieces sold back |
+| `harpy` | `island`: where an enemy troop was removed |
+| `griffin` | `gold`: gold stolen, `player`: the victim, `fortune`: the victim's gold before the theft |
+| `satyr` | `player`: the victim (a Philosopher stolen) |
+| `dryad` | `player`: the victim (a Priest stolen) |
+| `minotaur`, `medusa`, `chiron` | `island`: where the figurine was placed |
+| `polyphemus` | `island`, `destroyed`: fleets destroyed by the pushes, `cancelled: bool`: cancelled by another figurine (then `destroyed` is 0) |
+| `kraken` | `hex: [x, y]`: the Kraken's new hex, `destroyed`: fleets destroyed |
+
+The frozen traces (`core/tests/data`) predate `args`: their comparison ignores it.
 
 **Turn undo** (1.0.5, `docs/annulation.md`): during their god turn, the acting player
 sends `{"type": "undo"}` (their last move) or `{"type": "undo", "all": true}` (all those of the current
@@ -121,6 +139,32 @@ Each player in `players` also carries `temples_used` (1.0.4): Temple discounts t
 used this round (public: it can be deduced from purchases and lost Temples; `docs/rules.md` §5,
 Temple). Always 0 for rules older than 1.0.4, where `turn.temple_discount_used` counts those of the
 current turn; in 1.0.4, `turn.temple_discount_used` mirrors the acting player's value.
+
+## Error codes
+
+(1.1.1) Besides `reason` (French text, unchanged: French clients show it as is), an `error` carries
+`code`, a stable id, and `args`, the values the text is built from (`{name: str | int}`, absent when there are
+none). A client in another language looks `code` up in its catalog (`client/src/i18n_en_server.inc`), fills the
+`{name}` placeholders from `args`, and shows `reason` for an unknown or missing code (older server).
+
+- `engine.<name>`: an action refused by the core. `<name>` is the `ErrorCode` enumerator
+  (`core/include/iraklia/error.hpp`, `code_name()`, e.g. `engine.bid_too_small`), no args;
+  `reason` is `action refusée : <message()>`.
+- `lobby.*` (no args unless given): `bad_room_name`, `bad_backdrop`, `bad_color`, `free_seat`,
+  `color_too_close {name}` (the other player), `color_too_close_free_seat {seat}`, `unknown_token`,
+  `bad_name {max}`, `already_started`, `name_taken`, `full`, `missing_players`, `not_started`, `not_your_action`,
+  `unreadable_action {detail}`, `invalid_action {detail}`, `undo_not_your_turn`, `nothing_to_undo`,
+  `too_many_rooms`, `rules_not_object`, `invalid_rules {detail}`, `join_first`, `already_joined`.
+  `detail` is a technical French text (core or Python), not translated.
+- `board.no_map {players}`.
+- `protocol.*` (malformed messages, client bugs): `unexpected_message`, `binary_expected`, `invalid_msgpack`,
+  `not_a_map`, `unsupported_version {version}`, `unknown_type {type}` (both as Python `repr`),
+  `expected_int {field}`, `expected_string {field}`, `expected_map {field}`, `expected_bool {field}`,
+  `expected_seats`, `expected_online`, `expected_colors`, `expected_events`, `expected_args`.
+- `last_island.*`: the reasons of the core's `LastIslandCheck` (`code` without the prefix, and `args`):
+  `too_few_metropolises {needed, have}`, `game_continues`, `metropolis_take {player, god, island}`,
+  `metropolis_takes {player, god, island, more}` (the first take of the sequence, then `more` takes),
+  `track_purchase_impossible`. Not sent yet: a refused last-island attack gives `engine.last_island`.
 
 ## Coming up
 

@@ -233,6 +233,8 @@ LastIslandCheck last_island_certificate(const Board& board, const State& after, 
     if (mine < target) {
         check.reason = "il faut avoir " + std::to_string(target) + " Métropoles après la conquête (tu en aurais " +
                        std::to_string(mine) + ")";
+        check.code = "too_few_metropolises";
+        check.args = {{"needed", static_cast<int>(target)}, {"have", static_cast<int>(mine)}};
         return check;
     }
 
@@ -267,6 +269,8 @@ LastIslandCheck last_island_certificate(const Board& board, const State& after, 
     }
 
     std::string first_reason;
+    std::string first_code;
+    std::vector<std::pair<std::string, std::variant<int, std::string>>> first_args;
     for (const IslandId placed : placements) {
         std::vector<IslandId> islands = metros;
         if (placed != 0) islands.push_back(placed);
@@ -326,9 +330,21 @@ LastIslandCheck last_island_certificate(const Board& board, const State& after, 
             }
             first_reason = steps.empty() ? std::string("la partie peut continuer après ce cycle")
                                          : steps + " : la partie peut continuer après ce cycle";
+            if (path.empty()) {
+                first_code = "game_continues";
+            } else {  // the first take of the sequence, and how many follow
+                const auto& [t, island] = path.front();
+                first_code = path.size() == 1 ? "metropolis_take" : "metropolis_takes";
+                first_args = {{"player", static_cast<int>(turns[t].slot.player)},
+                              {"god", std::string(to_string(turns[t].slot.god))},
+                              {"island", static_cast<int>(island)}};
+                if (path.size() > 1) first_args.emplace_back("more", static_cast<int>(path.size() - 1));
+            }
         }
     }
     check.reason = first_reason;
+    check.code = first_code;
+    check.args = first_args;
     return check;
 }
 
@@ -408,11 +424,15 @@ LastIslandCheck last_island_verdict(const Board& board, const State& after, Play
     if (!holds_when_cleared(board, after, attacker)) return check;  // even an empty track is not enough
     if (!clear_plan_exists(board, after, attacker)) {
         check.reason = "impossible d'acheter les créatures restantes de la piste sans rouvrir la partie";
+        check.code = "track_purchase_impossible";
+        check.args.clear();
         return check;
     }
     check.allowed = true;
     check.clear_track = true;
     check.reason.clear();
+    check.code.clear();
+    check.args.clear();
     return check;
 }
 

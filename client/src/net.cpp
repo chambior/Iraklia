@@ -2,6 +2,7 @@
 
 #include <ixwebsocket/IXNetSystem.h>
 
+#include "i18n.hpp"
 #include "server_url.hpp"
 
 namespace iraklia {
@@ -29,7 +30,7 @@ void Net::start_attempt() {
     opened_ = false;
     failed_ = -1;
     if (attempt_ >= candidates_.size()) {
-        push({"erreur réseau : adresse de serveur vide", std::nullopt});
+        push({i18n::tr("erreur réseau : adresse de serveur vide"), std::nullopt});
         return;
     }
     ws_.setUrl(candidates_[attempt_]);
@@ -51,7 +52,7 @@ void Net::start_attempt() {
                 else failed_ = n;
                 break;
             case T::Error:
-                if (opened_) push({"erreur réseau : " + m->errorInfo.reason, std::nullopt});
+                if (opened_) push({i18n::trf("erreur réseau : {}", {m->errorInfo.reason}), std::nullopt});
                 else {
                     std::lock_guard lock(mutex_);
                     last_reason_ = m->errorInfo.reason;
@@ -61,7 +62,7 @@ void Net::start_attempt() {
             case T::Message: {
                 auto msg = protocol::decode(reinterpret_cast<const std::uint8_t*>(m->str.data()),
                                             m->str.size());
-                push({msg ? "message reçu" : "message invalide", msg});
+                push({msg ? "message reçu" : i18n::tr("message invalide"), msg});  // "message reçu": an identifier (main.cpp)
                 break;
             }
             default: break;
@@ -97,7 +98,7 @@ std::deque<Net::Event> Net::poll() {
         if (++attempt_ < candidates_.size()) start_attempt();
         else {
             ws_.stop();  // IXWebSocket's reason ("Connect error: No error"...) tells the player nothing
-            push({"erreur réseau : impossible de joindre le serveur " + url_ + ", ni en chiffré (wss) ni en clair (ws)", std::nullopt});
+            push({i18n::trf("erreur réseau : impossible de joindre le serveur {}, ni en chiffré (wss) ni en clair (ws)", {url_}), std::nullopt});
         }
     }
     std::lock_guard lock(mutex_);

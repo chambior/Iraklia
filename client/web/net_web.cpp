@@ -3,6 +3,7 @@
 // loop), are queued as in native and collected by poll().
 #include "net.hpp"
 #include "server_url.hpp"
+#include "i18n.hpp"
 
 #include <cstdlib>
 
@@ -72,12 +73,12 @@ void Net::start_attempt() {
         ws_ = 0;
     }
     if (attempt_ >= candidates_.size()) {
-        push({"erreur réseau : adresse de serveur vide", std::nullopt});
+        push({i18n::tr("erreur réseau : adresse de serveur vide"), std::nullopt});
         return;
     }
     const std::string& url = candidates_[attempt_];
     char* problem = web_url_problem(url.c_str());
-    const std::string why = problem;
+    const std::string why = problem[0] ? i18n::tr(problem) : "";  // French text from web_url_problem
     std::free(problem);
     if (!why.empty()) {  // ws:// from an https page, malformed address: next attempt (poll)
         last_reason_ = why;
@@ -89,7 +90,7 @@ void Net::start_attempt() {
     attrs.url = url.c_str();
     const EMSCRIPTEN_WEBSOCKET_T ws = emscripten_websocket_new(&attrs);
     if (ws <= 0) {
-        last_reason_ = "adresse invalide";
+        last_reason_ = i18n::tr("adresse invalide");
         failed_ = static_cast<int>(attempt_);
         return;
     }
@@ -123,12 +124,12 @@ void Net::on_web_event(WebEvent kind, const std::uint8_t* data, std::size_t size
             else failed_ = static_cast<int>(attempt_);  // not connected yet: next attempt (poll)
             break;
         case WebEvent::Error:
-            if (opened_) push({"erreur réseau", std::nullopt});
+            if (opened_) push({i18n::tr("erreur réseau"), std::nullopt});
             else failed_ = static_cast<int>(attempt_);
             break;
         case WebEvent::Message: {
             auto msg = protocol::decode(data, size);
-            push({msg ? "message reçu" : "message invalide", msg});
+            push({msg ? "message reçu" : i18n::tr("message invalide"), msg});  // "message reçu": an identifier (main.cpp)
             break;
         }
     }
@@ -154,7 +155,8 @@ std::deque<Net::Event> Net::poll() {
                 emscripten_websocket_delete(ws_);
                 ws_ = 0;
             }
-            push({"erreur réseau : impossible de joindre le serveur " + url_ + (last_reason_.empty() ? "" : " (" + last_reason_ + ")"),
+            push({last_reason_.empty() ? i18n::trf("erreur réseau : impossible de joindre le serveur {}", {url_})
+                                       : i18n::trf("erreur réseau : impossible de joindre le serveur {} ({})", {url_, last_reason_}),
                   std::nullopt});
         }
     }

@@ -30,10 +30,17 @@ struct PyState {
     Pcg32Rng rng;
 };
 
-/// Action rejected by the engine (subclass of `ValueError` on the Python side).
+/// Action rejected by the engine (subclass of `ValueError` on the Python side). The message is
+/// `message(code)` (French); the Python exception also carries `code`, the stable `code_name`
+/// (docs/protocol.md, `engine.<code>`).
 struct IllegalActionError : std::runtime_error {
-    using std::runtime_error::runtime_error;
+    explicit IllegalActionError(ErrorCode error)
+        : std::runtime_error(std::string(message(error))), code(code_name(error)) {}
+    std::string code;
 };
+
+/// The Python class `IllegalAction` (created at import).
+PyObject* illegal_action_type = nullptr;
 
 PlayerId checked_player(const PyState& s, int player) {
     if (player < 1 || player > s.state.player_count) throw nb::index_error("joueur inconnu");
@@ -59,7 +66,20 @@ std::shared_ptr<const Board> with_rules(const std::shared_ptr<const Board>& boar
 
 NB_MODULE(iraklia_core, m) {
     m.doc() = "Iraklia rules core (C++23)";
-    nb::exception<IllegalActionError>(m, "IllegalAction", PyExc_ValueError);
+    illegal_action_type = PyErr_NewExceptionWithDoc(
+        "iraklia_core.IllegalAction", "Action rejected by the engine; `code`: the ErrorCode's stable name.",
+        PyExc_ValueError, nullptr);
+    if (illegal_action_type == nullptr) throw nb::python_error();
+    m.attr("IllegalAction") = nb::handle(illegal_action_type);
+    nb::register_exception_translator([](const std::exception_ptr& p, void*) {
+        try {
+            std::rethrow_exception(p);
+        } catch (const IllegalActionError& error) {
+            nb::object instance = nb::handle(illegal_action_type)(nb::str(error.what()));
+            instance.attr("code") = nb::str(error.code.c_str());
+            PyErr_SetObject(illegal_action_type, instance.ptr());
+        }
+    });
 
     nb::class_<std::shared_ptr<const Board>>(m, "Board")
         .def_static("load",
@@ -107,7 +127,7 @@ NB_MODULE(iraklia_core, m) {
                  EventLog log;
                  if (const ErrorCode error = apply(*s.board, s.state, *action, s.rng, log); error != ErrorCode::ok) {
                      s.rng = rng_before;
-                     throw IllegalActionError(std::string(message(error)));
+                     throw IllegalActionError(error);
                  }
                  nlohmann::json events = nlohmann::json::array();
                  for (const Event& event : log.events) events.push_back(event_to_json(*s.board, event));
@@ -125,7 +145,7 @@ NB_MODULE(iraklia_core, m) {
                  EventLog log;
                  if (const ErrorCode error = apply(*s.board, s.state, *action, s.rng, log); error != ErrorCode::ok) {
                      s.rng = rng_before;
-                     throw IllegalActionError(std::string(message(error)));
+                     throw IllegalActionError(error);
                  }
                  nlohmann::json events = nlohmann::json::array();
                  for (const Event& event : log.events) events.push_back(event_to_json(*s.board, event));

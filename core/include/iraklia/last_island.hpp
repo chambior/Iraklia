@@ -5,6 +5,8 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include "iraklia/board.hpp"
@@ -17,6 +19,10 @@ struct LastIslandCheck {
     bool allowed = false;      // the conquest is allowed
     bool clear_track = false;  // allowed only with the obligation to buy the remaining creatures (§6)
     std::string reason;        // why it is refused (in French), empty if it is allowed
+    // The same refusal for translation (docs/protocol.md, `last_island.<code>`): a stable id, empty
+    // if allowed, and the values the text is built from.
+    std::string code;
+    std::vector<std::pair<std::string, std::variant<int, std::string>>> args;
 };
 
 /// A remaining turn of the round, after the attacker's (order R, §2).

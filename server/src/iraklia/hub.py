@@ -72,7 +72,7 @@ class Hub:
             session = self._sessions.get(conn)
             who = f"joueur {session.seat} ({session.room.id})" if session else "hors salon"
             log.warning("refus pour %s : %s | message : %s", who, exc, _short(msg))
-            return [Outgoing(conn, Error(str(exc)))]
+            return [Outgoing(conn, exc.to_message())]
 
     def _handle(self, conn: Hashable, msg: Message) -> list[Outgoing]:
         match msg:
@@ -82,7 +82,7 @@ class Hub:
                 try:
                     return [Outgoing(conn, BoardMessage(load_map_dict(players)))]
                 except MapError as exc:
-                    return [Outgoing(conn, Error(str(exc)))]
+                    return [Outgoing(conn, exc.to_message())]
             case Join():
                 return self._join(conn, msg)
             case ActionMessage(action):
@@ -110,20 +110,24 @@ class Hub:
             case GetState():
                 session = self._session(conn)
                 if not session.room.started:
-                    raise LobbyError("la partie n'a pas commencé")
+                    raise LobbyError("la partie n'a pas commencé", "lobby.not_started")
                 return [Outgoing(conn, self._update(session.room, session.seat, []))]
             case _:
-                return [Outgoing(conn, Error("message inattendu côté serveur"))]
+                return [
+                    Outgoing(
+                        conn, Error("message inattendu côté serveur", "protocol.unexpected_message")
+                    )
+                ]
 
     def _session(self, conn: Hashable) -> _Session:
         session = self._sessions.get(conn)
         if session is None:
-            raise LobbyError("rejoignez d'abord un salon (join)")
+            raise LobbyError("rejoignez d'abord un salon (join)", "lobby.join_first")
         return session
 
     def _join(self, conn: Hashable, msg: Join) -> list[Outgoing]:
         if conn in self._sessions:
-            raise LobbyError("déjà dans un salon")
+            raise LobbyError("déjà dans un salon", "lobby.already_joined")
         room = self.lobby.room(msg.room, msg.players, msg.rules)
         seat, token = room.join(msg.name, msg.token)
         for other in [c for c, s in self._sessions.items() if s.room is room and s.seat == seat]:

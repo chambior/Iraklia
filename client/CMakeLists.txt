@@ -137,12 +137,12 @@ add_test(NAME toasts COMMAND toasts_tests)
 
 add_executable(quotes_tests tests/quotes_tests.cpp)
 target_include_directories(quotes_tests PRIVATE src)
-target_link_libraries(quotes_tests PRIVATE nlohmann_json::nlohmann_json)
+target_link_libraries(quotes_tests PRIVATE nlohmann_json::nlohmann_json iraklia_i18n)
 add_test(NAME quotes COMMAND quotes_tests ${CMAKE_CURRENT_SOURCE_DIR}/assets/quotes.json)
 
 add_executable(sound_tests tests/sound_tests.cpp)
 target_include_directories(sound_tests PRIVATE src)
-target_link_libraries(sound_tests PRIVATE nlohmann_json::nlohmann_json)
+target_link_libraries(sound_tests PRIVATE nlohmann_json::nlohmann_json iraklia_i18n)
 add_test(NAME sound COMMAND sound_tests)
 
 add_executable(voices_tests tests/voices_tests.cpp)

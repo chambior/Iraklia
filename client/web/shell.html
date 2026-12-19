@@ -19,13 +19,19 @@
 <div id="status">Chargement…</div>
 <script>
   const status = document.getElementById('status');
+  // Page texts: French if the browser is in French, else English (the in-game language setting is
+  // not readable here).
+  const fr = (navigator.language || '').toLowerCase().startsWith('fr');
+  document.documentElement.lang = fr ? 'fr' : 'en';
+  if (!fr) status.textContent = 'Loading…';
   const canvas = document.getElementById('canvas');
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());  // the game uses right-click
   // WebGL context lost (driver reset, sleep...): the game can no longer draw.
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     status.hidden = false;
-    status.textContent = "L'affichage a été interrompu par le navigateur : rechargez la page (votre place vous attend).";
+    status.textContent = fr ? "L'affichage a été interrompu par le navigateur : rechargez la page (votre place vous attend)."
+                            : 'The browser interrupted the display: reload the page (your seat is waiting for you).';
   });
   // Client arguments from the address: ?url=wss://…/ws&auto-join=salle,nom,5
   const params = new URLSearchParams(location.search);
@@ -41,7 +47,7 @@
   var Module = {
     canvas,
     arguments: args,
-    setStatus: (t) => { status.textContent = t ? t.replace('Downloading data...', 'Téléchargement…') : ''; status.hidden = !t; },
+    setStatus: (t) => { status.textContent = t ? (fr ? t.replace('Downloading data...', 'Téléchargement…') : t) : ''; status.hidden = !t; },
     print: (t) => console.log(t),
     printErr: (t) => console.warn(t),
   };

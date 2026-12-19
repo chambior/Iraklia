@@ -2,6 +2,8 @@
 #pragma once
 #include <nlohmann/json.hpp>
 
+#include "i18n.hpp"
+
 #include <algorithm>
 #include <map>
 #include <optional>
@@ -50,7 +52,7 @@ struct Board {
 // Throws std::runtime_error if the map is malformed.
 inline Board board_from_json(const nlohmann::json& j) {
     try {
-        if (j.at("version").get<int>() != 1) throw std::runtime_error("version de carte non supportée");
+        if (j.at("version").get<int>() != 1) throw std::runtime_error(i18n::tr("version de carte non supportée"));
         Board b;
         b.players = j.at("players").get<int>();
         for (const auto& t : j.at("tiles")) {
@@ -59,7 +61,7 @@ inline Board board_from_json(const nlohmann::json& j) {
             const auto kind = t.at("kind").get<std::string>();
             if (kind == "land") { tile.land = true; tile.island = t.at("island").get<int>(); }
             else if (kind == "sea") { tile.horn = t.value("horn", false); }
-            else throw std::runtime_error("type de case inconnu : " + kind);
+            else throw std::runtime_error(i18n::trf("type de case inconnu : {}", {kind}));
             b.tiles.push_back(tile);
         }
         for (const auto& i : j.at("islands")) {
@@ -73,7 +75,7 @@ inline Board board_from_json(const nlohmann::json& j) {
             b.armies.push_back({a.at("player").get<int>(), a.at("island").get<int>()});
         return b;
     } catch (const nlohmann::json::exception& e) {
-        throw std::runtime_error(std::string("carte mal formée : ") + e.what());
+        throw std::runtime_error(i18n::trf("carte mal formée : {}", {e.what()}));
     }
 }
 

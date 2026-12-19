@@ -199,4 +199,102 @@ enum class ErrorCode : std::uint8_t {
     return "erreur inconnue";
 }
 
+/// Stable name of a code (the enumerator's name, e.g. "bid_too_small"): the protocol sends it as
+/// `engine.<name>` so clients can translate `message()` (docs/protocol.md).
+[[nodiscard]] constexpr std::string_view code_name(ErrorCode code) noexcept {
+    switch (code) {
+        case ErrorCode::ok: return "ok";
+        case ErrorCode::not_implemented: return "not_implemented";
+        case ErrorCode::too_few_players: return "too_few_players";
+        case ErrorCode::game_finished: return "game_finished";
+        case ErrorCode::not_offerings_phase: return "not_offerings_phase";
+        case ErrorCode::god_unavailable: return "god_unavailable";
+        case ErrorCode::must_bid_other_god: return "must_bid_other_god";
+        case ErrorCode::wrong_player: return "wrong_player";
+        case ErrorCode::apollo_is_free: return "apollo_is_free";
+        case ErrorCode::bid_too_small: return "bid_too_small";
+        case ErrorCode::bid_too_large: return "bid_too_large";
+        case ErrorCode::bid_not_raised: return "bid_not_raised";
+        case ErrorCode::bid_unaffordable: return "bid_unaffordable";
+        case ErrorCode::not_actions_phase: return "not_actions_phase";
+        case ErrorCode::battle_in_progress: return "battle_in_progress";
+        case ErrorCode::bad_apollo_island: return "bad_apollo_island";
+        case ErrorCode::unexpected_apollo_island: return "unexpected_apollo_island";
+        case ErrorCode::wrong_god: return "wrong_god";
+        case ErrorCode::bad_unit_count: return "bad_unit_count";
+        case ErrorCode::not_enough_gold: return "not_enough_gold";
+        case ErrorCode::fleet_limit: return "fleet_limit";
+        case ErrorCode::troop_limit: return "troop_limit";
+        case ErrorCode::priest_pool_empty: return "priest_pool_empty";
+        case ErrorCode::not_a_sea: return "not_a_sea";
+        case ErrorCode::forbidden_sea: return "forbidden_sea";
+        case ErrorCode::not_near_own_island: return "not_near_own_island";
+        case ErrorCode::several_attacked_seas: return "several_attacked_seas";
+        case ErrorCode::not_your_island: return "not_your_island";
+        case ErrorCode::foreign_troops: return "foreign_troops";
+        case ErrorCode::slot_not_free: return "slot_not_free";
+        case ErrorCode::metropolis_island_needed: return "metropolis_island_needed";
+        case ErrorCode::nothing_to_remove: return "nothing_to_remove";
+        case ErrorCode::bad_removal: return "bad_removal";
+        case ErrorCode::ambiguous_removal: return "ambiguous_removal";
+        case ErrorCode::metropolis_island_taken: return "metropolis_island_taken";
+        case ErrorCode::wrong_metropolis_count: return "wrong_metropolis_count";
+        case ErrorCode::bad_step_count: return "bad_step_count";
+        case ErrorCode::no_fleet_here: return "no_fleet_here";
+        case ErrorCode::not_enough_units: return "not_enough_units";
+        case ErrorCode::not_adjacent: return "not_adjacent";
+        case ErrorCode::group_empty: return "group_empty";
+        case ErrorCode::enemy_in_the_way: return "enemy_in_the_way";
+        case ErrorCode::nothing_to_pick_up: return "nothing_to_pick_up";
+        case ErrorCode::bad_drop: return "bad_drop";
+        case ErrorCode::same_island: return "same_island";
+        case ErrorCode::no_troops_here: return "no_troops_here";
+        case ErrorCode::unknown_island: return "unknown_island";
+        case ErrorCode::no_fleet_chain: return "no_fleet_chain";
+        case ErrorCode::last_island: return "last_island";
+        case ErrorCode::no_battle: return "no_battle";
+        case ErrorCode::not_deciding: return "not_deciding";
+        case ErrorCode::bad_retreat: return "bad_retreat";
+        case ErrorCode::bad_track_slot: return "bad_track_slot";
+        case ErrorCode::empty_track_slot: return "empty_track_slot";
+        case ErrorCode::effect_mismatch: return "effect_mismatch";
+        case ErrorCode::no_enemy_fleet: return "no_enemy_fleet";
+        case ErrorCode::fleet_not_isolated: return "fleet_not_isolated";
+        case ErrorCode::reserve_not_empty: return "reserve_not_empty";
+        case ErrorCode::fleet_to_take_needed: return "fleet_to_take_needed";
+        case ErrorCode::bad_slot: return "bad_slot";
+        case ErrorCode::no_building: return "no_building";
+        case ErrorCode::metropolis_untouchable: return "metropolis_untouchable";
+        case ErrorCode::bad_replacement: return "bad_replacement";
+        case ErrorCode::nothing_sold: return "nothing_sold";
+        case ErrorCode::not_enough_priests: return "not_enough_priests";
+        case ErrorCode::not_enough_philosophers: return "not_enough_philosophers";
+        case ErrorCode::no_such_fleet: return "no_such_fleet";
+        case ErrorCode::no_such_troop: return "no_such_troop";
+        case ErrorCode::no_enemy_troop: return "no_enemy_troop";
+        case ErrorCode::bad_target: return "bad_target";
+        case ErrorCode::target_has_no_philosopher: return "target_has_no_philosopher";
+        case ErrorCode::target_has_no_priest: return "target_has_no_priest";
+        case ErrorCode::unexpected_metropolis: return "unexpected_metropolis";
+        case ErrorCode::not_in_discard: return "not_in_discard";
+        case ErrorCode::sylph_battle_not_last: return "sylph_battle_not_last";
+        case ErrorCode::protected_island: return "protected_island";
+        case ErrorCode::medusa_blocks: return "medusa_blocks";
+        case ErrorCode::bad_figurine: return "bad_figurine";
+        case ErrorCode::bad_pushes: return "bad_pushes";
+        case ErrorCode::bad_push_destination: return "bad_push_destination";
+        case ErrorCode::push_possible: return "push_possible";
+        case ErrorCode::pushes_without_figurine: return "pushes_without_figurine";
+        case ErrorCode::not_adjacent_path: return "not_adjacent_path";
+        case ErrorCode::metropolis_pending: return "metropolis_pending";
+        case ErrorCode::no_metropolis_pending: return "no_metropolis_pending";
+        case ErrorCode::philosopher_pool_empty: return "philosopher_pool_empty";
+        case ErrorCode::pickup_disabled: return "pickup_disabled";
+        case ErrorCode::out_of_reach: return "out_of_reach";
+        case ErrorCode::effect_required: return "effect_required";
+        case ErrorCode::clear_track_pending: return "clear_track_pending";
+    }
+    return "unknown";
+}
+
 }  // namespace iraklia
