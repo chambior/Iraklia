@@ -1,6 +1,7 @@
 """Entraîne le réseau de valeur sur les positions de `iraklia-selfplay` et l'exporte pour le C++.
 
     nn/.venv/Scripts/python nn/train.py nn/data/v1.bin --out bots/weights/value-v1.bin
+    nn/.venv/Scripts/python nn/train.py nouvelles.bin --init bots/weights/value-v6.bin --lr 3e-4 --out affine.bin
 
 Le réseau (perceptron : ReLU entre les couches) prédit la part de victoire du joueur dont la
 position est vue (sortie : logit ; le C++ applique la sigmoïde). Les derniers 10 % de chaque
@@ -27,6 +28,24 @@ def load(path: Path) -> tuple[int, np.ndarray]:
         raise SystemExit(f"{path} : ce n'est pas un fichier IRDS")
     data = np.fromfile(path, dtype=np.float32, offset=12)
     return version, data.reshape(-1, width)
+
+
+def load_net(path: Path) -> tuple[int, list[tuple[np.ndarray, np.ndarray]]]:
+    """Lit un réseau exporté (IRVN) : version de l'encodage, puis (poids, biais) de chaque couche."""
+    data = path.read_bytes()
+    if data[:4] != b"IRVN":
+        raise SystemExit(f"{path} : ce n'est pas un réseau IRVN")
+    version, count = struct.unpack_from("<II", data, 4)
+    offset, layers = 12, []
+    for _ in range(count):
+        inputs, outputs = struct.unpack_from("<II", data, offset)
+        offset += 8
+        w = np.frombuffer(data, dtype="<f4", count=inputs * outputs, offset=offset).reshape(outputs, inputs)
+        offset += 4 * inputs * outputs
+        b = np.frombuffer(data, dtype="<f4", count=outputs, offset=offset)
+        offset += 4 * outputs
+        layers.append((w.copy(), b.copy()))
+    return version, layers
 
 
 def baseline(target: torch.Tensor, players: torch.Tensor) -> float:
@@ -70,7 +89,13 @@ def main() -> None:
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--dropout", type=float, default=0.2)
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--init", type=Path, default=None,
+                        help="réseau IRVN de départ (affinage) : ses tailles remplacent --hidden")
     args = parser.parse_args()
+    start_layers = None
+    if args.init is not None:
+        init_version, start_layers = load_net(args.init)
+        args.hidden = [w.shape[0] for w, _ in start_layers[:-1]]
 
     torch.manual_seed(args.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -81,6 +106,8 @@ def main() -> None:
         parts.append(rows)
     if len(versions) != 1:
         raise SystemExit(f"encodages différents : {versions}")
+    if start_layers is not None and init_version not in versions:
+        raise SystemExit(f"{args.init} : encodage {init_version}, données {versions}")
     # la validation prend la fin de chaque fichier (pas seulement celle du dernier) : tous les nombres
     # de joueurs et toutes les sources y sont représentés
     cuts = [int(len(part) * 0.9) for part in parts]
@@ -104,6 +131,13 @@ def main() -> None:
             if args.dropout > 0:
                 layers.append(nn.Dropout(args.dropout))
     model = nn.Sequential(*layers).to(device)
+    if start_layers is not None:
+        with torch.no_grad():
+            for layer, (w, b) in zip([m for m in model if isinstance(m, nn.Linear)], start_layers):
+                if tuple(layer.weight.shape) != w.shape:
+                    raise SystemExit(f"{args.init} : couche {w.shape}, attendu {tuple(layer.weight.shape)}")
+                layer.weight.copy_(torch.from_numpy(w))
+                layer.bias.copy_(torch.from_numpy(b))
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
     loss_fn = nn.BCEWithLogitsLoss()
@@ -114,7 +148,12 @@ def main() -> None:
     print(f"perte de l'évaluation écrite à la main (avantage, régression logistique par nombre de joueurs) : "
           f"validation {reference:.4f}")
     start = time.time()
-    best_loss, best_state = float("inf"), model.state_dict()
+    best_loss, best_state = float("inf"), {k: v.clone() for k, v in model.state_dict().items()}
+    if start_layers is not None:  # le réseau de départ est la référence : l'affinage ne le dégrade pas
+        model.eval()
+        with torch.no_grad():
+            best_loss = float(loss_fn(model(x[split:].float()).squeeze(1), y[split:]))
+        print(f"réseau de départ : validation {best_loss:.4f}")
     for epoch in range(1, args.epochs + 1):
         model.train()
         order = torch.randperm(split, device=device)
