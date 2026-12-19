@@ -904,3 +904,24 @@ Le budget et la qualité de l'adversaire simulé ne limitent plus le bot à 2 jo
 l'évaluation (le réseau v6). La suite : un réseau appris sur des parties de `plan:100000:43` (générations,
 chaque réseau gardé seulement s'il bat le précédent), et les mises de tuned-n2 réglées avec `plan`
 plutôt qu'avec `look`.
+
+## Générations du réseau (19-20/12, `nn/generations.py`)
+
+Boucle : auto-jeu de `plan:100000:43` avec le meilleur réseau (règles 1.0.9), affinage de ce réseau
+(`train.py --init`, lr 3e-4, 6 époques) sur les parties des trois dernières générations plus 20 fichiers
+anciens, puis match candidat contre meilleur, mêmes bot et poids ; gardé à 55 % sur 400 parties, ou
+53,5 % sur 800 quand la première série tombe entre 51 et 55 %. Une génération à 2 joueurs : 2 h 30 d'auto-jeu
+(≈ 3 000 parties sur 12 threads) et 20 à 40 min de match.
+
+| génération | 2 joueurs, contre le meilleur | gardé |
+|---|---|---|
+| 1 | 55,1 % (800, contre v6) | oui |
+| 2 | 50,0 % (400) | non |
+| 3 | 57,2 % (400) ; 59,4 % contre v6 | oui |
+| 4 | 56,2 % (400) | oui |
+| 5, 6, 7 | 50,1 %, 51,0 %, 50,0 % (800, 800, 400) | non |
+
+Le meilleur, net-4, devient `value-v7.bin` (profil à 2 joueurs). La boucle plafonne après trois rejets.
+À 3 joueurs (départ v3, `tuned-n3`, 4 puis 8 threads), la génération 1 bat v3 : **41,8 %** sur 400 parties
+(égalité 33,3 %), premier gain à 3 joueurs depuis v3. La boucle continue, avec une boucle à 4 joueurs
+(départ v3, `tuned-v3`) à côté.

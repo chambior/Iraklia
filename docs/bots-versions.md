@@ -61,7 +61,7 @@ Données : `iraklia-selfplay`, positions échantillonnées avec la part de victo
 
 ## Bot par défaut sur le serveur (`bots/tools/netbot.py`)
 
-- 2 joueurs : `plan:100000:43@tuned-n2.json#value-v6.bin`
+- 2 joueurs : `plan:100000:43@tuned-n2.json#value-v7.bin`
 - 3 joueurs : `plan:100000:43@tuned-n3.json#value-v3.bin`
 - 4 et 5 joueurs : `plan:100000:43@tuned-v3.json#value-v3.bin`
 
