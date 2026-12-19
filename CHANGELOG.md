@@ -4,6 +4,27 @@ One section per version, most recent at the top. Each version that goes to `main
 in the same PR (what changes for players first, then for whoever runs a server, then
 the tools).
 
+## 1.1.1 — unreleased
+
+### Players
+- **Downloads on GitHub**: each version is published in the
+  [releases](https://github.com/chambior/Iraklia/releases), with the Windows client and the browser client.
+- The Windows client needs no DLL next to it any more (the Visual C++ runtime is linked statically).
+- The home screen shows the version number instead of "Version de développement".
+
+### Repository in English
+- **The repository is now in English**: code comments, test names, docs (`docs/`, ADRs, rules), READMEs, `CLAUDE.md` and the release notes in this file, older versions included. The game itself is unchanged and still in French.
+
+### Tools
+- **Releases from tags** (`.github/workflows/release.yml`): pushing `vX.Y.Z` builds the Windows and browser
+  clients with that version, runs the client tests, packages both zips (`tools/package.ps1`) and publishes the
+  release with this file's `## X.Y.Z` section as notes. A manual run publishes an existing tag.
+- **Faster, targeted CI** (`.github/workflows/ci.yml`): pushes to `dev`/`main` and PRs to `main` only; only the
+  jobs affected by a change run; compilation cache (sccache) and Ninja; a new push cancels the previous run;
+  the browser build (Emscripten) is now checked too.
+- **`BUILDING.md`**: prerequisites and commands for the client (Windows, Linux, browser), the core, the
+  server, and the release process.
+
 ## 1.1.0 — 18/12/2026
 
 ### Illustrations
