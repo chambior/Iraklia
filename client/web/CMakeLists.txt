@@ -128,6 +128,7 @@ add_executable(iraklia-client
     ${CLIENT_SRC}/audio.cpp net_web.cpp)  # audio.cpp : sur sfml/Audio.cpp (Web Audio)
 target_include_directories(iraklia-client PRIVATE ${CLIENT_SRC} ${CMAKE_CURRENT_SOURCE_DIR}/../../core/include)
 target_link_libraries(iraklia-client PRIVATE imgui_web nlohmann_json::nlohmann_json)
+target_compile_definitions(iraklia-client PRIVATE IRAKLIA_VERSION="${IRAKLIA_VERSION}")  # see client/CMakeLists.txt
 set_target_properties(iraklia-client PROPERTIES SUFFIX ".html" CXX_STANDARD 20)
 
 # Fichiers lus par le client, préchargés dans le système de fichiers virtuel (mêmes chemins qu'en

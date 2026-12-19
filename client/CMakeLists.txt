@@ -6,6 +6,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
+# Version shown on the client's home screen. Empty: "Version de développement". The release CI takes it
+# from the tag (v1.2.3 -> 1.2.3): -DIRAKLIA_VERSION=1.2.3
+set(IRAKLIA_VERSION "" CACHE STRING "Client version (empty: development version)")
+
 include(FetchContent)
 set(FETCHCONTENT_QUIET OFF)
 
@@ -17,6 +21,14 @@ endif()
 
 # --- Dépendances (versions épinglées) ---
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+
+# Windows: the Visual C++ runtime is linked statically (/MT), for the client and all its dependencies: the
+# executable runs on its own, without msvcp140.dll or vcruntime140*.dll next to it.
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)  # also for dependencies that ask for an old CMake version
+    set(SFML_USE_STATIC_STD_LIBS ON CACHE BOOL "" FORCE)
+endif()
 
 FetchContent_Declare(SFML
     GIT_REPOSITORY https://github.com/SFML/SFML.git GIT_TAG 3.0.2 GIT_SHALLOW ON)
@@ -51,6 +63,7 @@ target_link_libraries(iraklia_core INTERFACE nlohmann_json::nlohmann_json)
 
 # --- Exécutable ---
 add_executable(iraklia-client src/main.cpp src/net.cpp src/board_view.cpp src/track_view.cpp src/console.cpp src/notify.cpp src/audio.cpp)
+target_compile_definitions(iraklia-client PRIVATE IRAKLIA_VERSION="${IRAKLIA_VERSION}")
 target_link_libraries(iraklia-client PRIVATE
     iraklia_core SFML::Graphics SFML::Audio SFML::Window SFML::System ImGui-SFML::ImGui-SFML ixwebsocket)
 if(MSVC)

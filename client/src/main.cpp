@@ -32,6 +32,10 @@
 #include <string>
 #include <vector>
 
+#ifndef IRAKLIA_VERSION  // client/CMakeLists.txt: -DIRAKLIA_VERSION=1.2.3 (empty: development version)
+#define IRAKLIA_VERSION ""
+#endif
+
 namespace {
 
 constexpr unsigned kWidth = 1700, kHeight = 900;
@@ -2915,7 +2919,8 @@ int main(int argc, char** argv) {
             if (g_big_font) ImGui::PushFont(g_big_font);
             ImGui::TextColored({0.86f, 0.72f, 0.42f, 1.f}, "Iraklia");
             if (g_big_font) ImGui::PopFont();
-            ImGui::TextDisabled("Version de développement");
+            if constexpr (sizeof(IRAKLIA_VERSION) > 1) ImGui::TextDisabled("Version %s", IRAKLIA_VERSION);
+            else ImGui::TextDisabled("Version de développement");
             ImGui::Spacing();
             if (ImGui::BeginTabBar("##accueil_onglets")) {
                 if (ImGui::BeginTabItem("Jouer")) {
