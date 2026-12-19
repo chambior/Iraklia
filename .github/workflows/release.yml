@@ -1,0 +1,145 @@
+# Release: pushing a tag publishes that version on GitHub (Releases tab).
+#
+#   git tag v1.2.3 && git push origin v1.2.3
+#
+# Builds the Windows client and the browser client with the tag's version, runs the client tests, makes the
+# zips (tools/package.ps1) and creates the release; its notes are the "## 1.2.3" section of CHANGELOG.md
+# (required: without it, nothing is published). A tag with a hyphen (v1.2.3-rc1) gives a pre-release.
+# Re-running the workflow on an already published tag replaces its files and notes.
+#
+# By hand (Actions tab, "Run workflow"): publish a tag that already exists, e.g. one created before this
+# workflow. The code is the tag's; the packaging script and the release README come from main.
+#
+# On a PR that touches packaging: everything is built (files downloadable from the run), nothing is published.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to publish (e.g. v1.1.0)"
+        required: true
+  pull_request:
+    paths: [".github/workflows/release.yml", "tools/package.ps1", "client/README-release.txt", "client/CMakeLists.txt", "client/web/CMakeLists.txt"]
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # v1.2.3 -> TAG=v1.2.3; on a PR: no tag, version "pr-<number>"
+  TAG: ${{ github.event.inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - id: v
+        run: |
+          if [ -n "$TAG" ]; then
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "version=pr-${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  windows:
+    needs: meta
+    runs-on: windows-latest
+    env: { VERSION: "${{ needs.meta.outputs.version }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ needs.meta.outputs.tag || github.sha }}" }
+      - name: Packaging script and release README from this workflow (an old tag may lack them)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git fetch --depth 1 origin ${{ github.sha }}
+          git checkout ${{ github.sha }} -- tools/package.ps1 client/README-release.txt
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: seanmiddleditch/gha-setup-ninja@v5
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with: { variant: sccache, key: client-windows }
+      - run: >
+          cmake -S client -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DIRAKLIA_VERSION=${{ env.VERSION }}
+          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_C_COMPILER_LAUNCHER=sccache
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure
+      - run: ./tools/package.ps1 -Version $env:VERSION -BuildDir build
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: "dist/*.zip", if-no-files-found: error }
+
+  web:
+    needs: meta
+    runs-on: ubuntu-latest
+    env: { VERSION: "${{ needs.meta.outputs.version }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ needs.meta.outputs.tag || github.sha }}" }
+      - uses: mymindstorm/setup-emsdk@v14
+        with: { version: latest, actions-cache-folder: emsdk-cache }
+      - uses: seanmiddleditch/gha-setup-ninja@v5
+      - run: emcmake cmake -S client -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release -DIRAKLIA_VERSION=$VERSION
+      - run: cmake --build build-web --target iraklia-client
+      - name: Browser package (static files to serve)
+        run: |
+          name="Iraklia-$VERSION-web"
+          mkdir -p "dist/$name"
+          cp build-web/bin/iraklia-client.* "dist/$name/"
+          (cd dist && zip -qr "$name.zip" "$name")
+          ls -l dist/*.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: web, path: "dist/*.zip", if-no-files-found: error }
+
+  publish:
+    needs: [meta, windows, web]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.meta.outputs.tag }}
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ needs.meta.outputs.tag }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Release notes (CHANGELOG section)
+        run: |
+          awk -v v="$VERSION" '
+            index($0, "## " v " ") == 1 || $0 == "## " v { found = 1; next }
+            found && /^## / { exit }
+            found { print }' CHANGELOG.md > section.md
+          if ! grep -q '[^[:space:]]' section.md; then
+            echo "::error::No \"## $VERSION\" section in CHANGELOG.md: nothing is published."
+            exit 1
+          fi
+          {
+            echo "**Windows**: \`Iraklia-$VERSION-windows-x64.zip\`, unzip it and run \`iraklia-client.exe\`."
+            echo "**Browser**: \`Iraklia-$VERSION-web.zip\`, static files to serve (\`client/web/README.md\`)."
+            echo "Build it yourself: [BUILDING.md](https://github.com/${{ github.repository }}/blob/main/BUILDING.md)."
+            echo
+            cat section.md
+          } > notes.md
+      - name: Release GitHub
+        run: |
+          flags=()
+          [[ "$VERSION" == *-* ]] && flags+=(--prerelease)
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "Iraklia $VERSION" --notes-file notes.md "${flags[@]}"
+            gh release upload "$TAG" dist/*.zip --clobber
+          else
+            gh release create "$TAG" dist/*.zip --title "Iraklia $VERSION" --notes-file notes.md --verify-tag "${flags[@]}"
+          fi

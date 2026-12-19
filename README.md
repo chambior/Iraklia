@@ -11,35 +11,16 @@ affilié à aucun éditeur.
   compile pour le navigateur (WebAssembly, `client/web/`)
 - `docs/`   : protocole, règles, décisions d'architecture (ADR)
 
-## Démarrage rapide
+## Play, build
 
-Serveur (il faut d'abord compiler le module Python du cœur C++) :
+- **Play**: download the Windows client from the [releases](https://github.com/chambior/Iraklia/releases),
+  unzip it and run `iraklia-client.exe`.
+- **Build** the client (Windows, Linux, browser), the core or the server, and **publish a version**:
+  [`BUILDING.md`](BUILDING.md). In short, for the Windows client (Visual Studio 2022, CMake ≥ 3.24):
 
-    cd server
-    py -m venv .venv && .venv\Scripts\activate
-    pip install -e ".[dev]" nanobind
-    cd ..
-    cmake -S core -B build-core -G "Visual Studio 17 2022" -DIRAKLIA_BUILD_PYTHON=ON -DPython_EXECUTABLE=%CD%\server\.venv\Scripts\python.exe
-    cmake --build build-core --config Release --target iraklia_core
-    cd server
-    pytest
-    python -m iraklia.server
-
-Client (Windows, VS 2022 / Build Tools, CMake ≥ 3.24) :
-
-    cmake -S client -B build -G "Visual Studio 17 2022"
-    cmake --build build --config Release
-    build\bin\Release\iraklia-client.exe
-
-Client natif sous Linux : le module audio de SFML (sons, 1.0.6) y cherche ogg, vorbis et flac sur le
-système (sous Windows, SFML les fournit). Sans eux, la configuration CMake échoue (FindVorbis) :
-
-    sudo apt install libogg-dev libvorbis-dev libflac-dev
-
-Client dans le navigateur (le même code, compilé par Emscripten ; voir `client/web/README.md`) :
-
-    emcmake cmake -S client -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release
-    cmake --build build-web          # build-web/bin : à servir en statique (WebSocket en wss://…/ws)
+      cmake -S client -B build
+      cmake --build build --config Release
+      build\bin\Release\iraklia-client.exe
 
 ## Essayer le prototype
 

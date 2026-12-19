@@ -38,9 +38,8 @@ emcmake cmake -S client -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release   # IRA
 cmake --build build-web        # build-web/bin/iraklia-client.{html,js,wasm,data}
 ```
 
-Les illustrations ne sont pas dans ce dépôt : la construction prend `client/assets/art` (un lien
-vers le dépôt des illustrations suffit) ou `-DIRAKLIA_ART=/chemin`. Sans elles, le client dessine
-des formes, comme en natif.
+The preloaded art is `client/assets/art` (in the repository since 1.1.0), or another folder with
+`-DIRAKLIA_ART=/path`. Without it, the client draws shapes, as in the native build.
 
 Servir `build-web/bin/` en statique. La page (`shell.html`) passe au client `--url` : par défaut
 `wss://<hôte>/<chemin>/ws` (reverse proxy), ou `?url=ws://hôte:39039` ; `?salon=…&nom=…` rejoint
