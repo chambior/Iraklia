@@ -1,12 +1,12 @@
 #pragma once
 
-// Annulation du tour (docs/annulation.md) : le moteur dit, pour chaque coup joué, s'il peut être annulé.
-// La pile des sauvegardes vit au serveur ; le cœur ne fait que classer le coup.
+// Turn undo (docs/annulation.md): for each move played, the engine says whether it can be undone.
+// The stack of saved states lives on the server; the core only classifies the move.
 //
-// Règle unique : un coup est irréversible s'il a révélé une information à quelqu'un, ou s'il a fait
-// décider un autre joueur. Révèlent une information : les dés (tout combat), le Griffon (l'or de la
-// cible), la carte retournée par Zeus. Le remélange de la Chimère et le Sphinx ne révèlent rien (la vue
-// d'un joueur ne donne que le nombre de cartes de la pioche) : ils restent annulables.
+// Single rule: a move is irreversible if it revealed information to someone, or if it made another
+// player decide. What reveals information: dice (any battle), the Griffin (the target's gold), the
+// card turned over by Zeus. The Chimera's reshuffle and the Sphinx reveal nothing (a player's view
+// only gives the number of cards in the draw pile): they stay undoable.
 
 #include <cstdint>
 #include <span>
@@ -18,14 +18,14 @@
 namespace iraklia {
 
 enum class UndoStep : std::uint8_t {
-    outside,       // joué hors du tour d'un dieu (enchères, partie finie) : rien à annuler
-    reversible,    // peut être annulé : le serveur garde l'état d'avant
-    irreversible,  // a révélé une information ou fait décider un autre joueur : on ne remonte plus avant
-    turn_over,     // a terminé le tour du dieu (dieu suivant, fin du cycle ou de la partie)
+    outside,       // played outside a god's turn (bidding, game over): nothing to undo
+    reversible,    // can be undone: the server keeps the previous state
+    irreversible,  // revealed information or made another player decide: no undoing past it
+    turn_over,     // ended the god's turn (next god, end of the round or of the game)
 };
 
-/// Classe un coup que `player` vient de jouer avec succès : `before` est l'état d'avant, `events` ce
-/// que le coup a produit et `after` l'état d'après.
+/// Classifies a move `player` has just played successfully: `before` is the state before, `events`
+/// what the move produced and `after` the state after.
 [[nodiscard]] UndoStep undo_step(const State& before, PlayerId player, std::span<const Event> events,
                                  const State& after);
 

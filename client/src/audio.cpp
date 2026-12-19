@@ -21,21 +21,21 @@ namespace {
 constexpr std::array<const char*, 3> kExtensions = {".wav", ".ogg", ".flac"};
 }
 
-// Navigateur : le portage SFML de client/web fournit SoundBuffer et Sound sur Web Audio (son après le
-// premier geste de l'utilisateur ; avant, les sons restent « Stopped »), le même code y tourne.
+// Browser: the SFML port in client/web provides SoundBuffer and Sound on Web Audio (sound after the
+// user's first gesture; before that, sounds stay "Stopped"), the same code runs there.
 struct Audio::Impl {
-    // Un son du catalogue tel qu'il sera joué : ses variantes et leurs règles d'aléatoire.
+    // A catalog sound as it will be played: its variants and their randomness rules.
     struct Entry {
-        std::vector<sf::SoundBuffer> buffers;  // vide : muet (le jeu de sons n'a rien pour ce son)
-        float volume = 1.f;                    // multiplie le volume de la catégorie
-        float pitch_semitones = 0.f;           // hauteur aléatoire, ± demi-tons
-        float pitch_fraction = 0.f;            // ou ± fraction (sons Gameboy, catalogue)
-        float gain_db = 0.f;                   // volume aléatoire entre gain_db (négatif) et 0 dB
-        bool no_repeat = false;                // jamais deux fois la même variante d'affilée
+        std::vector<sf::SoundBuffer> buffers;  // empty: silent (the sound set has nothing for it)
+        float volume = 1.f;                    // multiplies the category volume
+        float pitch_semitones = 0.f;           // random pitch, ± semitones
+        float pitch_fraction = 0.f;            // or ± fraction (Gameboy sounds, catalog)
+        float gain_db = 0.f;                   // random volume between gain_db (negative) and 0 dB
+        bool no_repeat = false;                // never the same variant twice in a row
         int last = -1;
     };
     struct Pending {
-        float at;  // secondes, sur l'horloge `now`
+        float at;  // seconds, on the `now` clock
         const snd::SoundDef* def;
         const sf::SoundBuffer* buffer;
         float pitch;
@@ -43,10 +43,10 @@ struct Audio::Impl {
     };
     std::unordered_map<std::string, Entry> entries;
     std::vector<Pending> pending;
-    std::list<sf::Sound> voices;  // sons en cours (une liste : les sf::Sound ne doivent pas bouger)
+    std::list<sf::Sound> voices;  // playing sounds (a list: sf::Sound objects must not move)
     std::mt19937 rng{std::random_device{}()};
     float now = 0.f;
-    // citation lue : son tampon d'abord (le son tient une référence dessus, détruit avant lui)
+    // spoken quote: its buffer first (the sound holds a reference to it, destroyed before it)
     std::unique_ptr<sf::SoundBuffer> narration_buffer;
     std::optional<sf::Sound> narration;
 };
@@ -54,12 +54,12 @@ struct Audio::Impl {
 Audio::Audio() : impl_(std::make_unique<Impl>()) {}
 Audio::~Audio() = default;
 
-// Deux sortes de dossiers. Avec un `sounds.json` (les vrais sons) : pour chaque identifiant du catalogue, la
-// liste de ses fichiers (noms sans extension) et ses règles ; `"files": []` le rend muet. Sans (sons Gameboy) :
-// `<id>.wav`, ou `<id>_1`, `<id>_2`..., aux règles du catalogue. Un son reste au dossier suivant s'il n'a pas
-// d'entrée, ou si aucun de ses fichiers ne se charge (format inconnu, fichier abîmé).
+// Two kinds of folders. With a `sounds.json` (the real sounds): for each catalog id, the
+// list of its files (names without extension) and its rules; `"files": []` makes it silent. Without (Gameboy sounds):
+// `<id>.wav`, or `<id>_1`, `<id>_2`..., with the catalog's rules. A sound is left to the next folder if it has no
+// entry, or if none of its files loads (unknown format, damaged file).
 int Audio::load(const std::vector<std::string>& dirs) {
-    impl_->voices.clear();  // les sons en cours tiennent une référence sur leur tampon
+    impl_->voices.clear();  // playing sounds hold a reference to their buffer
     impl_->pending.clear();
     impl_->entries.clear();
     int loaded = 0;
@@ -88,7 +88,7 @@ int Audio::load(const std::vector<std::string>& dirs) {
         }
         for (const auto& def : snd::kSounds) {
             const std::string id(def.id);
-            if (impl_->entries.contains(id)) continue;  // déjà pris dans un dossier précédent
+            if (impl_->entries.contains(id)) continue;  // already taken from a previous folder
             Impl::Entry e;
             if (manifest.is_object()) {
                 if (!manifest.contains(id) || !manifest[id].is_object()) continue;
@@ -96,7 +96,7 @@ int Audio::load(const std::vector<std::string>& dirs) {
                 const auto files = m.value("files", nlohmann::json::array());
                 for (const auto& f : files)
                     if (f.is_string()) load_any(e.buffers, std::filesystem::path(dir) / f.get<std::string>());
-                if (!files.empty() && e.buffers.empty()) continue;  // rien de lisible ici : dossier suivant
+                if (!files.empty() && e.buffers.empty()) continue;  // nothing readable here: next folder
                 e.volume = m.value("volume", 1.f);
                 e.pitch_semitones = m.value("pitch", 0.f);
                 e.gain_db = m.value("gain_db", 0.f);
@@ -121,7 +121,7 @@ bool Audio::has(std::string_view id) const {
 }
 
 std::vector<float> Audio::play(const std::vector<snd::Cue>& cues, bool in_turn) {
-    // Variante, hauteur et volume tirés maintenant : la durée de chaque son choisi place les suivants.
+    // Variant, pitch and volume drawn now: each chosen sound's duration places the following ones.
     std::vector<const sf::SoundBuffer*> chosen;
     std::vector<float> pitches, gains;
     auto& rng = impl_->rng;
@@ -147,7 +147,7 @@ std::vector<float> Audio::play(const std::vector<snd::Cue>& cues, bool in_turn) 
     auto times = snd::cue_times(cues, [&](std::size_t i) {
         return chosen[i] ? chosen[i]->getDuration().asSeconds() / pitches[i] : 0.f;
     });
-    if (in_turn) {  // après le départ du dernier son déjà programmé (un lot ne passe pas devant le précédent)
+    if (in_turn) {  // after the start of the last already scheduled sound (a batch does not jump ahead of the previous one)
         float last = impl_->now;
         for (const auto& p : impl_->pending) last = std::max(last, p.at + 0.05f);
         for (auto& t : times) t += last - impl_->now;

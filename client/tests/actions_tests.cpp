@@ -1,5 +1,5 @@
-// Vérifie que les actions construites par le client sont celles du fichier de référence partagé
-// avec les tests Python (client/tests/data/actions.json).
+// Checks that the actions built by the client match the reference file shared
+// with the Python tests (client/tests/data/actions.json).
 #include "actions.hpp"
 
 #include <cstdio>

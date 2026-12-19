@@ -24,11 +24,11 @@ void refresh_creatures(State& state, Rng& rng, bool cheapest_first) {
     const std::size_t active = std::min<std::size_t>(state.cycle, kTrackSlots);
     auto& track = state.creature_track;
 
-    if (track[active - 1] != Creature::none) {  // la carte la moins chère, inutilisée, est défaussée
+    if (track[active - 1] != Creature::none) {  // the cheapest card, unused, is discarded
         state.creature_discard.push_back(track[active - 1]);
         track[active - 1] = Creature::none;
     }
-    // Les cartes restantes glissent vers la droite (les cartes prises laissent des trous).
+    // The remaining cards slide to the right (cards taken leave gaps).
     std::array<Creature, kTrackSlots> packed{Creature::none, Creature::none, Creature::none};
     const auto kept = static_cast<std::size_t>(std::count_if(
         track.begin(), track.begin() + static_cast<std::ptrdiff_t>(active),
@@ -39,12 +39,12 @@ void refresh_creatures(State& state, Rng& rng, bool cheapest_first) {
     }
     for (std::size_t i = 0; i < active; ++i) track[i] = packed[i];
 
-    // Cases vides (toutes du côté cher après le glissement) : de la moins chère vers la plus chère,
-    // ou l'inverse avec les règles d'avant la 1.0.8.
+    // Empty slots (all on the dear side after the slide): from the cheapest to the dearest,
+    // or the reverse with the rules from before 1.0.8.
     for (std::size_t step = 0; step < active; ++step) {
         const std::size_t i = cheapest_first ? active - 1 - step : step;
         if (track[i] != Creature::none) continue;
-        if (state.creature_draw.empty()) {  // pioche vide : la défausse est remélangée
+        if (state.creature_draw.empty()) {  // empty draw pile: the discard pile is reshuffled
             state.creature_draw = state.creature_discard;
             shuffle(rng, state.creature_draw.span());
             state.creature_discard.clear();
@@ -74,13 +74,13 @@ GodArrangement arrange_gods(std::uint16_t cycle, std::uint8_t players,
         out.visible = shuffled_main_gods(rng);
         return out;
     }
-    if (players == 2 || players == 4) {  // le jeu à 2 joueurs se joue comme à 4 (livret p. 6)
+    if (players == 2 || players == 4) {  // the 2-player game is played like the 4-player one (rulebook p. 6)
         if (previous_hidden.empty()) {
             const auto order = shuffled_main_gods(rng);
             for (std::size_t i = 0; i < 4; ++i) (i < 3 ? out.visible : out.hidden).push_back(order[i]);
             return out;
         }
-        const God first = previous_hidden[0];  // le dieu caché ouvre le cycle suivant
+        const God first = previous_hidden[0];  // the hidden god opens the next round
         SmallVec<God, 4> rest;
         for (const God god : kMainGods) {
             if (god != first) rest.push_back(god);
@@ -91,7 +91,7 @@ GodArrangement arrange_gods(std::uint16_t cycle, std::uint8_t players,
         return out;
     }
     IRAKLIA_ASSERT(players == 3);
-    if (cycle % 2 == 1) {  // nouvelle paire tirée au sort tous les deux cycles
+    if (cycle % 2 == 1) {  // new pair drawn at random every two rounds
         const auto order = shuffled_main_gods(rng);
         for (std::size_t i = 0; i < 4; ++i) (i < 2 ? out.visible : out.hidden).push_back(order[i]);
         return out;

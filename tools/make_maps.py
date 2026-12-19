@@ -1,15 +1,15 @@
-"""Génère les cartes 2, 3 et 4 joueurs (JSON version 1) à partir de dessins déclaratifs.
+"""Generates the 2, 3 and 4 player maps (JSON version 1) from declarative drawings.
 
-Usage : py tools/make_maps.py [dossier de sortie]   (défaut : server/src/iraklia/maps)
+Usage: py tools/make_maps.py [output folder]   (default: server/src/iraklia/maps)
 
-Ces plateaux reproduisent les schémas de mise en place du livret de règles (p. 7-8, voir docs/board.md) :
-formes des îles, flottes et armées de départ relevées case par case sur les schémas ; seules les cornes
-d'abondance des îles, illisibles sous les pions, suivent la règle ci-dessous. Vérifié ici :
-  * chaque joueur démarre avec 2 îles, 2 flottes et 2 armées (une par île), et 2 PO de revenu
-    (cornes de ses îles + corne en mer sous ses flottes) ;
-  * des îles de 1 case valent 2 cornes, de 2 cases 1 corne, de 3 cases ou plus aucune ;
-  * deux îles ne se touchent jamais, la mer est d'un seul tenant ;
-  * chaque flotte de départ est en mer, voisine d'une île de son propriétaire.
+These boards reproduce the setup diagrams of the rulebook (p. 7-8, see docs/board.md): island
+shapes, starting fleets and armies read hex by hex off the diagrams; only the islands'
+cornucopias, unreadable under the pieces, follow the rule below. Checked here:
+  * each player starts with 2 islands, 2 fleets and 2 armies (one per island), and 2 gold of income
+    (cornucopias of their islands + sea cornucopias under their fleets);
+  * 1-hex islands are worth 2 cornucopias, 2-hex islands 1, islands of 3 hexes or more none;
+  * two islands never touch, the sea is all in one piece;
+  * every starting fleet is at sea, next to one of its owner's islands.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ NEIGHBORS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1))
 def build(
     players: int,
     cells: set[Cell],
-    islands: list[tuple[list[Cell], int]],  # (cases, propriétaire — 0 si neutre)
+    islands: list[tuple[list[Cell], int]],  # (hexes, owner — 0 if neutral)
     sea_horns: set[Cell],
     fleets: list[tuple[int, Cell]],
 ) -> dict[str, Any]:
@@ -41,7 +41,7 @@ def build(
         horns = {1: 2, 2: 1}.get(len(tiles), 0)
         owner_of[i] = owner
         out_islands.append({"id": i, "tiles": [list(c) for c in sorted(tiles)], "horns": horns, "owner": owner})
-    for c, i in land.items():  # deux îles ne se touchent pas
+    for c, i in land.items():  # two islands do not touch
         for dx, dy in NEIGHBORS:
             j = land.get((c[0] + dx, c[1] + dy))
             assert j in (None, i), f"îles {i} et {j} se touchent en {c}"
@@ -86,51 +86,51 @@ def build(
 
 
 def tile(row: int, col: int, a: int, b: int) -> Cell:
-    """Case lue sur le schéma du livret (ligne, colonne de la grille en quinconce) -> coordonnées d'Iraklia.
+    """Hex read off the rulebook diagram (row, column of the staggered grid) -> Iraklia coordinates.
 
-    Les schémas (livret p. 7-8) sont une grille de cercles, lignes impaires décalées vers la droite ;
-    x = q + a, y = q + ligne + b avec q = colonne - ligne // 2 (axiale). (a, b) place l'origine.
+    The diagrams (rulebook p. 7-8) are a grid of circles, odd rows shifted to the right;
+    x = q + a, y = q + row + b with q = column - row // 2 (axial). (a, b) sets the origin.
     """
     q = col - (row - (row & 1)) // 2
     return q + a, q + row + b
 
 
 def almond_cells() -> set[Cell]:
-    """Plateau à 2 et 3 joueurs : 47 cases (11 lignes de 2 à 7 cases), carré 7x7 sans deux coins."""
+    """2 and 3 player board: 47 hexes (11 rows of 2 to 7 hexes), a 7x7 square minus two corners."""
     return {(x, y) for x in range(7) for y in range(7) if abs(x - y) <= 5}
 
 
 def hexagon_4p() -> set[Cell]:
-    """Plateau à 4 joueurs : hexagone irrégulier de 69 cases (côtés de 4 et 6 cases), 11 lignes."""
+    """4 player board: irregular hexagon of 69 hexes (sides of 4 and 6 hexes), 11 rows."""
     rows = {-8: (-3, 0), -7: (-4, 0), -6: (-4, 1), -5: (-5, 1), -4: (-5, 2), -3: (-6, 2),
             -2: (-5, 2), -1: (-5, 1), 0: (-4, 1), 1: (-4, 0), 2: (-3, 0)}
     return {tile(r, c, 4, 7) for r, (lo, hi) in rows.items() for c in range(lo, hi + 1)}
 
 
-# Cases d'angle : le livret y dessine une flèche, c'est la corne de commerce maritime (cases « h » des anciens .pcm).
+# Corner hexes: the rulebook draws an arrow there, it is the sea trade cornucopia ("h" hexes of the old .pcm).
 CORNERS_4P = {(0, 0), (0, 5), (3, 8), (5, 0), (8, 3), (8, 8)}
 CORNERS_ALMOND = {(0, 0), (1, 6), (6, 1), (6, 6)}
 
 
-# --- 4 joueurs (livret p. 7) --------------------------------------------------------------------
+# --- 4 players (rulebook p. 7) ------------------------------------------------------------------
 def four() -> dict[str, Any]:
     islands = {
-        4: [[(-7, -4), (-7, -3), (-6, -4), (-6, -3)], [(-2, 0)]],  # rouge
-        1: [[(-6, 0), (-6, 1)], [(-2, -5), (-1, -5), (-1, -4)]],  # noir
-        2: [[(-5, -2), (-4, -1)], [(0, -2), (1, -3), (1, -2)]],  # jaune
-        3: [[(-4, -4)], [(-2, 2), (-1, 1), (0, 1), (1, 0)]],  # bleu
-        0: [[(-3, -3), (-2, -2)], [(-4, 1)]],  # neutres
+        4: [[(-7, -4), (-7, -3), (-6, -4), (-6, -3)], [(-2, 0)]],  # red
+        1: [[(-6, 0), (-6, 1)], [(-2, -5), (-1, -5), (-1, -4)]],  # black
+        2: [[(-5, -2), (-4, -1)], [(0, -2), (1, -3), (1, -2)]],  # yellow
+        3: [[(-4, -4)], [(-2, 2), (-1, 1), (0, 1), (1, 0)]],  # blue
+        0: [[(-3, -3), (-2, -2)], [(-4, 1)]],  # neutral
     }
     ships = [(4, -7, -2), (4, -3, 0), (1, -5, 0), (1, -3, -6), (2, -3, -2), (2, 2, -3), (3, -3, -4), (3, 0, 0)]
     return from_schema(4, hexagon_4p(), CORNERS_4P, 4, 7, islands, ships)
 
 
-# --- 3 et 2 joueurs (livret p. 8) ---------------------------------------------------------------
+# --- 3 and 2 players (rulebook p. 8) ------------------------------------------------------------
 def three() -> dict[str, Any]:
     islands = {
-        2: [[(-4, 2)], [(1, 5), (2, 5), (3, 4), (4, 4)]],  # jaune
-        1: [[(-3, 3), (-3, 4)], [(0, 1), (1, 0), (1, 1)]],  # noir
-        3: [[(-2, 2), (-1, 2)], [(3, 1), (4, 2), (5, 2)]],  # bleu
+        2: [[(-4, 2)], [(1, 5), (2, 5), (3, 4), (4, 4)]],  # yellow
+        1: [[(-3, 3), (-3, 4)], [(0, 1), (1, 0), (1, 1)]],  # black
+        3: [[(-2, 2), (-1, 2)], [(3, 1), (4, 2), (5, 2)]],  # blue
         0: [[(-1, 4)], [(1, 3)]],
     }
     ships = [(2, -3, 2), (2, 1, 4), (1, -2, 4), (1, 0, 0), (3, 0, 3), (3, 5, 3)]
@@ -139,8 +139,8 @@ def three() -> dict[str, Any]:
 
 def two() -> dict[str, Any]:
     islands = {
-        2: [[(-8, -2)], [(-3, 1), (-2, 1), (-1, 0), (0, 0)]],  # jaune
-        1: [[(-7, -1), (-7, 0)], [(-1, -3), (0, -2), (1, -2)]],  # noir
+        2: [[(-8, -2)], [(-3, 1), (-2, 1), (-1, 0), (0, 0)]],  # yellow
+        1: [[(-7, -1), (-7, 0)], [(-1, -3), (0, -2), (1, -2)]],  # black
         0: [[(-6, -2), (-5, -2)], [(-5, 0)], [(-4, -3), (-3, -4), (-3, -3)], [(-3, -1)]],
     }
     ships = [(2, -8, -1), (2, -4, 1), (1, -6, 0), (1, 1, -1)]

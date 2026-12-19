@@ -1,6 +1,6 @@
-// Sonde du son dans le navigateur (lancée par tests/web_audio.py) : vérifie sf::SoundBuffer et sf::Sound
-// du portage Web Audio (client/web/sfml/Audio.cpp) et écrit ses constats dans window.audioProbe.
-// La page attend un clic (window.irakliaGesture) pour vérifier qu'aucun son ne part avant un geste.
+// Browser sound probe (run by tests/web_audio.py): checks sf::SoundBuffer and sf::Sound of the
+// Web Audio port (client/web/sfml/Audio.cpp) and writes its findings to window.audioProbe.
+// The page waits for a click (window.irakliaGesture) to check that no sound plays before a gesture.
 #include <SFML/Audio/Sound.hpp>
 #include <SFML/Audio/SoundBuffer.hpp>
 
@@ -29,7 +29,7 @@ std::string status(const sf::Sound& s) {
     }
 }
 
-// WAV PCM 16 bits mono : `ms` millisecondes de sinusoïde à 440 Hz
+// 16-bit mono PCM WAV: `ms` milliseconds of a 440 Hz sine
 std::vector<std::uint8_t> wav(int rate, int ms, int bits = 16) {
     const int frames = rate * ms / 1000, bytes = bits / 8;
     std::vector<std::uint8_t> out;
@@ -52,19 +52,19 @@ std::vector<std::uint8_t> wav(int rate, int ms, int bits = 16) {
 }  // namespace
 
 int main() {
-    // Chargement depuis un fichier du système de fichiers virtuel, comme le client (assets/sounds)
+    // Load from a file in the virtual file system, like the client (assets/sounds)
     {
         const auto bytes = wav(22050, 500);
         std::ofstream("/bip.wav", std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
         std::ofstream("/faux.ogg", std::ios::binary) << "OggS pas vraiment";
     }
-    std::vector<sf::SoundBuffer> buffers(1);  // comme audio.cpp : un vecteur de tampons
+    std::vector<sf::SoundBuffer> buffers(1);  // like audio.cpp: a vector of buffers
     note("load_wav", buffers[0].loadFromFile("/bip.wav") ? "true" : "false");
     note("duration", std::to_string(buffers[0].getDuration().asSeconds()));
     note("rate", std::to_string(buffers[0].getSampleRate()));
     sf::SoundBuffer ogg;
     note("load_ogg", ogg.loadFromFile("/faux.ogg") ? "true" : "false");
-    sf::SoundBuffer vorbis;  // un vrai son du client, préchargé par CMakeLists.txt
+    sf::SoundBuffer vorbis;  // a real client sound, preloaded by CMakeLists.txt
     note("load_real_ogg", vorbis.loadFromFile("/batiment.ogg") ? "true" : "false");
     note("ogg_rate", std::to_string(vorbis.getSampleRate()));
     note("ogg_duration", std::to_string(vorbis.getDuration().asSeconds()));
@@ -74,11 +74,11 @@ int main() {
     const auto b8 = wav(8000, 250, 8);
     note("load_8bit", eight.loadFromMemory(b8.data(), b8.size()) ? "true" : "false");
     note("duration_8bit", std::to_string(eight.getDuration().asSeconds()));
-    buffers.emplace_back(eight);  // réallocation : les tampons sont copiés
+    buffers.emplace_back(eight);  // reallocation: the buffers are copied
     note("vector_copy_duration", std::to_string(buffers[0].getDuration().asSeconds()));
 
     std::list<sf::Sound> voices;
-    sf::Sound& ogg_voice = voices.emplace_back(vorbis);  // joué plus bas, après le geste
+    sf::Sound& ogg_voice = voices.emplace_back(vorbis);  // played further down, after the gesture
     sf::Sound& early = voices.emplace_back(buffers[0]);
     early.play();
     emscripten_sleep(100);
@@ -86,11 +86,11 @@ int main() {
 
     EM_ASM({ window.audioProbeWaiting = true; });
     while (!EM_ASM_INT({ return window.irakliaGesture ? 1 : 0; })) emscripten_sleep(50);
-    emscripten_sleep(100);  // laisse l'AudioContext démarrer
+    emscripten_sleep(100);  // let the AudioContext start
 
     sf::Sound& fast = voices.emplace_back(buffers[0]);
     fast.setVolume(50);
-    fast.setPitch(2.f);  // 0,5 s jouées en 0,25 s
+    fast.setPitch(2.f);  // 0.5 s played in 0.25 s
     fast.play();
     emscripten_sleep(50);
     note("after_gesture", status(fast));
@@ -128,7 +128,7 @@ int main() {
     slow.stop();
     note("stopped", status(slow));
 
-    // Comme audio.cpp : les sons terminés sont retirés de la liste
+    // Like audio.cpp: finished sounds are removed from the list
     voices.remove_if([](const sf::Sound& s) { return s.getStatus() == sf::Sound::Status::Stopped; });
     note("voices_left", std::to_string(voices.size()));
 

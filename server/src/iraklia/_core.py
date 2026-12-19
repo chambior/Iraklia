@@ -1,7 +1,7 @@
-"""Le cœur de règles C++ (module `iraklia_core`, voir docs/adr/0003-coeur-cpp.md).
+"""The C++ rules core (module `iraklia_core`, see docs/adr/0003-coeur-cpp.md).
 
-Le module se compile avec CMake (voir CLAUDE.md). S'il n'est pas installé, on le cherche dans le
-dossier de compilation du dépôt, ce qui permet de lancer le serveur et les tests depuis un clone.
+The module is built with CMake (see CLAUDE.md). If it is not installed, we look for it in the
+repo's build directory, so the server and tests can run straight from a clone.
 """
 
 from __future__ import annotations
@@ -13,8 +13,8 @@ from importlib.util import find_spec
 from pathlib import Path
 
 
-def _use_build_directory() -> None:  # pragma: no cover  (dépend de l'installation)
-    """Pas installé : on cherche le module dans le dossier de compilation du dépôt."""
+def _use_build_directory() -> None:  # pragma: no cover  (depends on the install)
+    """Not installed: look for the module in the repo's build directory."""
     if find_spec("iraklia_core") is not None:
         return
     root = Path(__file__).resolve().parents[3]
@@ -38,6 +38,6 @@ __all__ = ["core", "load_board"]
 
 @cache
 def load_board(players: int) -> core.Board:
-    """La carte du cœur pour `players` joueurs (celle du dossier `iraklia/maps`)."""
+    """The core board for `players` players (the one from the `iraklia/maps` folder)."""
     with resources.as_file(resources.files("iraklia.maps") / f"{players}p.json") as path:
         return core.Board.load(str(path))

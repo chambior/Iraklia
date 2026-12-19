@@ -1,131 +1,175 @@
-# Protocole Iraklia — version 1
+# Iraklia protocol — version 1
 
-**Transport** : WebSocket, messages binaires (`ws://` en dev, `wss://` derrière un reverse proxy en prod).
-**Encodage** : MessagePack. Chaque message est une map :
+**Transport**: WebSocket, binary messages (`ws://` in dev, `wss://` behind a reverse proxy in prod).
+**Encoding**: MessagePack. Each message is a map:
 
-| Champ  | Type   | Description                      |
+| Field  | Type   | Description                      |
 |--------|--------|----------------------------------|
-| `v`    | int    | Version du protocole (actuel : 1) |
-| `type` | string | Type de message                   |
-| …      |        | Champs propres au type            |
+| `v`    | int    | Protocol version (current: 1)     |
+| `type` | string | Message type                      |
+| …      |        | Type-specific fields              |
 
-Un message mal formé ou de version inconnue reçoit un `error` ; la connexion reste ouverte.
+A malformed message or one with an unknown version gets an `error`; the connection stays open.
 
 ## Messages
 
-| type    | Sens            | Champs        | Rôle                          |
+| type    | Direction       | Fields        | Role                          |
 |---------|-----------------|---------------|-------------------------------|
-| `ping`  | client → serveur | `seq: int`    | Test de liaison               |
-| `pong`  | serveur → client | `seq: int`    | Réponse à `ping` (même `seq`) |
-| `error` | serveur → client | `reason: str` | Rejet d'un message            |
-| `get_board` | client → serveur | `players: int` | Demande la carte de ce nombre de joueurs (`error` si indisponible) |
-| `board` | serveur → client | `board: map` | Carte au format de `docs/board.md` |
+| `ping`  | client → server | `seq: int`    | Link test                     |
+| `pong`  | server → client | `seq: int`    | Reply to `ping` (same `seq`)  |
+| `error` | server → client | `reason: str`, `code?: str`, `args?: map` | Rejection of a message. `reason`: French text; `code`/`args` (1.1.1): see "Error codes" |
+| `get_board` | client → server | `players: int` | Requests the map for that number of players (`error` if unavailable) |
+| `board` | server → client | `board: map` | Map in the `docs/board.md` format |
 
-### Salon et partie
+### Lobby and game
 
-| type | Sens | Champs | Rôle |
+| type | Direction | Fields | Role |
 |------|------|--------|------|
-| `join` | client → serveur | `room: str`, `name: str`, `players: int` (défaut 5), `token?: str`, `rules?: map` | Rejoint (ou crée) le salon `room`, ou reprend sa place avec `token`. Une seule connexion par siège : la plus récente remplace l'ancienne. `rules` (variantes, `docs/rules.md` §8) ne sert qu'à la création du salon : un salon existant garde les siennes ; des règles invalides sont refusées (`error`). |
-| `joined` | serveur → client | `room`, `seat: int`, `token: str`, `seats: [str\|nil]`, `started: bool`, `rules: map` | Place attribuée. **Conservez `token`** pour vous reconnecter. `seat` est votre numéro de joueur (1..N). `rules` : les règles complètes du salon (`rules_to_json`). |
-| `lobby` | serveur → salon | `room`, `seats`, `started`, `rules`, `online?: [bool]`, `colors?: [[couleur, fond] \| null]` | Qui est assis, et (1.0.5) qui est connecté, par siège. Envoyé à tout le salon à chaque arrivée (l'arrivant compris), à chaque reconnexion avec un jeton, à chaque déconnexion et (1.0.9) à chaque changement de couleur. `online` absent : serveur d'avant la 1.0.5. `colors` (1.0.9) : par siège, la couleur choisie (`"#rrggbb"`) et le fond des pions (`"dark"` ou `"light"`), `null` : la couleur du siège ; absent : serveur plus ancien. |
-| `set_color` | client → serveur | `color: str`, `backdrop?: str` (défaut `"dark"`) | (1.0.9) Sa couleur (`"#rrggbb"` ; vide : celle du siège) et le fond de ses pions (`"dark"` ou `"light"`). Refusée (`error`) si elle est mal formée ou trop proche de celle d'un autre joueur (distance RVB < 90) ; sinon tout le salon reçoit un `lobby`. Notée au journal (`color`), reprise après un redémarrage. |
-| `action` | client → serveur | `action: map` | Une action de jeu (voir plus bas). |
-| `undo` | client → serveur | `all?: bool` (défaut faux) | Annule son dernier coup du dieu en cours ; `all` : tous (« Recommencer le tour »). Voir plus bas, **Annulation du tour**. |
-| `get_state` | client → serveur | — | Redemande l'état (après une reconnexion). |
-| `update` | serveur → client | `events: [map]`, `state: map` | Ce qui vient de se passer et l'état **tel que ce joueur le voit**. |
+| `join` | client → server | `room: str`, `name: str`, `players: int` (default 5), `token?: str`, `rules?: map` | Joins (or creates) the lobby `room`, or takes back one's seat with `token`. One connection per seat: the most recent replaces the old one. `rules` (variants, `docs/rules.md` §8) is only used when the lobby is created: an existing lobby keeps its own; invalid rules are refused (`error`). |
+| `joined` | server → client | `room`, `seat: int`, `token: str`, `seats: [str\|nil]`, `started: bool`, `rules: map` | Seat assigned. **Keep `token`** to reconnect. `seat` is your player number (1..N). `rules`: the lobby's full rules (`rules_to_json`). |
+| `lobby` | server → lobby | `room`, `seats`, `started`, `rules`, `online?: [bool]`, `colors?: [[color, backdrop] \| null]` | Who is seated, and (1.0.5) who is connected, per seat. Sent to the whole lobby on each arrival (including the newcomer), on each reconnection with a token, on each disconnection and (1.0.9) on each color change. `online` absent: server older than 1.0.5. `colors` (1.0.9): per seat, the chosen color (`"#rrggbb"`) and the piece backdrop (`"dark"` or `"light"`), `null`: the seat's color; absent: older server. |
+| `set_color` | client → server | `color: str`, `backdrop?: str` (default `"dark"`) | (1.0.9) One's color (`"#rrggbb"`; empty: the seat's) and one's piece backdrop (`"dark"` or `"light"`). Refused (`error`) if malformed or too close to another player's (RGB distance < 90); otherwise the whole lobby gets a `lobby`. Recorded in the log (`color`), restored after a restart. |
+| `action` | client → server | `action: map` | A game action (see below). |
+| `undo` | client → server | `all?: bool` (default false) | Undoes one's last move of the current god; `all`: all of them (`Recommencer le tour`, "restart the turn"). See below, **Turn undo**. |
+| `get_state` | client → server | — | Asks for the state again (after a reconnection). |
+| `update` | server → client | `events: [map]`, `state: map` | What just happened and the state **as this player sees it**. |
 
-**Reconnexion** : après une coupure, le client renvoie `join` avec son `token` dès que la connexion
-revient (le client natif se reconnecte tout seul ; le client navigateur retente toutes les 3 s). Sans ce
-`join`, le serveur ne sait pas à quel siège rattacher la nouvelle connexion et n'envoie rien.
+**Reconnection**: after a drop, the client sends `join` again with its `token` as soon as the connection
+is back (the native client reconnects on its own; the browser client retries every 3 s). Without this
+`join`, the server does not know which seat to attach the new connection to and sends nothing.
 
-La partie démarre toute seule quand toutes les places sont prises (`update` avec les événements de
-début de partie). Le salon est limité aux nombres de joueurs pour lesquels une carte existe (aujourd'hui : 5).
-Noms de salon : 1 à 32 caractères parmi `A-Z a-z 0-9 - _` ; noms de joueur : 1 à 24 caractères.
+The game starts on its own when all seats are taken (`update` with the game-start
+events). A lobby is limited to the player counts for which a map exists (today: 5).
+Lobby names: 1 to 32 characters from `A-Z a-z 0-9 - _`; player names: 1 to 24 characters.
 
-### Actions, événements, état
+### Actions, events, state
 
-Un objet du moteur est une map `{"_": "NomDeClasse", champs…}` ; une case de mer `Hex` est `[x, y]` ;
-une énumération (dieu, créature, bâtiment) est sa valeur texte ; un tuple est une liste ; un
-dictionnaire dont les clés ne sont pas du texte (îles, cases) est une **liste de paires**
-`[[clé, valeur], …]`. Les champs omis prennent leur valeur par défaut. Une action invalide (type
-inconnu, champ en trop, mauvais type) renvoie `error` ; la partie n'est pas modifiée.
+An engine object is a map `{"_": "ClassName", fields…}`; a sea hex `Hex` is `[x, y]`;
+an enumeration (god, creature, building) is its text value; a tuple is a list; a
+dictionary whose keys are not text (islands, hexes) is a **list of pairs**
+`[[key, value], …]`. Omitted fields take their default value. An invalid action (unknown
+type, extra field, wrong type) returns `error`; the game is not changed.
 
-Actions acceptées : `PlaceBid`, `EndTurn`, `RecruitFleets`, `RecruitTroops`, `RecruitPriests`,
-`RecruitPhilosophers`, `Build`, `MoveFleets` (avec des `FleetStep`), `MoveTroops`, `Retreat`,
-`Stand`, `BuyCreature` (avec un des paramètres d'effet : `SirenEffect`, `PegasusEffect`,
+Accepted actions: `PlaceBid`, `EndTurn`, `RecruitFleets`, `RecruitTroops`, `RecruitPriests`,
+`RecruitPhilosophers`, `Build`, `MoveFleets` (with `FleetStep`s), `MoveTroops`, `Retreat`,
+`Stand`, `BuyCreature` (with one of the effect parameters: `SirenEffect`, `PegasusEffect`,
 `GiantEffect`, `CyclopsEffect`, `SphinxEffect`, `HarpyEffect`, `GriffinEffect`, `FatesEffect`,
 `SatyrEffect`, `DryadEffect`, `SylphEffect`, `ChimeraEffect`, `FigurineEffect`, `PolyphemusEffect`,
-`KrakenEffect`, ou `NoEffect`), `ReplaceCreature`, `FoundMetropolis`. **Achat sans effet** (règles
-1.0.4, `mandatory_effects`) : `{"_": "NoEffect"}` vaut pour n'importe quelle carte, mais seulement si
-son effet est impossible ou facultatif (Sphinx, Zéphyr) ; sinon l'achat est refusé
-(`effect_required` : un effet possible est obligatoire). Dans une Chimère,
-`{"_": "ChimeraEffect", "pick": carte, "effect": {"_": "NoEffect"}}` copie une carte dont l'effet est
-impossible ; un `NoEffect` seul pour la Chimère n'est accepté que si la défausse est vide. Le champ `player` d'une action **doit être votre propre
-numéro** de joueur, sinon `error`. Les définitions sont dans `core/include/iraklia/action.hpp` (lecture et écriture JSON : `core/src/json_io.cpp`)
-et la règle dans `docs/rules.md`.
+`KrakenEffect`, or `NoEffect`), `ReplaceCreature`, `FoundMetropolis`. **Buying without an effect** (rules
+1.0.4, `mandatory_effects`): `{"_": "NoEffect"}` is valid for any card, but only if
+its effect is impossible or optional (Sphinx, Zephyr); otherwise the purchase is refused
+(`effect_required`: a possible effect is mandatory). Inside a Chimera,
+`{"_": "ChimeraEffect", "pick": card, "effect": {"_": "NoEffect"}}` copies a card whose effect is
+impossible; a bare `NoEffect` for the Chimera is only accepted if the discard pile is empty. The `player` field of an action **must be your own
+player number**, otherwise `error`. The definitions are in `core/include/iraklia/action.hpp` (JSON reading and writing: `core/src/json_io.cpp`)
+and the rule in `docs/rules.md`.
 
-**Métropole après une conquête** : quand une action (débarquement, combat gagné, Pégase…) donne à
-un joueur les 4 types de bâtiments, l'état porte `pending_metropolis` = son numéro (0 sinon ; champ
-toujours présent dans `update.state`). Ce joueur doit alors envoyer
-`{"_": "FoundMetropolis", "player": n, "metropolis_island": île, "remove": [[île, emplacement], …]}`
-(mêmes champs que la Métropole de `Build` : `remove` vide si chaque type n'existe qu'une fois, sinon
-exactement 4 emplacements, un par type). Tant que ce n'est pas fait, toute autre action est
-refusée (« les 4 types de bâtiments sont réunis : il faut d'abord fonder la Métropole »). En retour :
-l'événement `MetropolisCreated` (`player`, `island`) et `pending_metropolis` revient à 0.
+**Metropolis after a conquest**: when an action (landing, battle won, Pegasus…) gives
+a player all 4 building types, the state carries `pending_metropolis` = their number (0 otherwise; field
+always present in `update.state`). That player must then send
+`{"_": "FoundMetropolis", "player": n, "metropolis_island": island, "remove": [[island, slot], …]}`
+(same fields as the Metropolis of `Build`: `remove` empty if each type exists only once, otherwise
+exactly 4 slots, one per type). Until that is done, any other action is
+refused (`les 4 types de bâtiments sont réunis : il faut d'abord fonder la Métropole`). In return:
+the `MetropolisCreated` event (`player`, `island`) and `pending_metropolis` goes back to 0.
 
-**Dernière île : créatures à acheter** (règles 1.0.4, `docs/derniere-ile.md` §6) : quand un joueur prend
-la dernière île d'un adversaire et que la preuve de fin de partie ne tient qu'avec la piste des
-créatures vide, l'état porte `pending_clear_track` = son numéro (0 sinon ; champ toujours présent dans
-`update.state`). Il ne peut alors qu'acheter les créatures restantes (`BuyCreature`, effet obligatoire
-s'il est possible, sinon `NoEffect`), et fonder la Métropole due d'abord s'il en a une ; toute autre
-action est refusée (`clear_track_pending`). Le champ revient à 0 quand la piste est vide. Jusqu'à la fin
-de son tour, une action de ce joueur qui rouvrirait la partie, ou qui ouvrirait un combat, est refusée
-(`last_island`) ; l'état porte alors `last_island_attacker` = son numéro (0 sinon ; champ toujours présent).
+**Last island: creatures to buy** (rules 1.0.4, `docs/derniere-ile.md` §6): when a player takes
+an opponent's last island and the end-of-game proof only holds with the creature
+track empty, the state carries `pending_clear_track` = their number (0 otherwise; field always present in
+`update.state`). They can then only buy the remaining creatures (`BuyCreature`, effect mandatory
+if possible, otherwise `NoEffect`), and found the Metropolis they are owed first if they have one; any other
+action is refused (`clear_track_pending`). The field goes back to 0 when the track is empty. Until the end
+of their turn, an action of this player that would reopen the game, or that would start a battle, is refused
+(`last_island`); the state then carries `last_island_attacker` = their number (0 otherwise; field always present).
 
-`SylphEffect` (Zéphyr) : `{"_": "SylphEffect", "moves": [{"from": [x, y], "to": [x, y], "count": n}, …]}`,
-au plus 10 pas d'une case, joués dans l'ordre ; chaque pas donne un événement `FleetsMoved` dont le
-chemin est la seule case d'arrivée. L'ancien format (des `MoveFleets` avec `FleetStep`, ramassage et
-dépôt) est encore lu, pour les traces figées, et récrit en pas d'une case.
+`SylphEffect` (Zephyr): `{"_": "SylphEffect", "moves": [{"from": [x, y], "to": [x, y], "count": n}, …]}`,
+at most 10 one-hex steps, played in order; each step gives a `FleetsMoved` event whose
+path is just the destination hex. The old format (`MoveFleets` with `FleetStep`, pick-up and
+drop-off) is still read, for the frozen traces, and rewritten as one-hex steps.
 
-Événements : les types de `core/include/iraklia/events.hpp` (`BidPlaced`, `Recruited`, `FleetsMoved`,
-`AssaultResolved`, `CreatureBought`, `GameWon`…), chacune avec son nom dans `_`.
-`FigurinesCancelled` (règles 1.0.4) : `{"player": n, "island": île, "placed": créature, "removed": créature}`,
-quand la figurine que `player` vient de poser annule celle qui était sur l'île (les deux cartes vont à la
-défausse ; pas avec la variante `figurines_coexist`). Il précède le `CreatureEffect` de la figurine posée.
-Kraken (1.0.7) : dans les `update` envoyés, le serveur ajoute au `CreatureEffect` du Kraken (acheté ou rejoué par
-la Chimère) `"start": [x, y]` (case de plongée) et `"path": [[x, y], …]` (les cases avancées, dans l'ordre), tirés
-du `KrakenEffect` de l'action, pour que les clients montrent le trajet. Le cœur ne les émet pas et le journal de
-partie garde l'événement du cœur (sans ces champs) ; un client doit accepter leur absence.
+Events: the types of `core/include/iraklia/events.hpp` (`BidPlaced`, `Recruited`, `FleetsMoved`,
+`AssaultResolved`, `CreatureBought`, `GameWon`…), each with its name in `_`.
+`FigurinesCancelled` (rules 1.0.4): `{"player": n, "island": island, "placed": creature, "removed": creature}`,
+when the figurine `player` just placed cancels the one that was on the island (both cards go to the
+discard pile; not with the `figurines_coexist` variant). It comes before the `CreatureEffect` of the placed figurine.
+Kraken (1.0.7): in the `update`s it sends, the server adds to the Kraken's `CreatureEffect` (bought or replayed by
+the Chimera) `"start": [x, y]` (diving hex) and `"path": [[x, y], …]` (the hexes advanced through, in order), taken
+from the action's `KrakenEffect`, so that clients can show the path. The core does not emit them and the game
+log keeps the core's event (without these fields); a client must accept their absence.
+`CreatureEffect` also carries (1.1.1) `"args"`, the values its French `"detail"` is written from (unchanged),
+so that a client can write it in another language:
 
-**Annulation du tour** (1.0.5, `docs/annulation.md`) : pendant son tour de dieu, le joueur qui agit
-envoie `{"type": "undo"}` (son dernier coup) ou `{"type": "undo", "all": true}` (tous ceux du dieu en
-cours). Seuls les coups réversibles joués depuis le début du dieu, ou depuis le dernier coup
-irréversible (dés, Griffon, carte retournée par Zeus, décision d'un autre joueur), s'annulent ; jamais
-pendant les enchères ni après le passage au dieu suivant. Sinon : `error` (« rien à annuler », ou
-« vous ne pouvez annuler que pendant votre tour de dieu »). En retour, **tous** les joueurs reçoivent
-un `update` avec l'état restauré et un seul événement, émis par le serveur (pas par le moteur) :
+| creature | `args` |
+|----------|--------|
+| `fates` | `gold`: income received |
+| `siren` | `hex: [x, y]`: the hex where a fleet was placed |
+| `giant` | `island`: where a building was destroyed |
+| `sphinx` | `count`: pieces sold back |
+| `harpy` | `island`: where an enemy troop was removed |
+| `griffin` | `gold`: gold stolen, `player`: the victim, `fortune`: the victim's gold before the theft |
+| `satyr` | `player`: the victim (a Philosopher stolen) |
+| `dryad` | `player`: the victim (a Priest stolen) |
+| `minotaur`, `medusa`, `chiron` | `island`: where the figurine was placed |
+| `polyphemus` | `island`, `destroyed`: fleets destroyed by the pushes, `cancelled: bool`: cancelled by another figurine (then `destroyed` is 0) |
+| `kraken` | `hex: [x, y]`: the Kraken's new hex, `destroyed`: fleets destroyed |
+
+The frozen traces (`core/tests/data`) predate `args`: their comparison ignores it.
+
+**Turn undo** (1.0.5, `docs/annulation.md`): during their god turn, the acting player
+sends `{"type": "undo"}` (their last move) or `{"type": "undo", "all": true}` (all those of the current
+god). Only reversible moves played since the start of the god, or since the last
+irreversible move (dice, Griffin, card turned over by Zeus, another player's decision), can be undone; never
+during bidding nor after moving on to the next god. Otherwise: `error` (`rien à annuler`, "nothing to undo", or
+`vous ne pouvez annuler que pendant votre tour de dieu`, "you can only undo during your god turn"). In return, **all** players receive
+an `update` with the restored state and a single event, emitted by the server (not by the engine):
 `{"_": "TurnRewound", "player": n, "all": bool, "undone": k, "remaining": r, "actions": [{"seq": s, "action": a}, …]}`
-— `all` vrai pour « Recommencer le tour », `undone` coups annulés, `remaining` encore annulables, `actions` les coups annulés du plus récent au
-plus ancien (`seq` : leur ligne dans le journal, 0 sans journal). Le client efface alors sa sélection,
-ses animations et ses aides calculées sur les coups annulés, et se réaffiche depuis l'état reçu.
+— `all` true for `Recommencer le tour`, `undone` moves undone, `remaining` still undoable, `actions` the undone moves from most recent to
+oldest (`seq`: their line in the log, 0 without a log). The client then clears its selection,
+its animations and its hints computed from the undone moves, and redraws from the received state.
 
-État (`update.state`) : les champs de `GameState` sans la carte (demandez-la avec `get_board`), plus
-`undo` (1.0.5) : nombre de coups que le joueur qui agit peut encore annuler (public, 0 hors d'un tour
-de dieu), et `undo_after` : ce qui a fermé l'annulation pendant ce dieu, jusqu'où « tout annuler » ramène
-— `"griffin"`, `"dice"` (un combat), `"draw"` (carte retournée par Zeus), `"decision"` (un autre joueur a
-décidé), `"resume"` (partie reprise après un redémarrage du serveur), ou `nil` (le début du dieu).
-Masqué pour chaque joueur : `creature_draw` et `gods_hidden` deviennent des **nombres** de cartes, et
-le champ `gold` des autres joueurs vaut `nil`. Les offrandes, la défausse et les figurines sont publiques.
+State (`update.state`): the fields of `GameState` without the map (ask for it with `get_board`), plus
+`undo` (1.0.5): number of moves the acting player can still undo (public, 0 outside a god
+turn), and `undo_after`: what closed undo during this god, how far "undo all" goes back
+— `"griffin"`, `"dice"` (a battle), `"draw"` (card turned over by Zeus), `"decision"` (another player
+decided), `"resume"` (game resumed after a server restart), or `nil` (the start of the god).
+Hidden from each player: `creature_draw` and `gods_hidden` become **numbers** of cards, and
+the other players' `gold` field is `nil`. Offerings, the discard pile and figurines are public.
 
-Chaque joueur de `players` porte aussi `temples_used` (1.0.4) : réductions de Temple qu'il a déjà
-utilisées ce cycle (public : il se déduit des achats et des Temples perdus ; `docs/rules.md` §5,
-Temple). Toujours 0 pour des règles d'avant la 1.0.4, où `turn.temple_discount_used` compte celles du
-tour en cours ; en 1.0.4, `turn.temple_discount_used` reprend la valeur du joueur qui agit.
+Each player in `players` also carries `temples_used` (1.0.4): Temple discounts they have already
+used this round (public: it can be deduced from purchases and lost Temples; `docs/rules.md` §5,
+Temple). Always 0 for rules older than 1.0.4, where `turn.temple_discount_used` counts those of the
+current turn; in 1.0.4, `turn.temple_discount_used` mirrors the acting player's value.
 
-## À venir
+## Error codes
 
-Authentification (clé Ed25519, défi/signature : elle remplacera le jeton de siège), liste des salons,
-spectateurs, abandon d'un joueur. Toute modification incompatible incrémente `v`.
+(1.1.1) Besides `reason` (French text, unchanged: French clients show it as is), an `error` carries
+`code`, a stable id, and `args`, the values the text is built from (`{name: str | int}`, absent when there are
+none). A client in another language looks `code` up in its catalog (`client/src/i18n_en_server.inc`), fills the
+`{name}` placeholders from `args`, and shows `reason` for an unknown or missing code (older server).
 
-Implémentations de référence : `server/src/iraklia/protocol.py`, `serial.py`, `hub.py`,
+- `engine.<name>`: an action refused by the core. `<name>` is the `ErrorCode` enumerator
+  (`core/include/iraklia/error.hpp`, `code_name()`, e.g. `engine.bid_too_small`), no args;
+  `reason` is `action refusée : <message()>`.
+- `lobby.*` (no args unless given): `bad_room_name`, `bad_backdrop`, `bad_color`, `free_seat`,
+  `color_too_close {name}` (the other player), `color_too_close_free_seat {seat}`, `unknown_token`,
+  `bad_name {max}`, `already_started`, `name_taken`, `full`, `missing_players`, `not_started`, `not_your_action`,
+  `unreadable_action {detail}`, `invalid_action {detail}`, `undo_not_your_turn`, `nothing_to_undo`,
+  `too_many_rooms`, `rules_not_object`, `invalid_rules {detail}`, `join_first`, `already_joined`.
+  `detail` is a technical French text (core or Python), not translated.
+- `board.no_map {players}`.
+- `protocol.*` (malformed messages, client bugs): `unexpected_message`, `binary_expected`, `invalid_msgpack`,
+  `not_a_map`, `unsupported_version {version}`, `unknown_type {type}` (both as Python `repr`),
+  `expected_int {field}`, `expected_string {field}`, `expected_map {field}`, `expected_bool {field}`,
+  `expected_seats`, `expected_online`, `expected_colors`, `expected_events`, `expected_args`.
+- `last_island.*`: the reasons of the core's `LastIslandCheck` (`code` without the prefix, and `args`):
+  `too_few_metropolises {needed, have}`, `game_continues`, `metropolis_take {player, god, island}`,
+  `metropolis_takes {player, god, island, more}` (the first take of the sequence, then `more` takes),
+  `track_purchase_impossible`. Not sent yet: a refused last-island attack gives `engine.last_island`.
+
+## Coming up
+
+Authentication (Ed25519 key, challenge/signature: it will replace the seat token), lobby list,
+spectators, a player resigning. Any incompatible change increments `v`.
+
+Reference implementations: `server/src/iraklia/protocol.py`, `serial.py`, `hub.py`,
 `client/src/protocol.hpp`.

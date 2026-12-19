@@ -1,4 +1,4 @@
-"""Journal des parties : un fichier JSON Lines par salon (voir docs/game-logs.md)."""
+"""Game logs: one JSON Lines file per lobby (see docs/game-logs.md)."""
 
 from __future__ import annotations
 
@@ -14,14 +14,14 @@ from .lobby import IDLE_HOURS_STARTED, IDLE_HOURS_WAITING, Recorder
 
 log = logging.getLogger("iraklia.gamelog")
 
-# Les journaux contiennent les jetons de siège : lisibles par le seul compte du serveur.
+# The logs hold the seat tokens: readable only by the server's account.
 _DIR_MODE = 0o700
 _FILE_MODE = 0o600
 
 
 def _line(entry: dict[str, object]) -> bytes:
-    # default=repr : une valeur non sérialisable (octets d'un message illisible) ne doit pas faire
-    # tomber la connexion de celui qui l'envoie
+    # default=repr: a non-serializable value (bytes of an unreadable message) must not drop
+    # the connection of whoever sent it
     return (
         json.dumps(entry, ensure_ascii=False, separators=(",", ":"), default=repr) + "\n"
     ).encode()
@@ -32,13 +32,13 @@ def _open_append(path: Path) -> int:
     fd = os.open(
         path, os.O_RDWR | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0), _FILE_MODE
     )
-    if os.name != "nt":  # Unix (Windows ignore ces droits) : fichier d'avant cette règle, resserré
+    if os.name != "nt":  # Unix (Windows ignores these modes): tighten a file from before this rule
         os.fchmod(fd, _FILE_MODE)
     return fd
 
 
 def file_recorders(directory: Path) -> Callable[[str], Recorder]:
-    """Fabrique d'enregistreurs : `factory(room_id)` écrit dans `directory/<date>-<salon>.jsonl`."""
+    """Recorder factory: `factory(room_id)` writes to `directory/<date>-<room>.jsonl`."""
 
     def factory(room_id: str) -> Recorder:
         safe = re.sub(r"[^A-Za-z0-9_-]", "_", room_id)
@@ -58,7 +58,7 @@ def file_recorders(directory: Path) -> Callable[[str], Recorder]:
 
 
 def append_recorder(path: Path) -> Recorder:
-    """Enregistreur qui continue un journal existant (partie reprise après un redémarrage)."""
+    """Recorder that continues an existing log (game resumed after a restart)."""
 
     def record(entry: dict[str, object]) -> None:
         fd = _open_append(path)
@@ -67,7 +67,7 @@ def append_recorder(path: Path) -> Recorder:
             if size > 0:
                 os.lseek(fd, size - 1, os.SEEK_SET)
             if size > 0 and os.read(fd, 1) != b"\n":
-                os.write(fd, b"\n")  # dernière ligne coupée par un arrêt brutal : on la clôt
+                os.write(fd, b"\n")  # last line cut short by a crash: close it
             os.write(fd, _line(entry))
         finally:
             os.close(fd)
@@ -80,8 +80,8 @@ def _finished(entries: list[dict[str, object]]) -> bool:
 
 
 def _read(path: Path) -> list[dict[str, object]]:
-    """Les lignes lisibles d'un journal : octets abîmés remplacés, lignes coupées ou qui ne sont
-    pas des objets ignorées (arrêt brutal au milieu d'une écriture)."""
+    """The readable lines of a log: damaged bytes replaced, truncated lines or lines that are not
+    objects skipped (crash in the middle of a write)."""
     entries: list[dict[str, object]] = []
     for raw in path.read_bytes().split(b"\n"):
         try:
@@ -105,11 +105,11 @@ def load_resumable(
     max_idle_hours: float = IDLE_HOURS_WAITING,
     max_idle_hours_started: float = IDLE_HOURS_STARTED,
 ) -> list[tuple[list[dict[str, object]], Recorder]]:
-    """Journaux de parties à reprendre : non terminées, récentes, la plus récente par salon.
+    """Game logs to resume: unfinished, recent, the most recent one per lobby.
 
-    Un salon n'est repris que s'il a servi il y a moins de `max_idle_hours` (jamais démarré) ou de
-    `max_idle_hours_started` (partie commencée, sans doute abandonnée au-delà). Un journal
-    illisible est ignoré (avertissement) : il ne doit jamais empêcher le serveur de démarrer."""
+    A lobby is resumed only if it was used less than `max_idle_hours` ago (never started) or
+    `max_idle_hours_started` ago (game started, probably abandoned beyond that). An unreadable
+    log is skipped (warning): it must never stop the server from starting."""
     latest: dict[str, tuple[list[dict[str, object]], Path]] = {}
     now = time.time()
     for path in sorted(directory.glob("*.jsonl")):
@@ -125,6 +125,6 @@ def load_resumable(
             if now - _when(entries[-1]) > limit * 3600:
                 continue
             latest[room] = (entries, path)
-        except Exception:  # noqa: BLE001 — un fichier abîmé ou illisible ne bloque pas les autres
+        except Exception:  # noqa: BLE001 — a damaged or unreadable file does not block the others
             log.exception("journal ignoré : %s", path.name)
     return [(entries, append_recorder(path)) for entries, path in latest.values()]

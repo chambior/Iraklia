@@ -23,7 +23,7 @@ void emit(S& sink, const P& payload) {
     sink.emit(Event::make(payload));
 }
 
-// --- début de cycle ------------------------------------------------------------------------
+// --- round start ---------------------------------------------------------------------------
 
 template <EventSink S>
 void begin_cycle(const Board& board, State& state, const SmallVec<PlayerId, kMaxPlayers>& turn_order,
@@ -48,7 +48,7 @@ void begin_cycle(const Board& board, State& state, const SmallVec<PlayerId, kMax
     state.displaced = {};
     state.action_order.clear();
     state.action_cursor = 0;
-    for (PlayerState& p : state.players) p.temples_used = 0;  // les Temples se rechargent à chaque cycle
+    for (PlayerState& p : state.players) p.temples_used = 0;  // Temples recharge every round
 
     CycleStarted started;
     started.cycle = state.cycle;
@@ -63,7 +63,7 @@ void begin_cycle(const Board& board, State& state, const SmallVec<PlayerId, kMax
 
 // --- figurines ---------------------------------------------------------------------------------
 
-/// Début du tour de `player` : ses figurines d'île quittent le plateau, cartes défaussées.
+/// Start of `player`'s turn: their island figurines leave the board, cards discarded.
 void release_figurines(State& state, PlayerId player) {
     SmallVec<Figurine, 4> kept;
     for (const Figurine& figurine : state.figurines) {
@@ -76,11 +76,11 @@ void release_figurines(State& state, PlayerId player) {
     state.figurines = kept;
 }
 
-// --- offrandes -----------------------------------------------------------------------------
+// --- offerings -----------------------------------------------------------------------------
 
 template <EventSink S>
 void close_offerings(State& state, S& sink) {
-    // Un joueur paie le total de ses offrandes d'un seul coup.
+    // A player pays the total of their offerings in one go.
     std::array<SmallVec<std::uint8_t, kMaxPlayers>, kMaxPlayers + 1> amounts;
     for (std::size_t g = 1; g < kGodCount; ++g) {
         if (state.bids[g].player != 0) amounts[state.bids[g].player].push_back(state.bids[g].amount);
@@ -104,7 +104,7 @@ void close_offerings(State& state, S& sink) {
     }
     state.phase = Phase::actions;
     IRAKLIA_ASSERT(!state.action_order.empty());
-    release_figurines(state, state.action_order[0].player);  // celles du premier joueur à agir
+    release_figurines(state, state.action_order[0].player);  // those of the first player to act
 
     emit(sink, paid);
     ActionsStarted started;
@@ -136,7 +136,7 @@ ErrorCode place_bid(const Board& board, State& state, const PlaceBid& a, S& sink
         if (board.rules.bid_cap != 0 && a.amount > board.rules.bid_cap) return ErrorCode::bid_too_large;
         knocked = state.bids[god_index(a.god)];
         if (knocked.player != 0 && a.amount <= knocked.amount) return ErrorCode::bid_not_raised;
-        // Toutes les offrandes du joueur doivent rester payables (une seule, sauf à 2 joueurs).
+        // All the player's offerings must stay affordable (only one, except with 2 players).
         SmallVec<std::uint8_t, kMaxPlayers> amounts;
         for (std::size_t g = 1; g < kGodCount; ++g) {
             if (g != god_index(a.god) && state.bids[g].player == a.player) {
@@ -148,7 +148,7 @@ ErrorCode place_bid(const Board& board, State& state, const PlaceBid& a, S& sink
         if (offerings_cost(me, amounts.span()) > me.gold) return ErrorCode::bid_unaffordable;
     }
 
-    // L'action est légale : à partir d'ici on modifie l'état.
+    // The action is legal: from here on the state is modified.
     emit(sink, BidPlaced{a.player, a.god, a.amount});
     if (apollo) {
         state.apollo_order.push_back(a.player);
@@ -167,11 +167,11 @@ ErrorCode place_bid(const Board& board, State& state, const PlaceBid& a, S& sink
     return ErrorCode::ok;
 }
 
-// --- combats ----------------------------------------------------------------------------------
+// --- battles ----------------------------------------------------------------------------------
 
 using Options = SmallVec<std::uint8_t, 15>;
 
-/// Défenseurs restants ; à terre, le Minotaure compte pour 2 troupes à son propriétaire.
+/// Remaining defenders; on land, the Minotaur counts as 2 troops for its owner.
 std::uint8_t defenders_left(const State& state, const Battle& battle) {
     const UnitStack stack = battle.kind == BattleKind::sea ? state.fleets[battle.where] : state.troops[battle.where];
     const std::uint8_t real = stack.owner() == battle.defender ? stack.count() : std::uint8_t{0};
@@ -183,8 +183,8 @@ std::uint8_t count_of(const std::array<Building, kMaxSlots>& slots, Building kin
     return static_cast<std::uint8_t>(std::ranges::count(slots, kind));
 }
 
-/// +1 par Forteresse sur l'île (terre) ou par Port des îles voisines du défenseur (mer). Une
-/// Métropole cumule les effets de tous les bâtiments : elle compte comme l'un et l'autre.
+/// +1 per Fortress on the island (land) or per Port on the defender's neighbouring islands (sea). A
+/// Metropolis combines the effects of all buildings: it counts as both.
 std::uint8_t defense_bonus(const State& state, const Board& board, const Battle& battle) {
     if (battle.kind == BattleKind::land) {
         const auto& slots = state.buildings[battle.where];
@@ -200,23 +200,23 @@ std::uint8_t defense_bonus(const State& state, const Board& board, const Battle&
     return static_cast<std::uint8_t>(bonus);
 }
 
-/// Destinations de retraite de `player` : cases de mer voisines libres ou à lui (mer), îles à lui
-/// reliées par une chaîne de ses flottes (terre), dans l'ordre du moteur Python.
+/// `player`'s retreat destinations: neighbouring sea hexes that are free or theirs (sea), their
+/// islands linked by a chain of their fleets (land), in the Python engine's order.
 Options valid_retreats(const Board& board, const State& state, const Battle& battle, PlayerId player) {
     Options out;
     if (battle.kind == BattleKind::sea) {
         const std::uint64_t forbidden = forbidden_seas(board, state);
         for (const Hex& n : board.sea[battle.where].neighbors()) {
             const auto cell = board.sea_index(n);
-            if (!cell || ((forbidden >> *cell) & 1U) != 0) continue;  // ni le Kraken ni le rivage d'un Polyphème
+            if (!cell || ((forbidden >> *cell) & 1U) != 0) continue;  // neither the Kraken nor a Polyphemus's shore
             const UnitStack stack = state.fleets[*cell];
             if (stack.empty() || stack.owner() == player) out.push_back(*cell);
         }
         return out;
     }
     if (player == battle.defender &&
-        (minotaur_units(state, battle.where, player) != 0 ||  // le Minotaure ne bat jamais en retraite
-         figurine_on(state, Creature::medusa, battle.where) != nullptr)) {  // troupes immobilisées
+        (minotaur_units(state, battle.where, player) != 0 ||  // the Minotaur never retreats
+         figurine_on(state, Creature::medusa, battle.where) != nullptr)) {  // troops immobilised
         return out;
     }
     const std::uint16_t reachable = reachable_islands(board, state, player, battle.where);
@@ -226,7 +226,7 @@ Options valid_retreats(const Board& board, const State& state, const Battle& bat
     return out;
 }
 
-/// Prochain joueur qui peut battre en retraite (le défenseur d'abord), après `after` ; 0 : personne.
+/// Next player who can retreat (the defender first), after `after`; 0: nobody.
 PlayerId next_decider(const Board& board, const State& state, const Battle& battle, PlayerId after) {
     const std::array<PlayerId, 2> order{battle.defender, battle.attacker};
     std::size_t first = 0;
@@ -237,9 +237,9 @@ PlayerId next_decider(const Board& board, const State& state, const Battle& batt
     return 0;
 }
 
-/// L'île `island` passe à `player` avec ses bâtiments. Son ancien propriétaire perd ses Temples (Métropoles
-/// comprises) : autant de réductions déjà utilisées ce cycle lui sont rendues, sans descendre sous 0, pour
-/// qu'il garde celles de ses autres Temples ; le nouveau propriétaire les gagne (recharge).
+/// Island `island` goes to `player` with its buildings. Its former owner loses its Temples (Metropolises
+/// included): as many discounts already used this round are given back, without going below 0, so that
+/// they keep those of their other Temples; the new owner gains them (recharge).
 void take_island(State& state, IslandId island, PlayerId player) {
     if (const PlayerId before = state.island_owner[island]; before != 0 && before != player) {
         const auto temples = std::ranges::count_if(state.buildings[island], [](Building b) {
@@ -251,13 +251,13 @@ void take_island(State& state, IslandId island, PlayerId player) {
     state.island_owner[island] = player;
 }
 
-/// `player` prend la case ou l'île du combat avec `units` unités.
+/// `player` takes the battle's hex or island with `units` units.
 void occupy(State& state, const Battle& battle, PlayerId player, std::uint8_t units) {
     if (battle.kind == BattleKind::sea) {
         state.fleets[battle.where] = UnitStack(player, units);
     } else {
         state.troops[battle.where] = UnitStack(player, units);
-        take_island(state, battle.where, player);  // les bâtiments suivent l'île
+        take_island(state, battle.where, player);  // the buildings follow the island
     }
     state.battle = {};
 }
@@ -266,7 +266,7 @@ template <EventSink S>
 void conclude(State& state, const Battle& battle, S& sink) {
     PlayerId winner = 0;
     if (battle.attackers == 0) {
-        // À terre, si tout le monde est anéanti, le défenseur garde l'île (sans troupes).
+        // On land, if everyone is wiped out, the defender keeps the island (with no troops).
         winner = defenders_left(state, battle) != 0 ? battle.defender : PlayerId{0};
         state.battle = {};
     } else {
@@ -282,7 +282,7 @@ void offer_retreat(const Board& board, State& state, PlayerId decider, S& sink) 
     emit(sink, RetreatOffered{state.battle.kind, decider, valid_retreats(board, state, state.battle, decider)});
 }
 
-/// La figurine quitte le plateau et sa carte est défaussée.
+/// The figurine leaves the board and its card is discarded.
 void remove_figurine(State& state, Creature creature, IslandId island) {
     SmallVec<Figurine, 4> kept;
     for (const Figurine& figurine : state.figurines) {
@@ -295,13 +295,13 @@ void remove_figurine(State& state, Creature creature, IslandId island) {
     state.figurines = kept;
 }
 
-/// Joue des assauts jusqu'à la fin du combat ou jusqu'à une décision de retraite.
+/// Plays assaults until the battle ends or a retreat decision is due.
 template <EventSink S>
 void run_assaults(const Board& board, State& state, Rng& rng, S& sink) {
     while (state.battle.kind != BattleKind::none && state.battle.deciding == 0) {
         Battle battle = state.battle;
         const std::uint8_t bonus = defense_bonus(state, board, battle);
-        const std::uint8_t attacker_roll = rng.die();  // l'attaquant lance d'abord
+        const std::uint8_t attacker_roll = rng.die();  // the attacker rolls first
         const std::uint8_t defender_roll = rng.die();
         const std::uint8_t attackers_before = battle.attackers;
         const std::uint8_t defenders_before = defenders_left(state, battle);
@@ -315,7 +315,7 @@ void run_assaults(const Board& board, State& state, Rng& rng, S& sink) {
             if (stack.owner() == battle.defender && !stack.empty()) {
                 stack = stack.count() == 1 ? UnitStack{} : UnitStack(stack.owner(), static_cast<std::uint8_t>(stack.count() - 1));
             } else {
-                remove_figurine(state, Creature::minotaur, battle.where);  // seul le Minotaure reste : il est éliminé
+                remove_figurine(state, Creature::minotaur, battle.where);  // only the Minotaur is left: it is eliminated
             }
         }
         if (attacker_loses) --battle.attackers;
@@ -333,7 +333,7 @@ void run_assaults(const Board& board, State& state, Rng& rng, S& sink) {
     }
 }
 
-/// Un déplacement qui entre chez un adversaire ouvre un combat : le premier assaut se joue aussitôt.
+/// A move into an opponent's space starts a battle: the first assault is played at once.
 template <EventSink S>
 void open_battle(const Board& board, State& state, const Battle& battle, Rng& rng, S& sink) {
     state.battle = battle;
@@ -341,7 +341,7 @@ void open_battle(const Board& board, State& state, const Battle& battle, Rng& rn
     run_assaults(board, state, rng, sink);
 }
 
-// --- recruter et construire ------------------------------------------------------------------
+// --- recruiting and building -----------------------------------------------------------------
 
 using prices::kFleet;
 using prices::kPhilosopher;
@@ -353,7 +353,7 @@ constexpr std::uint8_t kBuildCost = prices::kBuild;
 constexpr std::array<Building, 4> kBasicBuildings{Building::port, Building::fortress,
                                                   Building::temple, Building::university};
 
-/// Le joueur dont c'est le tour d'actions, et son dieu (ou l'erreur : phase, combat, joueur).
+/// The player whose action turn it is, and their god (or the error: phase, battle, player).
 struct Acting {
     ErrorCode error = ErrorCode::ok;
     God god = God::apollo;
@@ -367,7 +367,7 @@ Acting acting_god(const State& state, PlayerId player) {
     return {ErrorCode::ok, slot.god};
 }
 
-/// Prix de `count` unités quand `already` ont déjà été recrutées ce tour ; `cost < 0` si refusé.
+/// Price of `count` units when `already` have been recruited this turn; `cost < 0` if refused.
 template <std::size_t N>
 std::optional<std::uint8_t> unit_price(const std::array<std::uint8_t, N>& table, unsigned already,
                                        unsigned count) {
@@ -401,7 +401,7 @@ ErrorCode recruit_fleets(const Board& board, State& state, const RecruitFleets& 
     if (!cost) return ErrorCode::bad_unit_count;
     if (units_in_play(state.fleets, a.player) + a.seas.size() > kMaxFleets) return ErrorCode::fleet_limit;
 
-    PlayerId attacked = 0;  // propriétaire de la mer attaquée, 0 : aucune
+    PlayerId attacked = 0;  // owner of the attacked sea, 0: none
     const std::uint64_t forbidden = forbidden_seas(board, state);
     for (const SeaIndex sea : a.seas) {
         if (sea >= board.sea.size()) return ErrorCode::not_a_sea;
@@ -422,8 +422,8 @@ ErrorCode recruit_fleets(const Board& board, State& state, const RecruitFleets& 
     if (*cost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
 
     if (attacked != 0) {
-        // Recruter sur une mer occupée par un adversaire : toutes les flottes arrivent ensemble
-        // sur cette case et l'attaquent.
+        // Recruiting on a sea held by an opponent: all the fleets arrive together on that hex
+        // and attack it.
         spend(state, a.player, *cost);
         state.turn.recruited = static_cast<std::uint8_t>(state.turn.recruited + a.seas.size());
         const auto count = static_cast<std::uint8_t>(a.seas.size());
@@ -494,8 +494,8 @@ bool has_metropolis(const std::array<Building, kMaxSlots>& slots) {
     return std::ranges::find(slots, Building::metropolis) != slots.end();
 }
 
-/// Le propriétaire de `island` perd `count` Temples (Métropoles comprises) : autant de réductions déjà
-/// utilisées ce cycle lui sont rendues, sans descendre sous 0 (docs/rules.md §5, Temple).
+/// The owner of `island` loses `count` Temples (Metropolises included): as many discounts already
+/// used this round are given back, without going below 0 (docs/rules.md §5, Temple).
 void lose_temples(State& state, IslandId island, unsigned count) {
     const PlayerId owner = state.island_owner[island];
     if (owner == 0 || count == 0) return;
@@ -503,9 +503,9 @@ void lose_temples(State& state, IslandId island, unsigned count) {
     used = static_cast<std::uint8_t>(used > count ? used - count : 0);
 }
 
-/// Remplace les bâtiments par `after`. Chaque Temple ou Métropole retiré compte comme un Temple perdu
-/// (Géant, Cyclope, Métropole posée par-dessus), sauf le Temple d'une conversion des 4 types en Métropole
-/// (`converted` : la Métropole le remplace, sans recharge).
+/// Replaces the buildings with `after`. Each Temple or Metropolis removed counts as a lost Temple
+/// (Giant, Cyclops, Metropolis placed on top), except the Temple of a 4-types-to-Metropolis conversion
+/// (`converted`: the Metropolis replaces it, with no recharge).
 void commit_buildings(const Board& board, State& state, const Buildings& after, bool converted, IslandId converted_from = 0) {
     for (const IslandId island : board.island_ids) {
         unsigned lost = 0;
@@ -522,13 +522,13 @@ void commit_buildings(const Board& board, State& state, const Buildings& after, 
 bool slot_is_free(const Board& board, const Buildings& buildings, IslandId island, unsigned slot) {
     if (slot >= board.islands[island].size) return false;
     if (buildings[island][slot] != Building::none) return false;
-    // l'emplacement 1 est pris par la Métropole qui occupe aussi l'emplacement 0
+    // slot 1 is taken by the Metropolis that also occupies slot 0
     return !(slot == 1 && buildings[island][0] == Building::metropolis);
 }
 
-/// Pose une Métropole sur `island` dans `buildings` (copie de travail). Elle écrase les
-/// emplacements 0 et 1. Si l'île en a déjà une : il faut une autre île du joueur sans Métropole ;
-/// s'il n'y en a pas, la nouvelle « écrase » l'ancienne et rien ne change.
+/// Places a Metropolis on `island` in `buildings` (working copy). It overwrites slots 0 and 1.
+/// If the island already has one: another island of the player without a Metropolis is needed;
+/// if there is none, the new one "overwrites" the old one and nothing changes.
 ErrorCode place_metropolis(const Board& board, const State& state, PlayerId player, IslandId island,
                            Buildings& buildings) {
     if (!owns_island(state, player, island)) return ErrorCode::not_your_island;
@@ -545,7 +545,7 @@ ErrorCode place_metropolis(const Board& board, const State& state, PlayerId play
     return ErrorCode::ok;
 }
 
-/// Vrai si les îles de `player` portent, dans `buildings`, les 4 types de bâtiments.
+/// True if `player`'s islands hold, in `buildings`, the 4 building types.
 bool has_all_types(const Board& board, const State& state, PlayerId player, const Buildings& buildings) {
     std::array<bool, 4> found{};
     for (const IslandId island : board.island_ids) {
@@ -559,8 +559,8 @@ bool has_all_types(const Board& board, const State& state, PlayerId player, cons
     return std::ranges::all_of(found, [](bool f) { return f; });
 }
 
-/// Si les 4 types sont réunis, les remplace par une Métropole sur `metropolis_island`.
-/// `buildings` est la disposition déjà modifiée ; elle n'est touchée qu'en cas de succès.
+/// If the 4 types are gathered, replaces them with a Metropolis on `metropolis_island`.
+/// `buildings` is the layout already modified; it is only touched on success.
 ErrorCode finish_buildings(const Board& board, const State& state, PlayerId player, Buildings& buildings,
                            IslandId metropolis_island, const SmallVec<SlotRef, 4>& remove, bool& created,
                            IslandId* temple_island = nullptr) {
@@ -570,7 +570,7 @@ ErrorCode finish_buildings(const Board& board, const State& state, PlayerId play
     }
     if (metropolis_island == 0) return ErrorCode::metropolis_island_needed;
 
-    // un bâtiment de chaque type à retirer
+    // one building of each type to remove
     std::array<SlotRef, 4> doomed{};
     if (!remove.empty()) {
         if (remove.size() != 4) return ErrorCode::bad_removal;
@@ -618,13 +618,13 @@ ErrorCode recruit_philosophers(const Board& board, State& state, const RecruitPh
     if (who.god != God::athena) return ErrorCode::wrong_god;
     const auto cost = unit_price(kPhilosopher, state.turn.recruited, a.count);
     if (!cost) return ErrorCode::bad_unit_count;
-    unsigned held = 0;  // cartes chez les joueurs ; les autres (défaussées ou jamais prises) sont à la pioche
+    unsigned held = 0;  // cards held by players; the others (discarded or never taken) are in the draw pile
     for (PlayerId id = 1; id <= state.player_count; ++id) held += state.player(id).philosophers;
     if (const unsigned pool = board.rules.philosophers; pool != 0 && held + a.count > pool) {
         return ErrorCode::philosopher_pool_empty;
     }
     const unsigned total = state.player(a.player).philosophers + a.count;
-    if (a.metropolis_islands.size() != total / 4) return ErrorCode::wrong_metropolis_count;  // chaque 4e : Métropole
+    if (a.metropolis_islands.size() != total / 4) return ErrorCode::wrong_metropolis_count;  // every 4th: Metropolis
 
     Buildings buildings = state.buildings;
     for (const IslandId island : a.metropolis_islands) {
@@ -677,7 +677,7 @@ ErrorCode build(const Board& board, State& state, const Build& a, S& sink) {
     return ErrorCode::ok;
 }
 
-// --- déplacer --------------------------------------------------------------------------------
+// --- moving ----------------------------------------------------------------------------------
 
 constexpr std::uint8_t kMoveCost = 1;
 
@@ -691,15 +691,15 @@ void add_fleets(std::array<UnitStack, kMaxSea>& fleets, SeaIndex cell, PlayerId 
     fleets[cell] = UnitStack(player, static_cast<std::uint8_t>(fleets[cell].count() + count));
 }
 
-/// Résultat d'un déplacement de groupe, calculé sur une copie : l'état n'est touché que si tout est valide.
+/// Result of a group move, computed on a copy: the state is only touched if everything is valid.
 struct GroupMove {
     std::array<UnitStack, kMaxSea> fleets{};
     decltype(FleetsMoved::path) path{};
-    Battle battle{};  // combat ouvert par l'arrivée du groupe, s'il y en a un
+    Battle battle{};  // battle started by the group's arrival, if any
 };
 
-/// Déplace `count` flottes de `origin` le long de `steps` (au plus 3 cases pour Poséidon : la limite est
-/// vérifiée par l'appelant), en ramassant et en laissant des flottes en route.
+/// Moves `count` fleets from `origin` along `steps` (at most 3 hexes for Poseidon: the limit is checked
+/// by the caller), picking up and leaving fleets on the way.
 ErrorCode group_move(const Board& board, const State& state, PlayerId player, SeaIndex origin, std::uint8_t count,
                      std::span<const FleetStep> steps, GroupMove& out) {
     if (steps.empty()) return ErrorCode::bad_step_count;
@@ -709,7 +709,7 @@ ErrorCode group_move(const Board& board, const State& state, PlayerId player, Se
     if (count < 1 || count > state.fleets[origin].count()) return ErrorCode::not_enough_units;
 
     const std::uint64_t forbidden = forbidden_seas(board, state);
-    out.fleets = state.fleets;  // copie de travail : l'état n'est modifié qu'une fois tout validé
+    out.fleets = state.fleets;  // working copy: the state is modified only once everything is validated
     remove_fleets(out.fleets, origin, count);
     std::uint8_t group = count;
     SeaIndex position = origin;
@@ -720,7 +720,7 @@ ErrorCode group_move(const Board& board, const State& state, PlayerId player, Se
         if (((board.sea_near[position] >> step.to) & 1U) == 0) return ErrorCode::not_adjacent;
         if (step.to == state.kraken) return ErrorCode::forbidden_sea;
         if (board.rules.polyphemus_blocks_passage && ((forbidden >> step.to) & 1U) != 0) {
-            return ErrorCode::forbidden_sea;  // pas même en passant
+            return ErrorCode::forbidden_sea;  // not even in passing
         }
         out.path.push_back(step.to);
         position = step.to;
@@ -740,7 +740,7 @@ ErrorCode group_move(const Board& board, const State& state, PlayerId player, Se
         }
         if (step.drop > group) return ErrorCode::bad_drop;
         if (step.drop != 0) {
-            if (((forbidden >> position) & 1U) != 0) return ErrorCode::forbidden_sea;  // on ne s'arrête pas ici
+            if (((forbidden >> position) & 1U) != 0) return ErrorCode::forbidden_sea;  // no stopping here
             add_fleets(out.fleets, position, player, step.drop);
             group = static_cast<std::uint8_t>(group - step.drop);
         }
@@ -770,8 +770,8 @@ ErrorCode move_fleets(const Board& board, State& state, const MoveFleets& a, Rng
     return ErrorCode::ok;
 }
 
-/// Départ, nombre et île d'arrivée d'un débarquement de troupes (validations communes à Arès et au
-/// Pégase ; la chaîne de flottes n'est vérifiée que pour Arès).
+/// Origin, count and destination island of a troop landing (checks shared by Ares and Pegasus;
+/// the fleet chain is only checked for Ares).
 ErrorCode check_landing(const Board& board, const State& state, PlayerId player, IslandId origin, IslandId destination,
                         std::uint8_t count) {
     if (origin == destination) return ErrorCode::same_island;
@@ -786,19 +786,19 @@ ErrorCode check_landing(const Board& board, const State& state, PlayerId player,
     return ErrorCode::ok;
 }
 
-/// Comment les troupes arrivent, pour bâtir l'état après conquête (docs/derniere-ile.md §2).
+/// How the troops arrive, to build the post-conquest state (docs/derniere-ile.md §2).
 struct Landing {
     IslandId origin = 0;
     std::uint8_t count = 0;
-    bool pegasus = false;  // par Pégase (ou la Chimère en Pégase) : la carte part à la défausse
-    bool certificate = true;  // faux : seulement le compte de Métropoles (§4), pour `effect_possible`
-    std::uint8_t cost = 0;    // PO encore à payer pour ce débarquement (déplacement d'Arès)
+    bool pegasus = false;  // by Pegasus (or the Chimera as Pegasus): the card goes to the discard pile
+    bool certificate = true;  // false: only the Metropolis count (§4), for `effect_possible`
+    std::uint8_t cost = 0;    // gold still to pay for this landing (Ares move)
 };
 
-/// On n'attaque pas la dernière île d'un joueur, sauf si l'attaquant a le compte de la victoire juste
-/// après la conquête et que la partie se termine forcément à la fin du cycle (règles 1.0.4 :
-/// docs/derniere-ile.md ; avant : Métropoles de l'attaquant et de l'île visée seulement). La preuve se
-/// fait avant le combat, dans l'état où l'île serait prise : elle ne dépend pas des dés.
+/// A player's last island cannot be attacked, unless the attacker has the victory count right after
+/// the conquest and the game necessarily ends at the end of the round (rules 1.0.4:
+/// docs/derniere-ile.md; before: only the attacker's and the target island's Metropolises). The proof
+/// is made before the battle, in the state where the island would be taken: it does not depend on dice.
 ErrorCode check_last_island(const Board& board, const State& state, PlayerId player, IslandId destination,
                             const Landing& landing = {}) {
     const PlayerId owner = state.island_owner[destination];
@@ -808,7 +808,7 @@ ErrorCode check_last_island(const Board& board, const State& state, PlayerId pla
         const unsigned gain = has_metropolis(state.buildings[destination]) ? 1 : 0;
         return metropolis_count(board, state, player) + gain < target ? ErrorCode::last_island : ErrorCode::ok;
     }
-    // l'état après conquête : l'île et ses bâtiments à l'attaquant, ses troupes dessus, la carte jouée
+    // the post-conquest state: the island and its buildings to the attacker, their troops on it, the card played
     State after = state;
     after.island_owner[destination] = player;
     after.battle = {};
@@ -818,8 +818,8 @@ ErrorCode check_last_island(const Board& board, const State& state, PlayerId pla
             here.count() <= landing.count ? UnitStack{} : UnitStack(player, static_cast<std::uint8_t>(here.count() - landing.count));
         after.troops[destination] = UnitStack(player, landing.count);
     }
-    // Pégase va à la défausse ; avec la Chimère, la défausse est remélangée : la garder pleine est prudent.
-    // `effect_possible` vérifie avant l'achat : la carte quitte alors la piste (sinon elle serait aux deux endroits).
+    // Pegasus goes to the discard pile; with the Chimera, the discard pile is reshuffled: keeping it full is safe.
+    // `effect_possible` checks before the purchase: the card then leaves the track (else it would be in both places).
     if (landing.pegasus) {
         for (Creature& card : after.creature_track) {
             if (card == Creature::pegasus) card = Creature::none;
@@ -830,30 +830,30 @@ ErrorCode check_last_island(const Board& board, const State& state, PlayerId pla
     me.gold = static_cast<std::uint16_t>(me.gold > landing.cost ? me.gold - landing.cost : 0);
     if (metropolises_after_conquest(board, after, player) < target) return ErrorCode::last_island;
     if (!landing.certificate) return ErrorCode::ok;
-    // permise telle quelle, ou avec l'obligation de vider la piste (armée à la conquête, `apply`)
+    // allowed as is, or with the obligation to clear the track (set at the conquest, `apply`)
     return last_island_verdict(board, after, player).allowed ? ErrorCode::ok : ErrorCode::last_island;
 }
 
-/// Débarque les troupes (validées) : prise d'une île vide, ou ouverture d'un combat. Le premier
-/// assaut n'est pas joué ici : l'appelant le lance (`run_assaults`) quand `state.battle` est ouvert.
+/// Lands the (validated) troops: capture of an empty island, or start of a battle. The first
+/// assault is not played here: the caller launches it (`run_assaults`) when `state.battle` is open.
 template <EventSink S>
 void land_troops(State& state, PlayerId player, IslandId origin, IslandId destination, std::uint8_t count, S& sink) {
     const UnitStack here = state.troops[origin];
     const PlayerId owner = state.island_owner[destination];
     const UnitStack defenders = state.troops[destination];
-    // le Minotaure seul défend l'île de son propriétaire
+    // the Minotaur alone defends its owner's island
     const bool minotaur_alone = defenders.empty() && owner != 0 && owner != player && minotaur_units(state, destination, owner) != 0;
     state.troops[origin] =
         here.count() == count ? UnitStack{} : UnitStack(player, static_cast<std::uint8_t>(here.count() - count));
     emit(sink, TroopsMoved{player, origin, destination, count});
-    if (minotaur_alone || (!defenders.empty() && defenders.owner() != player)) {  // l'île reste à son défenseur jusqu'à la fin du combat
+    if (minotaur_alone || (!defenders.empty() && defenders.owner() != player)) {  // the island stays with its defender until the battle ends
         const PlayerId defender = minotaur_alone ? owner : defenders.owner();
         state.battle = Battle{BattleKind::land, destination, player, count, defender, 0};
         emit(sink, BattleStarted{BattleKind::land, destination, player, count, defender});
         return;
     }
     state.troops[destination] = UnitStack(player, static_cast<std::uint8_t>(defenders.count() + count));
-    if (owner != player) {  // île vide : prise sans combat, même avec une Forteresse
+    if (owner != player) {  // empty island: taken without a battle, even with a Fortress
         take_island(state, destination, player);
         emit(sink, IslandCaptured{player, destination});
     }
@@ -884,11 +884,11 @@ ErrorCode move_troops(const Board& board, State& state, const MoveTroops& a, Rng
     return ErrorCode::ok;
 }
 
-// --- créatures ---------------------------------------------------------------------------------
+// --- creatures ---------------------------------------------------------------------------------
 
-constexpr std::uint8_t kReplaceCost = 1;  // Zeus : remplacer une créature visible
+constexpr std::uint8_t kReplaceCost = 1;  // Zeus: replace a visible creature
 
-/// Créature dont les paramètres sont ceux de cet effet (`none` : paramètres incohérents).
+/// Creature whose parameters are those of this effect (`none`: inconsistent parameters).
 template <class E>
 constexpr Creature effect_creature(const E& effect) noexcept {
     switch (effect.kind()) {
@@ -906,8 +906,8 @@ constexpr Creature effect_creature(const E& effect) noexcept {
         case EffectKind::chimera: return Creature::chimera;
         case EffectKind::polyphemus: return Creature::polyphemus;
         case EffectKind::kraken: return Creature::kraken;
-        case EffectKind::nothing: return Creature::none;  // vaut pour toute carte : voir `no_effect_allowed`
-        case EffectKind::figurine: {  // Minotaure, Méduse ou Chiron : la carte nommée par l'effet
+        case EffectKind::nothing: return Creature::none;  // valid for any card: see `no_effect_allowed`
+        case EffectKind::figurine: {  // Minotaur, Medusa or Chiron: the card named by the effect
             const Creature named = effect.template get<FigurineEffect>().creature;
             return named == Creature::minotaur || named == Creature::medusa || named == Creature::chiron
                        ? named
@@ -927,13 +927,13 @@ void take_one(UnitStack& stack) {
     stack = stack.count() == 1 ? UnitStack{} : UnitStack(stack.owner(), static_cast<std::uint8_t>(stack.count() - 1));
 }
 
-/// Les créatures ne touchent pas une île protégée par Chiron.
+/// Creatures do not affect an island protected by Chiron.
 ErrorCode check_protected(const State& state, IslandId island) {
     return figurine_on(state, Creature::chiron, island) != nullptr ? ErrorCode::protected_island : ErrorCode::ok;
 }
 
-/// Vrai si l'effet de `creature` est possible pour `player` (docs/derniere-ile.md §6.3) : il est alors
-/// obligatoire. Le Sphinx et le Zéphyr sont facultatifs, ils ne sont pas traités ici.
+/// True if `creature`'s effect is possible for `player` (docs/derniere-ile.md §6.3): it is then
+/// mandatory. The Sphinx and the Zephyr are optional; they are not handled here.
 bool effect_possible(const Board& board, const State& state, PlayerId player, Creature creature) {
     const auto opponent_has = [&](auto count) {
         for (PlayerId other = 1; other <= state.player_count; ++other) {
@@ -945,7 +945,7 @@ bool effect_possible(const Board& board, const State& state, PlayerId player, Cr
         case Creature::dryad: return opponent_has([](const PlayerState& p) { return p.priests; });
         case Creature::satyr: {
             if (!opponent_has([](const PlayerState& p) { return p.philosophers; })) return false;
-            // le 4e Philosophe devient une Métropole : il faut une île pour la poser
+            // the 4th Philosopher becomes a Metropolis: an island is needed to place it
             return state.player(player).philosophers + 1U != 4 || owned_island_count(board, state, player) > 0;
         }
         case Creature::harpy:
@@ -979,8 +979,8 @@ bool effect_possible(const Board& board, const State& state, PlayerId player, Cr
                 if (figurine_on(state, Creature::medusa, origin) != nullptr) continue;
                 for (const IslandId destination : board.island_ids) {
                     if (destination == origin || check_protected(state, destination) != ErrorCode::ok) continue;
-                    // la même vérification que le déplacement lui-même : sinon un Pégase dont tous les
-                    // déplacements sont refusés ne pourrait jamais être acheté
+                    // the same check as the move itself: otherwise a Pegasus whose moves are all
+                    // refused could never be bought
                     if (check_last_island(board, state, player, destination, Landing{origin, 1, true}) == ErrorCode::ok) {
                         return true;
                     }
@@ -989,20 +989,20 @@ bool effect_possible(const Board& board, const State& state, PlayerId player, Cr
             return false;
         case Creature::chimera: return !state.creature_discard.empty();
         case Creature::sphinx:
-        case Creature::sylph: return false;  // facultatifs
+        case Creature::sylph: return false;  // optional
         case Creature::fates:
         case Creature::griffin:
         case Creature::minotaur:
         case Creature::medusa:
         case Creature::chiron:
         case Creature::polyphemus:
-        case Creature::kraken: return true;  // toujours applicables
+        case Creature::kraken: return true;  // always applicable
         case Creature::none: return false;
     }
     return true;
 }
 
-/// Achat sans effet (`NoEffect`) de `creature` : seulement avec les règles 1.0.4, et si son effet est impossible.
+/// Purchase of `creature` without effect (`NoEffect`): only with the 1.0.4 rules, and if its effect is impossible.
 ErrorCode no_effect_allowed(const Board& board, const State& state, PlayerId player, Creature creature) {
     if (!board.rules.mandatory_effects) return ErrorCode::effect_mismatch;
     return effect_possible(board, state, player, creature) ? ErrorCode::effect_required : ErrorCode::ok;
@@ -1073,7 +1073,7 @@ ErrorCode cyclops(const Board& board, State& state, PlayerId player, const Cyclo
 template <EventSink S>
 ErrorCode sphinx(const Board& board, State& state, PlayerId player, const SphinxEffect& e, S& sink) {
     const unsigned sold = static_cast<unsigned>(e.fleets.size() + e.troops.size()) + e.priests + e.philosophers;
-    if (sold < 1) return board.rules.mandatory_effects ? ErrorCode::ok : ErrorCode::nothing_sold;  // facultatif (FAQ)
+    if (sold < 1) return board.rules.mandatory_effects ? ErrorCode::ok : ErrorCode::nothing_sold;  // optional (FAQ)
     PlayerState& me = state.player(player);
     if (e.priests > me.priests) return ErrorCode::not_enough_priests;
     if (e.philosophers > me.philosophers) return ErrorCode::not_enough_philosophers;
@@ -1102,7 +1102,7 @@ ErrorCode harpy(const Board& board, State& state, PlayerId player, const HarpyEf
         if (const ErrorCode error = check_protected(state, e.island); error != ErrorCode::ok) return error;
     }
     if (e.island >= kMaxIslands || state.troops[e.island].empty() ||
-        (state.troops[e.island].owner() == player && !board.rules.mandatory_effects)) {  // 1.0.4 : les siennes aussi
+        (state.troops[e.island].owner() == player && !board.rules.mandatory_effects)) {  // 1.0.4: one's own too
         return ErrorCode::no_enemy_troop;
     }
     take_one(state.troops[e.island]);
@@ -1130,7 +1130,7 @@ ErrorCode satyr(const Board& board, State& state, PlayerId player, const SatyrEf
     PlayerState& me = state.player(player);
     unsigned total = me.philosophers + 1U;
     emit(sink, CreatureEffect{player, Creature::satyr, {e.target, 0, 0}});
-    if (total == 4) {  // le 4e Philosophe devient une Métropole
+    if (total == 4) {  // the 4th Philosopher becomes a Metropolis
         if (e.metropolis_island == 0) return ErrorCode::metropolis_island_needed;
         Buildings buildings = state.buildings;
         if (const ErrorCode error = place_metropolis(board, state, player, e.metropolis_island, buildings);
@@ -1159,8 +1159,8 @@ ErrorCode dryad(State& state, PlayerId player, const DryadEffect& e, S& sink) {
     return ErrorCode::ok;
 }
 
-/// Pégase : des troupes passent d'une île à l'autre, sans chaîne de flottes ni PO. Peut ouvrir un
-/// combat (lancé par l'appelant une fois la carte défaussée, comme Python).
+/// Pegasus: troops go from one island to another, with no fleet chain and no gold. Can start a
+/// battle (launched by the caller once the card is discarded, as in Python).
 template <EventSink S>
 ErrorCode pegasus(const Board& board, State& state, PlayerId player, const PegasusEffect& e, S& sink) {
     if (e.destination < kMaxIslands) {
@@ -1178,9 +1178,9 @@ ErrorCode pegasus(const Board& board, State& state, PlayerId player, const Pegas
     return ErrorCode::ok;
 }
 
-/// Pose la figurine ; deux figurines sur la même île s'annulent (les deux cartes sont défaussées), sauf avec
-/// la variante `figurines_coexist`. Retourne la figurine annulée par celle-ci, ou `none` si elle reste en jeu.
-/// Règles 1.0.4 : l'annulation est annoncée par `FigurinesCancelled` (pas avant, pour les traces figées).
+/// Places the figurine; two figurines on the same island cancel out (both cards are discarded), except with
+/// the `figurines_coexist` variant. Returns the figurine cancelled by this one, or `none` if it stays in play.
+/// Rules 1.0.4: the cancellation is announced by `FigurinesCancelled` (not before, for the frozen traces).
 template <EventSink S>
 Creature place_figurine(const Board& board, State& state, PlayerId player, Creature creature, IslandId island, S& sink) {
     for (const Figurine& clash : state.figurines) {
@@ -1215,7 +1215,7 @@ ErrorCode figurine(const Board& board, State& state, PlayerId player, const Figu
     return ErrorCode::ok;
 }
 
-/// `cell` peut-elle recevoir la flotte de `owner` repoussée depuis `origin` ?
+/// Can `cell` receive `owner`'s fleet pushed from `origin`?
 bool push_target_free(const Board& board, const State& state, const std::array<UnitStack, kMaxSea>& fleets,
                       PlayerId owner, SeaIndex origin, SeaIndex cell, std::uint64_t shore) {
     if (cell >= board.sea.size() || ((board.sea_near[origin] >> cell) & 1U) == 0) return false;
@@ -1232,7 +1232,7 @@ ErrorCode polyphemus(const Board& board, State& state, PlayerId player, const Po
         emit(sink, CreatureEffect{player, Creature::polyphemus, {e.island, 0, 1}});
         return ErrorCode::ok;
     }
-    // chaque case occupée du rivage doit être repoussée, une seule fois
+    // each occupied shore hex must be pushed, exactly once
     std::uint64_t occupied = 0;
     for (SeaIndex cell = 0; cell < board.sea.size(); ++cell) {
         if (((board.island_shore[e.island] >> cell) & 1U) != 0 && !state.fleets[cell].empty()) {
@@ -1249,14 +1249,14 @@ ErrorCode polyphemus(const Board& board, State& state, PlayerId player, const Po
     }
     if (seen != occupied) return ErrorCode::bad_pushes;
 
-    const std::uint64_t shore = polyphemus_shore(board, state);  // avec la figurine qu'on vient de poser
+    const std::uint64_t shore = polyphemus_shore(board, state);  // with the figurine just placed
     auto fleets = state.fleets;
     unsigned destroyed = 0;
     for (const Push push : e.pushes) {
         const UnitStack moving = fleets[push.origin];
         fleets[push.origin] = UnitStack{};
         const PlayerId owner = moving.owner();
-        if (push.destination == kNoSea) {  // détruite, seulement si aucun déplacement n'est possible
+        if (push.destination == kNoSea) {  // destroyed, only if no move is possible
             for (const Hex& n : board.sea[push.origin].neighbors()) {
                 const auto neighbour = board.sea_index(n);
                 if (neighbour && push_target_free(board, state, fleets, owner, push.origin, *neighbour, shore)) {
@@ -1286,7 +1286,7 @@ ErrorCode kraken(const Board& board, State& state, PlayerId player, const Kraken
         if (((board.sea_near[here] >> cell) & 1U) == 0) return ErrorCode::not_adjacent_path;
         here = cell;
     }
-    if (e.path.size() > state.player(player).gold) return ErrorCode::not_enough_gold;  // 1 PO par case d'avance
+    if (e.path.size() > state.player(player).gold) return ErrorCode::not_enough_gold;  // 1 gold per hex moved
     spend(state, player, static_cast<std::uint8_t>(e.path.size()));
     unsigned killed = 0;
     const auto sink_fleets = [&](SeaIndex cell) {
@@ -1300,16 +1300,16 @@ ErrorCode kraken(const Board& board, State& state, PlayerId player, const Kraken
     return ErrorCode::ok;
 }
 
-/// Sylphe : jusqu'à 10 déplacements d'une case, sans PO, appliqués dans l'ordre sur une copie. Les
-/// navires n'entrent pas sur le rivage d'un Polyphème (anciennes règles : ils le traversent sans y
-/// rester) ; un combat ne peut venir que du dernier déplacement.
-/// Variante (Rules::zephyr_jump) : un seul déplacement, `count` navires d'une case vers une case à au
-/// plus 10 cases, sans ramassage ni dépôt. Le chemin, un plus court par recherche en largeur, évite le
-/// Kraken et ne traverse pas de flotte adverse (l'arrivée sur une flotte adverse ouvre un combat) ni,
-/// sauf anciennes règles, le rivage d'un Polyphème.
+/// Sylph: up to 10 one-hex moves, with no gold, applied in order on a copy. Ships do not enter a
+/// Polyphemus's shore (old rules: they cross it without staying); a battle can only come from the
+/// last move.
+/// Variant (Rules::zephyr_jump): a single move, `count` ships from one hex to a hex at most 10 hexes
+/// away, with no pick-up or drop-off. The path, a shortest one found by breadth-first search, avoids
+/// the Kraken and crosses no enemy fleet (arriving on an enemy fleet starts a battle) nor, except
+/// under the old rules, a Polyphemus's shore.
 template <EventSink S>
 ErrorCode sylph_jump(const Board& board, State& state, PlayerId player, const SylphEffect& e, S& sink) {
-    if (e.moves.empty() && board.rules.mandatory_effects) return ErrorCode::ok;  // facultatif (FAQ)
+    if (e.moves.empty() && board.rules.mandatory_effects) return ErrorCode::ok;  // optional (FAQ)
     if (e.moves.size() != 1) return ErrorCode::bad_step_count;
     const SylphMove move = e.moves[0];
     if (move.from >= board.sea.size() || move.to >= board.sea.size()) return ErrorCode::not_a_sea;
@@ -1336,7 +1336,7 @@ ErrorCode sylph_jump(const Board& board, State& state, PlayerId player, const Sy
         const SeaIndex cur = queue[head++];
         if (depth[cur] >= kSylphMoves) continue;
         const UnitStack there = state.fleets[cur];
-        if (cur != move.from && !there.empty() && there.owner() != player) continue;  // on n'y passe pas
+        if (cur != move.from && !there.empty() && there.owner() != player) continue;  // no passing through
         for (const SeaIndex next : board.sea_adj[cur]) {
             if (next == kNoSea || next == state.kraken || (((seen | wall) >> next) & 1U) != 0) continue;
             seen |= std::uint64_t{1} << next;
@@ -1367,10 +1367,10 @@ ErrorCode sylph_jump(const Board& board, State& state, PlayerId player, const Sy
 template <EventSink S>
 ErrorCode sylph(const Board& board, State& state, PlayerId player, const SylphEffect& e, S& sink) {
     if (board.rules.zephyr_jump) return sylph_jump(board, state, player, e, sink);
-    if (e.moves.empty()) return board.rules.mandatory_effects ? ErrorCode::ok : ErrorCode::bad_step_count;  // facultatif
+    if (e.moves.empty()) return board.rules.mandatory_effects ? ErrorCode::ok : ErrorCode::bad_step_count;  // optional
     const std::uint64_t forbidden = forbidden_seas(board, state);
     std::array<UnitStack, kMaxSea> fleets = state.fleets;
-    std::uint64_t visited = 0;  // cases où nos navires sont arrivés
+    std::uint64_t visited = 0;  // hexes our ships have reached
     Battle battle{};
     for (std::size_t index = 0; index < e.moves.size(); ++index) {
         const SylphMove move = e.moves[index];
@@ -1381,7 +1381,7 @@ ErrorCode sylph(const Board& board, State& state, PlayerId player, const SylphEf
         if (((board.sea_near[move.from] >> move.to) & 1U) == 0) return ErrorCode::not_adjacent;
         if (move.to == state.kraken) return ErrorCode::forbidden_sea;
         if (board.rules.polyphemus_blocks_passage && ((forbidden >> move.to) & 1U) != 0) {
-            return ErrorCode::forbidden_sea;  // pas même en passant
+            return ErrorCode::forbidden_sea;  // not even in passing
         }
         remove_fleets(fleets, move.from, move.count);
         const UnitStack occupant = fleets[move.to];
@@ -1409,14 +1409,14 @@ ErrorCode sylph(const Board& board, State& state, PlayerId player, const SylphEf
 template <EventSink S, class E>
 ErrorCode apply_effect(const Board& board, State& state, PlayerId player, const E& effect, Rng& rng, S& sink);
 
-/// Chimère : joue l'effet d'une carte de la défausse, puis remélange pioche, défausse et Chimère.
+/// Chimera: plays the effect of a card from the discard pile, then reshuffles draw pile, discard pile and Chimera.
 template <EventSink S>
 ErrorCode chimera(const Board& board, State& state, PlayerId player, const ChimeraEffect& e, Rng& rng, S& sink) {
     if (e.pick == Creature::chimera || e.pick == Creature::none) return ErrorCode::effect_mismatch;
     std::size_t at = 0;
     while (at < state.creature_discard.size() && state.creature_discard[at] != e.pick) ++at;
     if (at == state.creature_discard.size()) return ErrorCode::not_in_discard;
-    if (e.effect.kind() == EffectKind::nothing) {  // carte copiée sans effet possible (choix libre, 1.0.4)
+    if (e.effect.kind() == EffectKind::nothing) {  // copied card with no possible effect (free choice, 1.0.4)
         if (const ErrorCode error = no_effect_allowed(board, state, player, e.pick); error != ErrorCode::ok) return error;
     } else if (effect_creature(e.effect) != e.pick) {
         return ErrorCode::effect_mismatch;
@@ -1426,9 +1426,9 @@ ErrorCode chimera(const Board& board, State& state, PlayerId player, const Chime
     if (const ErrorCode error = apply_effect(board, state, player, e.effect, rng, sink); error != ErrorCode::ok) {
         return error;
     }
-    // la carte copiée revient dans la défausse (sauf si sa figurine reste en jeu), puis tout est remélangé
+    // the copied card returns to the discard pile (unless its figurine stays in play), then all is reshuffled
     const bool on_board = std::ranges::any_of(state.figurines, [&](const Figurine& f) { return f.creature == e.pick; });
-    if (!board.rules.chimera_reshuffle) {  // variante : carte copiée et Chimère retournent à la défausse
+    if (!board.rules.chimera_reshuffle) {  // variant: copied card and Chimera go back to the discard pile
         if (!state.creature_discard.contains(e.pick) && !on_board) state.creature_discard.push_back(e.pick);
         state.creature_discard.push_back(Creature::chimera);
         return ErrorCode::ok;
@@ -1465,12 +1465,12 @@ ErrorCode apply_effect(const Board& board, State& state, PlayerId player, const 
         case EffectKind::figurine: return figurine(board, state, player, effect.template get<FigurineEffect>(), sink);
         case EffectKind::polyphemus: return polyphemus(board, state, player, effect.template get<PolyphemusEffect>(), sink);
         case EffectKind::kraken: return kraken(board, state, player, effect.template get<KrakenEffect>(), sink);
-        case EffectKind::nothing: return ErrorCode::ok;  // autorisé par l'appelant (`no_effect_allowed`)
+        case EffectKind::nothing: return ErrorCode::ok;  // allowed by the caller (`no_effect_allowed`)
         case EffectKind::chimera:
             if constexpr (std::same_as<E, Effect>) {
                 return chimera(board, state, player, effect.template get<ChimeraEffect>(), rng, sink);
             } else {
-                return ErrorCode::effect_mismatch;  // la Chimère n'en copie pas une autre
+                return ErrorCode::effect_mismatch;  // the Chimera does not copy another one
             }
     }
     return ErrorCode::not_implemented;
@@ -1480,7 +1480,7 @@ template <EventSink S>
 ErrorCode buy_creature(const Board& board, State& state, const BuyCreature& a, Rng& rng, S& sink) {
     const Acting who = acting_god(state, a.player);
     if (who.error != ErrorCode::ok) return who.error;
-    if (who.god == God::apollo) return ErrorCode::wrong_god;  // Apollon ne permet pas d'appeler une créature
+    if (who.god == God::apollo) return ErrorCode::wrong_god;  // Apollo does not allow summoning a creature
     if (a.slot >= kSlotCosts.size()) return ErrorCode::bad_track_slot;
     const Creature creature = state.creature_track[a.slot];
     if (creature == Creature::none) return ErrorCode::empty_track_slot;
@@ -1491,12 +1491,12 @@ ErrorCode buy_creature(const Board& board, State& state, const BuyCreature& a, R
         return ErrorCode::effect_mismatch;
     }
 
-    // Prix de la case après les réductions de Temple encore disponibles ce tour (au moins 1 PO).
+    // Price of the slot after the Temple discounts still available this turn (at least 1 gold).
     const unsigned base = kSlotCosts[a.slot];
     const unsigned cost = creature_cost(board, state, a.player, a.slot);
     if (cost > state.player(a.player).gold) return ErrorCode::not_enough_gold;
 
-    // L'effet peut échouer après avoir tout modifié : on travaille sur une copie.
+    // The effect can fail after changing everything: work on a copy.
     State work = state;
     BufferSink<96> events;
     std::uint8_t& used = board.rules.temple_once_per_cycle ? work.player(a.player).temples_used : work.turn.temple_discount_used;
@@ -1507,11 +1507,11 @@ ErrorCode buy_creature(const Board& board, State& state, const BuyCreature& a, R
     if (const ErrorCode error = apply_effect(board, work, a.player, a.effect, rng, events); error != ErrorCode::ok) {
         return error;
     }
-    // La Chimère se remélange elle-même ; les figurines d'île gardent leur carte en jeu.
+    // The Chimera reshuffles itself; island figurines keep their card in play.
     const bool island_figurine = creature == Creature::minotaur || creature == Creature::medusa ||
                                  creature == Creature::chiron || creature == Creature::polyphemus;
     if (no_effect && creature == Creature::chimera && board.rules.chimera_reshuffle) {
-        // Chimère sans effet (défausse vide) : elle se remélange quand même avec la pioche
+        // Chimera without effect (empty discard pile): it is still reshuffled with the draw pile
         work.creature_draw.push_back(Creature::chimera);
         shuffle(rng, work.creature_draw.span());
     } else if (a.effect.kind() != EffectKind::chimera && !island_figurine) {
@@ -1519,7 +1519,7 @@ ErrorCode buy_creature(const Board& board, State& state, const BuyCreature& a, R
     }
     state = work;
     events.flush(sink);
-    // un Pégase qui entre chez un adversaire ouvre un combat : le premier assaut se joue maintenant
+    // a Pegasus entering an opponent's island starts a battle: the first assault is played now
     if (state.battle.kind != BattleKind::none) run_assaults(board, state, rng, sink);
     return ErrorCode::ok;
 }
@@ -1536,7 +1536,7 @@ ErrorCode replace_creature(State& state, const ReplaceCreature& a, Rng& rng, S& 
     auto draw = state.creature_draw;
     auto discard = state.creature_discard;
     discard.push_back(old);
-    if (draw.empty()) {  // pioche vide : la défausse (avec l'ancienne) est remélangée
+    if (draw.empty()) {  // empty draw pile: the discard pile (with the old card) is reshuffled
         draw = discard;
         shuffle(rng, draw.span());
         discard.clear();
@@ -1556,7 +1556,7 @@ ErrorCode replace_creature(State& state, const ReplaceCreature& a, Rng& rng, S& 
     return ErrorCode::ok;
 }
 
-// --- décisions de combat -----------------------------------------------------------------------
+// --- battle decisions ---------------------------------------------------------------------------
 
 ErrorCode deciding_battle(const State& state, PlayerId player) {
     if (state.phase != Phase::actions) return ErrorCode::not_actions_phase;
@@ -1589,7 +1589,7 @@ ErrorCode retreat(const Board& board, State& state, const Retreat& a, S& sink) {
     const std::uint8_t units = attacker_retreats ? battle.attackers : defenders_left(state, battle);
     const std::span<UnitStack> stacks =
         battle.kind == BattleKind::sea ? std::span<UnitStack>(state.fleets) : std::span<UnitStack>(state.troops);
-    // le défenseur quitte la case : `occupy` la donne ensuite à l'attaquant, rien à effacer ici
+    // the defender leaves the hex: `occupy` then gives it to the attacker, nothing to clear here
     stacks[to] = UnitStack(a.player, static_cast<std::uint8_t>(stacks[to].count() + units));
 
     emit(sink, Retreated{battle.kind, a.player, to});
@@ -1605,14 +1605,14 @@ ErrorCode retreat(const Board& board, State& state, const Retreat& a, S& sink) {
     return ErrorCode::ok;
 }
 
-// --- Métropole après une conquête ------------------------------------------------------------
+// --- Metropolis after a conquest ------------------------------------------------------------
 
-/// Après une action réussie, sans combat ouvert : un joueur qui vient de prendre une île
-/// (débarquement, combat gagné ou retraite du défenseur, Pégase… : toute île dont le propriétaire a
-/// changé pendant l'action) et possède ainsi les 4 types de bâtiments doit fonder une Métropole.
-/// Les voies « économiques » (`Build`, Cyclope) la fondent elles-mêmes. Le choix (île, bâtiments
-/// retirés) revient au joueur : on arme `pending_metropolis`. Seule une prise d'île arme le verrou :
-/// une position préparée où un joueur aurait déjà les 4 types (traces figées) ne bloque pas la partie.
+/// After a successful action, with no battle open: a player who has just taken an island (landing,
+/// battle won or defender's retreat, Pegasus...: any island whose owner changed during the action)
+/// and thereby owns the 4 building types must found a Metropolis.
+/// The "economic" paths (`Build`, Cyclops) found it themselves. The choice (island, buildings
+/// removed) is the player's: `pending_metropolis` is set. Only an island capture sets the lock:
+/// a prepared position where a player already has the 4 types (frozen traces) does not block the game.
 void arm_pending_metropolis(const Board& board, State& state,
                             const std::array<PlayerId, kMaxIslands>& owners_before) {
     if (state.pending_metropolis != 0 || state.battle.kind != BattleKind::none || state.phase == Phase::finished) {
@@ -1628,10 +1628,10 @@ void arm_pending_metropolis(const Board& board, State& state,
     }
 }
 
-/// Après une action réussie (règles 1.0.4) : une conquête de dernière île (un joueur n'a plus d'île, prise
-/// par `taker`) marque l'attaquant pour le reste de son tour (§7) ; si la preuve ne tient qu'avec la piste
-/// vidée, il doit acheter les créatures restantes (§6.2, armé une fois le combat fini). La vérification au
-/// débarquement a déjà garanti qu'un plan d'achats existe. L'obligation tombe quand la piste est vide.
+/// After a successful action (rules 1.0.4): a last-island conquest (a player has no island left, taken
+/// by `taker`) marks the attacker for the rest of their turn (§7); if the proof only holds with the track
+/// cleared, they must buy the remaining creatures (§6.2, set once the battle is over). The check at
+/// landing already guaranteed that a purchase plan exists. The obligation lapses when the track is empty.
 void after_last_island(const Board& board, State& state, const std::array<PlayerId, kMaxIslands>& owners_before) {
     if (!board.rules.last_island_proof || state.phase != Phase::actions) return;
     for (const IslandId island : board.island_ids) {
@@ -1651,19 +1651,19 @@ void after_last_island(const Board& board, State& state, const std::array<Player
         probe.last_island_attacker = 0;
         probe.pending_clear_track = 0;
         if (last_island_certificate(board, probe, attacker).allowed) {
-            // la preuve tient avec ce qui reste sur la piste : plus rien n'est imposé (sinon une carte
-            // impayable mais inoffensive bloquerait la fin du tour)
+            // the proof holds with what is left on the track: nothing more is required (otherwise an
+            // unaffordable but harmless card would block the end of the turn)
             state.pending_clear_track = 0;
         } else if (state.pending_clear_track == 0 && clear_plan_exists(board, probe, attacker)) {
-            // armé seulement s'il existe un plan dans l'état réel (vérifié avant le combat sur l'état
-            // supposé) : une obligation impossible bloquerait la partie
+            // set only if a plan exists in the real state (checked before the battle on the assumed
+            // state): an impossible obligation would block the game
             state.pending_clear_track = attacker;
         }
     }
     if (state.pending_clear_track != 0 && track_empty()) state.pending_clear_track = 0;
 }
 
-/// Fonde la Métropole due après une conquête : mêmes choix et mêmes règles que `Build`.
+/// Founds the Metropolis owed after a conquest: same choices and same rules as `Build`.
 template <EventSink S>
 ErrorCode found_metropolis(const Board& board, State& state, const FoundMetropolis& a, S& sink) {
     if (state.pending_metropolis == 0) return ErrorCode::no_metropolis_pending;
@@ -1676,7 +1676,7 @@ ErrorCode found_metropolis(const Board& board, State& state, const FoundMetropol
         error != ErrorCode::ok) {
         return error;
     }
-    if (!created) return ErrorCode::no_metropolis_pending;  // état incohérent : les 4 types ne sont plus là
+    if (!created) return ErrorCode::no_metropolis_pending;  // inconsistent state: the 4 types are no longer there
 
     commit_buildings(board, state, buildings, true, temple_island);
     state.pending_metropolis = 0;
@@ -1684,11 +1684,11 @@ ErrorCode found_metropolis(const Board& board, State& state, const FoundMetropol
     return ErrorCode::ok;
 }
 
-// --- actions, Apollon, fin de cycle ----------------------------------------------------------
+// --- actions, Apollo, end of round ----------------------------------------------------------
 
 template <EventSink S>
 void end_cycle(const Board& board, State& state, Rng& rng, S& sink) {
-    const std::uint8_t target = state.player_count == 2 ? 3 : 2;  // Métropoles pour gagner
+    const std::uint8_t target = state.player_count == 2 ? 3 : 2;  // Metropolises to win
     std::array<bool, kMaxPlayers + 1> finalist{};
     std::uint16_t richest = 0;
     bool any = false;
@@ -1698,7 +1698,7 @@ void end_cycle(const Board& board, State& state, Rng& rng, S& sink) {
         richest = std::max(richest, state.player(id).gold);
         any = true;
     }
-    if (any) {  // pas de victoire en milieu de cycle : toujours à la fin du dernier tour
+    if (any) {  // no victory mid-round: always at the end of the last turn
         GameWon won;
         for (PlayerId id = 1; id <= state.player_count; ++id) {
             if (finalist[id] && state.player(id).gold == richest) {
@@ -1710,7 +1710,7 @@ void end_cycle(const Board& board, State& state, Rng& rng, S& sink) {
         emit(sink, won);
         return;
     }
-    // Le dernier à avoir joué ouvre les offrandes du cycle suivant.
+    // The last to have played opens the offerings of the next round.
     SmallVec<PlayerId, kMaxPlayers> next_order;
     for (std::size_t i = state.action_order.size(); i-- > 0;) {
         next_order.push_back(state.action_order[i].player);
@@ -1727,7 +1727,7 @@ ErrorCode end_turn(const Board& board, State& state, const EndTurn& a, Rng& rng,
 
     std::uint8_t apollo_gold = 0;
     if (slot.god == God::apollo) {
-        // Seul le premier pion d'Apollon du cycle bénit une île (et seulement s'il en possède).
+        // Only the round's first Apollo token blesses an island (and only if its player owns one).
         const std::uint8_t owned = owned_island_count(board, state, a.player);
         std::size_t first_entry = 0;
         while (state.action_order[first_entry].god != God::apollo) ++first_entry;
@@ -1744,7 +1744,7 @@ ErrorCode end_turn(const Board& board, State& state, const EndTurn& a, Rng& rng,
         return ErrorCode::unexpected_apollo_island;
     }
 
-    // L'action est légale : à partir d'ici on modifie l'état.
+    // The action is legal: from here on the state is modified.
     if (slot.god == God::apollo) {
         PlayerState& me = state.player(a.player);
         me.gold = static_cast<std::uint16_t>(me.gold + apollo_gold);
@@ -1755,12 +1755,12 @@ ErrorCode end_turn(const Board& board, State& state, const EndTurn& a, Rng& rng,
 
     ++state.action_cursor;
     state.turn = {};
-    state.last_island_attacker = 0;  // la preuve n'encadre que la fin du tour de l'attaquant (§7)
+    state.last_island_attacker = 0;  // the proof only constrains the rest of the attacker's turn (§7)
     if (state.action_cursor == state.action_order.size()) {
         end_cycle(board, state, rng, sink);
     } else {
-        // Les figurines d'île partent au premier tour de leur propriétaire dans le cycle : à 2 joueurs,
-        // son second tour ne les retire pas (aide de jeu officielle ; règles 1.0.2 et avant : à chaque tour).
+        // Island figurines leave at their owner's first turn of the round: with 2 players, their second
+        // turn does not remove them (official player aid; rules 1.0.2 and earlier: at every turn).
         const PlayerId next = state.action_order[state.action_cursor].player;
         bool first_turn = true;
         if (board.rules.figurines_until_first_turn) {
@@ -1805,7 +1805,7 @@ std::expected<State, ErrorCode> new_game(const Board& board, Rng& rng, S& sink) 
     State state;
     state.player_count = board.players;
     for (std::size_t i = 0; i < board.players; ++i) state.players[i].gold = kStartingGold;
-    // Départ N de la carte -> joueur seat_of[N] : tiré au sort (`Rules::shuffle_starts`), sinon N.
+    // Map start N -> player seat_of[N]: drawn at random (`Rules::shuffle_starts`), else N.
     std::array<PlayerId, kMaxPlayers + 1> seat_of{};
     for (PlayerId id = 0; id <= board.players; ++id) seat_of[id] = id;
     if (board.rules.shuffle_starts) shuffle(rng, std::span(seat_of).subspan(1, board.players));
@@ -1821,7 +1821,7 @@ std::expected<State, ErrorCode> new_game(const Board& board, Rng& rng, S& sink) 
     }
     shuffle(rng, state.creature_draw.span());
 
-    // À 2 joueurs, chacun a deux pions Offrande : 4 places dans l'ordre du tour, tirées au sort.
+    // With 2 players, each has two Offering tokens: 4 places in turn order, drawn at random.
     SmallVec<PlayerId, kMaxPlayers> pawns;
     for (int round = 0; round < (board.players == 2 ? 2 : 1); ++round) {
         for (PlayerId id = 1; id <= board.players; ++id) pawns.push_back(id);
@@ -1835,17 +1835,17 @@ std::expected<State, ErrorCode> new_game(const Board& board, Rng& rng, S& sink) 
 template <EventSink S>
 ErrorCode apply(const Board& board, State& state, const Action& action, Rng& rng, S& sink) {
     if (state.phase == Phase::finished) return ErrorCode::game_finished;
-    // Une Métropole est due après une conquête : rien d'autre tant qu'elle n'est pas fondée.
+    // A Metropolis is owed after a conquest: nothing else until it is founded.
     if (state.pending_metropolis != 0 && action.kind() != ActionKind::found_metropolis) {
         return ErrorCode::metropolis_pending;
     }
-    // Dernière île prise : l'attaquant achète d'abord les créatures restantes de la piste (§6.2).
+    // Last island taken: the attacker first buys the remaining creatures on the track (§6.2).
     if (state.pending_clear_track != 0 && action.kind() != ActionKind::buy_creature &&
         action.kind() != ActionKind::found_metropolis) {
         return ErrorCode::clear_track_pending;
     }
-    // Après la prise d'une dernière île, chaque action de l'attaquant dans ce tour doit garder la preuve
-    // (§7). On la joue d'abord sur une copie, avec une copie du hasard : un refus ne change rien.
+    // After a last island is taken, each of the attacker's actions in this turn must keep the proof
+    // (§7). It is played first on a copy, with a copy of the randomness: a refusal changes nothing.
     if (board.rules.last_island_proof && state.last_island_attacker != 0 && state.phase == Phase::actions &&
         state.battle.kind == BattleKind::none && action.kind() != ActionKind::end_turn &&
         state.action_order[state.action_cursor].player == state.last_island_attacker) {
@@ -1854,9 +1854,9 @@ ErrorCode apply(const Board& board, State& state, const Action& action, Rng& rng
         const auto dice = rng.clone();
         NullSink quiet;
         const std::array<PlayerId, kMaxIslands> owners = probe.island_owner;
-        if (dispatch(board, probe, action, *dice, quiet) == ErrorCode::ok) {  // sinon : la vraie action renvoie l'erreur
+        if (dispatch(board, probe, action, *dice, quiet) == ErrorCode::ok) {  // otherwise: the real action returns the error
             arm_pending_metropolis(board, probe, owners);
-            if (probe.battle.kind != BattleKind::none) return ErrorCode::last_island;  // pas de nouveau combat (prudent)
+            if (probe.battle.kind != BattleKind::none) return ErrorCode::last_island;  // no new battle (conservative)
             probe.pending_clear_track = 0;
             probe.last_island_attacker = 0;
             if (!last_island_verdict(board, probe, attacker).allowed) return ErrorCode::last_island;

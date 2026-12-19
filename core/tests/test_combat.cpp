@@ -1,5 +1,5 @@
-// Combats joués à la main avec des dés imposés (plateau en ligne de helpers.hpp). Le déroulé
-// complet est comparé à Python par game_traces.json ; ces tests lisent les règles une par une.
+// Battles played by hand with forced dice (line board from helpers.hpp). The full sequence
+// is compared with Python through game_traces.json; these tests read the rules one by one.
 
 #include "helpers.hpp"
 
@@ -15,9 +15,9 @@ Action retreat_to(PlayerId player, SeaIndex sea) { return Action::make(Retreat{p
 
 }  // namespace
 
-TEST_CASE("l'attaquant l'emporte : il occupe la case") {
+TEST_CASE("the attacker wins: it occupies the hex") {
     Line line(God::poseidon);
-    FixedDice dice({3, 0});  // attaquant 3, défenseur 0
+    FixedDice dice({3, 0});  // attacker 3, defender 0
     line.rng = &dice;
     line.state.fleets[1] = UnitStack(1, 2);
     line.state.fleets[2] = UnitStack(2, 1);
@@ -42,9 +42,9 @@ TEST_CASE("l'attaquant l'emporte : il occupe la case") {
     CHECK(dice.exhausted());
 }
 
-TEST_CASE("égalité : chaque camp perd une unité, et si tout le monde disparaît, la case reste vide") {
+TEST_CASE("tie: each side loses a unit, and if everyone is gone, the hex stays empty") {
     Line line(God::poseidon);
-    FixedDice dice({1, 1});  // 1 + 1 contre 1 + 1
+    FixedDice dice({1, 1});  // 1 + 1 against 1 + 1
     line.rng = &dice;
     line.state.fleets[1] = UnitStack(1, 1);
     line.state.fleets[2] = UnitStack(2, 1);
@@ -54,7 +54,7 @@ TEST_CASE("égalité : chaque camp perd une unité, et si tout le monde dispara�
     CHECK(line.state.battle.kind == BattleKind::none);
 }
 
-TEST_CASE("le défenseur tient : l'attaquant est anéanti et perd") {
+TEST_CASE("the defender holds: the attacker is wiped out and loses") {
     Line line(God::poseidon);
     FixedDice dice({0, 3});
     line.rng = &dice;
@@ -62,56 +62,56 @@ TEST_CASE("le défenseur tient : l'attaquant est anéanti et perd") {
     line.state.fleets[2] = UnitStack(2, 2);
     REQUIRE(line.apply(move(1, 1, 2)) == ErrorCode::ok);
     CHECK(line.find<BattleEnded>()->winner == 2);
-    CHECK(line.state.fleets[2] == UnitStack(2, 2));  // le défenseur n'a rien perdu
+    CHECK(line.state.fleets[2] == UnitStack(2, 2));  // the defender lost nothing
 }
 
-TEST_CASE("les Ports et Métropoles voisins du défenseur renforcent la défense navale") {
+TEST_CASE("the defender's neighbouring Ports and Metropolises strengthen the sea defence") {
     for (const Building building : {Building::port, Building::metropolis}) {
         Line line(God::poseidon);
         FixedDice dice({0, 0});
         line.rng = &dice;
         line.state.buildings[2][0] = building;
         line.state.fleets[4] = UnitStack(1, 1);
-        line.state.fleets[3] = UnitStack(2, 1);  // case voisine de l'île 2, qui est au joueur 2
+        line.state.fleets[3] = UnitStack(2, 1);  // hex next to island 2, which belongs to player 2
         REQUIRE(line.apply(move(4, 1, 3)) == ErrorCode::ok);
         CHECK(line.find<AssaultResolved>()->defense_bonus == 1);
-        CHECK(line.state.fleets[3] == UnitStack(2, 1));  // 1 contre 1 + 1 : l'attaquant perd seul
+        CHECK(line.state.fleets[3] == UnitStack(2, 1));  // 1 against 1 + 1: only the attacker loses
         CHECK(line.find<BattleEnded>()->winner == 2);
     }
 }
 
-TEST_CASE("après chaque assaut, le défenseur puis l'attaquant peuvent battre en retraite") {
+TEST_CASE("after each assault, the defender then the attacker may retreat") {
     Line line(God::poseidon);
     FixedDice dice({0, 0, 3, 0});
     line.rng = &dice;
     line.state.fleets[1] = UnitStack(1, 2);
     line.state.fleets[2] = UnitStack(2, 3);
     REQUIRE(line.apply(move(1, 2, 2)) == ErrorCode::ok);
-    // 2 + 0 contre 3 + 0 : l'attaquant perd une flotte ; le défenseur est interrogé d'abord
+    // 2 + 0 against 3 + 0: the attacker loses a fleet; the defender is asked first
     CHECK(line.state.battle.attackers == 1);
     CHECK(line.state.battle.deciding == 2);
     const auto offer = line.find<RetreatOffered>();
     REQUIRE(offer.has_value());
     CHECK(offer->player == 2);
-    CHECK(offer->options == SmallVec<std::uint8_t, 15>{3, 1});  // dans l'ordre des voisines
+    CHECK(offer->options == SmallVec<std::uint8_t, 15>{3, 1});  // in neighbour order
 
-    // tant que le combat attend une décision, rien d'autre n'est permis
+    // while the battle awaits a decision, nothing else is allowed
     CHECK(line.apply(Action::make(EndTurn{1, 0})) == ErrorCode::battle_in_progress);
     CHECK(line.apply(Action::make(Stand{1})) == ErrorCode::not_deciding);
     CHECK(line.apply(retreat_to(1, 3)) == ErrorCode::not_deciding);
-    CHECK(line.apply(retreat_to(2, 0)) == ErrorCode::bad_retreat);          // pas voisine
+    CHECK(line.apply(retreat_to(2, 0)) == ErrorCode::bad_retreat);          // not adjacent
     CHECK(line.apply(retreat_to(2, kNoSea)) == ErrorCode::bad_retreat);
-    CHECK(line.apply(Action::make(Retreat{2, kNoSea, 1})) == ErrorCode::bad_retreat);  // une île, en mer
+    CHECK(line.apply(Action::make(Retreat{2, kNoSea, 1})) == ErrorCode::bad_retreat);  // an island, at sea
 
-    REQUIRE(line.apply(Action::make(Stand{2})) == ErrorCode::ok);  // le tour passe à l'attaquant
+    REQUIRE(line.apply(Action::make(Stand{2})) == ErrorCode::ok);  // the attacker's turn to decide
     CHECK(line.state.battle.deciding == 1);
     CHECK(line.find<RetreatOffered>()->player == 1);
-    REQUIRE(line.apply(Action::make(Stand{1})) == ErrorCode::ok);  // personne ne recule : assaut
+    REQUIRE(line.apply(Action::make(Stand{1})) == ErrorCode::ok);  // nobody retreats: assault
     CHECK(line.find<AssaultResolved>()->attacker_roll == 3);
-    CHECK(line.state.battle.deciding == 2);  // 1 + 3 contre 3 + 0 : le défenseur perd une flotte
+    CHECK(line.state.battle.deciding == 2);  // 1 + 3 against 3 + 0: the defender loses a fleet
     CHECK(line.state.fleets[2] == UnitStack(2, 2));
 
-    // le défenseur bat en retraite : l'attaquant prend la case
+    // the defender retreats: the attacker takes the hex
     REQUIRE(line.apply(retreat_to(2, 3)) == ErrorCode::ok);
     CHECK(line.find<Retreated>()->to == 3);
     CHECK(line.find<BattleEnded>()->how == EndedBy::retreat);
@@ -123,7 +123,7 @@ TEST_CASE("après chaque assaut, le défenseur puis l'attaquant peuvent battre e
     CHECK(line.apply(Action::make(Stand{2})) == ErrorCode::no_battle);
 }
 
-TEST_CASE("l'attaquant qui bat en retraite laisse la case au défenseur") {
+TEST_CASE("an attacker that retreats leaves the hex to the defender") {
     Line line(God::poseidon);
     FixedDice dice({0, 0});
     line.rng = &dice;
@@ -131,26 +131,26 @@ TEST_CASE("l'attaquant qui bat en retraite laisse la case au défenseur") {
     line.state.fleets[2] = UnitStack(2, 3);
     REQUIRE(line.apply(move(1, 2, 2)) == ErrorCode::ok);
     REQUIRE(line.apply(Action::make(Stand{2})) == ErrorCode::ok);
-    REQUIRE(line.apply(retreat_to(1, 1)) == ErrorCode::ok);  // le survivant rentre en 1
+    REQUIRE(line.apply(retreat_to(1, 1)) == ErrorCode::ok);  // the survivor goes back to 1
     CHECK(line.state.fleets[1] == UnitStack(1, 1));
     CHECK(line.state.fleets[2] == UnitStack(2, 3));
     CHECK(line.find<BattleEnded>()->winner == 2);
 }
 
-TEST_CASE("on ne bat pas en retraite sur le Kraken ni sur une flotte adverse") {
+TEST_CASE("no retreat onto the Kraken or an enemy fleet") {
     Line line(God::poseidon);
     FixedDice dice({0, 0});
     line.rng = &dice;
     line.state.fleets[1] = UnitStack(1, 2);
     line.state.fleets[2] = UnitStack(2, 3);
-    line.state.fleets[3] = UnitStack(1, 1);  // la case 3 est au joueur 1 : le défenseur ne peut pas s'y replier
+    line.state.fleets[3] = UnitStack(1, 1);  // hex 3 belongs to player 1: the defender cannot fall back there
     REQUIRE(line.apply(move(1, 2, 2)) == ErrorCode::ok);
     CHECK(line.state.battle.deciding == 2);
     CHECK(line.find<RetreatOffered>()->options == SmallVec<std::uint8_t, 15>{1});
     CHECK(line.apply(retreat_to(2, 3)) == ErrorCode::bad_retreat);
 }
 
-TEST_CASE("attaquer une île : Métropole et Forteresse la défendent, le vainqueur la prend") {
+TEST_CASE("attacking an island: Metropolis and Fortress defend it, the winner takes it") {
     Line line(God::ares);
     FixedDice dice({3, 0});
     line.rng = &dice;
@@ -158,19 +158,19 @@ TEST_CASE("attaquer une île : Métropole et Forteresse la défendent, le vainqu
     for (SeaIndex cell = 0; cell < 4; ++cell) line.state.fleets[cell] = UnitStack(1, 1);
     line.state.troops[1] = UnitStack(1, 3);
     line.state.troops[2] = UnitStack(2, 1);
-    line.state.buildings[1][0] = Building::metropolis;  // l'attaquant en a une : la conquête est permise
-    line.state.buildings[2][0] = Building::metropolis;  // ... et la dernière île du défenseur en a une
+    line.state.buildings[1][0] = Building::metropolis;  // the attacker has one: conquest is allowed
+    line.state.buildings[2][0] = Building::metropolis;  // ... and the defender's last island has one
     REQUIRE(line.apply(Action::make(MoveTroops{1, 1, 2, 3})) == ErrorCode::ok);
     CHECK(line.find<BattleStarted>()->where_kind == BattleKind::land);
-    CHECK(line.find<AssaultResolved>()->defense_bonus == 1);  // 3 + 3 contre 1 + 0 + 1
+    CHECK(line.find<AssaultResolved>()->defense_bonus == 1);  // 3 + 3 against 1 + 0 + 1
     CHECK(line.find<BattleEnded>()->winner == 1);
-    CHECK(line.state.island_owner[2] == 1);  // les bâtiments suivent l'île
+    CHECK(line.state.island_owner[2] == 1);  // buildings go with the island
     CHECK(line.state.troops[2] == UnitStack(1, 3));
     CHECK(line.state.troops[1].empty());
     CHECK(line.state.battle.kind == BattleKind::none);
 }
 
-TEST_CASE("si tout le monde disparaît à terre, le défenseur garde l'île sans troupes") {
+TEST_CASE("if everyone is gone on land, the defender keeps the island without troops") {
     Line line(God::ares);
     FixedDice dice({1, 0});
     line.rng = &dice;
@@ -180,7 +180,7 @@ TEST_CASE("si tout le monde disparaît à terre, le défenseur garde l'île sans
     line.state.troops[2] = UnitStack(2, 1);
     line.state.buildings[1][0] = Building::metropolis;
     line.state.buildings[2][0] = Building::metropolis;
-    // 1 + 1 contre 1 + 0 + 1 : égalité, chaque camp perd son unique unité
+    // 1 + 1 against 1 + 0 + 1: tie, each side loses its only unit
     REQUIRE(line.apply(Action::make(MoveTroops{1, 1, 2, 1})) == ErrorCode::ok);
     CHECK(line.find<BattleEnded>()->winner == 0);
     CHECK(line.state.island_owner[2] == 2);
@@ -189,11 +189,11 @@ TEST_CASE("si tout le monde disparaît à terre, le défenseur garde l'île sans
     CHECK(line.state.battle.kind == BattleKind::none);
 }
 
-TEST_CASE("seuls les Ports des îles du défenseur comptent, pas ceux d'un autre propriétaire") {
+TEST_CASE("only Ports on the defender's islands count, not another owner's") {
     Line line(God::poseidon);
     FixedDice dice({0, 0});
     line.rng = &dice;
-    line.state.island_owner[2] = 1;  // l'île voisine est à l'attaquant, avec un Port
+    line.state.island_owner[2] = 1;  // the neighbouring island belongs to the attacker, with a Port
     line.state.buildings[2][0] = Building::port;
     line.state.fleets[4] = UnitStack(1, 1);
     line.state.fleets[3] = UnitStack(2, 1);
@@ -201,7 +201,7 @@ TEST_CASE("seuls les Ports des îles du défenseur comptent, pas ceux d'un autre
     CHECK(line.find<AssaultResolved>()->defense_bonus == 0);
 }
 
-TEST_CASE("le Kraken interdit aussi la retraite") {
+TEST_CASE("the Kraken also blocks retreat") {
     Line line(God::poseidon);
     FixedDice dice({0, 0});
     line.rng = &dice;

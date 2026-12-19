@@ -1,13 +1,13 @@
-# Polices système du client, pour le navigateur
+# Client system fonts, for the browser
 
-Le client cherche des polices de Windows qui ne sont pas redistribuables : `segoeui.ttf` (Segoe UI,
-chiffres de la piste et du plateau) et `arial.ttf` (Arial, fenêtres ImGui). Dans le navigateur, on
-précharge à ces chemins exacts des polices libres **aux mêmes dimensions** (métriquement
-compatibles), pour que le texte occupe la même place qu'en natif sous Windows :
+The client looks for Windows fonts that cannot be redistributed: `segoeui.ttf` (Segoe UI, digits on
+the track and the board) and `arial.ttf` (Arial, ImGui windows). In the browser, free fonts **with
+the same metrics** (metrically compatible) are preloaded at those exact paths, so that text takes
+up the same space as in the native client on Windows:
 
-| Fichier | Police | Licence | Remplace |
+| File | Font | License | Replaces |
 |---|---|---|---|
 | `Selawik-Regular.ttf` | Selawik 1.01 (Microsoft, github.com/microsoft/Selawik) | SIL OFL 1.1 (`Selawik-OFL.txt`) | Segoe UI |
 | `LiberationSans-Regular.ttf` | Liberation Sans 2.1.5 (Red Hat, github.com/liberationfonts) | SIL OFL 1.1 (`LiberationSans-OFL.txt`) | Arial |
 
-Les textes de licence doivent rester joints à toute redistribution.
+The license texts must be included with any redistribution.

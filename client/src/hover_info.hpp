@@ -1,7 +1,7 @@
-// Zones survolables du rendu SFML : pastilles de joueur (infobulle : son pseudo) et icônes expliquées
-// (infobulle : un texte). Le dessin les enregistre à chaque image ; main.cpp les lit pour afficher
-// l'infobulle ImGui. Coordonnées en pixels de la fenêtre : à n'utiliser que pour ce qui est dessiné dans la
-// vue par défaut (piste, réserve). Pas de conversion de vue : le client web réimplémente RenderTarget.
+// Hoverable areas of the SFML rendering: player discs (tooltip: their nickname) and explained icons
+// (tooltip: a text). Drawing records them each frame; main.cpp reads them to show the ImGui
+// tooltip. Coordinates in window pixels: only use for what is drawn in the default
+// view (track, reserve). No view conversion: the web client reimplements RenderTarget.
 #pragma once
 #include <SFML/Graphics.hpp>
 
@@ -12,14 +12,14 @@
 namespace iraklia {
 
 struct HoverSpot {
-    sf::FloatRect box;  // zone en pixels de la fenêtre
-    bool round = false; // disque inscrit dans `box`
-    int player = 0;     // pastille de joueur : son numéro (0 sinon)
-    std::string text;   // explication (vide pour une pastille)
+    sf::FloatRect box;  // area in window pixels
+    bool round = false; // disc inscribed in `box`
+    int player = 0;     // player disc: their number (0 otherwise)
+    std::string text;   // explanation (empty for a disc)
 };
 
-// Pièce d'un joueur dessinée à sa couleur (piste, plateau) : main.cpp y ajoute le logo de déconnexion
-// quand ce joueur n'est plus connecté.
+// A player's piece drawn in their color (track, board): main.cpp adds the disconnection logo to it
+// when that player is no longer connected.
 struct PlayerMark {
     sf::Vector2f center;
     float radius = 0.f;
@@ -29,18 +29,18 @@ struct PlayerMark {
 class HoverSpots {
 public:
     void clear() { spots_.clear(); marks_.clear(); }
-    // `tag` : sorte de pastille (« ordre » : l'ordre du tour, où un clic sur la sienne change sa couleur).
+    // `tag`: kind of disc ("ordre": the turn order, where clicking your own changes your color).
     void player_disc(const sf::RenderTarget& t, sf::Vector2f center, float radius, int player, std::string tag = {}) {
         add(t, {{center.x - radius, center.y - radius}, {2 * radius, 2 * radius}}, true, player, std::move(tag));
         mark(center, radius, player);
     }
-    // Pièce à la couleur d'un joueur sans infobulle (unités du plateau, qui ont déjà la leur).
+    // Piece in a player's color without a tooltip (board units, which already have their own).
     void mark(sf::Vector2f center, float radius, int player) { marks_.push_back({center, radius, player}); }
     [[nodiscard]] const std::vector<PlayerMark>& marks() const { return marks_; }
     void explain(const sf::RenderTarget& t, sf::FloatRect box, std::string text) {
         add(t, box, false, 0, std::move(text));
     }
-    // La zone dessinée en dernier est au-dessus : elle l'emporte.
+    // The area drawn last is on top: it wins.
     [[nodiscard]] std::optional<HoverSpot> at(sf::Vector2f p) const {
         for (auto it = spots_.rbegin(); it != spots_.rend(); ++it) {
             const auto& s = *it;
@@ -64,7 +64,7 @@ private:
     std::vector<PlayerMark> marks_;
 };
 
-// Zones de l'image en cours (une seule fenêtre de jeu).
+// Areas of the current frame (a single game window).
 inline HoverSpots& hover_spots() {
     static HoverSpots spots;
     return spots;

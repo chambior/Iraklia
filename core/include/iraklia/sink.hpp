@@ -1,7 +1,7 @@
 #pragma once
 
-// Où vont les événements. Le moteur est générique sur le « puits » : avec `NullSink` (recherche,
-// playouts) la production d'événements disparaît à la compilation ; avec `EventLog` on garde tout.
+// Where events go. The engine is generic over the "sink": with `NullSink` (search, playouts)
+// event production is compiled away; with `EventLog` everything is kept.
 
 #include <array>
 #include <concepts>
@@ -20,8 +20,8 @@ struct NullSink {
     constexpr void emit(const Event&) const noexcept {}
 };
 
-/// Garde les événements d'un coup en attendant de savoir s'il réussit (un effet de créature peut
-/// échouer après avoir déjà « produit » des événements) ; `flush` les remet au vrai puits.
+/// Holds a move's events until we know whether it succeeds (a creature effect can fail after
+/// having already "produced" events); `flush` hands them to the real sink.
 template <std::size_t N>
 class BufferSink {
 public:

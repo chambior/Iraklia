@@ -1,7 +1,7 @@
 #pragma once
 
-// Actions : un type valeur étiqueté de 64 octets (une ligne de cache), trivialement copiable.
-// Les listes de paramètres (cases, îles…) ont une capacité maximale connue : pas d'allocation.
+// Actions: a 64-byte tagged value type (one cache line), trivially copyable.
+// Parameter lists (hexes, islands...) have a known maximum capacity: no allocation.
 
 #include <cstdint>
 
@@ -28,7 +28,7 @@ enum class ActionKind : std::uint8_t {
     found_metropolis,
 };
 
-/// Miser sur un dieu (`amount` vaut 0 pour Apollon, qui est gratuit).
+/// Bid on a god (`amount` is 0 for Apollo, who is free).
 struct PlaceBid {
     static constexpr ActionKind kind = ActionKind::place_bid;
     PlayerId player = 0;
@@ -36,37 +36,37 @@ struct PlaceBid {
     std::uint8_t amount = 0;
 };
 
-/// Terminer son tour d'actions. Le premier joueur d'Apollon indique l'île à bénir (`apollo_island`,
-/// 0 pour aucune).
+/// End one's action turn. Apollo's first player names the island to bless (`apollo_island`,
+/// 0 for none).
 struct EndTurn {
     static constexpr ActionKind kind = ActionKind::end_turn;
     PlayerId player = 0;
     IslandId apollo_island = 0;
 };
 
-/// Poséidon : une flotte par case de mer indiquée (au plus 4 par tour).
+/// Poseidon: one fleet per given sea hex (at most 4 per turn).
 struct RecruitFleets {
     static constexpr ActionKind kind = ActionKind::recruit_fleets;
     PlayerId player = 0;
-    SmallVec<SeaIndex, 4> seas{};  // `kNoSea` : une case qui n'est pas de la mer (refusée)
+    SmallVec<SeaIndex, 4> seas{};  // `kNoSea`: a hex that is not sea (rejected)
 };
 
-/// Arès : une troupe par île indiquée (au plus 4 par tour).
+/// Ares: one troop per given island (at most 4 per turn).
 struct RecruitTroops {
     static constexpr ActionKind kind = ActionKind::recruit_troops;
     PlayerId player = 0;
     SmallVec<IslandId, 4> islands{};
 };
 
-/// Zeus : des Prêtres (au plus 2 par tour).
+/// Zeus: Priests (at most 2 per turn).
 struct RecruitPriests {
     static constexpr ActionKind kind = ActionKind::recruit_priests;
     PlayerId player = 0;
     std::uint8_t count = 0;
 };
 
-/// Athéna : des Philosophes (au plus 2 par tour). Chaque 4e devient une Métropole : une île à
-/// indiquer pour chacune.
+/// Athena: Philosophers (at most 2 per turn). Every 4th becomes a Metropolis: one island to
+/// name for each.
 struct RecruitPhilosophers {
     static constexpr ActionKind kind = ActionKind::recruit_philosophers;
     PlayerId player = 0;
@@ -74,33 +74,33 @@ struct RecruitPhilosophers {
     SmallVec<IslandId, 2> metropolis_islands{};
 };
 
-/// Emplacement de bâtiment : île et numéro d'emplacement.
+/// Building slot: island and slot number.
 struct SlotRef {
     IslandId island = 0;
     std::uint8_t slot = 0;
 };
 
-/// Construire le bâtiment du dieu (2 PO). Si les 4 types sont réunis, une Métropole se crée sur
-/// `metropolis_island` et un bâtiment de chaque type est retiré ; `remove` précise lesquels quand
-/// un type existe en plusieurs exemplaires (vide, ou 4 emplacements).
+/// Build the god's building (2 gold). If the 4 types are gathered, a Metropolis is created on
+/// `metropolis_island` and one building of each type is removed; `remove` says which ones when
+/// a type exists in several copies (empty, or 4 slots).
 struct Build {
     static constexpr ActionKind kind = ActionKind::build;
     PlayerId player = 0;
     IslandId island = 0;
     std::uint8_t slot = 0;
-    IslandId metropolis_island = 0;  // 0 : aucune
+    IslandId metropolis_island = 0;  // 0: none
     SmallVec<SlotRef, 4> remove{};
 };
 
-/// Un pas du groupe de flottes. À l'arrivée : on ramasse `pickup` flottes amies qui y sont, puis on
-/// laisse `drop` flottes sur place.
+/// One step of the fleet group. On arrival: pick up `pickup` friendly fleets that are there, then
+/// leave `drop` fleets behind.
 struct FleetStep {
     SeaIndex to = 0;
     std::uint8_t pickup = 0;
     std::uint8_t drop = 0;
 };
 
-/// Poséidon : `count` flottes partent de `origin` et avancent d'au plus 3 cases (1 PO).
+/// Poseidon: `count` fleets leave `origin` and advance at most 3 hexes (1 gold).
 struct MoveFleets {
     static constexpr ActionKind kind = ActionKind::move_fleets;
     PlayerId player = 0;
@@ -109,7 +109,7 @@ struct MoveFleets {
     SmallVec<FleetStep, 3> steps{};
 };
 
-/// Arès : `count` troupes d'une île vers une autre, reliée par une chaîne de flottes amies (1 PO).
+/// Ares: `count` troops from one island to another, linked by a chain of friendly fleets (1 gold).
 struct MoveTroops {
     static constexpr ActionKind kind = ActionKind::move_troops;
     PlayerId player = 0;
@@ -118,8 +118,8 @@ struct MoveTroops {
     std::uint8_t count = 0;
 };
 
-/// Abandonner le combat : vers une case de mer voisine (combat naval, `sea`) ou une île reliée par
-/// des flottes amies (combat terrestre, `island`). L'autre champ reste à sa valeur « aucune ».
+/// Leave the battle: to a neighbouring sea hex (sea battle, `sea`) or an island linked by friendly
+/// fleets (land battle, `island`). The other field keeps its "none" value.
 struct Retreat {
     static constexpr ActionKind kind = ActionKind::retreat;
     PlayerId player = 0;
@@ -127,45 +127,45 @@ struct Retreat {
     IslandId island = 0;
 };
 
-/// Refuser de battre en retraite : le combat continue.
+/// Refuse to retreat: the battle goes on.
 struct Stand {
     static constexpr ActionKind kind = ActionKind::stand;
     PlayerId player = 0;
 };
 
-// --- créatures -----------------------------------------------------------------------------
-// Chaque créature a ses propres paramètres d'effet (une petite structure nommée). Un effet est un
-// type valeur étiqueté, comme les actions : `BasicEffect` (tous sauf la Chimère) et `Effect`
-// (la Chimère en plus : elle copie l'effet d'une carte de la défausse, donc en contient un).
+// --- creatures -----------------------------------------------------------------------------
+// Each creature has its own effect parameters (a small named struct). An effect is a tagged
+// value type, like actions: `BasicEffect` (all but the Chimera) and `Effect` (plus the
+// Chimera: it copies the effect of a card from the discard pile, so it contains one).
 
 enum class EffectKind : std::uint8_t {
     fates, siren, pegasus, giant, cyclops, sphinx, harpy, griffin, satyr, dryad, sylph, chimera,
     figurine, polyphemus, kraken, nothing,
 };
 
-/// Achat sans effet (règles 1.0.4, `Rules::mandatory_effects`) : accepté pour n'importe quelle carte, mais
-/// seulement si son effet est impossible, ou facultatif (Sphinx, Zéphyr). Un effet possible est obligatoire
-/// (FAQ relue par l'auteur). Dans une Chimère : la carte copiée n'a pas d'effet possible. Seul, pour une
-/// Chimère : la défausse est vide.
+/// Purchase without effect (rules 1.0.4, `Rules::mandatory_effects`): accepted for any card, but only
+/// if its effect is impossible, or optional (Sphinx, Zephyr). A possible effect is mandatory (FAQ
+/// reviewed by the author). Inside a Chimera: the copied card has no possible effect. On its own, for a
+/// Chimera: the discard pile is empty.
 struct NoEffect {
     static constexpr EffectKind kind = EffectKind::nothing;
     std::uint8_t reserved = 0;
 };
 
-/// Les Parques : le joueur touche ses revenus. Aucun paramètre.
+/// The Fates: the player collects their income. No parameter.
 struct FatesEffect {
     static constexpr EffectKind kind = EffectKind::fates;
     std::uint8_t reserved = 0;
 };
 
-/// Sirène : retire une flotte adverse isolée ; si la réserve est vide, `take_from` en cède une.
+/// Siren: removes an isolated enemy fleet; if the reserve is empty, `take_from` gives one up.
 struct SirenEffect {
     static constexpr EffectKind kind = EffectKind::siren;
     SeaIndex target = 0;
-    SeaIndex take_from = kNoSea;  // kNoSea : aucune ; kBadSea : une case qui n'est pas de la mer
+    SeaIndex take_from = kNoSea;  // kNoSea: none; kBadSea: a hex that is not sea
 };
 
-/// Pégase : des troupes passent d'une île à une autre sans chaîne de flottes.
+/// Pegasus: troops go from one island to another without a fleet chain.
 struct PegasusEffect {
     static constexpr EffectKind kind = EffectKind::pegasus;
     IslandId origin = 0;
@@ -173,14 +173,14 @@ struct PegasusEffect {
     std::uint8_t count = 0;
 };
 
-/// Géant : détruit un bâtiment (pas une Métropole).
+/// Giant: destroys a building (not a Metropolis).
 struct GiantEffect {
     static constexpr EffectKind kind = EffectKind::giant;
     IslandId island = 0;
     std::uint8_t slot = 0;
 };
 
-/// Cyclope : remplace un bâtiment du joueur par un autre type (Métropole possible, comme `Build`).
+/// Cyclops: replaces one of the player's buildings with another type (Metropolis possible, as `Build`).
 struct CyclopsEffect {
     static constexpr EffectKind kind = EffectKind::cyclops;
     IslandId island = 0;
@@ -190,8 +190,8 @@ struct CyclopsEffect {
     SmallVec<SlotRef, 4> remove{};
 };
 
-/// Sphinx : revend des pions, 2 PO pièce. Python accepte des listes de toute longueur ; on s'arrête
-/// à 8 flottes et 8 troupes (le maximum en jeu).
+/// Sphinx: sells back tokens, 2 gold each. Python accepts lists of any length; we stop at
+/// 8 fleets and 8 troops (the in-game maximum).
 struct SphinxEffect {
     static constexpr EffectKind kind = EffectKind::sphinx;
     SmallVec<SeaIndex, 8> fleets{};
@@ -200,35 +200,35 @@ struct SphinxEffect {
     std::uint8_t philosophers = 0;
 };
 
-/// Harpie : retire une troupe d'une île (règles 1.0.4 : y compris une des siennes ; avant : adverse).
+/// Harpy: removes a troop from an island (rules 1.0.4: including one's own; before: an enemy one).
 struct HarpyEffect {
     static constexpr EffectKind kind = EffectKind::harpy;
     IslandId island = 0;
 };
 
-/// Griffon : vole la moitié de l'or d'un joueur.
+/// Griffin: steals half of a player's gold.
 struct GriffinEffect {
     static constexpr EffectKind kind = EffectKind::griffin;
     PlayerId target = 0;
 };
 
-/// Satyre : vole un Philosophe (le 4e devient une Métropole : `metropolis_island`).
+/// Satyr: steals a Philosopher (the 4th becomes a Metropolis: `metropolis_island`).
 struct SatyrEffect {
     static constexpr EffectKind kind = EffectKind::satyr;
     PlayerId target = 0;
     IslandId metropolis_island = 0;
 };
 
-/// Dryade : vole un Prêtre.
+/// Dryad: steals a Priest.
 struct DryadEffect {
     static constexpr EffectKind kind = EffectKind::dryad;
     PlayerId target = 0;
 };
 
-/// Sylphe (Zéphyr) : jusqu'à 10 déplacements d'une case, joués d'une traite. Chacun emmène `count`
-/// de nos navires d'une case de mer à une case voisine ; on choisit librement les flottes, leur
-/// nombre et l'ordre, et un navire déjà déplacé peut repartir. Entrer chez une flotte adverse ouvre
-/// un combat, ce qui ne peut être que le dernier déplacement.
+/// Sylph (Zephyr): up to 10 one-hex moves, played in one go. Each takes `count` of our ships from
+/// a sea hex to a neighbouring hex; fleets, their number and the order are chosen freely, and a ship
+/// already moved can move again. Entering an enemy fleet's hex starts a battle, which can only be
+/// the last move.
 struct SylphMove {
     SeaIndex from = 0;
     SeaIndex to = 0;
@@ -243,16 +243,16 @@ struct SylphEffect {
     SmallVec<SylphMove, kSylphMoves> moves{};
 };
 
-/// Minotaure, Méduse ou Chiron : on pose la figurine sur l'île de son choix.
+/// Minotaur, Medusa or Chiron: the figurine is placed on the island of one's choice.
 struct FigurineEffect {
     static constexpr EffectKind kind = EffectKind::figurine;
     Creature creature = Creature::none;
     IslandId island = 0;
 };
 
-/// Polyphème : pose la figurine puis repousse les flottes du rivage, une case de destination pour
-/// chaque case occupée (`kNoSea` : flotte détruite, seulement si aucun déplacement n'est possible).
-/// Aucune île n'a plus de 9 cases de mer voisines sur les plateaux actuels ; 12 laisse de la marge.
+/// Polyphemus: places the figurine then pushes the fleets off the shore, one destination hex for
+/// each occupied hex (`kNoSea`: fleet destroyed, only if no move is possible).
+/// No island has more than 9 neighbouring sea hexes on the current boards; 12 leaves some margin.
 struct Push {
     SeaIndex origin = 0;
     SeaIndex destination = kNoSea;
@@ -265,7 +265,7 @@ struct PolyphemusEffect {
     SmallVec<Push, 12> pushes{};
 };
 
-/// Kraken : pose le monstre en `start`, puis le fait avancer le long de `path` (1 PO par case).
+/// Kraken: places the monster at `start`, then moves it along `path` (1 gold per hex).
 struct KrakenEffect {
     static constexpr EffectKind kind = EffectKind::kraken;
     SeaIndex start = 0;
@@ -275,15 +275,15 @@ struct KrakenEffect {
 using BasicEffect = Tagged<EffectKind, 48, 1>;
 using Effect = Tagged<EffectKind, 50, 1>;
 
-/// Chimère : copie l'effet d'une créature de la défausse (`pick`) avec les paramètres de celle-ci.
-/// La Chimère ne s'imite pas elle-même, donc l'effet copié n'est jamais une Chimère.
+/// Chimera: copies the effect of a creature from the discard pile (`pick`) with that creature's parameters.
+/// The Chimera does not imitate itself, so the copied effect is never a Chimera.
 struct ChimeraEffect {
     static constexpr EffectKind kind = EffectKind::chimera;
     Creature pick = Creature::none;
     BasicEffect effect{};
 };
 
-/// Acheter la créature de la case `slot` de la piste (0, 1, 2 : 4, 3, 2 PO) et appliquer son effet.
+/// Buy the creature in track slot `slot` (0, 1, 2: 4, 3, 2 gold) and apply its effect.
 struct BuyCreature {
     static constexpr ActionKind kind = ActionKind::buy_creature;
     PlayerId player = 0;
@@ -291,17 +291,17 @@ struct BuyCreature {
     Effect effect{};
 };
 
-/// Zeus : 1 PO, défausse une créature visible et la remplace par la pioche.
+/// Zeus: 1 gold, discards a visible creature and replaces it from the draw pile.
 struct ReplaceCreature {
     static constexpr ActionKind kind = ActionKind::replace_creature;
     PlayerId player = 0;
     std::uint8_t slot = 0;
 };
 
-/// Fonder la Métropole due après une conquête (`State::pending_metropolis`) : le joueur a pris une
-/// île et possède ainsi les 4 types de bâtiments. Comme pour `Build` : la Métropole se pose sur
-/// `metropolis_island` et un bâtiment de chaque type est retiré ; `remove` précise lesquels quand
-/// un type existe en plusieurs exemplaires (vide, ou 4 emplacements).
+/// Found the Metropolis owed after a conquest (`State::pending_metropolis`): the player took an
+/// island and thereby owns the 4 building types. As for `Build`: the Metropolis is placed on
+/// `metropolis_island` and one building of each type is removed; `remove` says which ones when
+/// a type exists in several copies (empty, or 4 slots).
 struct FoundMetropolis {
     static constexpr ActionKind kind = ActionKind::found_metropolis;
     PlayerId player = 0;
@@ -310,6 +310,6 @@ struct FoundMetropolis {
 };
 
 using Action = Tagged<ActionKind, 64, 64>;
-static_assert(sizeof(Action) == 64, "une action tient dans une ligne de cache");
+static_assert(sizeof(Action) == 64, "an action fits in one cache line");
 
 }  // namespace iraklia

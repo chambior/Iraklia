@@ -9,11 +9,11 @@ build-core/
 out/
 .vs/
 *.user
-# Assets sous copyright : ne jamais committer
+# Copyrighted assets: never commit
 assets/private/
 *.egg-info/
 
-# Références sous copyright (aides de jeu, livrets) : usage local uniquement
+# Copyrighted references (player aids, rulebooks): local use only
 docs/private/
 docs/aideDeJeu*
 docs/*.pdf
@@ -23,12 +23,12 @@ iraklia-prefs.json
 imgui.ini
 logs/
 
-# Sources des illustrations (dépôt privé Iraklia-assets) ; les illustrations préparées sont dans client/assets/art
-# (provenance et droits : client/assets/art/README.md), sauf la planche de contrôle de tools/prepare_art.py.
+# Artwork sources (private Iraklia-assets repo); the prepared artwork lives in client/assets/art
+# (provenance and rights: client/assets/art/README.md), except the contact sheet from tools/prepare_art.py.
 ressources/
 client/assets/art/_contact.png
 
-# Client : constructions natives et navigateur
+# Client: native and browser builds
 build-*/
 dist/
 iraklia-session.json.*

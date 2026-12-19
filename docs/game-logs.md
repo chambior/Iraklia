@@ -1,46 +1,46 @@
-# Journal des parties
+# Game logs
 
-Le serveur enregistre chaque partie dans `logs/games/<date UTC>-<salon>.jsonl` (un objet JSON par
-ligne ; dossier ignoré par git). Désactivable avec `--no-game-logs`, dossier réglable avec
-`--game-logs DIR`. Le but à terme : apprendre des parties de vrais joueurs pour fabriquer de
-meilleurs bots.
+The server records each game in `logs/games/<UTC date>-<lobby>.jsonl` (one JSON object per
+line; folder ignored by git). Can be turned off with `--no-game-logs`; the folder is set with
+`--game-logs DIR`. The long-term goal: learn from real players' games to build
+better bots.
 
-Champs communs : `seq` (1, 2, 3…), `t` (secondes epoch), `room`, `kind`.
+Common fields: `seq` (1, 2, 3…), `t` (epoch seconds), `room`, `kind`.
 
-| `kind` | Champs en plus |
+| `kind` | Extra fields |
 |---|---|
-| `start` | `players`, `names` (par siège), `bots` (par siège), `seed`, `rules`, `events` |
-| `join` | `players`, `seat`, `name`, `token`, `rules` (celles du salon) : un siège pris. **Le jeton est un secret** : le journal doit rester privé |
-| `connect` / `disconnect` | `seat`, `reconnect` (connexion seulement) : arrivées et départs des joueurs |
-| `invalid` | `seat`, `reason`, `size`, `head` (200 premiers octets en hexadécimal) : message réseau illisible d'un joueur assis |
-| `action` | `player`, `action` (même JSON que sur le réseau), `events` produits |
-| `rejected` | `player`, `action`, `reason` : coups refusés (par le moteur, ou avant lui : mal formés, pas le bon joueur) ; une annulation refusée a `action` = `{"_": "Undo"}` |
-| `undo` | `player`, `all` (« Recommencer le tour »), `undone` (les coups annulés, du plus récent au plus ancien : `seq` de leur ligne `action` et `action`), `cycle`, `state` (l'état auquel on revient, complet : même format que `snapshot`), `events` (le `TurnRewound` envoyé aux joueurs). Voir `docs/annulation.md` |
+| `start` | `players`, `names` (per seat), `bots` (per seat), `seed`, `rules`, `events` |
+| `join` | `players`, `seat`, `name`, `token`, `rules` (the lobby's): a seat taken. **The token is a secret**: the log must stay private |
+| `connect` / `disconnect` | `seat`, `reconnect` (connection only): players arriving and leaving |
+| `invalid` | `seat`, `reason`, `size`, `head` (first 200 bytes in hex): unreadable network message from a seated player |
+| `action` | `player`, `action` (same JSON as on the network), `events` produced |
+| `rejected` | `player`, `action`, `reason`: rejected moves (by the engine, or before it: malformed, wrong player); a rejected undo has `action` = `{"_": "Undo"}` |
+| `undo` | `player`, `all` (`Recommencer le tour`, "restart the turn"), `undone` (the undone moves, most recent first: `seq` of their `action` line and `action`), `cycle`, `state` (the state returned to, in full: same format as `snapshot`), `events` (the `TurnRewound` sent to the players). See `docs/annulation.md` |
 
-`bots[i]` est vrai si le nom du siège commence par `robot` (convention des bots de test) : on
-peut ainsi ne garder que les coups des humains.
+`bots[i]` is true if the seat's name starts with `robot` (the test bots' convention): this
+makes it possible to keep only the humans' moves.
 
-## Rejouer une partie
+## Replaying a game
 
-La graine et les actions acceptées suffisent, dés compris (`rng` vaut `"pcg32"` : le hasard du cœur
-C++ ; les journaux plus anciens, sans ce champ, viennent du moteur Python et ne se rejouent plus) :
+The seed and the accepted actions are enough, dice included (`rng` is `"pcg32"`: the C++ core's
+randomness; older logs, without that field, come from the Python engine and can no longer be replayed):
 
 ```python
-rules = start.get("rules") or first_join.get("rules") or {"version": "1.0.2"}  # journaux d'avant la 1.0.3
+rules = start.get("rules") or first_join.get("rules") or {"version": "1.0.2"}  # logs from before 1.0.3
 game = core.new_game(load_board(start["players"]), start["seed"], json.dumps(rules))
 for e in entries:
     if e["kind"] == "action":
         game.apply(json.dumps(e["action"]))
 ```
 
-**Annulations** (1.0.5) : les coups annulés **restent** dans le journal, suivis d'une ligne `undo`.
-Le hasard a avancé pendant eux (un remélange de la Chimère, par exemple) et n'est pas remis en arrière :
-pour retrouver la partie, on rejoue chaque `action`, puis à chaque `undo` on reprend l'état `state`
-qu'il décrit (ou, comme le serveur, l'état d'avant les `len(undone)` derniers coups réversibles), sans
-toucher au hasard (`State.restore`) :
+**Undos** (1.0.5): undone moves **stay** in the log, followed by an `undo` line.
+The randomness moved on during them (a Chimera reshuffle, for example) and is not rewound:
+to rebuild the game, replay each `action`, then at each `undo` take back the `state` it
+describes (or, like the server, the state from before the last `len(undone)` reversible moves), without
+touching the randomness (`State.restore`):
 
 ```python
-saved = []  # états d'avant chaque coup réversible du dieu en cours
+saved = []  # states from before each reversible move of the current god
 for e in entries:
     if e["kind"] == "action":
         before = game.copy()
@@ -52,41 +52,41 @@ for e in entries:
         del saved[-n:]
 ```
 
-Un coup refusé ne consomme jamais de dés, donc `rejected` peut être ignoré pour rejouer. Il reste utile : il montre ce que les joueurs essaient de faire et que la
-règle interdit (bon indicateur de confusion d'interface).
+A rejected move never consumes dice, so `rejected` can be ignored when replaying. It is still useful: it shows what players try to do that the
+rules forbid (a good sign of interface confusion).
 
-`test_recorded_game_can_be_replayed_exactly` (tests/test_lobby.py) garantit cette propriété.
+`test_recorded_game_can_be_replayed_exactly` (tests/test_lobby.py) guarantees this property.
 
-## Pour entraîner des bots
+## For training bots
 
-Chaque `action` avec `bots[player-1] == false` est un exemple « état → coup » : l'état s'obtient en
-rejouant le journal jusque-là. Les coups refusés sont des contre-exemples.
+Each `action` with `bots[player-1] == false` is a "state → move" example: the state is obtained by
+replaying the log up to that point. Rejected moves are counter-examples.
 
-## Reprise après un redémarrage
+## Resuming after a restart
 
-Au démarrage, le serveur relit le dossier des journaux (`--game-logs`) et **reprend** chaque salon
-dont la partie n'est pas terminée : les sièges et jetons viennent des lignes `join`, la partie est
-rejouée depuis `seed`, les `action` et les `undo` (chaque annulation doit redonner exactement son
-`state`, sinon le salon n'est pas repris ; la pile d'annulation repart vide). Les joueurs se reconnectent avec leur jeton (le client le
-garde) et retrouvent l'état exact. Le journal continue dans le même fichier. Ne sont pas repris :
-les parties terminées (`GameWon`), les journaux sans `rng` (ancien moteur) ou sans lignes `join`
-(d'avant les jetons), les salons jamais démarrés qui n'ont pas servi depuis 24 h et les parties
-commencées sans activité depuis 72 h (abandonnées : sinon leur nom de salon resterait pris pour
-toujours). Au plus `MAX_ROOMS` (200) salons sont repris, les plus récemment actifs d'abord ; en
-marche, quand la limite est atteinte, le serveur oublie les salons terminés ou inactifs depuis ces
-mêmes délais pour en ouvrir de nouveaux. Un journal illisible (octets abîmés, ligne qui n'est pas un
-objet, salon sans nom) est ignoré avec un avertissement : il n'empêche jamais le serveur de démarrer.
+On startup, the server rereads the log folder (`--game-logs`) and **resumes** every lobby
+whose game is not over: seats and tokens come from the `join` lines, the game is
+replayed from `seed`, the `action` lines and the `undo` lines (each undo must give back exactly its
+`state`, otherwise the lobby is not resumed; the undo stack starts empty). Players reconnect with their token (the client
+keeps it) and get back the exact state. The log continues in the same file. Not resumed:
+finished games (`GameWon`), logs without `rng` (old engine) or without `join` lines
+(from before tokens), lobbies never started and unused for 24 h, and games
+started with no activity for 72 h (abandoned: otherwise their lobby name would stay taken
+forever). At most `MAX_ROOMS` (200) lobbies are resumed, most recently active first; while
+running, when the limit is reached, the server forgets lobbies that are finished or inactive for those
+same durations to open new ones. An unreadable log (corrupt bytes, a line that is not an
+object, a lobby with no name) is skipped with a warning: it never stops the server from starting.
 
-Limite : la reprise rejoue les actions avec le code **actuel** du cœur C++. Si une correction change
-une règle ou le hasard (`core/`), les anciennes parties peuvent ne plus se rejouer à l'identique ;
-une correction du réseau ou des salons (`server/`) est sans risque. Garde-fou : chaque coup rejoué
-doit redonner exactement les `events` notés dans le journal ; sinon le salon n'est **pas** repris
-(avertissement « ne redonne pas les mêmes événements » dans les logs du serveur) plutôt que de
-reprendre une partie faussée. La mise en place (événements de la ligne `start`) est vérifiée de même.
+Limitation: resuming replays the actions with the **current** C++ core code. If a fix changes
+a rule or the randomness (`core/`), old games may no longer replay identically;
+a fix to networking or lobbies (`server/`) is safe. Safeguard: each replayed move
+must give back exactly the `events` recorded in the log; otherwise the lobby is **not** resumed
+(warning `ne redonne pas les mêmes événements` in the server logs) rather than
+resuming a corrupted game. The setup (events of the `start` line) is checked the same way.
 
-Limite connue : un coup est écrit au journal juste après avoir été joué. Après un arrêt brutal entre
-les deux, la partie reprend sans ce dernier coup (le joueur le rejoue).
+Known limitation: a move is written to the log right after it is played. After a crash between
+the two, the game resumes without that last move (the player plays it again).
 
-**Confidentialité** : les lignes `join` contiennent les **jetons de siège** (ils permettent de prendre
-la place d'un joueur dans une partie en cours). Le serveur crée le dossier en 700 et les fichiers en
-600 (Unix). Avant de partager un journal (analyse, bots), retirer les champs `token`.
+**Privacy**: the `join` lines contain the **seat tokens** (they let someone take
+a player's place in a game in progress). The server creates the folder with mode 700 and the files with
+600 (Unix). Before sharing a log (analysis, bots), remove the `token` fields.

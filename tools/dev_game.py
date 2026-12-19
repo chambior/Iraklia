@@ -1,12 +1,12 @@
-"""Lance un prototype jouable en local : serveur + robots + client graphique.
+"""Runs a playable prototype locally: server + bots + graphical client.
 
     py tools/dev_game.py            (Windows)
     python3 tools/dev_game.py       (Linux, macOS)
 
-Prérequis : serveur installé dans server/.venv et client compilé (voir README). Dans le client,
-le client rejoint le salon tout seul. Fermer le client arrête tout. Rejouer une vraie partie :
-    py tools/dev_game.py --replay journal.jsonl --upto N --seat S   (voir dev_scenario_server.py)
-Bibliothèque standard uniquement : aucune dépendance à installer pour ce script.
+Requirements: server installed in server/.venv and client built (see README). The client
+joins the lobby by itself. Closing the client stops everything. To replay a real game:
+    py tools/dev_game.py --replay log.jsonl --upto N --seat S   (see dev_scenario_server.py)
+Standard library only: nothing to install for this script.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def client_exe() -> Path:
 
 
 def log_players(path: Path) -> int:
-    """Nombre de joueurs d'un journal de partie (ligne start)."""
+    """Player count of a game log (start line)."""
     with path.open(encoding="utf-8") as f:
         for line in f:
             entry = json.loads(line)
@@ -55,18 +55,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=39039)
     parser.add_argument("--room", default="salle")
-    parser.add_argument("--players", type=int, help="places (rejeu : celles du journal ; sinon 5)")
-    parser.add_argument("--bots", type=int, help="robots (par défaut : toutes les places sauf une)")
-    parser.add_argument("--name", default="Moi", help="votre nom (le client rejoint tout seul)")
-    parser.add_argument("--delay", type=float, default=0.6, help="pause des robots entre coups (s)")
-    parser.add_argument("--no-client", action="store_true", help="ne pas lancer le client")
-    parser.add_argument("--replay", help="journal de partie (.jsonl) à rejouer jusqu'à --upto")
-    parser.add_argument("--upto", type=int, default=10**9, help="dernier coup rejoué (champ s)")
-    parser.add_argument("--seat", type=int, default=0, help="place gardée pour vous (rejeu)")
+    parser.add_argument("--players", type=int, help="seats (replay: those of the log; else 5)")
+    parser.add_argument("--bots", type=int, help="bots (default: every seat but one)")
+    parser.add_argument("--name", default="Moi", help="your name (the client joins by itself)")
+    parser.add_argument("--delay", type=float, default=0.6, help="bot pause between moves (s)")
+    parser.add_argument("--no-client", action="store_true", help="do not start the client")
+    parser.add_argument("--replay", help="game log (.jsonl) to replay up to --upto")
+    parser.add_argument("--upto", type=int, default=10**9, help="last move replayed (field s)")
+    parser.add_argument("--seat", type=int, default=0, help="seat kept for you (replay)")
     parser.add_argument("--scenario",
                         choices=["poseidon", "riche", "annulation", "surenchere", "victoire", "defaite",
                                  "dryade"],
-                        help="situation préparée : voir tools/dev_scenario_server.py")
+                        help="prepared situation: see tools/dev_scenario_server.py")
     args = parser.parse_args()
     if args.players is None:
         args.players = log_players(Path(args.replay)) if args.replay else 5
@@ -114,7 +114,7 @@ def main() -> None:
             print("Ctrl+C pour arrêter.")
             children[0].wait()
         else:
-            time.sleep(2)  # les robots créent le salon (avec son nombre de places) avant le client
+            time.sleep(2)  # the bots create the lobby (with its seat count) before the client
             subprocess.run([str(client), "--auto-join", url, args.room, args.name], cwd=ROOT,
                            check=False)
     except KeyboardInterrupt:

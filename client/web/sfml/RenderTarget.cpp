@@ -1,7 +1,7 @@
-// sf::RenderTarget pour le navigateur (WebGL2). Même comportement que
-// SFML 3.0.2 src/SFML/Graphics/RenderTarget.cpp, dont les fonctions de vue et de conversion de
-// coordonnées sont reprises telles quelles (licence zlib/png, (C) Laurent Gomila et contributeurs,
-// voir client/web/README.md). Seule la partie OpenGL « pipeline fixe » est remplacée par web_gl.
+// sf::RenderTarget for the browser (WebGL2). Same behavior as
+// SFML 3.0.2 src/SFML/Graphics/RenderTarget.cpp, whose view and coordinate conversion functions
+// are taken as is (zlib/png license, (C) Laurent Gomila and contributors,
+// see client/web/README.md). Only the OpenGL "fixed pipeline" part is replaced by web_gl.
 #include "web_gl.hpp"
 
 #include <SFML/Graphics/Drawable.hpp>
@@ -87,12 +87,12 @@ Gl& gl() {
     g.u_use_tex = glGetUniformLocation(g.program, "u_use_tex");
     g.u_tex = glGetUniformLocation(g.program, "u_tex");
     glUseProgram(g.program);
-    glUniform1i(g.u_tex, 0);  // une seule unité de texture : réglée une fois pour toutes
+    glUniform1i(g.u_tex, 0);  // a single texture unit: set once and for all
     glGenVertexArrays(1, &g.vao);
     glGenBuffers(1, &g.vbo);
     glBindVertexArray(g.vao);
     glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
-    // sf::Vertex : position (2 float), couleur (4 octets), coordonnées de texture (2 float)
+    // sf::Vertex: position (2 floats), color (4 bytes), texture coordinates (2 floats)
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(sf::Vertex), reinterpret_cast<void*>(0));
     glEnableVertexAttribArray(1);
@@ -104,8 +104,8 @@ Gl& gl() {
 }
 
 void bind_framebuffer(GLuint fbo) {
-    // Seul ce backend change de framebuffer (ImGui dessine dans celui qui est lié) : inutile de
-    // relier celui qui l'est déjà.
+    // Only this backend switches framebuffers (ImGui draws into the bound one): no need to
+    // rebind the one already bound.
     if (fbo == g_framebuffer) return;
     g_framebuffer = fbo;
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -157,8 +157,8 @@ GLenum blend_equation(BlendMode::Equation e) {
     return GL_FUNC_ADD;
 }
 
-// Même matrice que sf::Texture::bind : coordonnées en pixels ramenées à [0, 1], Y inversé pour les
-// textures de RenderTexture (pixels retournés).
+// Same matrix as sf::Texture::bind: pixel coordinates scaled to [0, 1], Y inverted for
+// RenderTexture textures (flipped pixels).
 web::Matrix texture_matrix(const Texture& texture, CoordinateType type) {
     web::Matrix m = web::kIdentity;
     const auto size = texture.getSize();
@@ -170,13 +170,13 @@ web::Matrix texture_matrix(const Texture& texture, CoordinateType type) {
 }
 }  // namespace
 
-// Les champs privés de sf::Texture (m_pixelsFlipped, m_texture) ne sont pas accessibles d'ici :
-// RenderTarget est amie de Texture, on passe donc par cette fonction membre.
+// sf::Texture's private fields (m_pixelsFlipped, m_texture) are not accessible from here:
+// RenderTarget is a friend of Texture, so we go through this member function.
 void RenderTarget::applyTexture(const Texture* texture, CoordinateType coordinateType) {
     const auto& g = web::gl();
     if (!texture || !texture->m_texture) {
-        // Aucune texture liée : sinon WebGL rejette le tracé si la dernière texture liée est celle
-        // de la RenderTexture visée (boucle framebuffer ↔ texture).
+        // No texture bound: otherwise WebGL rejects the draw if the last bound texture is the one
+        // of the target RenderTexture (framebuffer ↔ texture feedback loop).
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, 0);
         glUniform1i(g.u_use_tex, 0);
@@ -187,7 +187,7 @@ void RenderTarget::applyTexture(const Texture* texture, CoordinateType coordinat
     web::Matrix m = texture_matrix(*texture, coordinateType);
     if (texture->m_pixelsFlipped) {
         m[5] = -m[5];
-        m[13] = 1.f;  // taille publique = taille réelle (WebGL2 : pas de remplissage en puissance de 2)
+        m[13] = 1.f;  // public size = actual size (WebGL2: no power-of-2 padding)
     }
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texture->m_texture);
@@ -201,14 +201,14 @@ void RenderTarget::clear(Color color) {
     if (!setActive(true)) return;
     glDisable(GL_SCISSOR_TEST);
     if (m_view.getScissor() != FloatRect({0, 0}, {1, 1})) {
-        applyCurrentView();  // SFML efface seulement la zone de découpe
+        applyCurrentView();  // SFML only clears the scissor area
     }
     glClearColor(color.r / 255.f, color.g / 255.f, color.b / 255.f, color.a / 255.f);
     glClear(GL_COLOR_BUFFER_BIT);
 }
 
 void RenderTarget::clearStencil(StencilValue) {
-    // le client n'utilise pas le stencil
+    // the client does not use the stencil
 }
 
 void RenderTarget::clear(Color color, StencilValue) { clear(color); }
@@ -262,7 +262,7 @@ void RenderTarget::draw(const Vertex* vertices, std::size_t vertexCount, Primiti
     setupDraw(false, states);
     const auto& g = web::gl();
     glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
-    // Le tampon ne fait que grandir ; les tracés suivants n'y écrivent que leurs sommets.
+    // The buffer only grows; later draws write only their own vertices into it.
     static GLsizeiptr capacity = 0;
     const auto bytes = static_cast<GLsizeiptr>(vertexCount * sizeof(Vertex));
     if (bytes > capacity) {
@@ -286,7 +286,7 @@ bool RenderTarget::isSrgb() const { return false; }
 
 bool RenderTarget::setActive(bool) { return true; }
 
-// ImGui et SFML se partagent le contexte : chaque tracé SFML remet tout son état (voir setupDraw).
+// ImGui and SFML share the context: each SFML draw resets all its state (see setupDraw).
 void RenderTarget::pushGLStates() {}
 void RenderTarget::popGLStates() {}
 void RenderTarget::resetGLStates() { m_cache.glStatesSet = true; }
@@ -329,8 +329,8 @@ void RenderTarget::applyTransform(const Transform& transform) {
 
 void RenderTarget::applyShader(const Shader*) {}
 
-// Tout l'état est remis à chaque tracé : ImGui (imgui_impl_opengl3) change le programme, la
-// texture, le mélange et le viewport entre deux tracés SFML.
+// All state is reset on every draw: ImGui (imgui_impl_opengl3) changes the program, the
+// texture, the blending and the viewport between two SFML draws.
 void RenderTarget::setupDraw(bool, const RenderStates& states) {
     const auto& g = web::gl();
     glUseProgram(g.program);

@@ -1,12 +1,12 @@
-"""Compare deux images PNG (rendu natif SFML et rendu navigateur WebGL2) pixel à pixel.
+"""Compare two PNG images (native SFML render and WebGL2 browser render) pixel by pixel.
 
-Bibliothèque standard seule. Les deux moteurs (Mesa sous Xvfb, SwiftShader de Chromium) ne
-tramant pas exactement les bords et le texte de la même façon, on mesure :
-  - l'écart moyen par canal (0..255) ;
-  - la part des pixels dont un canal s'écarte de plus de `--tol` (16 par défaut).
-Sort en erreur si l'un dépasse son seuil ; écrit en option une image des différences (`--diff`).
+Standard library only. Since the two renderers (Mesa under Xvfb, Chromium's SwiftShader) do not
+rasterize edges and text exactly the same way, we measure:
+  - the mean difference per channel (0..255);
+  - the share of pixels with a channel differing by more than `--tol` (16 by default).
+Exits with an error if either exceeds its threshold; optionally writes a difference image (`--diff`).
 
-    python3 compare_render.py natif.png web.png [--max-mean 1.0] [--max-share 0.01] [--diff d.png]
+    python3 compare_render.py native.png web.png [--max-mean 1.0] [--max-share 0.01] [--diff d.png]
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import zlib
 
 
 def read_png(path: str) -> tuple[int, int, bytes]:
-    """PNG RGBA ou RGB 8 bits, non entrelacé (ce que produisent SFML et stb) -> (w, h, RGBA)."""
+    """8-bit RGBA or RGB PNG, non-interlaced (what SFML and stb produce) -> (w, h, RGBA)."""
     data = open(path, "rb").read()
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError(f"{path} : pas un PNG")

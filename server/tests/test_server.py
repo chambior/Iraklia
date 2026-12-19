@@ -71,7 +71,7 @@ async def test_five_clients_play_the_first_bid_over_websocket() -> None:
             sockets.append(ws)
             await ws.send(encode(Join("salle", f"j{i}")))
             assert isinstance(decode(await _recv(ws)), Joined)
-        # La 5e arrivée démarre la partie : tout le monde reçoit un `update`.
+        # The 5th arrival starts the game: everyone gets an `update`.
         views = []
         for ws in sockets:
             while True:
@@ -103,7 +103,7 @@ async def test_text_frames_are_refused() -> None:
     try:
         async with connect(f"ws://127.0.0.1:{port}") as ws:
             await ws.send("texte")
-            assert decode(await _recv(ws)) == Error("binaire attendu")
+            assert decode(await _recv(ws)) == Error("binaire attendu", "protocol.binary_expected")
     finally:
         srv.close()
         await srv.wait_closed()

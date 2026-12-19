@@ -1,23 +1,23 @@
-# ADR 0002 — Moteur de jeu
+# ADR 0002 — Game engine
 
-**Statut** : accepté
+**Status**: accepted
 
-- **API** : `apply(state, action, rng) -> (state, events)`. Pur, sans I/O. Une action illégale lève
-  `IllegalAction` sans rien modifier ; le serveur la transformera en message `error`.
-- **État immuable** : `GameState` (dataclass figée), jamais muté ; chaque action produit un nouvel
-  état. Les dictionnaires internes ne sont pas mutés après construction.
-- **Hasard injecté** : tout tirage (pioche, dieux, ordre initial) passe par un `random.Random` fourni
-  par l'appelant. À graine égale, la partie est rejouable à l'identique (tests, replays, bots).
-- **Évènements** : le moteur renvoie la liste de ce qui s'est passé (`CycleStarted`, `BidPlaced`,
-  `BidDisplaced`, `OfferingsPaid`, `ApolloIncome`, `GameWon`…). Les clients n'ont pas à déduire.
-- **Le cycle s'enchaîne tout seul** : le dernier `EndTurn` d'un cycle vérifie la victoire puis
-  ouvre le cycle suivant (créatures, dieux, revenus), évènements compris.
-- **Périmètre actuel** : recruter (flottes, troupes, Prêtres, Philosophes) et construire, avec création
-  automatique de Métropole (`moves.py`, `slots.py` : emplacements numérotés par île, la Métropole
-  écrase les emplacements 0 et 1) ; cycle, piste des créatures, ordre des dieux (3 à 5 joueurs), revenus,
-  offrandes (surenchère et chaîne de délogements), Apollon, victoire. Déplacements (`movement.py` : `MoveFleets` avec
-  ramassage et dépôt en route, `MoveTroops` par chaîne de flottes, règle de la dernière île) ; un
-  mouvement qui entre chez un adversaire enregistre un `Battle` dans `state.battle` et bloque toute
-  autre action. Les combats (`combat.py`) se résolvent assaut par assaut avec décisions `Retreat`/`Stand`. Les 17 créatures s'achètent et se jouent (`creatures.py` pour les effets instantanés, `figurines.py` pour Minotaure, Méduse, Chiron, Polyphème et Kraken) ; d'ici là le tour d'actions d'un dieu
-  se termine par `EndTurn`. Le jeu à 2 joueurs lève `NotImplementedError`.
-- **Règles** : `docs/rules.md` est la référence ; chaque règle qui y figure a un test.
+- **API**: `apply(state, action, rng) -> (state, events)`. Pure, no I/O. An illegal action raises
+  `IllegalAction` without changing anything; the server turns it into an `error` message.
+- **Immutable state**: `GameState` (frozen dataclass), never mutated; each action produces a new
+  state. Internal dictionaries are not mutated after construction.
+- **Injected randomness**: every draw (draw pile, gods, initial order) goes through a `random.Random`
+  supplied by the caller. With the same seed, the game replays identically (tests, replays, bots).
+- **Events**: the engine returns the list of what happened (`CycleStarted`, `BidPlaced`,
+  `BidDisplaced`, `OfferingsPaid`, `ApolloIncome`, `GameWon`...). Clients do not have to infer it.
+- **The round chains on its own**: the last `EndTurn` of a round checks for victory, then
+  opens the next round (creatures, gods, income), events included.
+- **Current scope**: recruiting (fleets, troops, Priests, Philosophers) and building, with automatic
+  creation of the Metropolis (`moves.py`, `slots.py`: numbered slots per island, the Metropolis
+  overwrites slots 0 and 1); round, creature track, god order (3 to 5 players), income,
+  offerings (outbidding and chain of displacements), Apollo, victory. Movement (`movement.py`: `MoveFleets` with
+  pick-up and drop-off along the way, `MoveTroops` through a chain of fleets, last island rule); a
+  move that enters an opponent's position records a `Battle` in `state.battle` and blocks any
+  other action. Battles (`combat.py`) are resolved assault by assault with `Retreat`/`Stand` decisions. All 17 creatures can be bought and played (`creatures.py` for instant effects, `figurines.py` for Minotaur, Medusa, Chiron, Polyphemus and Kraken); until then a god's action turn
+  ends with `EndTurn`. The 2-player game raises `NotImplementedError`.
+- **Rules**: `docs/rules.md` is the reference; every rule in it has a test.

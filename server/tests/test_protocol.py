@@ -52,7 +52,7 @@ def test_lobby_online_is_optional_and_must_be_booleans() -> None:
     plain = decode(
         msgpack.packb({"v": 1, "type": "lobby", "room": "r", "seats": ["a"], "started": True})
     )
-    assert isinstance(plain, LobbyMessage) and plain.online is None  # serveur d'avant la 1.0.5
+    assert isinstance(plain, LobbyMessage) and plain.online is None  # server from before 1.0.5
     msg = LobbyMessage("r", ("a", "b"), True, None, (False, True))
     assert decode(encode(msg)) == msg
     bad = {"v": 1, "type": "lobby", "room": "r", "seats": ["a"], "started": True, "online": [1]}
@@ -61,18 +61,18 @@ def test_lobby_online_is_optional_and_must_be_booleans() -> None:
 
 
 def test_undo_message_on_the_wire() -> None:
-    """Annulation du tour (docs/annulation.md) : `all` vaut faux par défaut, et est booléen."""
+    """Turn undo (docs/annulation.md): `all` defaults to false, and is a boolean."""
     for msg in (Undo(), Undo(all=True)):
         assert decode(encode(msg)) == msg
     wire = msgpack.unpackb(encode(Undo(all=True)), raw=False)
     assert wire == {"v": 1, "type": "undo", "all": True}
-    assert decode(msgpack.packb({"v": 1, "type": "undo"})) == Undo(all=False)  # champ facultatif
+    assert decode(msgpack.packb({"v": 1, "type": "undo"})) == Undo(all=False)  # optional field
     with pytest.raises(ProtocolError):
         decode(msgpack.packb({"v": 1, "type": "undo", "all": 1}))
 
 
 def test_colors_on_the_wire() -> None:
-    """1.0.9 : set_color (client -> serveur) et les couleurs du salon dans lobby."""
+    """1.0.9: set_color (client -> server) and the lobby colours in lobby."""
     msg = SetColor("#112233", "light")
     assert decode(encode(msg)) == msg
     assert decode(msgpack.packb({"v": 1, "type": "set_color", "color": "#aabbcc"})) == SetColor(

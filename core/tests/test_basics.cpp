@@ -1,4 +1,4 @@
-// Briques de base : SmallVec, Tagged, états, hasard.
+// Building blocks: SmallVec, Tagged, states, randomness.
 
 #include <fstream>
 #include <numeric>
@@ -12,7 +12,7 @@
 
 using namespace testing_helpers;
 
-TEST_CASE("tailles et propriétés de l'état et des actions") {
+TEST_CASE("sizes and properties of the state and actions") {
     INFO("sizeof(State) = " << sizeof(State));
     CHECK(sizeof(Action) == 64);
     CHECK(alignof(Action) == 64);
@@ -23,7 +23,7 @@ TEST_CASE("tailles et propriétés de l'état et des actions") {
     CHECK(std::is_trivially_copyable_v<Event>);
 }
 
-TEST_CASE("SmallVec garde l'ordre et zéro les cases libres") {
+TEST_CASE("SmallVec keeps order and zeroes free slots") {
     SmallVec<std::uint8_t, 4> v{1, 2, 3};
     CHECK(v.size() == 3);
     CHECK(v.front() == 1);
@@ -36,7 +36,7 @@ TEST_CASE("SmallVec garde l'ordre et zéro les cases libres") {
     v.push_back(9);
     CHECK(v == SmallVec<std::uint8_t, 4>{3, 9});
 
-    // la représentation en octets est canonique : même contenu, mêmes octets
+    // the byte representation is canonical: same content, same bytes
     SmallVec<std::uint8_t, 4> w{7, 8, 9};
     w.clear();
     w.push_back(3);
@@ -49,7 +49,7 @@ TEST_CASE("SmallVec garde l'ordre et zéro les cases libres") {
     CHECK(w.span().empty());
 }
 
-TEST_CASE("Tagged range une charge utile et la restitue") {
+TEST_CASE("Tagged stores a payload and gives it back") {
     const Action action = Action::make(PlaceBid{3, God::zeus, 7});
     CHECK(action.kind() == ActionKind::place_bid);
     REQUIRE(action.is<PlaceBid>());
@@ -66,7 +66,7 @@ TEST_CASE("Tagged range une charge utile et la restitue") {
     CHECK(event.get<BidPlaced>().amount == 4);
 }
 
-TEST_CASE("noms des énumérations") {
+TEST_CASE("enum names") {
     CHECK(to_string(God::poseidon) == "poseidon");
     CHECK(to_string(Creature::polyphemus) == "polyphemus");
     CHECK(to_string(Creature::none) == "none");
@@ -84,7 +84,7 @@ TEST_CASE("noms des énumérations") {
     }
 }
 
-TEST_CASE("UnitStack range propriétaire et nombre dans un octet") {
+TEST_CASE("UnitStack packs owner and count into one byte") {
     const UnitStack stack(5, 8);
     CHECK(stack.owner() == 5);
     CHECK(stack.count() == 8);
@@ -92,7 +92,7 @@ TEST_CASE("UnitStack range propriétaire et nombre dans un octet") {
     CHECK(UnitStack().empty());
 }
 
-TEST_CASE("Pcg32Rng : reproductible, mélange en vraie permutation, dés équilibrés") {
+TEST_CASE("Pcg32Rng: reproducible, shuffles into a true permutation, balanced dice") {
     Pcg32Rng a(7), b(7), c(8);
     CHECK(a.next() == b.next());
     CHECK_FALSE(Pcg32Rng(7).next() == c.next());
@@ -112,7 +112,7 @@ TEST_CASE("Pcg32Rng : reproductible, mélange en vraie permutation, dés équili
     CHECK(faces[3] > 700);  CHECK(faces[3] < 1300);   // 1/6
 }
 
-TEST_CASE("ReplayRng rejoue les permutations et signale les écarts") {
+TEST_CASE("ReplayRng replays permutations and reports mismatches") {
     std::array<std::uint8_t, 3> items{10, 20, 30};
     {
         ReplayRng replay({Draw{Draw::Op::shuffle, {2, 0, 1}, 0}, Draw{Draw::Op::die, {}, 3}});
@@ -121,24 +121,24 @@ TEST_CASE("ReplayRng rejoue les permutations et signale les écarts") {
         CHECK(replay.die() == 3);
         CHECK(replay.exhausted());
         CHECK(replay.ok());
-        replay.die();  // plus rien à rejouer
+        replay.die();  // nothing left to replay
         CHECK_FALSE(replay.ok());
     }
     {
         ReplayRng replay({Draw{Draw::Op::die, {}, 1}});
-        replay.shuffle(items);  // on demande un mélange, l'enregistrement a un dé
+        replay.shuffle(items);  // a shuffle is requested, the recording has a die
         CHECK_FALSE(replay.ok());
         CHECK_FALSE(replay.problem().empty());
     }
     {
         ReplayRng replay({Draw{Draw::Op::shuffle, {0, 1}, 0}});
-        replay.shuffle(items);  // taille différente
+        replay.shuffle(items);  // different size
         CHECK_FALSE(replay.ok());
         CHECK(items == std::array<std::uint8_t, 3>{30, 10, 20});
     }
 }
 
-TEST_CASE("les prix : la n-ième unité du tour coûte prices[n]") {
+TEST_CASE("prices: the n-th unit of the turn costs prices[n]") {
     using namespace iraklia::prices;
     CHECK(recruit_cost(kFleet, 0, 1) == 0);
     CHECK(recruit_cost(kFleet, 0, 2) == 1);
@@ -151,7 +151,7 @@ TEST_CASE("les prix : la n-ième unité du tour coûte prices[n]") {
     CHECK(recruit_cost(kPriest, 0, 2) == 4);
     CHECK(recruit_cost(kPhilosopher, 1, 1) == 4);
     CHECK(kBuild == 2);
-    // au-delà de ce que le tour permet, ou paramètres absurdes : pas de prix
+    // beyond what the turn allows, or nonsensical parameters: no price
     CHECK_FALSE(recruit_cost(kFleet, 0, 5));
     CHECK_FALSE(recruit_cost(kFleet, 4, 1));
     CHECK_FALSE(recruit_cost(kPriest, 1, 2));
@@ -160,7 +160,7 @@ TEST_CASE("les prix : la n-ième unité du tour coûte prices[n]") {
     CHECK_FALSE(recruit_cost(kFleet, 0, -3));
 }
 
-TEST_CASE("la fiche des créatures du client suit les cartes du cœur") {
+TEST_CASE("the client's creature sheet follows the core's cards") {
     std::ifstream in(std::filesystem::path(CLIENT_SRC_DIR) / "creature_info.hpp");
     REQUIRE(in.good());
     std::stringstream buffer;
@@ -176,6 +176,6 @@ TEST_CASE("la fiche des créatures du client suit les cartes du cœur") {
     std::vector<std::string> expected;
     for (std::size_t i = 0; i < kCreatureCount; ++i) expected.emplace_back(to_string(static_cast<Creature>(i)));
     CHECK(ids == expected);
-    // les figurines d'île et le Kraken (qui a aussi la sienne)
+    // the island figurines and the Kraken (which has one too)
     CHECK(figurines == std::set<std::string>{"minotaur", "medusa", "chiron", "polyphemus", "kraken"});
 }

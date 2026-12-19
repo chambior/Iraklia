@@ -1,10 +1,10 @@
 #pragma once
 
-// Hasard injecté. Le moteur ne tire jamais lui-même : il demande des mélanges et des dés à un
-// `Rng`. Trois implémentations :
-//  - `Pcg32Rng` : générateur rapide pour jouer et chercher ;
-//  - `ReplayRng` : rejoue des tirages enregistrés côté Python (tests différentiels), car le
-//    générateur de Python (Mersenne Twister + algorithme de `sample`) n'est pas reproductible ici.
+// Injected randomness. The engine never draws by itself: it asks an `Rng` for shuffles and dice.
+// Three implementations:
+//  - `Pcg32Rng`: fast generator for playing and searching;
+//  - `ReplayRng`: replays draws recorded on the Python side (differential tests), because Python's
+//    generator (Mersenne Twister + the `sample` algorithm) cannot be reproduced here.
 
 #include <cstddef>
 #include <cstdint>
@@ -19,31 +19,31 @@ class Rng {
 public:
     virtual ~Rng() = default;
 
-    /// Permute `items` (équiprobable). Appelé même pour 0 ou 1 élément : un appel = un tirage.
+    /// Permutes `items` (uniformly). Called even for 0 or 1 element: one call = one draw.
     virtual void shuffle(std::span<std::uint8_t> items) = 0;
 
-    /// Face d'un dé spécial d'Iraklia : 0, 1, 1, 2, 2, 3 (équiprobable sur les six faces).
+    /// Face of an Iraklia special die: 0, 1, 1, 2, 2, 3 (uniform over the six faces).
     virtual std::uint8_t die() = 0;
 
-    /// Une copie indépendante, au même point du tirage : pour essayer une action sans toucher au vrai
-    /// hasard (dernière île : l'action est jouée sur une copie avant d'être acceptée).
+    /// An independent copy, at the same point in the draws: to try an action without touching the
+    /// real randomness (last island: the action is played on a copy before being accepted).
     [[nodiscard]] virtual std::unique_ptr<Rng> clone() const = 0;
 };
 
-/// Mélange des éléments d'un octet (énumérations, identifiants).
+/// Shuffles one-byte elements (enumerations, ids).
 template <class T>
     requires(sizeof(T) == 1)
 void shuffle(Rng& rng, std::span<T> items) {
     rng.shuffle({reinterpret_cast<std::uint8_t*>(items.data()), items.size()});
 }
 
-/// PCG32 (O'Neill) : petit, rapide, bonne qualité statistique.
+/// PCG32 (O'Neill): small, fast, good statistical quality.
 class Pcg32Rng final : public Rng {
 public:
     explicit Pcg32Rng(std::uint64_t seed, std::uint64_t stream = 1) noexcept;
 
     [[nodiscard]] std::uint32_t next() noexcept;
-    /// Entier uniforme dans [0, bound[, sans biais.
+    /// Unbiased uniform integer in [0, bound).
     [[nodiscard]] std::uint32_t below(std::uint32_t bound) noexcept;
 
     void shuffle(std::span<std::uint8_t> items) override;
@@ -55,7 +55,7 @@ private:
     std::uint64_t inc_ = 0;
 };
 
-/// Un tirage enregistré : soit une permutation (`items[i] = ancien[perm[i]]`), soit un dé.
+/// A recorded draw: either a permutation (`items[i] = old[perm[i]]`) or a die.
 struct Draw {
     enum class Op : std::uint8_t { shuffle, die };
     Op op = Op::shuffle;
@@ -71,7 +71,7 @@ public:
     std::uint8_t die() override;
     [[nodiscard]] std::unique_ptr<Rng> clone() const override { return std::make_unique<ReplayRng>(*this); }
 
-    /// Faux dès qu'un tirage demandé ne correspond pas à celui qui a été enregistré.
+    /// False as soon as a requested draw does not match the recorded one.
     [[nodiscard]] bool ok() const noexcept { return problem_.empty(); }
     [[nodiscard]] const std::string& problem() const noexcept { return problem_; }
     [[nodiscard]] bool exhausted() const noexcept { return next_ == draws_.size(); }

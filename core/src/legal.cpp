@@ -14,7 +14,7 @@ namespace iraklia {
 
 PlayerId current_player(const State& state) {
     if (state.phase == Phase::finished) return 0;
-    if (state.pending_metropolis != 0) return state.pending_metropolis;  // Métropole due après une conquête
+    if (state.pending_metropolis != 0) return state.pending_metropolis;  // Metropolis owed after a conquest
     if (state.phase == Phase::offerings) {
         if (state.displaced.player != 0) return state.displaced.player;
         return state.bid_cursor < state.turn_order.size() ? state.turn_order[state.bid_cursor] : PlayerId{0};
@@ -28,7 +28,7 @@ namespace {
 
 constexpr std::array<Building, 4> kBasicBuildings{Building::port, Building::fortress, Building::temple,
                                                    Building::university};
-constexpr unsigned kFleetSteps = 3;  // pas d'un déplacement de Poséidon
+constexpr unsigned kFleetSteps = 3;  // steps of a Poseidon move
 
 constexpr Building god_building(God god) noexcept {
     switch (god) {
@@ -45,13 +45,13 @@ constexpr std::uint64_t bit(std::size_t index) noexcept { return std::uint64_t{1
 
 using Buildings = std::array<std::array<Building, kMaxSlots>, kMaxIslands>;
 
-/// Plus courts chemins depuis une case de mer : file d'attente et pères, dans l'ordre du moteur
-/// Python (`reachable_in`), pour produire les mêmes chemins.
+/// Shortest paths from a sea hex: queue and parents, in the Python engine's order
+/// (`reachable_in`), so as to produce the same paths.
 struct Reach {
     std::array<SeaIndex, kMaxSea> parent{};
     std::array<std::uint8_t, kMaxSea> depth{};
-    std::array<SeaIndex, kMaxSea> queue{};  // la case de départ, puis les cases atteintes
-    std::size_t reached = 0;                // nombre de cases atteintes, départ exclu
+    std::array<SeaIndex, kMaxSea> queue{};  // the starting hex, then the hexes reached
+    std::size_t reached = 0;                // number of hexes reached, start excluded
 };
 
 class Generator {
@@ -71,7 +71,7 @@ public:
     }
 
     void run() {
-        if (state_.pending_metropolis != 0) {  // seule la Métropole due est permise
+        if (state_.pending_metropolis != 0) {  // only the Metropolis owed is allowed
             completions(state_.buildings, [&](IslandId metropolis, const SmallVec<SlotRef, 4>& remove) {
                 try_push(FoundMetropolis{player_, metropolis, remove});
             });
@@ -89,11 +89,11 @@ private:
     const State& state_;
     PlayerId player_;
     ActionList& out_;
-    Pcg32Rng rng_{0};   // `apply` ne s'en sert que pour les dés ; on jette le résultat
+    Pcg32Rng rng_{0};   // `apply` only uses it for dice; the result is thrown away
     SmallVec<IslandId, kMaxIslands> owned_{};
-    std::uint16_t owned_mask_ = 0;  // bit = identifiant d'île
-    std::uint64_t mine_ = 0;   // cases de mer où le joueur a des flottes
-    std::uint64_t enemy_ = 0;  // cases de mer où un adversaire en a
+    std::uint16_t owned_mask_ = 0;  // bit = island id
+    std::uint64_t mine_ = 0;   // sea hexes where the player has fleets
+    std::uint64_t enemy_ = 0;  // sea hexes where an opponent has some
 
     template <class P>
     void try_push(const P& payload) {
@@ -103,7 +103,7 @@ private:
         if (apply(board_, probe, action, rng_, sink) == ErrorCode::ok) out_.push(action);
     }
 
-    // --- offrandes et combats -----------------------------------------------------------------
+    // --- offerings and battles ----------------------------------------------------------------
 
     void bids() {
         const PlayerState& me = state_.player(player_);
@@ -131,12 +131,12 @@ private:
         for (const IslandId island : board_.island_ids) try_push(Retreat{player_, kNoSea, island});
     }
 
-    // --- tour d'actions -----------------------------------------------------------------------
+    // --- action turn --------------------------------------------------------------------------
 
     void turn() {
         const God god = state_.action_order[state_.action_cursor].god;
         try_push(EndTurn{player_, 0});
-        for (const IslandId island : owned_) try_push(EndTurn{player_, island});  // Apollon : `apply` tranche
+        for (const IslandId island : owned_) try_push(EndTurn{player_, island});  // Apollo: `apply` decides
         if (god == God::apollo) return;
         switch (god) {
             case God::poseidon: poseidon(); break;
@@ -145,7 +145,7 @@ private:
                 try_push(RecruitPriests{player_, 1});
                 for (std::uint8_t slot = 0; slot < kTrackSlots; ++slot) try_push(ReplaceCreature{player_, slot});
                 break;
-            default:  // Athéna : le 4e Philosophe devient une Métropole, île à indiquer
+            default:  // Athena: the 4th Philosopher becomes a Metropolis, island to name
                 try_push(RecruitPhilosophers{player_, 1, {}});
                 for (const IslandId island : owned_) try_push(RecruitPhilosophers{player_, 1, {island}});
                 break;
@@ -182,12 +182,12 @@ private:
         }
     }
 
-    // --- déplacements de flottes --------------------------------------------------------------
+    // --- fleet moves --------------------------------------------------------------------------
 
     void reach(SeaIndex start, unsigned max_steps, Reach& r) const {
         std::uint64_t seen = bit(start);
         std::uint64_t wall = state_.kraken == kNoSea ? 0 : bit(state_.kraken);
-        if (board_.rules.polyphemus_blocks_passage) wall |= forbidden_seas(board_, state_);  // pas de passage
+        if (board_.rules.polyphemus_blocks_passage) wall |= forbidden_seas(board_, state_);  // no passage
         r.depth[start] = 0;
         r.queue[0] = start;
         std::size_t head = 0, tail = 1;
@@ -205,7 +205,7 @@ private:
         r.reached = tail - 1;
     }
 
-    /// Chaque déplacement possible des flottes du joueur : `emit(origin, count, chemin)`.
+    /// Each possible move of the player's fleets: `emit(origin, count, path)`.
     template <class F>
     void fleet_moves(unsigned max_steps, F&& emit) const {
         Reach r;
@@ -225,7 +225,7 @@ private:
         }
     }
 
-    // --- bâtiments ----------------------------------------------------------------------------
+    // --- buildings ----------------------------------------------------------------------------
 
     [[nodiscard]] bool slot_is_free(IslandId island, unsigned slot) const {
         const auto& slots = state_.buildings[island];
@@ -233,8 +233,8 @@ private:
         return !(slot == 1 && slots[0] == Building::metropolis);
     }
 
-    /// Une fois `after` posé : si les 4 types sont réunis, une Métropole se crée sur l'une des îles
-    /// du joueur et un bâtiment de chaque type est retiré ; `emit(île, retraits)` pour chaque choix.
+    /// Once `after` is placed: if the 4 types are gathered, a Metropolis is created on one of the
+    /// player's islands and one building of each type is removed; `emit(island, removals)` per choice.
     template <class F>
     void completions(const Buildings& after, F&& emit) const {
         std::array<SmallVec<SlotRef, kMaxIslands * kMaxSlots>, 4> sites{};
@@ -281,7 +281,7 @@ private:
         }
     }
 
-    // --- créatures ----------------------------------------------------------------------------
+    // --- creatures ----------------------------------------------------------------------------
 
     void creatures() {
         const unsigned gold = state_.player(player_).gold;
@@ -289,11 +289,11 @@ private:
             const Creature creature = state_.creature_track[slot];
             if (creature == Creature::none || creature_cost(board_, state_, player_, slot) > gold) continue;
             effects(creature, [&](const auto& effect) { try_push(BuyCreature{player_, slot, Effect::make(effect)}); });
-            try_push(BuyCreature{player_, slot, Effect::make(NoEffect{})});  // sans effet : seulement si impossible
+            try_push(BuyCreature{player_, slot, Effect::make(NoEffect{})});  // without effect: only if impossible
         }
     }
 
-    /// Les effets de `creature` à essayer ; la Chimère copie ceux d'une carte de la défausse.
+    /// The effects of `creature` to try; the Chimera copies those of a card from the discard pile.
     template <class F>
     void effects(Creature creature, F&& out) {
         if (creature != Creature::chimera) {
@@ -305,7 +305,7 @@ private:
             if (pick == Creature::chimera || ((picked >> static_cast<unsigned>(pick)) & 1U) != 0) continue;
             picked |= 1U << static_cast<unsigned>(pick);
             basic_effects(pick, [&](const auto& effect) { out(ChimeraEffect{pick, BasicEffect::make(effect)}); });
-            out(ChimeraEffect{pick, BasicEffect::make(NoEffect{})});  // carte copiée sans effet possible
+            out(ChimeraEffect{pick, BasicEffect::make(NoEffect{})});  // copied card with no possible effect
         }
     }
 
@@ -315,7 +315,7 @@ private:
             case Creature::siren:
                 for (std::uint64_t cells = enemy_; cells != 0; cells &= cells - 1) {
                     const auto cell = static_cast<SeaIndex>(std::countr_zero(cells));
-                    if (state_.fleets[cell].count() != 1) continue;  // seulement une flotte isolée
+                    if (state_.fleets[cell].count() != 1) continue;  // only an isolated fleet
                     out(SirenEffect{cell, kNoSea});
                     for (std::uint64_t own = mine_; own != 0; own &= own - 1) {
                         out(SirenEffect{cell, static_cast<SeaIndex>(std::countr_zero(own))});
@@ -356,7 +356,7 @@ private:
             case Creature::harpy:
                 for (const IslandId island : board_.island_ids) {
                     const UnitStack army = state_.troops[island];
-                    if (!army.empty()) out(HarpyEffect{island});  // 1.0.4 : les siennes aussi (le moteur tranche)
+                    if (!army.empty()) out(HarpyEffect{island});  // 1.0.4: one's own too (the engine decides)
                 }
                 break;
             case Creature::griffin:
@@ -377,11 +377,11 @@ private:
                     if (other != player_) out(DryadEffect{other});
                 }
                 break;
-            case Creature::sylph:  // un seul groupe, mené case par case le long d'un plus court chemin
+            case Creature::sylph:  // a single group, led hex by hex along a shortest path
                 fleet_moves(static_cast<unsigned>(kSylphMoves),
                             [&](SeaIndex origin, std::uint8_t count, std::span<const SeaIndex> path) {
                                 SylphEffect sylph;
-                                if (board_.rules.zephyr_jump) {  // variante : un seul déplacement
+                                if (board_.rules.zephyr_jump) {  // variant: a single move
                                     sylph.moves.push_back(SylphMove{origin, path.back(), count});
                                     out(sylph);
                                     return;
@@ -405,7 +405,7 @@ private:
                 }
                 break;
             case Creature::kraken: kraken(out); break;
-            case Creature::chimera:  // jamais ici : `effects` s'en charge
+            case Creature::chimera:  // never here: `effects` handles it
             case Creature::none: break;
         }
     }
@@ -428,8 +428,8 @@ private:
         }
     }
 
-    /// Pose la figurine, puis repousse chaque flotte du rivage vers la première case voisine libre
-    /// (détruite s'il n'y en a pas). Rien n'est repoussé si une autre figurine annule celle-ci.
+    /// Places the figurine, then pushes each fleet off the shore to the first free neighbouring hex
+    /// (destroyed if there is none). Nothing is pushed if another figurine cancels this one.
     [[nodiscard]] std::optional<PolyphemusEffect> polyphemus(IslandId island) const {
         PolyphemusEffect effect{island, {}};
         if (!board_.rules.figurines_coexist &&
@@ -446,7 +446,7 @@ private:
             if (!fleets[cell].empty()) occupied |= bit(cell);
         }
         if (static_cast<std::size_t>(std::popcount(occupied)) > decltype(effect.pushes)::capacity()) {
-            return std::nullopt;  // trop de cases à repousser pour être décrites
+            return std::nullopt;  // too many hexes to push to be described
         }
         for (std::uint64_t cells = occupied; cells != 0; cells &= cells - 1) {
             const auto origin = static_cast<SeaIndex>(std::countr_zero(cells));
@@ -469,7 +469,7 @@ private:
         return effect;
     }
 
-    /// Le Kraken se pose sur une flotte adverse et avance sur jusqu'à deux autres, voisines.
+    /// The Kraken lands on an enemy fleet and moves on to up to two other, neighbouring ones.
     template <class F>
     void kraken(F&& out) {
         for (std::uint64_t starts = enemy_; starts != 0; starts &= starts - 1) {

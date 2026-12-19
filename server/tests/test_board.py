@@ -16,10 +16,10 @@ def test_a_map_exists_for_every_player_count() -> None:
 def test_shipped_maps_are_consistent(players: int) -> None:
     board = load_map(players)
     assert board.players == players
-    # chaque joueur a au moins une flotte et une armée de départ
+    # each player has at least one starting fleet and army
     assert {p for p, _ in board.fleets} == set(range(1, players + 1))
     assert {p for p, _ in board.armies} == set(range(1, players + 1))
-    # les îles sont faites de cases de terre voisines entre elles
+    # islands are made of neighbouring land hexes
     for island in board.islands.values():
         seen = {island.tiles[0]}
         todo = [island.tiles[0]]
@@ -29,7 +29,7 @@ def test_shipped_maps_are_consistent(players: int) -> None:
                     seen.add(n)
                     todo.append(n)
         assert seen == set(island.tiles), f"île {island.id} non connexe"
-    # la mer est d'un seul tenant : une flotte peut aller partout
+    # the sea is all one piece: a fleet can go anywhere
     start = next(iter(board.sea))
     seen_sea = {start}
     todo = [start]
@@ -43,7 +43,7 @@ def test_shipped_maps_are_consistent(players: int) -> None:
 
 def test_five_player_map_facts() -> None:
     board = load_map(5)
-    assert len(board.sea) + len(board.land) == 91  # hexagone de rayon 5
+    assert len(board.sea) + len(board.land) == 91  # hexagon of radius 5
     assert len(board.islands) == 13
     assert len(board.fleets) == 10
     assert board.island_at(Hex(0, 1)) is not None
@@ -61,20 +61,20 @@ def test_rejects_bad_maps() -> None:
     with pytest.raises(MapError):
         Board.from_dict({"version": 1})
     broken = json.loads(json.dumps(data))
-    broken["fleets"][0]["x"], broken["fleets"][0]["y"] = 0, 1  # sur une île
+    broken["fleets"][0]["x"], broken["fleets"][0]["y"] = 0, 1  # on an island
     with pytest.raises(MapError):
         Board.from_dict(broken)
 
 
 @pytest.mark.parametrize("players", [2, 3, 4])
 def test_generated_maps_are_fair_at_the_start(players: int) -> None:
-    """Chaque joueur : 2 îles, 2 flottes, 2 armées, et 2 PO de revenu (livret p. 7-8)."""
+    """Each player: 2 islands, 2 fleets, 2 armies, and 2 gold income (rulebook p. 7-8)."""
     board = load_map(players)
     for player in range(1, players + 1):
         mine = [i for i in board.islands.values() if i.owner == player]
         assert len(mine) == 2
         mine_fleets = [h for p, h in board.fleets if p == player]
         assert len(mine_fleets) == 2
-        # revenu : cornes des îles + corne en mer sous une flotte (commerce maritime)
+        # income: island cornucopias + sea cornucopia under a fleet (sea trade)
         assert sum(i.horns for i in mine) + sum(h in board.horns_at_sea for h in mine_fleets) == 2
         assert sum(1 for p, _ in board.armies if p == player) == 2

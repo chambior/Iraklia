@@ -1,4 +1,4 @@
-"""Plateau de jeu : données immuables chargées depuis un fichier de carte JSON (format v1)."""
+"""Game board: immutable data loaded from a JSON map file (format v1)."""
 
 from __future__ import annotations
 
@@ -8,18 +8,20 @@ from importlib import resources
 from typing import Any
 
 from .hexgrid import Hex
+from .protocol import CodedError
 
 
-class MapError(Exception):
-    """Carte absente ou invalide."""
+class MapError(CodedError):
+    """Missing or invalid map (only `board.no_map` reaches clients: the other errors are about the
+    server's own map files)."""
 
 
 @dataclass(frozen=True)
 class Island:
     id: int
     tiles: tuple[Hex, ...]
-    horns: int  # cornes d'abondance (revenu)
-    owner: int  # joueur de départ, 0 si neutre
+    horns: int  # cornucopias (income)
+    owner: int  # starting player, 0 if neutral
 
 
 @dataclass(frozen=True)
@@ -27,10 +29,10 @@ class Board:
     players: int
     sea: frozenset[Hex]
     horns_at_sea: frozenset[Hex]
-    land: dict[Hex, int]  # case de terre -> id d'île
+    land: dict[Hex, int]  # land hex -> island id
     islands: dict[int, Island]
-    fleets: tuple[tuple[int, Hex], ...]  # (joueur, position) au départ
-    armies: tuple[tuple[int, int], ...]  # (joueur, île) au départ
+    fleets: tuple[tuple[int, Hex], ...]  # (player, position) at start
+    armies: tuple[tuple[int, int], ...]  # (player, island) at start
 
     def is_sea(self, h: Hex) -> bool:
         return h in self.sea
@@ -82,7 +84,7 @@ class Board:
 
 
 def available_maps() -> list[int]:
-    """Nombres de joueurs pour lesquels une carte existe."""
+    """Player counts for which a map exists."""
     names = (p.name for p in resources.files("iraklia.maps").iterdir())
     return sorted(int(n[:-6]) for n in names if n.endswith("p.json") and n[:-6].isdigit())
 
@@ -90,7 +92,7 @@ def available_maps() -> list[int]:
 def load_map_dict(players: int) -> dict[str, Any]:
     path = resources.files("iraklia.maps") / f"{players}p.json"
     if not path.is_file():
-        raise MapError(f"pas de carte pour {players} joueurs")
+        raise MapError(f"pas de carte pour {players} joueurs", "board.no_map", players=players)
     data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return data
 

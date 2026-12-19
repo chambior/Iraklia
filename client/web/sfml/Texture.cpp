@@ -1,6 +1,6 @@
-// sf::Texture pour le navigateur (WebGL2). Même API et même comportement que SFML 3.0.2
-// (src/SFML/Graphics/Texture.cpp, licence zlib/png) ; WebGL2 accepte les tailles qui ne sont pas des
-// puissances de 2 : taille réelle = taille publique, sans remplissage.
+// sf::Texture for the browser (WebGL2). Same API and behavior as SFML 3.0.2
+// (src/SFML/Graphics/Texture.cpp, zlib/png license); WebGL2 accepts sizes that are not powers
+// of 2: actual size = public size, no padding.
 #include "web_gl.hpp"
 
 #include <SFML/Graphics/Image.hpp>
@@ -22,7 +22,7 @@ std::uint64_t next_cache_id() {
     return id++;
 }
 
-// Lit les pixels d'une texture (RGBA, ligne 0 = bas de l'image OpenGL).
+// Reads a texture's pixels (RGBA, row 0 = bottom of the OpenGL image).
 std::vector<std::uint8_t> read_pixels(GLuint texture, Vector2u size) {
     std::vector<std::uint8_t> pixels(static_cast<std::size_t>(size.x) * size.y * 4);
     GLuint fbo = 0;
@@ -145,7 +145,7 @@ bool Texture::loadFromImage(const Image& image, bool sRgb, const IntRect& area) 
         update(image);
         return true;
     }
-    // Sous-rectangle, borné à l'image (même règle que SFML).
+    // Sub-rectangle, clamped to the image (same rule as SFML).
     IntRect rect = area;
     rect.position.x = std::max(rect.position.x, 0);
     rect.position.y = std::max(rect.position.y, 0);
@@ -169,10 +169,10 @@ Image Texture::copyToImage() const {
     if (!m_texture) return {};
     std::vector<std::uint8_t> pixels = read_pixels(m_texture, m_size);
     if (!m_pixelsFlipped) {
-        // texture chargée normalement : la ligne 0 lue est la première ligne de l'image
+        // normally loaded texture: row 0 read is the image's first row
         return Image(m_size, pixels.data());
     }
-    // texture de RenderTexture : la ligne 0 lue est le bas de l'image
+    // RenderTexture texture: row 0 read is the bottom of the image
     std::vector<std::uint8_t> flipped(pixels.size());
     const std::size_t row = static_cast<std::size_t>(m_size.x) * 4;
     for (unsigned y = 0; y < m_size.y; ++y)

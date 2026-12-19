@@ -23,6 +23,6 @@ target_compile_definitions(core_tests PRIVATE
     DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
     CLIENT_SRC_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../client/src")
 iraklia_warnings(core_tests)
-# Un seul test ctest : les noms accentués des cas Catch2 ne survivent pas à la ligne de commande
-# Windows (catch_discover_tests les passe en argument). `core_tests --list-tests` les énumère.
+# A single ctest test: accented Catch2 case names do not survive the Windows command line
+# (catch_discover_tests passes them as arguments). `core_tests --list-tests` lists them.
 add_test(NAME core COMMAND core_tests)

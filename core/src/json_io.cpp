@@ -14,7 +14,7 @@ namespace iraklia {
 
 using nlohmann::json;
 
-// --- cartes --------------------------------------------------------------------------------
+// --- maps ----------------------------------------------------------------------------------
 
 std::expected<Board, std::string> board_from_json(const json& data) {
     try {
@@ -112,8 +112,8 @@ std::optional<Vec> list_of(const json& items, Convert convert) {
     return out;
 }
 
-/// Un effet de créature : `{"_": "SirenEffect", ...}`. Une case donnée qui n'est pas de la mer devient
-/// `kNoSea` (cible) ou `kBadSea` (paramètre facultatif : elle ne se confond pas avec « absent »).
+/// A creature effect: `{"_": "SirenEffect", ...}`. A given hex that is not sea becomes `kNoSea`
+/// (target) or `kBadSea` (optional parameter: it must not be mistaken for "absent").
 template <class E>
 std::expected<E, std::string> effect_from_json(const Board& board, PlayerId buyer, const json& data) {
     const std::string name = data.at("_").get<std::string>();
@@ -195,15 +195,15 @@ std::expected<E, std::string> effect_from_json(const Board& board, PlayerId buye
             return true;
         };
         for (const json& move : moves) {
-            if (!move.contains("steps")) {  // format actuel : un pas d'une case
+            if (!move.contains("steps")) {  // current format: a one-hex step
                 if (!push(sea(move.at("from"), kNoSea), sea(move.at("to"), kNoSea), move.at("count").get<unsigned>())) {
                     return std::unexpected("trop de déplacements pour Sylphe");
                 }
                 continue;
             }
-            // Ancien format (traces figées) : un groupe qui suit un chemin en ramassant et en laissant des
-            // navires. Il se récrit en pas d'une case ; un cas que l'ancien moteur refusait devient un pas
-            // de 0 navire, que le moteur refuse aussi.
+            // Old format (frozen traces): a group following a path, picking up and leaving ships on the
+            // way. It is rewritten as one-hex steps; a case the old engine refused becomes a 0-ship step,
+            // which the engine refuses too.
             if (move.at("player").get<PlayerId>() != buyer) return std::unexpected("ces flottes ne sont pas au joueur");
             const json& steps = move.at("steps");
             if (!steps.is_array()) return std::unexpected("trop de cases pour Sylphe");
@@ -216,7 +216,7 @@ std::expected<E, std::string> effect_from_json(const Board& board, PlayerId buye
                 }
                 if (group <= 0) break;
                 group += step.value("pickup", 0) - step.value("drop", 0);
-                if (group < 0) {  // plus de navires laissés que le groupe n'en a : refusé
+                if (group < 0) {  // more ships left than the group has: refused
                     sylph.moves[sylph.moves.size() - 1].count = 0;
                     break;
                 }
@@ -245,7 +245,7 @@ std::expected<Action, std::string> action_from_json(const Board& board, const js
         if (name == "PlaceBid") {
             const auto god = god_from_string(data.at("god").get<std::string>());
             if (!god) return std::unexpected("dieu inconnu");
-            const long long amount = data.value("amount", 0LL);  // pas d'octet tronqué : 300 n'est pas 44
+            const long long amount = data.value("amount", 0LL);  // no truncated byte: 300 is not 44
             if (amount < 0 || amount > static_cast<long long>(kMaxBid)) return std::unexpected("offrande hors limites");
             return Action::make(PlaceBid{data.at("player").get<PlayerId>(), *god, static_cast<std::uint8_t>(amount)});
         }
@@ -291,7 +291,7 @@ std::expected<Action, std::string> action_from_json(const Board& board, const js
             return Action::make(Build{player(), data.at("island").get<IslandId>(), data.at("slot").get<std::uint8_t>(),
                                       metropolis.is_null() ? IslandId{0} : metropolis.get<IslandId>(), *remove});
         }
-        if (name == "FoundMetropolis") {  // mêmes champs que la Métropole de `Build`
+        if (name == "FoundMetropolis") {  // same fields as the Metropolis of `Build`
             const json none = nullptr;
             const json& metropolis = data.contains("metropolis_island") ? data.at("metropolis_island") : none;
             const auto remove = list_of<SmallVec<SlotRef, 4>>(
@@ -339,7 +339,7 @@ std::expected<Action, std::string> action_from_json(const Board& board, const js
     }
 }
 
-// --- événements ----------------------------------------------------------------------------
+// --- events ----------------------------------------------------------------------------------
 
 namespace {
 
@@ -349,12 +349,12 @@ json name_or_null(Creature creature) {
 
 json hex_json(Hex hex) { return json::array({hex.x, hex.y}); }
 
-/// Le texte (`detail`) des événements `CreatureEffect`, identique à celui du moteur Python.
+/// The text (`detail`) of `CreatureEffect` events, identical to the Python engine's.
 std::string effect_detail(const Board& board, const CreatureEffect& e) {
     const auto n = [](unsigned v) { return std::to_string(v); };
     switch (e.creature) {
         case Creature::fates: return "revenus : " + n(e.values[0]) + " PO";
-        case Creature::siren: {  // Python écrit la case avec le repr d'un NamedTuple
+        case Creature::siren: {  // Python writes the hex with a NamedTuple's repr
             const Hex cell = board.sea[e.values[0]];
             return "flotte prise en Hex(x=" + std::to_string(cell.x) + ", y=" + std::to_string(cell.y) + ")";
         }
@@ -380,9 +380,31 @@ std::string effect_detail(const Board& board, const CreatureEffect& e) {
     }
 }
 
+/// The values of `CreatureEffect` events by name (`args`, docs/protocol.md): what `detail` says, for
+/// clients that write it in another language.
+json effect_args(const Board& board, const CreatureEffect& e) {
+    const auto& v = e.values;
+    switch (e.creature) {
+        case Creature::fates: return {{"gold", v[0]}};
+        case Creature::siren: return {{"hex", hex_json(board.sea[v[0]])}};
+        case Creature::giant:
+        case Creature::harpy:
+        case Creature::minotaur:
+        case Creature::medusa:
+        case Creature::chiron: return {{"island", v[0]}};
+        case Creature::sphinx: return {{"count", v[0]}};
+        case Creature::griffin: return {{"gold", v[0]}, {"player", v[1]}, {"fortune", v[2]}};
+        case Creature::satyr:
+        case Creature::dryad: return {{"player", v[0]}};
+        case Creature::polyphemus: return {{"island", v[0]}, {"destroyed", v[1]}, {"cancelled", v[2] != 0}};
+        case Creature::kraken: return {{"hex", hex_json(board.sea[v[0]])}, {"destroyed", v[1]}};
+        default: return json::object();
+    }
+}
+
 std::string kind_name(BattleKind kind) { return kind == BattleKind::sea ? "sea" : "land"; }
 
-/// Lieu d'un combat : `[x, y]` pour une case de mer, l'identifiant pour une île.
+/// Battle location: `[x, y]` for a sea hex, the id for an island.
 json where_json(const Board& board, BattleKind kind, std::uint8_t where) {
     return kind == BattleKind::sea ? hex_json(board.sea[where]) : json(where);
 }
@@ -505,7 +527,7 @@ json event_to_json(const Board& board, const Event& event) {
         case EventKind::creature_effect: {
             const auto e = event.get<CreatureEffect>();
             return {{"_", "CreatureEffect"}, {"player", e.player}, {"creature", std::string(to_string(e.creature))},
-                    {"detail", effect_detail(board, e)}};
+                    {"detail", effect_detail(board, e)}, {"args", effect_args(board, e)}};
         }
         case EventKind::track_replaced: {
             const auto e = event.get<TrackReplaced>();
@@ -618,7 +640,7 @@ json effect_to_json(const Board& board, PlayerId buyer, const E& effect) {
                 return {{"_", "ChimeraEffect"}, {"pick", std::string(to_string(e.pick))},
                         {"effect", effect_to_json(board, buyer, e.effect)}};
             }
-            return nullptr;  // une Chimère ne peut pas en contenir une autre
+            return nullptr;  // a Chimera cannot contain another one
         }
         case EffectKind::figurine: {
             const auto e = effect.template get<FigurineEffect>();
@@ -716,7 +738,7 @@ json action_to_json(const Board& board, const Action& action) {
     return nullptr;
 }
 
-// --- instantané ----------------------------------------------------------------------------
+// --- snapshot ------------------------------------------------------------------------------
 
 json snapshot(const Board& board, const State& state) {
     json out;
@@ -729,7 +751,7 @@ json snapshot(const Board& board, const State& state) {
         players.push_back(json::array({p.gold, p.priests, p.philosophers}));
     }
     out["players"] = players;
-    // absent tant qu'aucune réduction de Temple n'a servi ce cycle : les traces figées n'ont pas ce champ
+    // absent while no Temple discount has been used this round: frozen traces lack this field
     json used = json::array();
     bool any_used = false;
     for (std::size_t i = 0; i < state.player_count; ++i) {
@@ -777,7 +799,7 @@ json snapshot(const Board& board, const State& state) {
     out["gods_visible"] = gods_list(state.gods_visible);
     out["gods_hidden"] = gods_list(state.gods_hidden);
 
-    std::vector<std::pair<std::string, json>> bids;  // triées par nom de dieu
+    std::vector<std::pair<std::string, json>> bids;  // sorted by god name
     for (std::size_t g = 1; g < kGodCount; ++g) {
         const Bid& bid = state.bids[g];
         if (bid.player == 0) continue;
@@ -823,16 +845,16 @@ json snapshot(const Board& board, const State& state) {
         if ((state.winners >> (id - 1)) & 1U) winners.push_back(id);
     }
     out["winners"] = winners;
-    // absent quand personne n'a de Métropole à fonder : les traces figées n'ont pas ce champ
+    // absent when nobody has a Metropolis to found: frozen traces lack this field
     if (state.pending_metropolis != 0) out["pending_metropolis"] = state.pending_metropolis;
-    // dernière île (1.0.4) : absents quand ils valent 0, comme ci-dessus
+    // last island (1.0.4): absent when 0, as above
     if (state.pending_clear_track != 0) out["pending_clear_track"] = state.pending_clear_track;
     if (state.last_island_attacker != 0) out["last_island_attacker"] = state.last_island_attacker;
     return out;
 }
 
 
-// --- vue du protocole --------------------------------------------------------------------------
+// --- protocol view ---------------------------------------------------------------------------
 
 json state_view(const Board& board, const State& state, PlayerId player) {
     json out;
@@ -844,7 +866,7 @@ json state_view(const Board& board, const State& state, PlayerId player) {
     }
     out["players"] = players;
 
-    // Les dictionnaires du moteur Python sortent en liste de paires, ou en `{}` quand ils sont vides.
+    // The Python engine's dicts come out as lists of pairs, or as `{}` when empty.
     json owners = json::array(), buildings = json::array(), prosperity = json::array(), troops = json::array(),
          fleets = json::array();
     for (const IslandId id : board.island_ids) {
@@ -904,7 +926,7 @@ json state_view(const Board& board, const State& state, PlayerId player) {
     }
     out["action_order"] = order;
     out["action_cursor"] = state.action_cursor;
-    // Réductions de Temple déjà utilisées par le joueur qui agit (ce tour, ou ce cycle en 1.0.4).
+    // Temple discounts already used by the acting player (this turn, or this round in 1.0.4).
     std::uint8_t temples_used = state.turn.temple_discount_used;
     if (board.rules.temple_once_per_cycle && state.phase == Phase::actions && state.action_cursor < state.action_order.size()) {
         temples_used = state.player(state.action_order[state.action_cursor].player).temples_used;
@@ -932,13 +954,13 @@ json state_view(const Board& board, const State& state, PlayerId player) {
         if ((state.winners >> (id - 1)) & 1U) winners.push_back(id);
     }
     out["winners"] = winners;
-    out["pending_metropolis"] = state.pending_metropolis;  // 0 : aucune Métropole à fonder
-    out["pending_clear_track"] = state.pending_clear_track;  // 0 : pas de créatures à acheter de force
-    out["last_island_attacker"] = state.last_island_attacker;  // 0 : pas de dernière île prise ce tour
+    out["pending_metropolis"] = state.pending_metropolis;  // 0: no Metropolis to found
+    out["pending_clear_track"] = state.pending_clear_track;  // 0: no creatures to buy by force
+    out["last_island_attacker"] = state.last_island_attacker;  // 0: no last island taken this turn
     return out;
 }
 
-// --- instantané -> état ----------------------------------------------------------------------
+// --- snapshot -> state ----------------------------------------------------------------------
 
 namespace {
 
@@ -993,7 +1015,7 @@ std::expected<State, std::string> state_from_snapshot(const Board& board, const 
                                        players[i].at(1).get<std::uint8_t>(),
                                        players[i].at(2).get<std::uint8_t>()};
         }
-        if (const auto used = d.find("temples_used"); used != d.end()) {  // absent : aucune réduction utilisée
+        if (const auto used = d.find("temples_used"); used != d.end()) {  // absent: no discount used
             check(used->size() == board.players, "temples_used : un nombre par joueur");
             for (std::size_t i = 0; i < used->size(); ++i) s.players[i].temples_used = (*used)[i].get<std::uint8_t>();
         }
@@ -1071,7 +1093,7 @@ std::expected<State, std::string> state_from_snapshot(const Board& board, const 
         for (const json& w : d.at("winners")) {
             s.winners = static_cast<std::uint8_t>(s.winners | (1U << (player_id(w) - 1)));
         }
-        if (const auto pending = d.find("pending_metropolis"); pending != d.end()) {  // absent : personne
+        if (const auto pending = d.find("pending_metropolis"); pending != d.end()) {  // absent: nobody
             s.pending_metropolis = player_id(*pending, static_cast<int>(board.players));
         }
         if (const auto pending = d.find("pending_clear_track"); pending != d.end()) {

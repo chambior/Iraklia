@@ -1,6 +1,6 @@
-// Construction des actions de jeu en JSON (miroir des dataclasses du serveur, voir docs/protocol.md).
-// Les formes produites sont vérifiées contre client/tests/data/actions.json, que les tests Python
-// décodent aussi : client et serveur ne peuvent pas diverger sans qu'un test échoue.
+// Builds game actions as JSON (mirrors the server's dataclasses, see docs/protocol.md).
+// The shapes produced are checked against client/tests/data/actions.json, which the Python tests
+// decode too: client and server cannot diverge without a test failing.
 #pragma once
 #include "board.hpp"
 
@@ -56,8 +56,8 @@ inline json build(int player, int island, int slot, std::optional<int> metropoli
     return j;
 }
 
-// Métropole due après une conquête qui réunit les 4 types (`pending_metropolis` de l'état) :
-// `remove` vide si chaque type n'existe qu'une fois, sinon un emplacement par type.
+// Metropolis owed after a conquest that brings together the 4 types (`pending_metropolis` in the state):
+// `remove` is empty if each type exists only once, otherwise one slot per type.
 inline json found_metropolis(int player, int metropolis_island, const std::vector<std::pair<int, int>>& remove = {}) {
     json j = make("FoundMetropolis", player, {{"metropolis_island", metropolis_island}});
     j["remove"] = json::array();
@@ -84,7 +84,7 @@ inline json replace_creature(int player, int slot) {
 }
 
 
-// --- Créatures : BuyCreature(player, slot, effet) ; chaque effet est un objet {"_": "...Effect", ...}.
+// --- Creatures: BuyCreature(player, slot, effect); each effect is an object {"_": "...Effect", ...}.
 inline json effect(const char* type, json fields = json::object()) {
     json j = std::move(fields);
     j["_"] = type;
@@ -94,7 +94,7 @@ inline json buy_creature(int player, int slot, json effect_json) {
     return make("BuyCreature", player, {{"slot", slot}, {"effect", std::move(effect_json)}});
 }
 inline json fates_effect() { return effect("FatesEffect"); }
-// Achat sans effet (règles 1.0.4) : seulement si l'effet de la carte est impossible, ou facultatif (Sphinx, Zéphyr).
+// Purchase without effect (rules 1.0.4): only if the card's effect is impossible, or optional (Sphinx, Zephyr).
 inline json no_effect() { return effect("NoEffect"); }
 inline json griffin_effect(int target) { return effect("GriffinEffect", {{"target", target}}); }
 inline json dryad_effect(int target) { return effect("DryadEffect", {{"target", target}}); }
@@ -133,13 +133,13 @@ inline json cyclops_effect(int island, int slot, const std::string& building,
     }
     return j;
 }
-// Une entrée par flotte / troupe revendue.
+// One entry per fleet / troop sold back.
 inline json sphinx_effect(const std::vector<Hex>& fleets, const std::vector<int>& troops, int priests, int philosophers) {
     json f = json::array();
     for (const auto& h : fleets) f.push_back(hex(h));
     return effect("SphinxEffect", {{"fleets", f}, {"troops", troops}, {"priests", priests}, {"philosophers", philosophers}});
 }
-// Zéphyr : jusqu'à 10 pas d'une case, chacun emmène `count` navires de `from` vers la case voisine `to`.
+// Zephyr: up to 10 one-hex steps, each taking `count` ships from `from` to the neighboring hex `to`.
 struct SylphHop {
     Hex from{}, to{};
     int count = 1;
@@ -152,7 +152,7 @@ inline json sylph_effect(const std::vector<SylphHop>& hops) {
 inline json chimera_effect(const std::string& pick, json inner) {
     return effect("ChimeraEffect", {{"pick", pick}, {"effect", std::move(inner)}});
 }
-// `pushes` : (origine, destination) ; destination nulle si la flotte ne peut aller nulle part.
+// `pushes`: (origin, destination); destination is null if the fleet cannot go anywhere.
 inline json polyphemus_effect(int island, const std::vector<std::pair<Hex, std::optional<Hex>>>& pushes) {
     json list = json::array();
     for (const auto& [from, to] : pushes) list.push_back(json::array({hex(from), to ? hex(*to) : json(nullptr)}));

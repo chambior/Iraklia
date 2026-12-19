@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Iraklia</title>
-<!-- icône de l'onglet : client/assets/icon/iraklia_32.png, incorporée (aucun fichier de plus à servir) -->
+<!-- tab icon: client/assets/icon/iraklia_32.png, inlined (no extra file to serve) -->
 <link rel="icon" type="image/png" href="data:image/png;base64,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">
 <style>
   html, body { margin: 0; height: 100%; background: #0d0d10; overflow: hidden; }
-  /* La taille CSS du canvas est celle de la fenêtre du jeu (client/web/sfml/Window.cpp) */
+  /* The canvas CSS size is the game window size (client/web/sfml/Window.cpp) */
   #canvas { display: block; width: 100vw; height: 100vh; outline: none; }
   #status { position: fixed; inset: 0; display: grid; place-items: center; color: #e6e2d8;
             font: 18px system-ui, sans-serif; pointer-events: none; }
@@ -19,29 +19,35 @@
 <div id="status">Chargement…</div>
 <script>
   const status = document.getElementById('status');
+  // Page texts: French if the browser is in French, else English (the in-game language setting is
+  // not readable here).
+  const fr = (navigator.language || '').toLowerCase().startsWith('fr');
+  document.documentElement.lang = fr ? 'fr' : 'en';
+  if (!fr) status.textContent = 'Loading…';
   const canvas = document.getElementById('canvas');
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());  // le jeu utilise le clic droit
-  // Contexte WebGL perdu (pilote réinitialisé, mise en veille…) : le jeu ne peut plus dessiner.
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());  // the game uses right-click
+  // WebGL context lost (driver reset, sleep...): the game can no longer draw.
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     status.hidden = false;
-    status.textContent = "L'affichage a été interrompu par le navigateur : rechargez la page (votre place vous attend).";
+    status.textContent = fr ? "L'affichage a été interrompu par le navigateur : rechargez la page (votre place vous attend)."
+                            : 'The browser interrupted the display: reload the page (your seat is waiting for you).';
   });
-  // Arguments du client depuis l'adresse : ?url=wss://…/ws&auto-join=salle,nom,5
+  // Client arguments from the address: ?url=wss://…/ws&auto-join=salle,nom,5
   const params = new URLSearchParams(location.search);
   const args = [];
   const defaultUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/[^/]*$/, '') + 'ws';
   const url = params.get('url') || defaultUrl;
   args.push('--url', url);
-  // Tests (client/web/check.sh) : ?args=[…] remplace tous les arguments (ex. capture hors-ligne).
+  // Tests (client/web/check.sh): ?args=[…] replaces all arguments (e.g. offline screenshot).
   if (params.get('args')) args.splice(0, args.length, ...JSON.parse(params.get('args')));
-  // ?salon=…&nom=… : rejoint tout seul (comme --auto-join <url> <salon> <nom> en natif)
-  // --remember : la place prise par un lien est gardée, « Reprendre ma place » marche après un rechargement
+  // ?salon=…&nom=…: joins automatically (like --auto-join <url> <lobby> <name> in native)
+  // --remember: the seat taken through a link is kept, `Reprendre ma place` (take my seat back) works after a reload
   if (params.get('salon') && params.get('nom')) args.push('--auto-join', url, params.get('salon'), params.get('nom'), '--remember');
   var Module = {
     canvas,
     arguments: args,
-    setStatus: (t) => { status.textContent = t ? t.replace('Downloading data...', 'Téléchargement…') : ''; status.hidden = !t; },
+    setStatus: (t) => { status.textContent = t ? (fr ? t.replace('Downloading data...', 'Téléchargement…') : t) : ''; status.hidden = !t; },
     print: (t) => console.log(t),
     printErr: (t) => console.warn(t),
   };

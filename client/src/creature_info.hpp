@@ -1,13 +1,15 @@
-// Noms et effets des 17 créatures (texte d'aide ; les règles font foi dans docs/rules.md §6).
+// Names and effects of the 17 creatures (help text; docs/rules.md §6 is authoritative).
 #pragma once
 #include <string>
+
+#include "i18n.hpp"
 
 namespace iraklia {
 
 struct CreatureInfo {
     const char* id;
     const char* name;
-    bool figurine;  // effet durable avec figurine sur le plateau
+    bool figurine;  // lasting effect with a figurine on the board
     const char* effect;
 };
 
@@ -35,9 +37,11 @@ inline const CreatureInfo* creature_info(const std::string& id) {
     for (const auto& c : kCreatures) if (id == c.id) return &c;
     return nullptr;
 }
+// Displayed name and effect, in the game language (the table holds the French).
 inline std::string creature_name(const std::string& id) {
     const auto* c = creature_info(id);
-    return c ? c->name : id;
+    return c ? i18n::tr(c->name) : id;
 }
+inline const char* creature_effect(const CreatureInfo& c) { return i18n::tr(c.effect); }
 
 }  // namespace iraklia

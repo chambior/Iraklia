@@ -1,13 +1,13 @@
-// Règle les poids de l'évaluation par auto-jeu (stratégie d'évolution).
+// Tunes the evaluation weights by self-play (evolution strategy).
 //
 //   iraklia-tune --generations 60 --population 24 --games 600 --out weights.json
 //
-// Chaque génération : des variantes des poids moyens (mutation multiplicative) jouent chacune
-// `games` parties contre des copies des poids moyens actuels (2 à 5 joueurs en alternance, sièges
-// tournants, mêmes graines pour toutes les variantes de la génération). Les meilleures font la
-// nouvelle moyenne. La fitness d'une variante est son taux de victoire rapporté à celui d'un siège
-// à armes égales : 1 = autant que l'incumbent, plus = mieux.
-// À la fin : validation de la moyenne trouvée contre les poids d'origine, sur d'autres graines.
+// Each generation: variants of the mean weights (multiplicative mutation) each play `games`
+// games against copies of the current mean weights (2 to 5 players in turn, rotating seats,
+// the same seeds for every variant of the generation). The best ones make the new mean.
+// A variant's fitness is its win rate relative to that of a seat on equal terms:
+// 1 = as good as the incumbent, more = better.
+// At the end: validation of the mean found against the original weights, on other seeds.
 
 #include <algorithm>
 #include <array>
@@ -40,7 +40,7 @@ struct Options {
     double decay = 0.985;
     std::uint64_t seed = 1;
     unsigned threads = 0;
-    unsigned depth = 0;  // 0 : bot heuristic ; sinon recherche en faisceau 4 x depth
+    unsigned depth = 0;  // 0: heuristic bot; otherwise beam search 4 x depth
     std::filesystem::path start;
     std::filesystem::path out = "weights.json";
     std::filesystem::path maps = MAPS_DIR;
@@ -68,7 +68,7 @@ bool parse(int argc, char** argv, Options& o) {
 }
 
 struct Boards {
-    std::array<Board, 4> by_count;  // 2 à 5 joueurs
+    std::array<Board, 4> by_count;  // 2 to 5 players
     [[nodiscard]] const Board& of(unsigned players) const { return by_count[players - 2U]; }
 };
 
@@ -76,8 +76,8 @@ std::unique_ptr<Bot> make(const Options& o, const Weights& w) {
     return o.depth == 0 ? make_heuristic_bot(w) : make_beam_bot(4, o.depth, w);
 }
 
-/// La part de victoires du joueur `tested` sur `games` parties contre `field`, rapportée à la part
-/// d'un siège à armes égales (1 = à égalité). Les parties se jouent en parallèle ; `seed` fixe tout.
+/// The win share of player `tested` over `games` games against `field`, relative to the share of
+/// a seat on equal terms (1 = even). Games are played in parallel; `seed` fixes everything.
 double match(const Options& o, const Boards& boards, const Weights& tested, const Weights& field, unsigned games,
              std::uint64_t seed) {
     double share = 0, expected = 0;
@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
     Weights mean = original;
     double sigma = o.sigma;
     const std::size_t mu = std::max<std::size_t>(2, o.population / 4);
-    // les poids dont l'échelle est fixée : la Métropole sert d'unité
+    // weights whose scale is fixed: the Metropolis is the unit
     const auto fixed = [](std::size_t i) { return Weights::kNames[i] == "metropolis" || Weights::kNames[i] == "smart_bids"; };
 
     const auto begin = std::chrono::steady_clock::now();
@@ -146,7 +146,7 @@ int main(int argc, char** argv) {
         for (unsigned t = 0; t < thread_count; ++t) {
             workers.emplace_back([&] {
                 for (unsigned c = next++; c < o.population; c = next++) {
-                    // tous les candidats de la génération jouent les mêmes graines (hasard commun)
+                    // all candidates of the generation play the same seeds (common randomness)
                     fitness[c] = match(o, boards, candidates[c], mean, o.games, seed);
                 }
             });
@@ -159,7 +159,7 @@ int main(int argc, char** argv) {
         Weights next_mean = mean;
         for (std::size_t i = 0; i < Weights::kCount; ++i) {
             if (fixed(i)) continue;
-            double log_sum = 0;  // moyenne géométrique des mu meilleurs (les poids sont positifs)
+            double log_sum = 0;  // geometric mean of the mu best (weights are positive)
             for (std::size_t k = 0; k < mu; ++k) log_sum += std::log(std::max(1e-6, candidates[order[k]].at(i)));
             next_mean.at(i) = std::exp(log_sum / static_cast<double>(mu));
         }
@@ -176,7 +176,7 @@ int main(int argc, char** argv) {
     }
     const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
 
-    // Validation : d'autres graines que celles de l'entraînement, contre les poids d'origine.
+    // Validation: seeds other than the training ones, against the original weights.
     const unsigned check_games = std::max(2000U, o.games * 4);
     const double tuned = match(o, boards, mean, original, check_games, 900000000ULL + o.seed);
     std::printf("\nterminé en %.0f s. Validation (%u parties contre les poids d'origine) : %.3f (1 = égalité)\n",

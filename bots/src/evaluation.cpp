@@ -19,7 +19,7 @@ std::expected<Weights, std::string> load_weights(const std::filesystem::path& fi
     Weights weights;
     for (std::size_t i = 0; i < Weights::kCount; ++i) {
         const auto found = data.find(std::string(Weights::kNames[i]));
-        if (found == data.end()) continue;  // un poids absent garde sa valeur par défaut
+        if (found == data.end()) continue;  // a missing weight keeps its default value
         if (!found->is_number()) return std::unexpected("poids : « " + std::string(Weights::kNames[i]) + " » n'est pas un nombre");
         weights.at(i) = found->get<double>();
     }
@@ -40,7 +40,7 @@ Evaluation evaluate(const Board& board, const State& state, const Weights& w) {
     for (PlayerId player = 1; player <= state.player_count; ++player) {
         const PlayerState& me = state.player(player);
         double score = 0;
-        unsigned kinds = 0;  // bit par type de bâtiment de base possédé
+        unsigned kinds = 0;  // one bit per basic building type owned
         unsigned buildings = 0;
         unsigned islands = 0;
         for (const IslandId island : board.island_ids) {

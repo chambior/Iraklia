@@ -1,6 +1,7 @@
-"""Types du module C++ `iraklia_core` (bindings/module.cpp)."""
+"""Types of the C++ module `iraklia_core` (bindings/module.cpp)."""
 
-class IllegalAction(ValueError): ...
+class IllegalAction(ValueError):
+    code: str  # the ErrorCode's stable name (core code_name), sent as `engine.<code>`
 
 class Board:
     @staticmethod

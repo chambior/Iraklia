@@ -1,12 +1,12 @@
-"""Sons « Gameboy » : un WAV synthétique court et reconnaissable par son du catalogue (1.0.6).
+"""The "Gameboy" sounds: one short, recognisable synthetic WAV per sound in the catalogue (1.0.6).
 
-Ce sont les premiers sons du jeu, gardés à long terme comme jeu de sons à part (menu F1 › Son, case
-« Sons Gameboy »), et la voix de secours de tout son qui n'a pas encore de vrai fichier.
+These were the game's first sounds, kept for the long term as a separate sound set (F1 menu > `Son`,
+checkbox `Sons Gameboy`), and the fallback voice for any sound that has no real file yet.
 
-Le catalogue est lu dans `client/src/sound_plan.hpp` (identifiants et nombre de variantes) : un fichier
-`<id>.wav`, ou `<id>_1.wav` ... `<id>_n.wav` pour les sons à variantes, dans `client/assets/sounds/gameboy/`.
-Synthèse simple (bibliothèque standard seulement) : des tintements pour les pièces, du bruit pour les
-cartes, des clics pour les dés, des notes ailleurs. Les vrais sons vont dans `client/assets/sounds/`.
+The catalogue is read from `client/src/sound_plan.hpp` (ids and variant counts): one file
+`<id>.wav`, or `<id>_1.wav` ... `<id>_n.wav` for sounds with variants, in `client/assets/sounds/gameboy/`.
+Simple synthesis (standard library only): chimes for coins, noise for cards, clicks for dice,
+notes elsewhere. Real sounds go in `client/assets/sounds/`.
 
     py tools/make_placeholder_sounds.py
 """
@@ -28,12 +28,12 @@ OUT = ROOT / "client" / "assets" / "sounds" / "gameboy"
 
 
 def catalog() -> list[tuple[str, int]]:
-    """(id, variantes) de chaque son de kSounds."""
+    """(id, variants) of each sound in kSounds."""
     text = CATALOG.read_text(encoding="utf-8")
     body = text[text.index("kSounds[] = {"):text.index("};", text.index("kSounds[] = {"))]
     sounds = []
     for m in re.finditer(r'\{"([a-z_]+)",\s*Category::\w+,\s*"[^"]*",\s*"[^"]*"((?:,\s*[0-9.]+f?)*)\}', body):
-        tail = re.search(r',\s*(\d+)$', m.group(2))  # dernier nombre sans « f » : les variantes
+        tail = re.search(r',\s*(\d+)$', m.group(2))  # last number without "f": the variants
         sounds.append((m.group(1), int(tail.group(1)) if tail else 1))
     return sounds
 
@@ -73,7 +73,7 @@ def noise(dur: float, amp: float, rng: random.Random, smooth: float = 0.5) -> li
 def synth(sid: str, variant: int) -> list[float]:
     seed = int(hashlib.sha1(f"{sid}:{variant}".encode()).hexdigest()[:8], 16)
     rng = random.Random(seed)
-    base = 220 * 2 ** ((seed % 24) / 12)  # hauteur propre à chaque son
+    base = 220 * 2 ** ((seed % 24) / 12)  # pitch specific to each sound
     if sid == "coin":
         f = 2300 + 260 * variant
         return tone([f, f * 1.51, f * 2.03], 0.22, 0.06, 0.28)
@@ -107,7 +107,7 @@ def synth(sid: str, variant: int) -> list[float]:
         return notes([base, base * 1.25, base * 1.5], 0.18, 0.6)
     if sid in ("player_join", "player_leave"):
         return notes([440, 554] if sid == "player_join" else [554, 440], 0.1, 0.25)
-    # tout le reste : deux notes à la hauteur propre du son
+    # everything else: two notes at the sound's own pitch
     return notes([base, base * 1.5], 0.1, 0.3)
 
 

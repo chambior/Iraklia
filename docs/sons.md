@@ -1,234 +1,234 @@
-# Sons d'Iraklia (1.0.6)
+# Iraklia sounds (1.0.6)
 
-## Dans le code (14/12/2026)
+## In the code (14/12/2026)
 
-- **Catalogue et règles** : `client/src/sound_plan.hpp`, logique pure testée par `client/tests/sound_tests.cpp`.
-  Chaque son a un identifiant, une catégorie, un volume de départ, une variation de hauteur et un nombre de
-  variantes tirées au hasard (pièces 3, dés 2, cartes 4). `event_sounds` dit quels sons joue chaque
-  événement du serveur.
-- **Lecture** : `client/src/audio.cpp` (module audio de SFML). Les sons d'un même lot d'événements
-  s'enchaînent : chacun après la fin du précédent (« les pièces, puis la troupe »), les rafales au pas.
-- **Vrais sons** (session « Sons dans Iraklia », 14/12/2026) : `client/assets/sounds/*.ogg`, sous leurs
-  noms d'origine ; `client/assets/sounds/sounds.json` dit quels fichiers joue chaque identifiant et avec
-  quel aléatoire (hauteur en ± demi-tons, volume de 0 à −2,5 dB, pas deux fois la même variante) ;
-  `"files": []` rend un son muet (cri du Griffon et du Kraken, mort du Minotaure, rocher de Polyphème).
-  Provenance et licences : `client/assets/sounds/CREDITS.md` (CC0, MIT pour MuseScore_General).
-- **Sons Gameboy** (décision de l'utilisateur, 14/12/2026) : les premiers sons, synthétiques
-  (`tools/make_placeholder_sounds.py`, qui lit le catalogue), gardés à long terme dans
-  `client/assets/sounds/gameboy/`. Case « Sons Gameboy » du menu F1 › Son pour tout le jeu ; sans elle, ils
-  remplacent les vrais sons qui manquent.
-- **Survol** : le son du survol des boutons démarre à 5 % de volume (son curseur et sa case dans F1 › Son).
-- **Rétablir les réglages par défaut** (bouton en bas de F1 › Son) : volumes, sons actifs ou coupés et sons
-  Gameboy comme au premier lancement.
-- **Réglages par son** (F1 › Son) : chaque son a sa case (actif ou coupé), son volume et un bouton d'écoute,
-  rangés par catégorie et sous-catégorie. **Coupés par défaut** (retour de l'utilisateur après une partie,
-  « trop de sons ») : les signatures des dieux, le prêtre et le philosophe ; à l'achat, seulement les pièces.
-  Le pion délogé aussi (« ne sert à rien »).
-- **Ordre** : les sons d'un lot d'événements s'enchaînent, et un lot ne commence qu'après le départ du dernier
-  son du lot précédent (avant, une mise à jour arrivée pendant une rafale jouait ses sons tout de suite,
-  avant la fin de la précédente). Les sons des boutons partent tout de suite.
-- **Les sons suivent l'action, l'affichage suit les sons** (demande de l'utilisateur, 14/12/2026) : un combat
-  fait entendre le déplacement, puis à chaque assaut les dés et ensuite le choc (coques brisées, boucliers) ;
-  le jet et le résultat de l'assaut ne s'affichent qu'avec le choc, et la retraite n'est proposée qu'après.
-  Les sons qui montrent un résultat (`Cue::reveal` : unité qui apparaît, bâtiment, choc, cri de créature...)
-  règlent le plateau et la piste : ils gardent l'état d'avant jusqu'au départ du dernier de ces sons (le
-  serveur n'envoie que l'état final ; les commandes, elles, suivent l'état réel).
-- **Animations calées sur leurs sons** : le remélange des cartes part avec le premier son de carte, la zone
-  d'un combat s'allume avec les dés, la carte d'une créature appelée avec son cri (la Chimère se déchire
-  avec le cri de la créature rejouée), et les toasts d'une action (récit d'un achat...) arrivent avec son
-  résultat, pas avant.
-- **Déplacements progressifs** (demande de l'utilisateur, 14/12/2026) : une flotte glisse case par case le long
-  du chemin donné par le serveur (`FleetsMoved.path`, 0,3 s par case), une troupe passe en arc d'île en île
-  (0,8 s) ; elles quittent leur case de départ et restent à l'arrivée jusqu'au résultat. La suite du lot (dés
-  d'un combat...) attend leur arrivée : les séries de combats se lisent.
-- **Catégories et volumes** (menu F1 › Son, gardés dans les préférences) : général, Interface,
-  Notifications, Jeu, Toasts (coupés par défaut).
-- **Pièces** : un tintement par pièce (`piece_1`, ±1 demi-ton). **Rafales** (pièces et remélange) : un son
-  tous les 100 ms jusqu'à 10, puis un écart qui descend linéairement à 66 ms à 30 sons, 66 ms au-delà (la
-  rafale dépasse alors 2 s) ; les pics des fichiers sont recalés (pièce à 50 ms, cartes à 68 ms).
-- **Achats** : les pièces (1 à 4), puis le son de ce qui apparaît. **Remélange** : le son d'une carte
-  (6 glissements, jamais deux fois le même d'affilée) une fois par carte. **Défausse** : une carte posée
-  par carte, toutes les 180 ms. **Chimère** : son cri, puis celui de la créature rejouée.
-- **Fin des enchères** : dieu par dieu, dans l'ordre de la piste, les pièces de chaque offrande sautent
-  du pion, montent en ralentissant, grossissent et s'effacent, chacune avec son tintement (2 s au plus
-  par joueur). Affichage seulement : le serveur a déjà retiré l'or. Le voile et le son « c'est à vous »
-  viennent après.
-- **Tours** : signature du dieu au début de son tour (une fois pour plusieurs joueurs d'Apollon),
-  « c'est à vous », puis un seul rappel après 20 s sans clic ni touche, qui joue une fois sur 100
-  `turn_reminder_special` (l'enregistrement de l'utilisateur).
-- **Qui entend quoi** : tout le monde entend tout, sauf les revenus du début de cycle (les siens).
-- **Navigateur** : le même `audio.cpp`, sur `client/web/sfml/Audio.cpp` (sf::SoundBuffer et sf::Sound
-  au-dessus de Web Audio, WAV et OGG Vorbis, décodés au chargement) ; aucun son avant le premier clic ou la première touche.
+- **Catalog and rules**: `client/src/sound_plan.hpp`, pure logic tested by `client/tests/sound_tests.cpp`.
+  Each sound has an identifier, a category, a starting volume, a pitch variation and a number of
+  variants picked at random (coins 3, dice 2, cards 4). `event_sounds` says which sounds each
+  server event plays.
+- **Playback**: `client/src/audio.cpp` (SFML audio module). The sounds of one batch of events
+  play in sequence: each one after the previous one ends ("the coins, then the troop"), bursts paced.
+- **Real sounds** ("Sounds in Iraklia" session, 14/12/2026): `client/assets/sounds/*.ogg`, under their
+  original names; `client/assets/sounds/sounds.json` says which files each identifier plays and with
+  what randomness (pitch in ± semitones, volume from 0 to −2.5 dB, never the same variant twice);
+  `"files": []` mutes a sound (Griffin and Kraken cries, Minotaur death, Polyphemus's rock).
+  Origin and licenses: `client/assets/sounds/CREDITS.md` (CC0, MIT for MuseScore_General).
+- **Gameboy sounds** (user's decision, 14/12/2026): the first sounds, synthetic
+  (`tools/make_placeholder_sounds.py`, which reads the catalog), kept long-term in
+  `client/assets/sounds/gameboy/`. `Sons Gameboy` checkbox in the F1 › `Son` menu for the whole game; without it, they
+  stand in for the missing real sounds.
+- **Hover**: the button hover sound starts at 5% volume (its own slider and checkbox in F1 › `Son`).
+- **Restore defaults** (button at the bottom of F1 › `Son`): volumes, sounds on or muted, and Gameboy
+  sounds as on first launch.
+- **Per-sound settings** (F1 › `Son`): each sound has its checkbox (on or muted), its volume and a play button,
+  grouped by category and subcategory. **Muted by default** (user feedback after a game,
+  "too many sounds"): the gods' signatures, the priest and the philosopher; on purchase, only the coins.
+  The dislodged pawn too ("serves no purpose").
+- **Order**: the sounds of a batch of events play in sequence, and a batch only starts after the last
+  sound of the previous batch has started (before, an update arriving during a burst played its sounds right away,
+  before the previous one was over). Button sounds play right away.
+- **Sounds follow the action, the display follows the sounds** (user's request, 14/12/2026): a battle
+  plays the move, then at each assault the dice and then the clash (shattered hulls, shields);
+  the roll and the assault's result only show with the clash, and retreat is only offered after that.
+  Sounds that show a result (`Cue::reveal`: a unit appearing, a building, a clash, a creature cry...)
+  drive the board and the track: they keep the previous state until the last of these sounds starts (the
+  server only sends the final state; the controls, on the other hand, follow the real state).
+- **Animations timed to their sounds**: the card reshuffle starts with the first card sound, the area
+  of a battle lights up with the dice, a summoned creature's card with its cry (the Chimera tears apart
+  with the cry of the replayed creature), and the toasts of an action (account of a purchase...) arrive with its
+  result, not before.
+- **Gradual moves** (user's request, 14/12/2026): a fleet glides hex by hex along
+  the path given by the server (`FleetsMoved.path`, 0.3 s per hex), a troop arcs from island to island
+  (0.8 s); they leave their starting hex and stay at the destination until the result. The rest of the batch (a
+  battle's dice...) waits for them to arrive: chains of battles are readable.
+- **Categories and volumes** (F1 › `Son` menu, saved in the preferences): general, Interface,
+  Notifications, Game, Toasts (muted by default).
+- **Coins**: one clink per coin (`piece_1`, ±1 semitone). **Bursts** (coins and reshuffle): one sound
+  every 100 ms up to 10, then a gap that drops linearly to 66 ms at 30 sounds, 66 ms beyond (the
+  burst then exceeds 2 s); the files' peaks are aligned (coin at 50 ms, cards at 68 ms).
+- **Purchases**: the coins (1 to 4), then the sound of what appears. **Reshuffle**: a card sound
+  (6 slides, never the same twice in a row) once per card. **Discard**: one card placed
+  per card, every 180 ms. **Chimera**: its cry, then that of the replayed creature.
+- **End of bidding**: god by god, in track order, the coins of each offering jump
+  out of the pawn, rise while slowing down, grow and fade out, each with its clink (2 s at most
+  per player). Display only: the server has already taken the gold. The veil and the "your turn" sound
+  come after.
+- **Turns**: the god's signature at the start of its turn (once for several Apollo players),
+  "your turn", then a single reminder after 20 s without a click or key press, which one time in 100 plays
+  `turn_reminder_special` (the user's recording).
+- **Who hears what**: everyone hears everything, except the start-of-round income (each player hears their own).
+- **Browser**: the same `audio.cpp`, on top of `client/web/sfml/Audio.cpp` (sf::SoundBuffer and sf::Sound
+  over Web Audio, WAV and OGG Vorbis, decoded on load); no sound before the first click or key press.
 
-## Décisions (document de travail de la session des sons)
+## Decisions (working document of the sounds session)
 
-Dernière mise à jour : 13 décembre 2026, 20h45.
+Last updated: 13 December 2026, 8:45 pm.
 
-### Où on en est (20h45)
+### Where we are (8:45 pm)
 
-Toute la liste a une direction artistique. Les 17 créatures, les figurines qui s'annulent, le prêtre, le philosophe et tous les ajouts sont faits.
+The whole list has an art direction. The 17 creatures, the figurines that cancel each other, the priest, the philosopher and all the additions are done.
 
-Prochaine étape : la présélection de 3 ou 4 candidats en CC0 par son, pour que tu écoutes tout et tranches à l'oreille. Restent à trancher à l'écoute : le son du délogement, la carte remplacée sur Zeus, le pion de bois face au son d'échecs, et la variante « entraînement » des troupes.
+Next step: the shortlist of 3 or 4 CC0 candidates per sound, so that you listen to everything and decide by ear. Still to decide by listening: the dislodge sound, the card replaced on Zeus, the wooden pawn versus the chess sound, and the "training" variant for troops.
 
-Statuts : **Décidé** (validé par toi), **Proposé** (idée de Claude, pas encore validée), **À définir** (dans la liste, direction pas encore discutée).
+Statuses: **Decided** (approved by you), **Proposed** (Claude's idea, not approved yet), **To define** (on the list, direction not discussed yet).
 
-### Méthode
+### Method
 
-1. On décide la direction artistique son par son.
-2. Ensuite seulement, présélection de 3 ou 4 candidats par son, triés sur titre, description, mots-clés, durée, licence et popularité (Claude ne peut pas écouter).
-3. Tu écoutes tout chez toi et tu tranches à l'oreille.
+1. We decide the art direction sound by sound.
+2. Only then, a shortlist of 3 or 4 candidates per sound, sorted on title, description, keywords, length, license and popularity (Claude cannot listen).
+3. You listen to everything at home and decide by ear.
 
 ### Sources
 
-- Kenney : packs d'interface et de jeu, tout en CC0.
-- Freesound : très large, licences mélangées, filtrer sur CC0.
-- OpenGameArt : filtrer sur CC0.
-- Sonniss (packs GDC) : qualité pro, libre de redevance, mais licence propre, pas du CC0.
+- Kenney: interface and game packs, all CC0.
+- Freesound: very large, mixed licenses, filter on CC0.
+- OpenGameArt: filter on CC0.
+- Sonniss (GDC packs): pro quality, royalty-free, but with its own license, not CC0.
 
-Licence visée : CC0, pour n'avoir aucune attribution à gérer.
+Target license: CC0, so there is no attribution to manage.
 
-### Direction générale
+### General direction
 
-- Proposé : matières de jeu de plateau (bois, pierre, bronze, pièces, mer), et la lyre réservée aux notifications.
-- Envisagé par toi : des curseurs de volume dans le jeu, pour que chaque joueur ajuste les volumes s'il le veut. Les volumes relatifs choisis ici sont donc des valeurs de départ, à ajuster à l'usage. Proposé : au moins un curseur séparé pour les sons d'interface.
-- Rappel technique : le client web demande une partie audio de SFML à écrire, donc prévenir la session web avant.
+- Proposed: board game materials (wood, stone, bronze, coins, sea), with the lyre reserved for notifications.
+- Considered by you: volume sliders in the game, so that each player can adjust volumes if they want. The relative volumes chosen here are therefore starting values, to be adjusted with use. Proposed: at least a separate slider for interface sounds.
+- Technical reminder: the web client needs an SFML audio part to be written, so tell the web session beforehand.
 
 ### Interface
 
-| Son | Statut | Direction |
+| Sound | Status | Direction |
 |---|---|---|
-| Survol d'un bouton | Décidé sur le principe, matière à tester | Très léger. Proposé : très court et très bas, type frottement de pierre, seulement sur les vrais boutons (pas le plateau), avec un délai minimal entre deux déclenchements. |
-| Clic sur un bouton | Décidé sur le principe, matière à tester | Plus marqué que le survol. Proposé : un pion de bois qu'on pose. |
-| Refus (action impossible) | Décidé | Pas de buzzer. Un son qui part de l'aigu et descend vers le grave, comme une fausse note : une corde pincée qui se désaccorde, une lyre qui rate sa note. Court (environ un tiers de seconde), pas trop fort car fréquent. Proposé : garder une petite corne qui retombe pour un cas plus rare et plus marqué. |
-| Apparition d'un toast | Décidé, désactivé par défaut | Presque neutre : petit froissement de parchemin qu'on déroule, très bref. Tu n'es pas sûr que les toasts doivent faire du bruit : le son des toasts (apparition et fermeture) est donc désactivé par défaut, activable dans les options. |
-| Fermeture d'un toast (clic droit) | Décidé, désactivé par défaut | Le même parchemin, mais qu'on enroule, encore plus discret. Raison du désactivé par défaut : un toast accompagne toujours un événement qui a déjà son propre son. |
-| Ouverture et fermeture de l'historique | Décidé | Traité comme n'importe quel bouton : les sons d'interface de base (survol et clic). Le livre qu'on ouvre et qu'on referme, avec un bruissement de pages, reste une idée en réserve. |
-| Connexion et déconnexion d'un joueur | Décidé | Une porte de bois qui s'ouvre à l'arrivée, et la même qui se referme au départ. (Affichage associé : voir `decisions-1.0.5.md`.) |
-| Début de partie | Décidé | Quand la partie démarre : un court thème d'ouverture, quelques notes de cithare et de cuivres, comme un rideau qui se lève. |
+| Hovering a button | Decided in principle, material to test | Very light. Proposed: very short and very quiet, a kind of stone rub, only on real buttons (not the board), with a minimum delay between two triggers. |
+| Clicking a button | Decided in principle, material to test | More marked than hover. Proposed: a wooden pawn being set down. |
+| Refusal (impossible action) | Decided | No buzzer. A sound that starts high and slides down low, like a wrong note: a plucked string going out of tune, a lyre missing its note. Short (about a third of a second), not too loud since it is frequent. Proposed: keep a small falling horn for a rarer, more marked case. |
+| Toast appearing | Decided, off by default | Almost neutral: a small rustle of a parchment being unrolled, very brief. You are not sure toasts should make noise: the toast sound (appearing and closing) is therefore off by default, can be turned on in the options. |
+| Closing a toast (right click) | Decided, off by default | The same parchment, but being rolled up, even more discreet. Reason for off by default: a toast always comes with an event that already has its own sound. |
+| Opening and closing the history | Decided | Treated like any button: the basic interface sounds (hover and click). The book being opened and closed, with a rustle of pages, stays an idea in reserve. |
+| A player connecting and disconnecting | Decided | A wooden door opening on arrival, and the same one closing on departure. (Related display: see `decisions-1.0.5.md`.) |
+| Game start | Decided | When the game starts: a short opening theme, a few notes of cithara and brass, like a curtain rising. |
 
-### Signaux de tour
+### Turn signals
 
-Règle : deux signaux au maximum, jamais plus.
+Rule: two signals at most, never more.
 
-| Son | Statut | Direction |
+| Sound | Status | Direction |
 |---|---|---|
-| « C'est à vous » (début du tour) | Décidé | Discret, pas insupportable : deux ou trois notes de lyre montantes et douces. |
-| Rappel après 20 secondes d'inactivité | Décidé | Plus insistant, on doit bien l'entendre : un seul coup de grosse cloche en bronze, grave, qui résonne. |
+| "Your turn" (start of the turn) | Decided | Discreet, not unbearable: two or three soft rising lyre notes. |
+| Reminder after 20 seconds of inactivity | Decided | More insistent, it must be heard clearly: a single strike of a big bronze bell, deep, resonating. |
 
-Clin d'œil, décidé : sur le rappel après 20 secondes d'inactivité (pas sur le premier signal), 1 % de chance d'entendre à la place un enregistrement de ta voix qui dit « À toi de jouer, bouge tes fesses ! ». Enregistrement à faire par toi.
+Easter egg, decided: on the reminder after 20 seconds of inactivity (not on the first signal), a 1% chance of hearing instead a recording of your voice saying "À toi de jouer, bouge tes fesses !" ("Your move, get off your backside!"). Recording to be made by you.
 
-### Enchères et or
+### Bidding and gold
 
-| Son | Statut | Direction |
+| Sound | Status | Direction |
 |---|---|---|
-| Pièces dépensées sur un dieu (enchères) | Décidé | Un « cling cling cling » dont la longueur dépend du nombre de pièces. Beaucoup de pièces = un énorme cling, et c'est le but : si quelqu'un dépense 25 pièces, tout le monde doit entendre les 25 pièces partir. |
-| Moment où on entend les pièces des enchères | Décidé | Pas au moment du pari. À la fin de la phase d'enchères, une courte phase d'animation : dieu par dieu, dans l'ordre des dieux, on entend les pièces de chaque joueur se dépenser, deux secondes au maximum par joueur. Tout le monde entend tout. C'est une petite interruption assumée entre les enchères et les tours des dieux. |
-| Exactitude du jeu | À respecter | Les pièces doivent réellement quitter les joueurs dès la fin des enchères (important par exemple pour le Griffon, qui vole de l'or). Proposé : l'or est retiré tout de suite dans l'état du jeu, et la phase d'animation n'est que de l'affichage et du son. |
-| Pièces gagnées | Décidé | Même principe, proportionnel au nombre de pièces gagnées. |
-| Technique du cling | Proposé | Trois ou quatre sons de pièce isolés, rejoués en rafale avec de légères variations de hauteur, en accélérant sur les gros montants pour ne pas dépasser deux secondes. |
-| Entendre les pièces des autres joueurs | Décidé | Oui, tout le monde entend les pièces de tous, grâce à la phase d'animation de fin d'enchères. Même volume pour tout le monde : les sons arrivent un par un, dieu par dieu, et tous les joueurs regardent la même animation. |
-| Pièces dépensées hors enchères (achats) | Décidé | Deux sons à la suite : d'abord les pièces, puis le son de ce qui apparaît (troupe, bateau, etc.). Ces achats coûtent une, deux, trois ou quatre pièces, jamais plus, donc le son de pièces reste court. Il varie quand même selon le nombre de pièces, et garde un peu d'aléatoire (éventuellement des versions préenregistrées pour 1 à 4 pièces, mais pas toujours identiques). |
-| Qui entend quoi pendant le tour d'un joueur | Décidé | Les autres joueurs entendent tout, les pièces et le son principal, pour les achats comme pour les déplacements : pendant le tour de quelqu'un, ils n'ont rien d'autre à faire qu'écouter les sons et regarder les animations. |
-| Achats : volume des pièces | Décidé | Même volume que le son de ce qui apparaît : les deux sons se suivent, ils ne se superposent pas. |
-| Achat d'une créature | Décidé | Comme les autres achats : d'abord les pièces (« gling gling gling »), puis le son de la créature. Reste proposé : pas de son de carte en plus. |
-| Poser son pion sur un dieu | Décidé, à confirmer à l'écoute | Un pion de bois posé sur la piste, net et court. Solution de repli si c'est moins bien : le son classique d'un coup joué aux échecs. |
-| Être délogé d'un dieu | À trancher à l'écoute | Dans le jeu, personne n'est bousculé : l'autre pose son pion devant, puis on reprend le sien pour le rejouer ailleurs. Chercher les deux : le même son que le pion posé, et une variante distincte (petit choc suivi d'un glissement). |
+| Coins spent on a god (bidding) | Decided | A "cling cling cling" whose length depends on the number of coins. Lots of coins = a huge cling, and that is the point: if someone spends 25 coins, everyone must hear the 25 coins go. |
+| When the bidding coins are heard | Decided | Not when the bid is placed. At the end of the bidding phase, a short animation phase: god by god, in god order, you hear each player's coins being spent, two seconds at most per player. Everyone hears everything. It is a small deliberate pause between bidding and the gods' turns. |
+| Game accuracy | Must be respected | The coins must really leave the players as soon as bidding ends (important for example for the Griffin, which steals gold). Proposed: the gold is taken right away in the game state, and the animation phase is only display and sound. |
+| Coins gained | Decided | Same principle, proportional to the number of coins gained. |
+| Cling technique | Proposed | Three or four isolated coin sounds, replayed in a burst with slight pitch variations, speeding up for large amounts so as not to exceed two seconds. |
+| Hearing other players' coins | Decided | Yes, everyone hears everyone's coins, thanks to the end-of-bidding animation phase. Same volume for everyone: the sounds come one by one, god by god, and all players watch the same animation. |
+| Coins spent outside bidding (purchases) | Decided | Two sounds in a row: first the coins, then the sound of what appears (troop, ship, etc.). These purchases cost one, two, three or four coins, never more, so the coin sound stays short. It still varies with the number of coins, and keeps a little randomness (possibly prerecorded versions for 1 to 4 coins, but not always identical). |
+| Who hears what during a player's turn | Decided | The other players hear everything, the coins and the main sound, for purchases as for moves: during someone's turn, they have nothing else to do than listen to the sounds and watch the animations. |
+| Purchases: coin volume | Decided | Same volume as the sound of what appears: the two sounds follow each other, they do not overlap. |
+| Buying a creature | Decided | Like other purchases: first the coins ("gling gling gling"), then the creature's sound. Still proposed: no extra card sound. |
+| Placing one's pawn on a god | Decided, to confirm by ear | A wooden pawn set down on the track, crisp and short. Fallback if it is worse: the classic sound of a chess move. |
+| Being dislodged from a god | To decide by ear | In the game, nobody is pushed: the other player puts their pawn in front, then you take yours back to play it elsewhere. Look for both: the same sound as the placed pawn, and a distinct variant (small knock followed by a slide). |
 
-### Animation des pièces, à faire en même temps que ces sons
+### Coin animation, to be done together with these sounds
 
-Décidé, au moins pour la phase d'enchères :
+Decided, at least for the bidding phase:
 
-- Des pièces sautent du pion du joueur posé sur le dieu.
-- Elles montent vite, puis le mouvement ralentit vers le haut.
-- Elles disparaissent en fondu pendant la montée, en grossissant un peu, comme si on les dépensait.
-- Chaque pièce est synchronisée avec un son de pièce.
+- Coins jump out of the pawn of the player placed on the god.
+- They rise fast, then the movement slows down toward the top.
+- They fade out while rising, growing a little, as if being spent.
+- Each coin is synchronized with a coin sound.
 
-### Cartes et créatures
+### Cards and creatures
 
-| Son | Statut | Direction |
+| Sound | Status | Direction |
 |---|---|---|
-| Mélange des cartes | Décidé | Un vrai bruit de paquet de cartes qu'on bat, court, moins d'une seconde. |
-| Carte jouée | Retiré | C'était en fait la rotation des cartes, couverte par la ligne suivante. |
-| Défausse des cartes créatures | Décidé | Quand les créatures achetées au tour d'avant partent à la défausse, au moment où leur acheteur joue son tour suivant : une carte lancée sur un tas, un petit glissement sec, plus discret que la pioche. Un son par carte, enchaîné rapidement s'il y en a plusieurs. |
-| Carte remplacée sur Zeus | Décidé sur l'idée, à comparer à l'écoute | Une carte qu'on fait glisser et qu'on retourne sur la table : un frottement suivi d'un petit claquement. Chercher aussi des sons de pioche de carte tout faits, pour comparer. |
-| Créatures | Décidé sur le principe | Un son entendu par tout le monde. Idéalement un par créature ; au minimum un par type : méchante, séductrice, utile. |
+| Shuffling cards | Decided | A real sound of a deck of cards being shuffled, short, under one second. |
+| Card played | Removed | It was actually the card rotation, covered by the next line. |
+| Discarding creature cards | Decided | When the creatures bought the previous turn go to the discard pile, as their buyer plays their next turn: a card tossed onto a pile, a small dry slide, more discreet than the draw. One sound per card, chained quickly if there are several. |
+| Card replaced on Zeus | Decided on the idea, to compare by ear | A card slid and turned over on the table: a rub followed by a small snap. Also look for ready-made card draw sounds, to compare. |
+| Creatures | Decided in principle | A sound heard by everyone. Ideally one per creature; at a minimum one per type: nasty, seductive, useful. |
 
-### Sons d'action des créatures
+### Creature action sounds
 
-Décidé : le cri d'une créature se joue au moment où on confirme son achat. Pour les créatures à usage unique, cela suffit. Certaines créatures ont en plus besoin d'un son pour leurs actions.
+Decided: a creature's cry plays when its purchase is confirmed. For single-use creatures, that is enough. Some creatures also need a sound for their actions.
 
-Précision de ta part : le besoin d'un son d'action ne dépend pas du fait que la créature soit une figurine ou non, c'est à voir créature par créature.
+Clarification from you: whether an action sound is needed does not depend on whether the creature is a figurine or not; it is to be seen creature by creature.
 
-À ajouter, décidé : quand deux figurines s'annulent l'une l'autre, un choc sourd, comme deux forces qui se heurtent, suivi d'un souffle qui retombe dans le silence.
+To add, decided: when two figurines cancel each other, a dull clash, like two forces colliding, followed by a breath that fades into silence.
 
-Liste des 17 créatures, donnée de mémoire d'après Cyclades, à vérifier dans le code d'Iraklia :
+List of the 17 creatures, given from memory based on Cyclades, to check in Iraklia's code:
 
-| Créature | Genre | Son d'action | Statut |
+| Creature | Kind | Action sound | Status |
 |---|---|---|---|
-| Griffon | Usage unique | Des bruits de pièces pour l'or volé. | Décidé |
-| Kraken | Figurine | Déplacement sans manger personne : des bruits de bateau. Quand il mange des bateaux : un bruit de gros monstre. | Décidé |
-| Minotaure | Figurine | Un beuglement de taureau. Rejoué au début d'une bataille où le Minotaure est présent, et encore s'il est tué. Proposé pour sa mort : une variante, un beuglement qui s'étrangle et retombe. | Décidé |
-| Chiron | Figurine | Un galop de sabots qui s'arrête net, suivi d'une corde d'arc qui vibre (le centaure archer qui protège son île). | Décidé |
-| Méduse | Figurine | Plusieurs sifflements de serpents superposés. Pas de son d'action : elle interdit simplement le mouvement, les troupes ne peuvent même pas essayer de quitter son île. | Décidé |
-| Polyphème | Figurine | À l'achat : un grognement de géant, grave et caverneux. Quand il repousse les flottes autour de son île : un gros rocher qui tombe dans l'eau. Contrainte : il doit se distinguer clairement à l'oreille du Géant et du Cyclope. Détails à affiner plus tard. | Décidé sur l'idée |
-| Sirène | Usage unique | Un chant de femme : une courte vocalise envoûtante sur fond de vagues. C'est la « créature séductrice ». | Décidé |
-| Pégase | Usage unique | Un hennissement suivi de grands battements d'ailes qui s'éloignent (il transporte des troupes d'une île à une autre). | Décidé |
-| Géant | Usage unique | Des pas très lourds, puis un fracas de pierre qui s'écroule (il détruit un bâtiment). Pas de voix, pour le distinguer de Polyphème. | Décidé |
-| Chimère | Usage unique | Un rugissement de lion mêlé d'un sifflement de serpent, deux bêtes en une. | Décidé |
-| Cyclope | Usage unique | Un forgeron : un marteau sur l'enclume (il transforme un bâtiment). Pas de voix non plus. | Décidé |
-| Sphinx | Usage unique | Un souffle grave et mystérieux, comme une énigme murmurée dans le désert, puis le tintement des pièces gagnées (il vend des unités contre de l'or). | Décidé |
-| Zéphyr (Sylphe en VO) | Usage unique | Il déplace des bateaux, tous d'un seul coup : un seul son pour tout le déplacement, un léger souffle de vent plus un bruit de vagues, puisque des bateaux bougent. Bien plus aérien que Pégase. | Décidé |
-| Harpie | Usage unique | Un cri d'oiseau de proie, strident et agressif, avec un battement d'ailes sec (elle détruit une troupe adverse). C'est la « créature méchante ». | Décidé |
-| Grées (Moires dans ma liste, à vérifier) | Usage unique | Les trois vieilles sœurs grises qui se partagent un seul œil et une seule dent. Son décidé : trois voix de vieilles femmes qui ricanent et chuchotent en se coupant la parole, puis les pièces. Peut-être difficile à trouver tel quel ; repli : superposer trois ricanements séparés. Action décidée : elles font regagner son revenu, donc le même son que les revenus, une rafale de pièces proportionnelle au montant. Piste du fil coupé et du rouet abandonnée (c'étaient les Moires, et ce son serait dur à trouver). | Décidé |
-| Satyre | Usage unique | Quelques notes de flûte de Pan espiègles ; un petit rire de bouc en plus si on en trouve un, sinon les notes seules suffisent. Piste de ton côté : jouer toi-même un court morceau de flûte de Pan dans MuseScore ou un synthétiseur. (De mémoire, il vole un philosophe à un adversaire, à vérifier.) | Décidé |
-| Dryade | Usage unique | Un bruissement de feuillage avec un craquement de bois vivant, comme un arbre qui s'éveille. (De mémoire, elle vole un prêtre, à vérifier.) | Décidé |
+| Griffin | Single use | Coin sounds for the stolen gold. | Decided |
+| Kraken | Figurine | Moving without eating anyone: ship sounds. When it eats ships: a big monster sound. | Decided |
+| Minotaur | Figurine | A bull's bellow. Replayed at the start of a battle where the Minotaur is present, and again if it is killed. Proposed for its death: a variant, a bellow that chokes and falls off. | Decided |
+| Chiron | Figurine | A gallop of hooves stopping dead, followed by a vibrating bowstring (the archer centaur protecting his island). | Decided |
+| Medusa | Figurine | Several overlapping snake hisses. No action sound: she simply forbids movement, troops cannot even try to leave her island. | Decided |
+| Polyphemus | Figurine | On purchase: a giant's growl, deep and cavernous. When he pushes back the fleets around his island: a big rock falling into the water. Constraint: he must be clearly distinguishable by ear from the Giant and the Cyclops. Details to refine later. | Decided on the idea |
+| Siren | Single use | A woman singing: a short bewitching vocalise over waves. She is the "seductive creature". | Decided |
+| Pegasus | Single use | A neigh followed by great wingbeats fading away (he carries troops from one island to another). | Decided |
+| Giant | Single use | Very heavy footsteps, then a crash of collapsing stone (he destroys a building). No voice, to tell him apart from Polyphemus. | Decided |
+| Chimera | Single use | A lion's roar mixed with a snake's hiss, two beasts in one. | Decided |
+| Cyclops | Single use | A blacksmith: a hammer on the anvil (he transforms a building). No voice either. | Decided |
+| Sphinx | Single use | A deep, mysterious breath, like a riddle whispered in the desert, then the clink of coins gained (it sells units for gold). | Decided |
+| Zephyr (Sylph in the original) | Single use | It moves ships, all at once: a single sound for the whole move, a light breath of wind plus the sound of waves, since ships are moving. Much airier than Pegasus. | Decided |
+| Harpy | Single use | A bird of prey's cry, shrill and aggressive, with a sharp wingbeat (she destroys an enemy troop). She is the "nasty creature". | Decided |
+| Graeae (Moirai in my list, to check) | Single use | The three old gray sisters who share a single eye and a single tooth. Sound decided: three old women's voices cackling and whispering, cutting each other off, then the coins. Maybe hard to find as is; fallback: overlay three separate cackles. Action decided: they give back the player's income, so the same sound as income, a burst of coins proportional to the amount. The cut thread and abandoned spinning wheel idea was dropped (that was the Moirai, and the sound would be hard to find). | Decided |
+| Satyr | Single use | A few mischievous pan flute notes; a little goat laugh on top if one can be found, otherwise the notes alone are enough. Idea on your side: play a short pan flute piece yourself in MuseScore or a synthesizer. (From memory, he steals a philosopher from an opponent, to check.) | Decided |
+| Dryad | Single use | A rustle of foliage with a creak of living wood, like a tree awakening. (From memory, she steals a priest, to check.) | Decided |
 
-### Plateau
+### Board
 
-| Son | Statut | Direction |
+| Sound | Status | Direction |
 |---|---|---|
-| Troupes : apparition | Décidé pour l'instant, petite réserve | Un bref appel de corne, comme une levée de soldats. Réserve de ta part : à cette époque, c'est plutôt de l'entraînement. On garde, tu trancheras plus tard si ça ne va pas. Variantes « entraînement » en réserve : (1) ton idée : un chœur masculin assez grave qui chante trois notes, en clin d'œil au début du refrain de « Comme un homme » dans Mulan, qui fonctionne aussi sans connaître la référence ; point de droits à vérifier avant de publier, et il faudrait l'enregistrer ou le générer nous-mêmes, pas reprendre un extrait du film. Méthode retenue : partir d'un son de base de chœur masculin (plutôt une syllabe scandée à l'attaque franche, pour faire militaire et pas religieux), le décliner en trois notes en changeant la hauteur, sans dépasser trois ou quatre demi-tons d'écart, et superposer deux ou trois copies légèrement désaccordées pour épaissir ; Audacity suffit. C'est toi qui fournis les bonnes notes. Autre piste de ton côté : un chœur de synthétiseur, par exemple dans MuseScore ; (2) proposé : des armes en bois qui s'entrechoquent. |
-| Troupes : déplacement (pacifique) | Décidé | Un bref son d'armée qui marche. |
-| Troupes : combat | Décidé | Choc de boucliers et de lances, avec quelques cris. |
-| Bateaux : apparition | Décidé | Une voile qui claque en se déployant. |
-| Bateaux : déplacement (pacifique) | Décidé | Juste un son de vague. |
-| Bateaux : combat | Décidé | Craquement de coque éperonnée et grosse éclaboussure. |
-| Métropole | Décidé | Un chœur aigu et lumineux, qui chante des louanges, dans l'esprit du son des merveilles de Civilization 5. Un son libre de droits dans cet esprit, pas celui du jeu. |
-| Construction d'un bâtiment | Décidé | Un marteau sur la pierre. |
-| Lancer de dés | Décidé | Des dés sur du bois. |
-| Retraite | Décidé | La corne qui retombe. |
-| Recrutement d'un prêtre | Décidé | Un court chant liturgique grave : une note tenue par une voix d'homme, comme une prière au temple (recruté chez Zeus). |
-| Recrutement d'un philosophe | Décidé pour l'instant | Une plume qui gratte sur un parchemin, suivie d'un petit « hmm » pensif (recruté chez Athéna). |
+| Troops: appearing | Decided for now, small reservation | A brief horn call, like a levy of soldiers. Your reservation: in that era, it is more like training. We keep it; you will decide later if it does not work. "Training" variants in reserve: (1) your idea: a fairly deep male choir singing three notes, as a nod to the start of the chorus of "I'll Make a Man Out of You" in Mulan, which also works without knowing the reference; rights to check before publishing, and it would have to be recorded or generated by us, not taken from the film. Chosen method: start from a basic male choir sound (rather a chanted syllable with a sharp attack, to sound military and not religious), derive three notes from it by shifting the pitch, by no more than three or four semitones, and overlay two or three slightly detuned copies to thicken it; Audacity is enough. You provide the right notes. Another idea on your side: a synthesizer choir, for example in MuseScore; (2) proposed: wooden weapons clacking together. |
+| Troops: moving (peaceful) | Decided | A brief sound of an army marching. |
+| Troops: battle | Decided | Clash of shields and spears, with a few shouts. |
+| Ships: appearing | Decided | A sail snapping as it unfurls. |
+| Ships: moving (peaceful) | Decided | Just a wave sound. |
+| Ships: battle | Decided | Crack of a rammed hull and a big splash. |
+| Metropolis | Decided | A high, bright choir singing praises, in the spirit of the wonders sound in Civilization 5. A royalty-free sound in that spirit, not the game's. |
+| Constructing a building | Decided | A hammer on stone. |
+| Dice roll | Decided | Dice on wood. |
+| Retreat | Decided | The falling horn. |
+| Recruiting a priest | Decided | A short deep liturgical chant: a note held by a man's voice, like a prayer in the temple (recruited with Zeus). |
+| Recruiting a philosopher | Decided for now | A quill scratching on parchment, followed by a small thoughtful "hmm" (recruited with Athena). |
 
-### Idée en parallèle : citations lues par un narrateur
+### Parallel idea: quotes read by a narrator
 
-Ton idée, dans l'esprit des citations lues à chaque technologie découverte dans Civilization 5 :
+Your idea, in the spirit of the quotes read for each technology discovered in Civilization 5:
 
-- à l'achat d'un prêtre : une voix de narrateur lit un court extrait de mythologie grecque ;
-- à l'achat d'un philosophe : une citation d'un philosophe de la Grèce antique.
+- when buying a priest: a narrator's voice reads a short excerpt of Greek mythology;
+- when buying a philosopher: a quote from a philosopher of ancient Greece.
 
-À faire de ton côté : chercher s'il existe des modèles de voix open source assez bons, car le doublage doit être vraiment convenable.
+To do on your side: look for open-source voice models good enough, since the voice-over must be really decent.
 
-Décidé :
+Decided:
 
-- une citation à chaque achat : il n'y a que 18 prêtres et 17 philosophes dans le jeu (on peut en passer davantage pour les philosophes, mais en pratique il y en a peu par partie), donc ça ne lassera pas ;
-- chaque citation tient en une phrase.
+- one quote per purchase: there are only 18 priests and 17 philosophers in the game (more philosophers can go through, but in practice there are few per game), so it will not get tiresome;
+- each quote fits in one sentence.
 
-Proposé :
+Proposed:
 
-- choisir des textes du domaine public dans des traductions elles aussi libres, par exemple des traductions anciennes d'Homère, d'Hésiode ou de Platon, puisqu'une traduction récente peut être protégée ;
-- prévoir au moins autant de citations que de pions (18 et 17), tirées sans répétition dans une partie ;
-- les jouer après le son du prêtre ou du philosophe, et les rendre désactivables dans les options.
+- choose public-domain texts in translations that are also free, for example old translations of Homer, Hesiod or Plato, since a recent translation may be protected;
+- plan at least as many quotes as pawns (18 and 17), drawn without repetition within a game;
+- play them after the priest or philosopher sound, and make them possible to turn off in the options.
 
-Règle de méthode : on tranche domaine par domaine (apparition, déplacement et combat ensemble), pas son par son à la suite.
+Method rule: we decide domain by domain (appearing, moving and battle together), not sound by sound in sequence.
 
-### Ajouts proposés par Claude
+### Additions proposed by Claude
 
-| Son | Statut | Direction |
+| Sound | Status | Direction |
 |---|---|---|
-| Revenus en début de cycle | Décidé | Couvert par la rafale de pièces gagnées. Chaque joueur n'entend que ses propres pièces, pas celles des autres. |
-| Début d'un nouveau cycle et ouverture des enchères | Décidé : pas de son dédié | Les pièces gagnées puis la notification de tour suffisent. Le gong est abandonné. |
-| Assombrissement de l'écran quand c'est ton tour | Décidé : pas de son dédié | Il accompagne la notification de tour, qui sonne au même moment. |
-| Retour en arrière (annulation du tour) | Décidé | Un sablier qu'on retourne : un court glissement de sable à l'envers. |
-| Victoire et fin de partie | Décidé | Une courte fanfare de cuivres triomphale, la même pour le gagnant et pour tout le monde. |
-| Signature de chaque dieu au début de son tour | Décidé | Un court motif de deux ou trois secondes par dieu : le tonnerre pour Zeus, une vague pour Poséidon, un cri de guerre pour Arès, une chouette pour Athéna. Apollon (dieu de l'abondance dans ce jeu : il donne de l'or et des cornes d'abondance) : un court arpège joyeux et lumineux de cithare avec quelques clochettes, festif, suivi des pièces gagnées. Même famille d'instrument que la lyre des notifications de tour, mais avec d'autres notes et les clochettes, ça reste bien distinct. |
+| Income at the start of the round | Decided | Covered by the burst of coins gained. Each player only hears their own coins, not the others'. |
+| Start of a new round and bidding opening | Decided: no dedicated sound | The coins gained then the turn notification are enough. The gong is dropped. |
+| Screen dimming when it is your turn | Decided: no dedicated sound | It comes with the turn notification, which sounds at the same moment. |
+| Rewind (turn undo) | Decided | An hourglass being turned over: a short slide of sand in reverse. |
+| Victory and end of game | Decided | A short triumphant brass fanfare, the same for the winner and for everyone. |
+| Signature of each god at the start of its turn | Decided | A short motif of two or three seconds per god: thunder for Zeus, a wave for Poseidon, a war cry for Ares, an owl for Athena. Apollo (god of abundance in this game: he gives gold and cornucopias): a short joyful and bright cithara arpeggio with a few small bells, festive, followed by the coins gained. Same instrument family as the lyre of the turn notifications, but with other notes and the bells, it stays quite distinct. |

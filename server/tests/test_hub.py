@@ -38,7 +38,7 @@ def only(out: list[Outgoing], conn: object) -> list[object]:
 
 
 def seated_hub() -> tuple[Hub, dict[int, str]]:
-    """Hub avec 5 joueurs dans le salon 'g' ; renvoie aussi les jetons par connexion."""
+    """Hub with 5 players in lobby 'g'; also returns the tokens per connection."""
     hub = Hub()
     tokens: dict[int, str] = {}
     for conn in range(1, 6):
@@ -72,8 +72,8 @@ def test_lobby_updates_are_sent_to_the_other_players() -> None:
 def test_fifth_player_starts_the_game_and_everyone_gets_their_own_view() -> None:
     hub, _ = seated_hub()
     out = hub.handle(99, Join("g", "intrus"))
-    assert isinstance(out[0].message, Error)  # salon complet
-    # La partie a démarré à la 5e arrivée : chaque joueur peut redemander son état.
+    assert isinstance(out[0].message, Error)  # lobby full
+    # The game started on the 5th arrival: each player can ask for their state again.
     for conn in range(1, 6):
         state = only(hub.handle(conn, GetState()), conn)[0]
         assert isinstance(state, Update)
@@ -89,13 +89,15 @@ def test_actions_are_broadcast_and_impersonation_is_refused() -> None:
     god = state["gods_visible"][0]
     other = first % 5 + 1
     out = hub.handle(other, ActionMessage(bid(first, god, 1)))
-    assert isinstance(out[0].message, Error)  # usurpation
+    assert out[0].message == Error("cette action ne vous appartient pas", "lobby.not_your_action")
     out = hub.handle(first, ActionMessage(bid(first, god, 1)))
     assert sorted(int(str(o.conn)) for o in out) == [1, 2, 3, 4, 5]
     updates = [o.message for o in out]
     assert all(isinstance(u, Update) and u.events[0]["_"] == "BidPlaced" for u in updates)
     bad = hub.handle(first, ActionMessage(bid(first, "apollo")))
-    assert isinstance(bad[0].message, Error)  # hors tour
+    assert isinstance(bad[0].message, Error)  # out of turn: the core's code
+    assert bad[0].message.code == "engine.wrong_player" and bad[0].message.args is None
+    assert bad[0].message.reason == "action refusée : ce n'est pas à ce joueur de jouer"
 
 
 def test_malformed_action_gives_an_error_not_a_crash() -> None:
@@ -120,7 +122,7 @@ def test_a_newer_connection_replaces_the_old_one_for_a_seat() -> None:
     hub.handle(30, Join("g", token=tokens[3]))
     state = snapshot_of(hub, 30)
     first = state["turn_order"][0]
-    conn = 30 if first == 3 else first  # la connexion 3 a été remplacée par la 30
+    conn = 30 if first == 3 else first  # connection 3 was replaced by 30
     out = hub.handle(conn, ActionMessage(bid(first, state["gods_visible"][0], 1)))
     assert 3 not in [o.conn for o in out] and 30 in [o.conn for o in out]
 
@@ -149,15 +151,15 @@ def test_new_messages_roundtrip_on_the_wire() -> None:
 
 
 def test_everyone_learns_who_is_online_on_arrival_disconnect_and_return() -> None:
-    """Déconnexion visible (1.0.5) : chaque arrivée, départ ou retour envoie à tout le salon la
-    liste `online` par siège."""
+    """Visible disconnection (1.0.5): every arrival, departure or return sends the whole lobby
+    the per-seat `online` list."""
     hub = Hub()
     out = hub.handle(1, Join("g", "ana", 2))
     lobby = only(out, 1)[-1]
     assert isinstance(lobby, LobbyMessage) and lobby.online == (
         True,
         False,
-    )  # l'arrivant le sait aussi
+    )  # the newcomer knows too
     out = hub.handle(2, Join("g", "bob", 2))
     for conn in (1, 2):
         lobbies = [m for m in only(out, conn) if isinstance(m, LobbyMessage)]
@@ -167,7 +169,7 @@ def test_everyone_learns_who_is_online_on_arrival_disconnect_and_return() -> Non
     gone = hub.disconnect(2)
     assert [o.conn for o in gone] == [1]
     assert isinstance(gone[0].message, LobbyMessage) and gone[0].message.online == (True, False)
-    assert hub.disconnect(2) == []  # déjà parti : rien à dire
+    assert hub.disconnect(2) == []  # already gone: nothing to say
 
     back = hub.handle(20, Join("g", token=token))
     assert isinstance(only(back, 20)[0], Joined) and isinstance(only(back, 20)[1], Update)
@@ -177,7 +179,7 @@ def test_everyone_learns_who_is_online_on_arrival_disconnect_and_return() -> Non
 
 
 def test_undo_is_broadcast_to_everyone_and_refused_to_the_others() -> None:
-    """Annulation du tour : chacun reçoit l'état restauré et l'événement TurnRewound."""
+    """Turn undo: everyone gets the restored state and the TurnRewound event."""
     hub, _ = seated_hub()
     state = snapshot_of(hub, 1)
     first, god = state["turn_order"][0], state["gods_visible"][0]
@@ -209,16 +211,16 @@ def test_undo_is_broadcast_to_everyone_and_refused_to_the_others() -> None:
         assert o.message.state["undo"] == 0
     assert room.game.snapshot() == before
     nothing = hub.handle(first, Undo(all=True))
-    assert isinstance(nothing[0].message, Error)  # rien à annuler
+    assert isinstance(nothing[0].message, Error)  # nothing to undo
 
 
 def test_client_style_fleet_and_troop_moves_work_over_the_hub() -> None:
-    """Les actions telles que le client les construit (JSON) sont acceptées et appliquées."""
+    """Actions as the client builds them (JSON) are accepted and applied."""
     hub, _ = seated_hub()
     room = hub._sessions[5].room  # noqa: SLF001
     me = 5
     position = snapshot_of(hub, me)
-    position.update(  # c'est au joueur 5 de jouer Poséidon
+    position.update(  # it is player 5's turn to play Poseidon
         phase="actions",
         action_order=[[me, "poseidon"], [1, "apollo"]],
         action_cursor=0,
@@ -244,9 +246,9 @@ def test_client_style_fleet_and_troop_moves_work_over_the_hub() -> None:
     after = snapshot_of(hub, me)
     assert [*target, me, 1] in after["fleets"]
     assert not any(f[:2] == list(origin) for f in after["fleets"])
-    assert after["players"][me - 1][0] == gold - 1  # 1 PO
+    assert after["players"][me - 1][0] == gold - 1  # 1 gold
 
-    # Un chemin de plusieurs cases, comme les clics du client.
+    # A path of several hexes, like the client's clicks.
     far = next(n for n in _neighbors(target) if n in sea and n != origin)
     again = {
         **move,
@@ -258,7 +260,7 @@ def test_client_style_fleet_and_troop_moves_work_over_the_hub() -> None:
 
 
 def load_map_cells() -> list[list[int]]:
-    """Les cases de mer de la carte à 5 joueurs."""
+    """The sea hexes of the 5-player map."""
     from iraklia.board import load_map_dict
 
     return [[t["x"], t["y"]] for t in load_map_dict(5)["tiles"] if t["kind"] == "sea"]
@@ -277,13 +279,15 @@ def test_a_player_picks_a_color_everyone_sees_it_and_it_survives_a_restore() -> 
     hub.handle(1, Join("c", "ana", 2))
     hub.handle(2, Join("c", "bob", 2))
     out = hub.handle(1, SetColor("#E0E0E0", "light"))
-    for conn in (1, 2):  # tout le salon reçoit la nouvelle couleur
+    for conn in (1, 2):  # the whole lobby gets the new colour
         lobby = only(out, conn)[-1]
         assert isinstance(lobby, LobbyMessage)
         assert lobby.colors == (("#e0e0e0", "light"), None)
-    # trop proche d'un autre joueur (gris choisi, jaune du siège 2) : refusée, rien ne change
+    # too close to another player (grey chosen, seat 2's yellow): refused, nothing changes
     refused = hub.handle(2, SetColor("#e2e2de"))
-    assert isinstance(refused[0].message, Error) and "ana" in refused[0].message.reason
+    assert refused[0].message == Error(
+        "couleur trop proche de celle de ana", "lobby.color_too_close", {"name": "ana"}
+    )
     assert isinstance(hub.handle(1, SetColor("#EDC92A"))[0].message, Error)
     assert isinstance(hub.handle(1, SetColor("rouge"))[0].message, Error)
     assert isinstance(hub.handle(1, SetColor("#123456", "gris"))[0].message, Error)
@@ -291,13 +295,17 @@ def test_a_player_picks_a_color_everyone_sees_it_and_it_survives_a_restore() -> 
     assert room.colors() == (("#e0e0e0", "light"), None)
     again = Room.restore(log, recorder=None)
     assert again is not None and again.colors() == (("#e0e0e0", "light"), None)
-    hub.handle(1, SetColor(""))  # retour à la couleur du siège
+    hub.handle(1, SetColor(""))  # back to the seat's colour
     assert room.colors() == (None, None)
 
 
 def test_a_color_too_close_to_an_empty_seat_is_refused() -> None:
-    """Le jaune du siège 2, encore libre, compte : sinon Bob arriverait avec la couleur d'Ana."""
+    """Seat 2's yellow counts while still free: otherwise Bob would arrive with Ana's colour."""
     hub = Hub()
     hub.handle(1, Join("v", "ana", 2))
     out = hub.handle(1, SetColor("#ecc829"))
-    assert isinstance(out[0].message, Error) and "libre" in out[0].message.reason
+    assert out[0].message == Error(
+        "couleur trop proche de celle de la place 2 (libre)",
+        "lobby.color_too_close_free_seat",
+        {"seat": 2},
+    )

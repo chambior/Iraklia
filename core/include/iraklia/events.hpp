@@ -1,7 +1,7 @@
 #pragma once
 
-// Événements : ce que le moteur raconte à ceux qui l'écoutent (client, journal, tests). Même
-// représentation que les actions : un type valeur étiqueté, sans allocation.
+// Events: what the engine tells whoever listens (client, log, tests). Same representation as
+// actions: a tagged value type, with no allocation.
 
 #include <array>
 #include <cstdint>
@@ -44,7 +44,7 @@ struct CycleStarted {
     static constexpr EventKind kind = EventKind::cycle_started;
     std::uint16_t cycle = 0;
     SmallVec<PlayerId, kMaxPlayers> turn_order{};
-    SmallVec<God, 4> gods{};  // dieux visibles, dans l'ordre de la piste
+    SmallVec<God, 4> gods{};  // visible gods, in track order
     std::array<Creature, kTrackSlots> creatures{};
 };
 
@@ -64,18 +64,18 @@ struct BidPlaced {
 
 struct BidDisplaced {
     static constexpr EventKind kind = EventKind::bid_displaced;
-    PlayerId player = 0;  // doit immédiatement miser sur un autre dieu
+    PlayerId player = 0;  // must immediately bid on another god
     God god = God::apollo;
 };
 
 struct Payment {
     PlayerId player = 0;
-    std::uint8_t cost = 0;  // PO payés
+    std::uint8_t cost = 0;  // gold paid
 };
 
 struct OfferingsPaid {
     static constexpr EventKind kind = EventKind::offerings_paid;
-    SmallVec<Payment, kMaxPlayers> payments{};  // triés par joueur
+    SmallVec<Payment, kMaxPlayers> payments{};  // sorted by player
 };
 
 struct ActionsStarted {
@@ -87,7 +87,7 @@ struct ApolloIncome {
     static constexpr EventKind kind = EventKind::apollo_income;
     PlayerId player = 0;
     std::uint8_t amount = 0;
-    IslandId prosperity_island = 0;  // île bénie (premier joueur d'Apollon du cycle), 0 sinon
+    IslandId prosperity_island = 0;  // blessed island (Apollo's first player of the round), else 0
 };
 
 struct TurnEnded {
@@ -127,7 +127,7 @@ struct FleetsMoved {
     static constexpr EventKind kind = EventKind::fleets_moved;
     PlayerId player = 0;
     SeaIndex origin = 0;
-    SmallVec<SeaIndex, 10> path{};  // cases traversées, arrivée comprise (10 : Sylphe)
+    SmallVec<SeaIndex, 10> path{};  // hexes crossed, destination included (10: Sylph)
 };
 
 struct TroopsMoved {
@@ -141,10 +141,10 @@ struct TroopsMoved {
 struct IslandCaptured {
     static constexpr EventKind kind = EventKind::island_captured;
     PlayerId player = 0;
-    IslandId island = 0;  // prise sans combat (aucune troupe adverse)
+    IslandId island = 0;  // taken without a battle (no enemy troop)
 };
 
-/// Lieu d'un combat : une case de mer (`SeaIndex`) ou une île (`IslandId`) selon `kind`.
+/// Battle location: a sea hex (`SeaIndex`) or an island (`IslandId`) depending on `kind`.
 struct BattleStarted {
     static constexpr EventKind kind = EventKind::battle_started;
     BattleKind where_kind = BattleKind::sea;
@@ -173,7 +173,7 @@ struct RetreatOffered {
     static constexpr EventKind kind = EventKind::retreat_offered;
     BattleKind where_kind = BattleKind::sea;
     PlayerId player = 0;
-    SmallVec<std::uint8_t, 15> options{};  // cases de mer ou îles, selon `where_kind`
+    SmallVec<std::uint8_t, 15> options{};  // sea hexes or islands, depending on `where_kind`
 };
 
 struct Retreated {
@@ -189,7 +189,7 @@ struct BattleEnded {
     static constexpr EventKind kind = EventKind::battle_ended;
     BattleKind where_kind = BattleKind::sea;
     std::uint8_t where = 0;
-    PlayerId winner = 0;  // 0 : les deux camps ont été anéantis
+    PlayerId winner = 0;  // 0: both sides were wiped out
     EndedBy how = EndedBy::elimination;
 };
 
@@ -201,8 +201,8 @@ struct CreatureBought {
     std::uint8_t cost = 0;
 };
 
-/// Trace d'un effet de créature. Le texte (`detail` côté Python) est reconstruit à l'envoi à partir
-/// de ces nombres : leur sens dépend de la créature (voir `event_to_json`).
+/// Record of a creature effect. The text (`detail` on the Python side) is rebuilt from these numbers
+/// when sent: their meaning depends on the creature (see `event_to_json`).
 struct CreatureEffect {
     static constexpr EventKind kind = EventKind::creature_effect;
     PlayerId player = 0;
@@ -215,11 +215,11 @@ struct TrackReplaced {
     PlayerId player = 0;
     std::uint8_t slot = 0;
     Creature discarded = Creature::none;
-    Creature drawn = Creature::none;  // none : pioche et défausse vides
+    Creature drawn = Creature::none;  // none: draw and discard piles empty
 };
 
-/// Deux figurines d'île sur la même île s'annulent : les deux cartes vont à la défausse (règles 1.0.4 ;
-/// avant, seul le détail de `CreatureEffect` le disait). `placed` : celle que `player` vient de poser.
+/// Two island figurines on the same island cancel out: both cards go to the discard pile (rules 1.0.4;
+/// before, only the `CreatureEffect` detail said so). `placed`: the one `player` has just placed.
 struct FigurinesCancelled {
     static constexpr EventKind kind = EventKind::figurines_cancelled;
     PlayerId player = 0;

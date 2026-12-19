@@ -15,7 +15,7 @@ def test_neighbor_relation_is_symmetric() -> None:
 
 def test_distance_uses_diagonal() -> None:
     assert Hex(0, 0).distance(Hex(3, 3)) == 3  # diagonale (1,1)
-    assert Hex(0, 0).distance(Hex(3, -3)) == 6  # l'autre diagonale n'est pas un voisinage
+    assert Hex(0, 0).distance(Hex(3, -3)) == 6  # the other diagonal is not a neighbour
     assert Hex(2, 2).distance(Hex(2, 2)) == 0
 
 
