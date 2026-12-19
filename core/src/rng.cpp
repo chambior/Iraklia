@@ -24,7 +24,7 @@ std::uint32_t Pcg32Rng::next() noexcept {
 }
 
 std::uint32_t Pcg32Rng::below(std::uint32_t bound) noexcept {
-    const std::uint32_t threshold = (~bound + 1U) % bound;  // rejette le biais de modulo
+    const std::uint32_t threshold = (~bound + 1U) % bound;  // rejects the modulo bias
     for (;;) {
         const std::uint32_t r = next();
         if (r >= threshold) return r % bound;
@@ -42,7 +42,7 @@ std::uint8_t Pcg32Rng::die() {
     return kFaces[below(6)];
 }
 
-// --- relecture -----------------------------------------------------------------------------
+// --- replay --------------------------------------------------------------------------------
 
 const Draw* ReplayRng::take(Draw::Op expected) {
     if (next_ >= draws_.size()) {

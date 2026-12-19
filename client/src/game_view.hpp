@@ -1,5 +1,5 @@
-// État de partie tel que le serveur l'envoie (miroir de server/src/iraklia/serial.py `state_view`).
-// Les dictionnaires à clés non textuelles arrivent sous forme de listes de paires [clé, valeur].
+// Game state as the server sends it (mirrors server/src/iraklia/serial.py `state_view`).
+// Dictionaries with non-string keys arrive as lists of [key, value] pairs.
 #pragma once
 #include "board.hpp"
 
@@ -15,39 +15,39 @@ namespace iraklia {
 
 struct PlayerInfo {
     int id = 0;
-    std::optional<int> gold;  // nil pour les autres joueurs
+    std::optional<int> gold;  // nil for the other players
     int priests = 0;
     int philosophers = 0;
-    int temples_used = 0;  // réductions de Temple utilisées ce cycle (1.0.4 ; absent avant : 0)
+    int temples_used = 0;  // Temple discounts used this round (1.0.4; absent before: 0)
 };
 
 struct BidInfo { int player = 0; int amount = 0; };
 struct Figurine { std::string creature; int player = 0; int island = 0; };
 
 struct BattleInfo {
-    std::string kind;  // "sea" ou "land"
-    std::optional<Hex> sea_where;  // combat naval
-    int island = 0;                // combat terrestre
+    std::string kind;  // "sea" or "land"
+    std::optional<Hex> sea_where;  // sea battle
+    int island = 0;                // land battle
     int attacker = 0, attackers = 0, defender = 0;
-    std::optional<int> deciding;  // joueur qui doit choisir : retraite ou tenir bon
+    std::optional<int> deciding;  // player who must choose: retreat or stand
 };
 
-// Règles de la partie, reçues avec joined et lobby (voir Rules dans core/include/iraklia/board.hpp et
-// docs/rules.md §8). Un serveur d'avant la 1.0.3 n'en envoie pas : ce sont alors les règles 1.0.2.
+// Game rules, received with joined and lobby (see Rules in core/include/iraklia/board.hpp and
+// docs/rules.md §8). A server older than 1.0.3 sends none: the 1.0.2 rules apply then.
 struct RoomRules {
-    int priests = 0, philosophers = 0;  // 0 : pas de limite (1.0.9) ; un serveur plus ancien envoie 18 et 17
-    int bid_cap = 0;                      // 0 : pas de plafond
+    int priests = 0, philosophers = 0;  // 0: no limit (1.0.9); an older server sends 18 and 17
+    int bid_cap = 0;                      // 0: no cap
     bool chimera_reshuffle = true;
     bool fleet_pickup = true;
-    bool zephyr_jump = false;               // Zéphyr : un seul déplacement jusqu'à 10 cases
-    bool polyphemus_blocks_passage = true;  // le rivage d'un Polyphème ne se traverse pas
-    bool figurines_coexist = false;         // variante : deux figurines sur une île restent toutes les deux
-    bool last_island_proof = false;         // 1.0.4 : preuve de fin de partie pour prendre une dernière île
-    bool shuffle_starts = false;            // 1.0.9 : départs de la carte tirés au sort entre les sièges
+    bool zephyr_jump = false;               // Zephyr: a single move of up to 10 hexes
+    bool polyphemus_blocks_passage = true;  // a Polyphemus shore cannot be crossed
+    bool figurines_coexist = false;         // variant: two figurines on one island both stay
+    bool last_island_proof = false;         // 1.0.4: end-of-game proof to take a last island
+    bool shuffle_starts = false;            // 1.0.9: the map's starts are shuffled among the seats
 
     static RoomRules from_json(const nlohmann::json& j) {
         RoomRules r;
-        if (!j.is_object() || j.empty()) {  // serveur 1.0.2 : offrande plafonnée à 20, rivage traversable
+        if (!j.is_object() || j.empty()) {  // 1.0.2 server: offering capped at 20, shore crossable
             r.bid_cap = 20;
             r.polyphemus_blocks_passage = false;
             r.priests = 18;
@@ -62,11 +62,11 @@ struct RoomRules {
         r.zephyr_jump = j.value("zephyr_jump", r.zephyr_jump);
         r.polyphemus_blocks_passage = j.value("polyphemus_blocks_passage", r.polyphemus_blocks_passage);
         r.figurines_coexist = j.value("figurines_coexist", r.figurines_coexist);
-        r.last_island_proof = j.value("last_island_proof", r.last_island_proof);  // absent avant la 1.0.4
-        r.shuffle_starts = j.value("shuffle_starts", r.shuffle_starts);            // absent avant la 1.0.9
+        r.last_island_proof = j.value("last_island_proof", r.last_island_proof);  // absent before 1.0.4
+        r.shuffle_starts = j.value("shuffle_starts", r.shuffle_starts);            // absent before 1.0.9
         return r;
     }
-    // Variantes en vigueur, une ligne chacune (rien : règles officielles).
+    // Variants in effect, one line each (none: official rules).
     std::vector<std::string> variants() const {
         std::vector<std::string> out;
         if (bid_cap != 0) out.push_back("offrande plafonnée à " + std::to_string(bid_cap));
@@ -83,15 +83,15 @@ struct RoomRules {
 };
 
 struct GameView {
-    RoomRules rules;  // pas dans l'état envoyé : réglé par le client depuis joined / lobby
+    RoomRules rules;  // not in the sent state: set by the client from joined / lobby
     int cycle = 0;
-    std::string phase;  // "offerings", "actions" ou "finished"
+    std::string phase;  // "offerings", "actions" or "finished"
     std::vector<PlayerInfo> players;
     std::map<int, int> island_owner;
     std::map<int, std::vector<std::optional<std::string>>> buildings;
     std::map<int, int> extra_prosperity;
-    std::map<Hex, std::pair<int, int>> fleets;  // case -> (joueur, nombre)
-    std::map<int, std::pair<int, int>> troops;  // île -> (joueur, nombre)
+    std::map<Hex, std::pair<int, int>> fleets;  // hex -> (player, count)
+    std::map<int, std::pair<int, int>> troops;  // island -> (player, count)
     std::vector<std::optional<std::string>> creature_track;
     int creature_draw = 0;
     std::vector<std::string> creature_discard;
@@ -99,8 +99,8 @@ struct GameView {
     std::map<std::string, BidInfo> bids;
     std::vector<int> turn_order;
     int bid_cursor = 0;
-    std::optional<std::pair<int, std::string>> displaced;  // (joueur délogé, dieu perdu)
-    int displaced_amount = 0;                              // sa mise, laissée en place en attendant
+    std::optional<std::pair<int, std::string>> displaced;  // (displaced player, lost god)
+    int displaced_amount = 0;                              // their bid, left in place meanwhile
     std::vector<std::pair<int, std::string>> action_order;
     int action_cursor = 0;
     std::vector<int> apollo_order;
@@ -108,25 +108,25 @@ struct GameView {
     std::vector<Figurine> figurines;
     std::optional<Hex> kraken;
     std::vector<int> winners;
-    int pending_metropolis = 0;  // joueur qui doit fonder une Métropole après une conquête (0 : personne)
-    int pending_clear_track = 0;  // dernière île prise : joueur qui doit acheter les créatures restantes (0 : personne)
-    int turn_temple_used = 0;  // réductions de Temple déjà consommées ce tour
-    int turn_recruited = 0;  // unités du dieu déjà recrutées ce tour (le prix monte à chaque unité)
-    int undo = 0;  // coups que le joueur qui agit peut encore annuler (serveur 1.0.5 ; 0 avant)
-    std::string undo_after;  // ce qui a fermé l'annulation : griffin, dice, draw, decision, resume ; vide : début du dieu
+    int pending_metropolis = 0;  // player who must found a Metropolis after a conquest (0: nobody)
+    int pending_clear_track = 0;  // last island taken: player who must buy the remaining creatures (0: nobody)
+    int turn_temple_used = 0;  // Temple discounts already used this turn
+    int turn_recruited = 0;  // god's units already recruited this turn (the price rises with each unit)
+    int undo = 0;  // moves the acting player can still undo (server 1.0.5; 0 before)
+    std::string undo_after;  // what closed undo: griffin, dice, draw, decision, resume; empty: start of the god
 
     const PlayerInfo* player(int id) const {
         for (const auto& p : players) if (p.id == id) return &p;
         return nullptr;
     }
-    // Joueur qui doit miser (phase des offrandes), s'il y en a un.
+    // Player who must bid (offerings phase), if any.
     std::optional<int> bidder() const {
         if (phase != "offerings") return std::nullopt;
         if (displaced) return displaced->first;
         if (bid_cursor < 0 || bid_cursor >= static_cast<int>(turn_order.size())) return std::nullopt;
         return turn_order[static_cast<std::size_t>(bid_cursor)];
     }
-    // Joueur qui doit agir (phase d'actions) : celui qui tranche un combat, sinon le joueur du dieu.
+    // Player who must act (actions phase): the one deciding a battle, otherwise the god's player.
     std::optional<int> actor() const {
         if (phase != "actions") return std::nullopt;
         if (battle && battle->deciding) return battle->deciding;
@@ -134,21 +134,21 @@ struct GameView {
             return std::nullopt;
         return action_order[static_cast<std::size_t>(action_cursor)].first;
     }
-    // Dieu du joueur qui agit.
+    // God of the acting player.
     std::optional<std::string> acting_god() const {
         if (phase != "actions" || action_cursor < 0 ||
             action_cursor >= static_cast<int>(action_order.size()))
             return std::nullopt;
         return action_order[static_cast<std::size_t>(action_cursor)].second;
     }
-    // Nombre d'îles du joueur.
+    // Number of islands the player has.
     int islands_of(int seat) const {
         int n = 0;
         for (const auto& [island, owner] : island_owner) n += owner == seat ? 1 : 0;
         return n;
     }
-    // Le joueur qui agit pose-t-il la corne d'abondance ? Seul le premier pion d'Apollon du cycle la
-    // pose, et seulement s'il a une île (sans île, il termine son tour sans en désigner : moteur, EndTurn).
+    // Does the acting player place the cornucopia? Only the round's first Apollo pawn places
+    // it, and only if it has an island (without one, it ends its turn without naming one: engine, EndTurn).
     bool places_cornucopia(int seat) const {
         if (acting_god() != std::optional<std::string>("apollo") || actor() != seat) return false;
         std::size_t first = 0;
@@ -170,7 +170,7 @@ inline std::vector<int> ints(const nlohmann::json& j) { return j.get<std::vector
 
 }  // namespace detail
 
-// Lève une exception (nlohmann::json::exception ou std::runtime_error) si l'état est mal formé.
+// Throws (nlohmann::json::exception or std::runtime_error) if the state is malformed.
 inline GameView game_view_from_json(const nlohmann::json& j) {
     using detail::each_pair;
     using detail::hex_of;

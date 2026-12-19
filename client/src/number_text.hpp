@@ -1,13 +1,13 @@
-// Nombres centrés dans les petits ronds (cases d'enchère, pions, pastilles du plateau).
+// Numbers centered in the small circles (bid boxes, pawns, board badges).
 //
-// Un chiffre décentré d'un pixel se voit dans un rond de 25 px, et la police ne centre pas assez bien ses
-// chiffres dans leur chasse (le « 1 », les nombres de deux chiffres). On mesure donc l'encre réellement
-// dessinée, une fois par texte dans une petite image hors écran, et on centre le milieu de ses bords
-// (le pixel coloré le plus à gauche et le plus à droite, au sous-pixel près), à la verticale le milieu de
-// sa boîte. Pas d'arrondi au pixel : arrondir décalait chaque chiffre d'une part différente d'un pixel
-// (jusqu'à 0,5 px, ce qui se voit) ; sans arrondi, le centrage est exact et les bords à peine adoucis,
-// comme dans un navigateur. Choix validé par l'utilisateur sur planches (13/12/2026) ; mesures et
-// essais : client/tests/number_sheet.cpp (--measure, --mass, --round, --font-only).
+// A digit one pixel off-center shows in a 25 px circle, and the font does not center its digits well
+// enough within their advance (the "1", two-digit numbers). So we measure the ink actually
+// drawn, once per text in a small offscreen image, and center the middle of its edges
+// (the leftmost and rightmost colored pixel, to sub-pixel precision), vertically the middle of
+// its box. No rounding to the pixel: rounding shifted each digit by a different fraction of a pixel
+// (up to 0.5 px, which shows); without rounding, centring is exact and edges barely softened,
+// as in a browser. Choice approved by the user on test sheets (13/12/2026); measurements and
+// experiments: client/tests/number_sheet.cpp (--measure, --mass, --round, --font-only).
 #pragma once
 #include <SFML/Graphics/RenderTexture.hpp>
 #include <SFML/Graphics/Text.hpp>
@@ -22,26 +22,26 @@
 
 namespace iraklia {
 
-// Resserrement des nombres de plusieurs chiffres (facteur d'espacement SFML : 1 = celui de la police) :
-// les chiffres à chasse fixe laissent un grand blanc autour du « 1 » (« 14 », « 24 »).
-// Nombres de plusieurs chiffres (police à chasse fixe, Courier Prime Bold) : 2 points de plus que la
-// taille donnée par l'appelant, et un espacement à mi-chemin entre serré (0) et celui de la police (1).
-// Choisi par l'utilisateur sur planches (13/12/2026) ; essais : number_sheet --multi-bonus, --spacing.
+// Tightening of multi-digit numbers (SFML spacing factor: 1 = the font's own):
+// fixed-width digits leave a large gap around the "1" ("14", "24").
+// Multi-digit numbers (fixed-width font, Courier Prime Bold): 2 points more than the
+// size given by the caller, and spacing halfway between tight (0) and the font's own (1).
+// Chosen by the user on test sheets (13/12/2026); experiments: number_sheet --multi-bonus, --spacing.
 inline float g_number_spacing = 0.5f;
 inline unsigned g_number_multi_bonus = 2;
 
-// Décalage commun à tous les nombres, ajouté avant l'arrondi au pixel (essais : number_sheet --nudge-x).
-// +0,5 en x : les nombres tombés entre deux pixels passent au pixel de droite, les autres restent ; +1 :
-// tous un pixel à droite. Le texte reste net.
+// Offset shared by all numbers, added before rounding to the pixel (experiments: number_sheet --nudge-x).
+// +0.5 in x: numbers falling between two pixels move to the right pixel, the others stay; +1:
+// all one pixel to the right. The text stays sharp.
 inline sf::Vector2f g_number_nudge{0.f, 0.f};
-// Méthode retenue : `edges` et `subpixel` vrais. number_sheet peut revenir aux autres pour comparer :
-// `edges` faux, centre de masse de l'encre (--mass) ; `subpixel` faux, arrondi au pixel (--round) ;
-// `font`, la chasse prévue par la police, sans mesure de l'encre (--font-only).
+// Chosen method: `edges` and `subpixel` true. number_sheet can switch back to the others to compare:
+// `edges` false, ink center of mass (--mass); `subpixel` false, rounding to the pixel (--round);
+// `font`, the advance given by the font, without measuring the ink (--font-only).
 inline bool g_number_edges = true;
 inline bool g_number_subpixel = true;
 inline bool g_number_font = false;
 
-// Milieu optique du texte dans son repère local (origine et position à zéro).
+// Optical middle of the text in its local frame (origin and position at zero).
 inline sf::Vector2f number_mid(const sf::Text& txt) {
     using Key = std::tuple<const sf::Font*, unsigned, std::uint32_t, float, float, std::u32string, int>;
     static std::map<Key, sf::Vector2f> cache;
@@ -49,7 +49,7 @@ inline sf::Vector2f number_mid(const sf::Text& txt) {
                   txt.getString().toUtf32(), g_number_edges || g_number_font ? (g_number_font ? 2 : 1) : 0};
     if (const auto it = cache.find(key); it != cache.end()) return it->second;
     const sf::FloatRect b = txt.getLocalBounds();
-    sf::Vector2f mid = b.position + b.size / 2.f;  // repli : la boîte de l'encre
+    sf::Vector2f mid = b.position + b.size / 2.f;  // fallback: the ink's box
     const sf::Vector2u size{static_cast<unsigned>(std::ceil(b.position.x + b.size.x)) + 4u,
                             static_cast<unsigned>(std::ceil(b.position.y + b.size.y)) + 4u};
     sf::RenderTexture rt;
@@ -67,7 +67,7 @@ inline sf::Vector2f number_mid(const sf::Text& txt) {
         const sf::Image img = rt.getTexture().copyToImage();
         double mass = 0.0, mx = 0.0;
         int top = -1, bottom = -1;
-        std::vector<double> column(size.x, 0.0);  // encre de chaque colonne
+        std::vector<double> column(size.x, 0.0);  // ink of each column
         for (unsigned y = 0; y < size.y; ++y) {
             bool solid = false;
             for (unsigned x = 0; x < size.x; ++x) {
@@ -79,8 +79,8 @@ inline sf::Vector2f number_mid(const sf::Text& txt) {
             }
             if (solid) { if (top < 0) top = static_cast<int>(y); bottom = static_cast<int>(y); }
         }
-        // Bords de l'encre, au sous-pixel près : la colonne la plus à gauche (et à droite) qui porte de
-        // l'encre, comptée pour la part de pixel qu'elle couvre (son opacité).
+        // Ink edges, to sub-pixel precision: the leftmost (and rightmost) column that carries
+        // ink, counted for the fraction of a pixel it covers (its opacity).
         double left = 0.0, right = 0.0;
         for (unsigned x = 0; x < size.x; ++x)
             if (column[x] > 0.0) { left = x + 1.0 - column[x] / 255.0; break; }
@@ -88,7 +88,7 @@ inline sf::Vector2f number_mid(const sf::Text& txt) {
             if (column[x] > 0.0) { right = x + column[x] / 255.0; break; }
         if (mass > 0.0 && top >= 0) {
             double cx = g_number_edges ? (left + right) / 2.0 : mx / mass;
-            if (g_number_font) {  // la chasse : du point de départ du premier chiffre à la fin du dernier
+            if (g_number_font) {  // the advance: from the first digit's origin to the end of the last
                 const sf::Text plain(probe);
                 cx = (plain.findCharacterPos(plain.getString().getSize()).x - plain.findCharacterPos(0).x) / 2.0;
             }
@@ -99,7 +99,7 @@ inline sf::Vector2f number_mid(const sf::Text& txt) {
     return mid;
 }
 
-// Place `txt` (déjà muni de sa police, sa taille et ses couleurs) pour que le nombre soit centré sur `center`.
+// Positions `txt` (already given its font, size and colors) so that the number is centered on `center`.
 inline void center_number(sf::Text& txt, sf::Vector2f center) {
     const bool multi = txt.getString().getSize() > 1;
     if (multi && g_number_multi_bonus) txt.setCharacterSize(txt.getCharacterSize() + g_number_multi_bonus);

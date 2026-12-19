@@ -1,7 +1,7 @@
 #pragma once
 
-// Codes d'erreur du moteur. Une action illégale n'est pas une exception : `apply` renvoie un code
-// et laisse l'état intact (chaque gestionnaire valide d'abord, modifie ensuite).
+// Engine error codes. An illegal action is not an exception: `apply` returns a code and leaves
+// the state untouched (each handler validates first, modifies afterwards).
 
 #include <cstdint>
 #include <string_view>
@@ -10,12 +10,12 @@ namespace iraklia {
 
 enum class ErrorCode : std::uint8_t {
     ok = 0,
-    not_implemented,  // action pas encore portée du moteur Python
+    not_implemented,  // action not yet ported from the Python engine
     too_few_players,
     game_finished,
     not_offerings_phase,
     god_unavailable,
-    must_bid_other_god,  // le joueur délogé ne peut pas rester sur le même dieu
+    must_bid_other_god,  // the displaced player cannot stay on the same god
     wrong_player,
     apollo_is_free,
     bid_too_small,
@@ -24,81 +24,81 @@ enum class ErrorCode : std::uint8_t {
     bid_unaffordable,
     not_actions_phase,
     battle_in_progress,
-    bad_apollo_island,         // le premier joueur d'Apollon doit choisir une de ses îles
-    unexpected_apollo_island,  // île d'Apollon donnée à qui n'en a pas besoin
-    wrong_god,                 // ce dieu ne permet pas cette action
-    bad_unit_count,            // pas d'unité, ou plus que le maximum d'un tour
+    bad_apollo_island,         // Apollo's first player must choose one of their islands
+    unexpected_apollo_island,  // Apollo island given by a player who needs none
+    wrong_god,                 // this god does not allow this action
+    bad_unit_count,            // no unit, or more than a turn's maximum
     not_enough_gold,
-    fleet_limit,               // 8 flottes au maximum
-    troop_limit,               // 8 troupes au maximum
-    priest_pool_empty,         // 18 Prêtres en tout
+    fleet_limit,               // 8 fleets at most
+    troop_limit,               // 8 troops at most
+    priest_pool_empty,         // 18 Priests in all
     not_a_sea,
-    forbidden_sea,             // Kraken, rivage d'un Polyphème
+    forbidden_sea,             // Kraken, a Polyphemus's shore
     not_near_own_island,
-    several_attacked_seas,     // on n'attaque qu'une case à la fois en recrutant
+    several_attacked_seas,     // only one hex can be attacked at a time when recruiting
     not_your_island,
-    foreign_troops,            // l'île porte des troupes adverses
+    foreign_troops,            // the island holds enemy troops
     slot_not_free,
-    metropolis_island_needed,  // 4 bâtiments réunis : il faut dire où poser la Métropole
-    nothing_to_remove,         // aucune Métropole à créer : rien à retirer
-    bad_removal,               // emplacement à retirer invalide, ou types incomplets
-    ambiguous_removal,         // plusieurs bâtiments du même type : dire lesquels retirer
-    metropolis_island_taken,   // l'île a déjà une Métropole alors qu'une autre île est libre
-    wrong_metropolis_count,    // autant d'îles que de Métropoles à créer
-    bad_step_count,            // un déplacement fait 1 à 3 cases
-    no_fleet_here,             // aucune flotte du joueur à l'origine
-    not_enough_units,          // plus d'unités demandées qu'il n'y en a (ou aucune)
-    not_adjacent,              // le pas ne mène pas à une case voisine
-    group_empty,               // plus aucune flotte à déplacer
-    enemy_in_the_way,          // on s'arrête devant une flotte adverse
-    nothing_to_pick_up,        // pas assez de flottes amies à ramasser
-    bad_drop,                  // on ne laisse que des flottes du groupe
-    same_island,               // l'île de départ et d'arrivée sont identiques
-    no_troops_here,            // aucune troupe du joueur sur l'île de départ
+    metropolis_island_needed,  // 4 buildings gathered: must say where to place the Metropolis
+    nothing_to_remove,         // no Metropolis to create: nothing to remove
+    bad_removal,               // invalid slot to remove, or incomplete types
+    ambiguous_removal,         // several buildings of the same type: must say which to remove
+    metropolis_island_taken,   // the island already has a Metropolis while another island is free
+    wrong_metropolis_count,    // as many islands as Metropolises to create
+    bad_step_count,            // a move covers 1 to 3 hexes
+    no_fleet_here,             // no fleet of the player at the origin
+    not_enough_units,          // more units requested than there are (or none)
+    not_adjacent,              // the step does not lead to a neighbouring hex
+    group_empty,               // no fleet left to move
+    enemy_in_the_way,          // moves stop in front of an enemy fleet
+    nothing_to_pick_up,        // not enough friendly fleets to pick up
+    bad_drop,                  // only fleets of the group can be dropped
+    same_island,               // origin and destination islands are the same
+    no_troops_here,            // no troop of the player on the origin island
     unknown_island,
-    no_fleet_chain,            // aucune chaîne de flottes amies ne mène à cette île
-    last_island,               // on n'attaque pas la dernière île d'un joueur
-    no_battle,                 // aucun combat en cours
-    not_deciding,              // ce n'est pas à ce joueur de décider
-    bad_retreat,               // retraite impossible vers ce lieu
-    bad_track_slot,            // case de piste inconnue
-    empty_track_slot,          // aucune créature sur cette case
-    effect_mismatch,           // les paramètres fournis ne sont pas ceux de la créature
-    no_enemy_fleet,            // aucune flotte adverse à cet endroit
-    fleet_not_isolated,        // la flotte visée n'est pas isolée
-    reserve_not_empty,         // rien à prendre ailleurs tant qu'il reste des flottes en réserve
-    fleet_to_take_needed,      // réserve vide : indiquer une flotte à reprendre
-    bad_slot,                  // emplacement invalide
-    no_building,               // aucun bâtiment à cet emplacement
-    metropolis_untouchable,    // le Géant ne détruit pas une Métropole
-    bad_replacement,           // bâtiment de remplacement invalide
-    nothing_sold,              // le Sphinx doit racheter au moins un pion
+    no_fleet_chain,            // no chain of friendly fleets leads to this island
+    last_island,               // a player's last island cannot be attacked
+    no_battle,                 // no battle in progress
+    not_deciding,              // it is not this player's decision
+    bad_retreat,               // retreat impossible to this place
+    bad_track_slot,            // unknown track slot
+    empty_track_slot,          // no creature in this slot
+    effect_mismatch,           // the parameters given are not the creature's
+    no_enemy_fleet,            // no enemy fleet at this place
+    fleet_not_isolated,        // the targeted fleet is not isolated
+    reserve_not_empty,         // nothing to take elsewhere while fleets remain in reserve
+    fleet_to_take_needed,      // empty reserve: must name a fleet to take back
+    bad_slot,                  // invalid slot
+    no_building,               // no building in this slot
+    metropolis_untouchable,    // the Giant does not destroy a Metropolis
+    bad_replacement,           // invalid replacement building
+    nothing_sold,              // the Sphinx must buy back at least one token
     not_enough_priests,
     not_enough_philosophers,
-    no_such_fleet,             // pas de flotte du joueur à cet endroit
-    no_such_troop,             // pas de troupe du joueur sur cette île
-    no_enemy_troop,            // aucune troupe adverse sur cette île
-    bad_target,                // cible invalide
+    no_such_fleet,             // no fleet of the player at this place
+    no_such_troop,             // no troop of the player on this island
+    no_enemy_troop,            // no enemy troop on this island
+    bad_target,                // invalid target
     target_has_no_philosopher,
     target_has_no_priest,
-    unexpected_metropolis,     // pas de Métropole à créer
-    not_in_discard,            // la Chimère ne copie qu'une carte de la défausse
-    sylph_battle_not_last,     // un combat clôt les déplacements de Sylphe
-    protected_island,          // Chiron protège cette île
-    medusa_blocks,             // la Méduse immobilise les troupes de cette île
-    bad_figurine,              // créature à figurine inattendue
-    bad_pushes,                // il faut repousser chaque case occupée, une seule fois
-    bad_push_destination,      // ce n'est pas une destination valable
-    push_possible,             // un déplacement est possible : la flotte ne peut pas être détruite
-    pushes_without_figurine,   // les deux figurines s'annulent : rien à repousser
-    not_adjacent_path,         // le Kraken avance de case voisine en case voisine
-    metropolis_pending,        // une conquête a réuni les 4 types : fonder la Métropole d'abord
-    no_metropolis_pending,     // aucune Métropole à fonder après une conquête
-    philosopher_pool_empty,    // 17 Philosophes en tout
-    pickup_disabled,           // variante sans ramassage de navires
-    out_of_reach,              // Zéphyr en un seul déplacement : arrivée à plus de 10 cases
-    effect_required,           // l'effet de cette créature est possible : il est obligatoire
-    clear_track_pending,       // dernière île prise : acheter d'abord les créatures restantes de la piste
+    unexpected_metropolis,     // no Metropolis to create
+    not_in_discard,            // the Chimera only copies a card from the discard pile
+    sylph_battle_not_last,     // a battle ends the Sylph's moves
+    protected_island,          // Chiron protects this island
+    medusa_blocks,             // Medusa immobilises the troops of this island
+    bad_figurine,              // unexpected figurine creature
+    bad_pushes,                // each occupied hex must be pushed, exactly once
+    bad_push_destination,      // not a valid destination
+    push_possible,             // a move is possible: the fleet cannot be destroyed
+    pushes_without_figurine,   // the two figurines cancel out: nothing to push
+    not_adjacent_path,         // the Kraken moves from neighbouring hex to neighbouring hex
+    metropolis_pending,        // a conquest gathered the 4 types: found the Metropolis first
+    no_metropolis_pending,     // no Metropolis to found after a conquest
+    philosopher_pool_empty,    // 17 Philosophers in all
+    pickup_disabled,           // variant without ship pick-up
+    out_of_reach,              // single-move Zephyr: destination more than 10 hexes away
+    effect_required,           // this creature's effect is possible: it is mandatory
+    clear_track_pending,       // last island taken: first buy the remaining creatures on the track
 };
 
 [[nodiscard]] constexpr std::string_view message(ErrorCode code) noexcept {

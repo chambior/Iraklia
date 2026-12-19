@@ -1,4 +1,4 @@
-"""Types du module C++ `iraklia_core` (bindings/module.cpp)."""
+"""Types of the C++ module `iraklia_core` (bindings/module.cpp)."""
 
 class IllegalAction(ValueError): ...
 

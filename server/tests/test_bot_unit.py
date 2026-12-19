@@ -1,4 +1,4 @@
-"""Robot : décisions sur des vues fabriquées, boucle réseau sur un faux serveur."""
+"""Bot: decisions on crafted views, network loop against a fake server."""
 
 import asyncio
 import random
@@ -83,7 +83,7 @@ def test_a_bot_founds_its_pending_metropolis() -> None:
     assert sorted(m["metropolis_island"] for m in out) == [1, 2]
     assert all(m["_"] == "FoundMetropolis" and m["player"] == 1 for m in out)
     assert sorted(out[0]["remove"]) == [[1, 0], [1, 1], [2, 0], [2, 2]]
-    assert make_bot(pending_metropolis=0)._my_turn()  # 0 : tour normal
+    assert make_bot(pending_metropolis=0)._my_turn()  # 0: normal turn
 
 
 def test_bids_start_with_free_gods_and_end_with_apollo() -> None:
@@ -133,18 +133,18 @@ async def test_handle_dispatches_every_message_kind() -> None:
     assert not await bot._handle(ws, Joined("r", 1, "t", ("b", None), False))  # type: ignore[arg-type]
     assert bot.seat == 1
     assert not await bot._handle(ws, BoardMessage(load_map_dict(5)))  # type: ignore[arg-type]
-    assert bot.board is not None and not ws.sent  # pas de vue encore
+    assert bot.board is not None and not ws.sent  # no view yet
     assert not await bot._handle(ws, Error("non"))  # type: ignore[arg-type]
     assert bot.errors == 1
     assert not await bot._handle(ws, Pong(1))  # type: ignore[arg-type]
-    # une mise à jour où c'est mon tour : le bot joue
+    # an update where it is my turn: the bot plays
     assert not await bot._handle(ws, Update((), view(phase="offerings")))  # type: ignore[arg-type]
     assert isinstance(decode(ws.sent[-1]), ActionMessage)
-    # la carte reçue après la vue relance les candidats
+    # the map arriving after the view recomputes the candidates
     bot.queue = []
     assert not await bot._handle(ws, BoardMessage(load_map_dict(5)))  # type: ignore[arg-type]
     assert bot.queue or len(ws.sent) > 1
-    # fin de partie
+    # end of game
     assert await bot._handle(ws, Update((), view(phase="finished")))  # type: ignore[arg-type]
 
 

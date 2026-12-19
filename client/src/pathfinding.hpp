@@ -1,6 +1,6 @@
-// Aides au déplacement (miroir de server/src/iraklia/pathfinding.py) : le client montre au joueur
-// où ses flottes et ses armées peuvent aller, et construit le chemin lui-même. Le serveur reste
-// l'arbitre : il revérifie tout.
+// Movement helpers (mirrors server/src/iraklia/pathfinding.py): the client shows the player
+// where their fleets and armies can go, and builds the path itself. The server remains
+// the referee: it re-checks everything.
 #pragma once
 #include "board.hpp"
 
@@ -11,11 +11,11 @@
 
 namespace iraklia {
 
-using Path = std::vector<Hex>;  // départ exclu, arrivée incluse
+using Path = std::vector<Hex>;  // start excluded, end included
 
-// Cases de mer atteignables en `max_steps` pas au plus, avec un plus court chemin pour chacune.
-// Une flotte ennemie arrête le mouvement (on peut y entrer, pas la traverser) ; `blocked` (le
-// Kraken) est infranchissable.
+// Sea hexes reachable in at most `max_steps` steps, with a shortest path for each.
+// An enemy fleet stops movement (it can be entered, not passed through); `blocked` (the
+// Kraken) is impassable.
 inline std::map<Hex, Path> reachable_in(const Board& board, Hex start, int max_steps,
                                         const std::set<Hex>& enemy_fleets = {},
                                         const std::set<Hex>& blocked = {}) {
@@ -44,8 +44,8 @@ inline std::map<Hex, Path> reachable_in(const Board& board, Hex start, int max_s
     return paths;
 }
 
-// Cases de mer voisines des îles `islands` (rivage d'un Polyphème : on n'y accoste pas et, sauf
-// variante, on ne le traverse pas).
+// Sea hexes next to the islands `islands` (a Polyphemus shore: no landing there and, unless the
+// variant is on, no passing through).
 inline std::set<Hex> sea_shore(const Board& board, const std::set<int>& islands) {
     static constexpr int kDx[6] = {1, -1, 0, 0, 1, -1}, kDy[6] = {0, 0, 1, -1, 1, -1};
     std::set<Hex> shore;
@@ -62,7 +62,7 @@ inline std::set<Hex> sea_shore(const Board& board, const std::set<int>& islands)
     return shore;
 }
 
-// Îles atteignables par une armée de `from_island` via une chaîne de flottes du joueur.
+// Islands reachable by an army from `from_island` via a chain of the player's fleets.
 inline std::set<int> army_destinations(const Board& board, const std::set<Hex>& own_fleets, int from_island) {
     static constexpr int kDx[6] = {1, -1, 0, 0, 1, -1}, kDy[6] = {0, 0, 1, -1, 1, -1};
     std::set<int> reachable;

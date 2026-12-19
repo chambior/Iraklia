@@ -1,4 +1,4 @@
-"""Annulation du tour (docs/annulation.md) : pile de sauvegardes, refus, journal, reprise."""
+"""Turn undo (docs/annulation.md): save stack, refusals, log, resume."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ Log = list[dict[str, Any]]
 
 
 def _room(seed: int, log: Log | None = None, players: int = 2) -> Room:
-    # départs fixés par le siège : les scénarios visent les îles et flottes de chaque siège
+    # starts fixed by seat: the scenarios target each seat's islands and fleets
     room = Room(
         "salle",
         players,
@@ -30,7 +30,7 @@ def _room(seed: int, log: Log | None = None, players: int = 2) -> Room:
 
 
 def _to_actions(room: Room) -> int:
-    """Le premier joueur mise 1 sur le premier dieu, les autres sur Apollon ; renvoie ce joueur."""
+    """The first player bids 1 on the first god, the others on Apollo; returns that player."""
     assert room.game is not None
     snap = json.loads(room.game.snapshot())
     first, god = snap["turn_order"][0], snap["gods_visible"][0]
@@ -43,7 +43,7 @@ def _to_actions(room: Room) -> int:
 
 
 def ares_room(log: Log | None = None) -> tuple[Room, int]:
-    """Graine 1 : le joueur 1 joue Arès (2 joueurs)."""
+    """Seed 1: player 1 plays Ares (2 players)."""
     room = _room(1, log)
     player = _to_actions(room)
     assert json.loads(room.game.snapshot())["action_order"][0][1] == "ares"  # type: ignore[union-attr]
@@ -51,7 +51,7 @@ def ares_room(log: Log | None = None) -> tuple[Room, int]:
 
 
 def zeus_room(log: Log | None = None) -> tuple[Room, int]:
-    """Graine 2 : le joueur 1 joue Zeus (2 joueurs)."""
+    """Seed 2: player 1 plays Zeus (2 players)."""
     room = _room(2, log)
     player = _to_actions(room)
     assert json.loads(room.game.snapshot())["action_order"][0][1] == "zeus"  # type: ignore[union-attr]
@@ -75,7 +75,7 @@ def views(room: Room) -> list[dict[str, Any]]:
     return [room.view(seat) for seat in range(room.players + 1)]
 
 
-# --- annuler -------------------------------------------------------------------------------------
+# --- undo ----------------------------------------------------------------------------------------
 
 
 def test_undo_gives_back_exactly_the_state_and_every_view() -> None:
@@ -83,7 +83,7 @@ def test_undo_gives_back_exactly_the_state_and_every_view() -> None:
     before, seen = snap(room), views(room)
     assert room.view(me)["undo"] == 0
     room.act(me, legal(room, "RecruitTroops"))
-    assert room.undoable == 1 and room.view(0)["undo"] == 1  # public : tout le monde le voit
+    assert room.undoable == 1 and room.view(0)["undo"] == 1  # public: everyone sees it
     events = room.undo(me)
     assert snap(room) == before
     assert views(room) == seen
@@ -130,7 +130,7 @@ def test_restart_the_turn_equals_as_many_undos() -> None:
     assert [a["action"]["_"] for a in events[0]["actions"]] == [
         "Build",
         "RecruitTroops",
-    ]  # récent d'abord
+    ]  # most recent first
 
 
 def test_after_an_undo_the_player_can_play_on() -> None:
@@ -142,7 +142,7 @@ def test_after_an_undo_the_player_can_play_on() -> None:
     assert room.game is not None and room.game.current_player != me
 
 
-# --- refus ---------------------------------------------------------------------------------------
+# --- refusals ------------------------------------------------------------------------------------
 
 
 def test_no_undo_during_the_offerings() -> None:
@@ -162,7 +162,7 @@ def test_only_the_player_whose_god_it_is_may_undo() -> None:
     other = 3 - me
     with pytest.raises(LobbyError, match="tour de dieu"):
         room.undo(other)
-    assert room.undoable == 1  # rien n'a bougé
+    assert room.undoable == 1  # nothing moved
 
 
 def test_nothing_to_undo_at_the_start_of_a_god() -> None:
@@ -187,16 +187,16 @@ def test_an_irreversible_move_is_a_wall_never_crossed() -> None:
     room, me = zeus_room()
     room.act(me, legal(room, "RecruitPriests"))
     assert room.undoable == 1
-    room.act(me, legal(room, "ReplaceCreature"))  # Zeus retourne une carte : irréversible
+    room.act(me, legal(room, "ReplaceCreature"))  # Zeus turns over a card: irreversible
     assert room.undoable == 0
     after_card = snap(room)
     with pytest.raises(LobbyError, match="rien à annuler"):
         room.undo(me)
     room.act(me, legal(room, "Build"))
     room.undo(me)
-    assert snap(room) == after_card  # on revient juste après la carte retournée, pas avant
+    assert snap(room) == after_card  # we go back to just after the card was turned over, not before
     track = json.loads(after_card)["creature_track"]
-    assert json.loads(snap(room))["creature_track"] == track  # la carte révélée ne change jamais
+    assert json.loads(snap(room))["creature_track"] == track  # the revealed card never changes
 
 
 def test_a_refused_undo_is_logged_and_changes_nothing() -> None:
@@ -209,11 +209,11 @@ def test_a_refused_undo_is_logged_and_changes_nothing() -> None:
     assert snap(room) == before
 
 
-# --- Chimère : un remélange caché reste annulable ----------------------------------------------
+# --- Chimera: a hidden reshuffle stays undoable ------------------------------------------------
 
 
 def chimera_room() -> tuple[Room, int]:
-    """Le joueur 1 (Arès) a la Chimère sur la piste et les Parques dans la défausse."""
+    """Player 1 (Ares) has the Chimera on the track and the Fates in the discard pile."""
     room, me = ares_room()
     assert room.game is not None
     data = json.loads(room.game.snapshot())
@@ -232,13 +232,13 @@ def test_the_chimera_reshuffle_reveals_nothing_and_can_be_undone() -> None:
     pick = {"_": "ChimeraEffect", "pick": "fates", "effect": {"_": "FatesEffect"}}
     events = room.act(me, {"_": "BuyCreature", "player": me, "slot": 0, "effect": pick})
     assert any(e["_"] == "CreatureBought" for e in events)
-    assert json.loads(snap(room))["creature_discard"] == []  # défausse repartie dans la pioche
+    assert json.loads(snap(room))["creature_discard"] == []  # discard pile back in the draw pile
     assert room.undoable == 1
     room.undo(me)
-    assert snap(room) == before  # pioche et défausse remises dans leur ordre d'avant
+    assert snap(room) == before  # draw and discard piles restored to their previous order
 
 
-# --- journal et reprise --------------------------------------------------------------------------
+# --- log and resume ------------------------------------------------------------------------------
 
 
 def test_the_log_keeps_undone_moves_and_describes_each_undo() -> None:
@@ -254,10 +254,10 @@ def test_the_log_keeps_undone_moves_and_describes_each_undo() -> None:
     assert [u["seq"] for u in first["undone"]] == [build_seq]
     assert first["undone"][0]["action"]["_"] == "Build"
     assert second["all"] is True and [u["seq"] for u in second["undone"]] == [recruit_seq]
-    assert second["state"] == json.loads(snap(room))  # l'état auquel on revient, décrit
+    assert second["state"] == json.loads(snap(room))  # the state we go back to, described
     assert second["cycle"] == 1 and "t" in second and second["events"][0]["_"] == "TurnRewound"
     kinds = [e["kind"] for e in log if e["kind"] in ("action", "undo")]
-    assert kinds[-4:] == ["action", "action", "undo", "undo"]  # les coups annulés restent
+    assert kinds[-4:] == ["action", "action", "undo", "undo"]  # undone moves stay
 
 
 def test_a_game_with_undos_resumes_identically_with_an_empty_stack() -> None:
@@ -271,7 +271,7 @@ def test_a_game_with_undos_resumes_identically_with_an_empty_stack() -> None:
     again = Room.restore(log, recorder=None)
     assert again is not None
     assert snap(again) == snap(room)
-    assert again.undoable == 0  # la pile vit en mémoire seulement
+    assert again.undoable == 0  # the stack lives in memory only
     with pytest.raises(LobbyError, match="rien à annuler"):
         again.undo(me)
 
@@ -288,13 +288,13 @@ def test_a_log_whose_undo_no_longer_matches_is_not_resumed() -> None:
     assert Room.restore(log, recorder=None) is None
 
 
-# --- parties aléatoires --------------------------------------------------------------------------
+# --- random games --------------------------------------------------------------------------------
 
 REVEALING = {"BattleStarted", "AssaultResolved", "RetreatOffered", "Retreated", "BattleEnded"}
 
 
 def _reveals(events: list[dict[str, Any]]) -> bool:
-    """Oracle indépendant du cœur : le coup a-t-il révélé quelque chose ?"""
+    """Oracle independent of the core: did the move reveal anything?"""
     for e in events:
         if e["_"] in REVEALING:
             return True
@@ -311,14 +311,14 @@ def _turn(data: dict[str, Any]) -> tuple[Any, ...]:
 
 @pytest.mark.parametrize("seed", range(24))
 def test_random_games_with_random_undos(seed: int) -> None:
-    """Des parties jouées au hasard, avec des annulations au hasard : chaque annulation redonne
-    l'état attendu par un oracle écrit à part, la partie se termine, et son journal se rejoue."""
+    """Random games with random undos: each undo restores the state expected by a separately
+    written oracle, the game finishes, and its log replays."""
     rng = random.Random(seed)
     log: Log = []
     room = _room(seed, log, players=2 + seed % 3)
     game = room.game
     assert game is not None
-    expected: list[str] = []  # oracle : états d'avant chaque coup réversible du dieu en cours
+    expected: list[str] = []  # oracle: states before each reversible move with the current god
     undos = 0
     for _ in range(20000):
         if game.phase == "finished":
@@ -349,7 +349,7 @@ def test_random_games_with_random_undos(seed: int) -> None:
         else:
             expected.clear()
         assert room.undoable == len(expected)
-        if expected:  # l'oracle et le serveur gardent le même état d'avant
+        if expected:  # the oracle and the server keep the same previous state
             assert expected[-1] == room._undo[-1].state.snapshot()
     assert game.phase == "finished"
     assert undos > 0
@@ -357,14 +357,14 @@ def test_random_games_with_random_undos(seed: int) -> None:
     assert again is not None and snap(again) == snap(room)
 
 
-# --- « Revenir après … » : ce qui a fermé l'annulation -----------------------------------------
+# --- `Revenir après …`: what closed off undo ---------------------------------------------------
 
 
 def test_undo_after_names_the_wall_and_resets_at_the_next_god() -> None:
     room, me = zeus_room()
-    assert room.view(me)["undo_after"] is None  # début du dieu : « Recommencer le tour »
+    assert room.view(me)["undo_after"] is None  # start of the god: `Recommencer le tour`
     room.act(me, legal(room, "ReplaceCreature"))
-    assert room.view(me)["undo_after"] == "draw"  # la carte retournée par Zeus
+    assert room.view(me)["undo_after"] == "draw"  # the card turned over by Zeus
     assert room.view(0)["undo_after"] == "draw"  # public
     room.act(me, legal(room, "EndTurn"))
     assert room.view(me)["undo_after"] is None

@@ -1,4 +1,4 @@
-// Toasts : durée de vie, survol, fermeture, empilement et animation (sans fenêtre).
+// Toasts: lifetime, hover, closing, stacking and animation (no window).
 #include "toasts.hpp"
 
 #include <cstdio>
@@ -15,7 +15,7 @@ void run(Toasts& toasts, float seconds) {
 }  // namespace
 
 int main() {
-    // Entrée : hors champ à droite et transparent, puis en place et opaque ; sortie symétrique.
+    // Entry: off screen to the right and transparent, then in place and opaque; exit is symmetric.
     {
         Toast t;
         t.life = 4.f;
@@ -29,7 +29,7 @@ int main() {
         CHECK(Toasts::ease_out(0.f) == 0.f && Toasts::ease_out(1.f) == 1.f && Toasts::ease_out(0.5f) > 0.5f);
     }
 
-    // Disparaît seul après sa durée ; un toast survolé ne vieillit pas.
+    // Disappears on its own after its lifetime; a hovered toast does not age.
     {
         Toasts toasts;
         toasts.push(Toast::Kind::info, "a");
@@ -44,7 +44,7 @@ int main() {
         CHECK(toasts.empty());
     }
 
-    // Un clic le fait partir : il joue sa sortie, puis disparaît.
+    // A click dismisses it: it plays its exit, then disappears.
     {
         Toasts toasts;
         toasts.push(Toast::Kind::announce, "Griffon");
@@ -54,7 +54,7 @@ int main() {
         run(toasts, Toasts::kExit + 0.05f);
         CHECK(toasts.empty());
 
-        // le clic se fait souris dessus : le toast survolé doit quand même partir
+        // the click happens with the mouse over it: the hovered toast must still leave
         toasts.push(Toast::Kind::error, "refus");
         run(toasts, 1.f);
         toasts.items()[0].hovered = true;
@@ -63,18 +63,18 @@ int main() {
         CHECK(toasts.empty());
     }
 
-    // Même message répété : un seul toast, « x2 », relancé.
+    // Same message repeated: a single toast, "x2", restarted.
     {
         Toasts toasts;
         toasts.push(Toast::Kind::error, "erreur réseau");
         run(toasts, 3.f);
         toasts.push(Toast::Kind::error, "erreur réseau");
         CHECK(toasts.items().size() == 1 && toasts.items()[0].count == 2 && toasts.items()[0].age <= Toasts::kEnter);
-        toasts.push(Toast::Kind::info, "erreur réseau");  // autre genre : autre toast
+        toasts.push(Toast::Kind::info, "erreur réseau");  // different kind: different toast
         CHECK(toasts.items().size() == 2);
     }
 
-    // Empilement : chacun sous le précédent ; quand le premier part, les autres remontent en douceur.
+    // Stacking: each below the previous; when the first leaves, the others slide up smoothly.
     {
         Toasts toasts;
         for (const char* s : {"1", "2", "3"}) toasts.push(Toast::Kind::info, s);
@@ -86,20 +86,20 @@ int main() {
         run(toasts, Toasts::kExit + 0.05f);
         CHECK(toasts.items().size() == 2 && toasts.items()[0].text == "2");
         const float mid = toasts.items()[0].y;
-        CHECK(mid > 0.f);  // pas de saut : il remonte progressivement
+        CHECK(mid > 0.f);  // no jump: it moves up gradually
         run(toasts, 1.f);
         CHECK(toasts.items()[0].y < 0.5f && toasts.items()[1].y > 57.f && toasts.items()[1].y < 59.f);
     }
 
-    // Au plus kMax toasts : les plus anciens partent.
+    // At most kMax toasts: the oldest leave.
     {
         Toasts toasts;
         for (int i = 0; i < 8; ++i) toasts.push(Toast::Kind::info, std::to_string(i));
         CHECK(toasts.items().size() == Toasts::kMax && toasts.items().back().text == "7");
         CHECK(toasts.items().front().text == std::to_string(8 - Toasts::kMax));
     }
-    // Historique : chaque toast y entre une fois (illustration comprise), même chassé avant d'être affiché ;
-    // un message répété (x2) n'y entre pas deux fois.
+    // History: each toast goes in once (illustration included), even if pushed out before being shown;
+    // a repeated message (x2) does not go in twice.
     {
         Toasts toasts;
         auto& g = toasts.push(Toast::Kind::announce, "Géant");
@@ -113,21 +113,21 @@ int main() {
         CHECK(toasts.history().size() == 9 && toasts.history().back().text == "7");
     }
 
-    // Annulation du tour : les toasts des coups annulés sont marqués, affichés comme dans l'historique ;
-    // le toast du retour en arrière, lui, ne l'est pas, et un coup annulé ne compte qu'une fois.
+    // Turn undo: toasts of undone moves are marked, both shown and in the history;
+    // the undo's own toast is not, and an undone move counts only once.
     {
         Toasts toasts;
         toasts.begin_group();
-        toasts.push(Toast::Kind::announce, "début de tour");  // coup d'un autre joueur, avant
+        toasts.push(Toast::Kind::announce, "début de tour");  // another player's move, before
         toasts.end_group();
-        toasts.push(Toast::Kind::error, "refus hors groupe");  // erreur du serveur : aucun groupe
+        toasts.push(Toast::Kind::error, "refus hors groupe");  // server error: no group
         for (const char* text : {"coup 1", "coup 2", "coup 3"}) {
             toasts.begin_group();
             toasts.push(Toast::Kind::info, text);
             toasts.end_group();
-            run(toasts, 0.05f);  // les premiers sont déjà copiés dans l'historique
+            run(toasts, 0.05f);  // the first ones are already copied to the history
         }
-        toasts.begin_group();  // la mise à jour du retour en arrière
+        toasts.begin_group();  // the undo's update
         CHECK(toasts.mark_undone(2) == 2);
         toasts.push(Toast::Kind::announce, "retour en arrière");
         toasts.end_group();
@@ -140,22 +140,22 @@ int main() {
         CHECK(undone("coup 2") && undone("coup 3"));
         CHECK(!undone("coup 1") && !undone("début de tour") && !undone("refus hors groupe") && !undone("retour en arrière"));
         for (const Toast& t : toasts.items())
-            CHECK(t.undone == (t.text == "coup 2" || t.text == "coup 3"));  // les affichés aussi
+            CHECK(t.undone == (t.text == "coup 2" || t.text == "coup 3"));  // the shown ones too
         toasts.begin_group();
-        CHECK(toasts.mark_undone(1) == 1);  // le coup suivant à annuler est « coup 1 »
+        CHECK(toasts.mark_undone(1) == 1);  // the next move to undo is "coup 1"
         toasts.end_group();
         CHECK(undone("coup 1") && !undone("début de tour"));
     }
-    // Toasts persistants (façon Civilization 5) : ils entrent, puis restent jusqu'à leur fermeture ;
-    // repassés en mode normal, ils reprennent leur vieillissement.
+    // Persistent toasts (Civilization 5 style): they enter, then stay until closed;
+    // switched back to normal mode, they resume aging.
     {
         Toasts toasts;
         toasts.set_persistent(true);
         toasts.push(Toast::Kind::info, "reste");
         run(toasts, 60.f);
         CHECK(toasts.items().size() == 1);
-        CHECK(Toasts::slide(toasts.items()[0]) == 0.f && Toasts::alpha(toasts.items()[0]) == 1.f);  // bien entré
-        toasts.dismiss(toasts.items()[0].id);  // clic droit
+        CHECK(Toasts::slide(toasts.items()[0]) == 0.f && Toasts::alpha(toasts.items()[0]) == 1.f);  // fully entered
+        toasts.dismiss(toasts.items()[0].id);  // right click
         run(toasts, Toasts::kExit + 0.1f);
         CHECK(toasts.empty());
         toasts.push(Toast::Kind::info, "puis s'efface");
@@ -163,7 +163,7 @@ int main() {
         toasts.set_persistent(false);
         run(toasts, Toasts::default_life(Toast::Kind::info) + 0.1f);
         CHECK(toasts.empty());
-        CHECK(toasts.history().size() == 2);  // les deux sont restés dans l'historique
+        CHECK(toasts.history().size() == 2);  // both stayed in the history
     }
     std::printf("toasts : OK\n");
     return 0;

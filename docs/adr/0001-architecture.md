@@ -1,11 +1,11 @@
-# ADR 0001 — Architecture générale
+# ADR 0001 — Overall architecture
 
-**Statut** : accepté
+**Status**: accepted
 
-- **Serveur Python** : le jeu est au tour par tour, plateau ≤ 16×16 ; Python suffit, y compris le pathfinding.
-- **Logique pure** : `apply(state, action) -> (state, events)`, sans I/O, testée par pytest ; le réseau est une couche mince.
-- **Serveur autoritaire** : le client envoie des intentions, jamais d'état.
-- **Client C++20** : SFML 3 (plateau) + Dear ImGui via imgui-sfml (interface, debug).
-- **WebSocket + MessagePack** : même modèle que JSON, plus compact, géré nativement par nlohmann/json ; format documenté dans `docs/protocol.md`.
-- **TLS** : délégué à un reverse proxy (`wss://`), le client est compilé sans TLS pour l'instant (IXWebSocket `USE_TLS=OFF`).
-- **Assets** : tous originaux ou sous licence libre ; aucun asset d'un éditeur dans le dépôt. Nom du projet distinct de la marque du jeu inspirateur.
+- **Python server**: the game is turn-based, board ≤ 16×16; Python is enough, pathfinding included.
+- **Pure logic**: `apply(state, action) -> (state, events)`, no I/O, tested with pytest; networking is a thin layer.
+- **Authoritative server**: the client sends intentions, never state.
+- **C++20 client**: SFML 3 (board) + Dear ImGui via imgui-sfml (interface, debug).
+- **WebSocket + MessagePack**: same model as JSON, more compact, handled natively by nlohmann/json; format documented in `docs/protocol.md`.
+- **TLS**: delegated to a reverse proxy (`wss://`); the client is built without TLS for now (IXWebSocket `USE_TLS=OFF`).
+- **Assets**: all original or under a free license; no publisher assets in the repository. The project name differs from the trademark of the game that inspired it.

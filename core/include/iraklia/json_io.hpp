@@ -1,9 +1,9 @@
 #pragma once
 
-// Passerelle JSON : cartes, instantanés d'état, événements et actions. Sert aux tests
-// différentiels contre le moteur Python et, plus tard, au protocole.
+// JSON bridge: maps, state snapshots, events and actions. Used by the differential tests
+// against the Python engine and, later, by the protocol.
 //
-// Le format de l'instantané et des événements est celui de `server/tests/core_trace.py`.
+// The snapshot and event format is the one of `server/tests/core_trace.py`.
 
 #include <expected>
 #include <filesystem>
@@ -18,41 +18,41 @@
 
 namespace iraklia {
 
-/// Charge une carte au format v1 (voir docs/board.md).
+/// Loads a map in v1 format (see docs/board.md).
 [[nodiscard]] std::expected<Board, std::string> board_from_json(const nlohmann::json& data);
 [[nodiscard]] std::expected<Board, std::string> load_board(const std::filesystem::path& file);
 
-/// Décode une action au format du protocole (`{"_": "PlaceBid", ...}`). Le plateau sert à
-/// transformer les cases `[x, y]` en indices de mer ; une case qui n'est pas de la mer devient
-/// `kNoSea`, que le moteur refuse (comme le moteur Python refuse la case).
+/// Decodes an action in protocol format (`{"_": "PlaceBid", ...}`). The board is used to turn
+/// `[x, y]` hexes into sea indices; a hex that is not sea becomes `kNoSea`, which the engine
+/// rejects (as the Python engine rejects the hex).
 [[nodiscard]] std::expected<Action, std::string> action_from_json(const Board& board,
                                                                   const nlohmann::json& data);
 
-/// Inverse de `action_from_json` : l'action au format du protocole (`{"_": "PlaceBid", ...}`), tous
-/// les champs écrits comme le fait le moteur Python. Les actions doivent venir du moteur : une case
-/// de mer hors plateau n'a pas d'écriture.
+/// Inverse of `action_from_json`: the action in protocol format (`{"_": "PlaceBid", ...}`), with all
+/// fields written as the Python engine writes them. Actions must come from the engine: a sea hex
+/// off the board has no written form.
 [[nodiscard]] nlohmann::json action_to_json(const Board& board, const Action& action);
 
-/// L'état tel que le protocole le montre à `player` (0 : spectateur) : ni pioche ni dieux cachés
-/// (seulement leur nombre), les PO des autres joueurs masqués. Même format que `state_view` de
-/// `server/src/iraklia/serial.py` ; la carte n'y figure pas.
+/// The state as the protocol shows it to `player` (0: spectator): no draw pile or hidden gods
+/// (only their count), other players' gold hidden. Same format as `state_view` in
+/// `server/src/iraklia/serial.py`; the map is not included.
 [[nodiscard]] nlohmann::json state_view(const Board& board, const State& state, PlayerId player);
 
-/// Le plateau sert à retrouver les coordonnées `[x, y]` des cases de mer.
+/// The board is used to recover the `[x, y]` coordinates of sea hexes.
 [[nodiscard]] nlohmann::json event_to_json(const Board& board, const Event& event);
 [[nodiscard]] nlohmann::json snapshot(const Board& board, const State& state);
 
-/// Inverse de `snapshot` : reconstruit un état (tests qui démarrent d'une position préparée).
-/// Refuse ce qui est invalide (créature inconnue, trop de figurines, Kraken hors de la mer...).
+/// Inverse of `snapshot`: rebuilds a state (tests that start from a prepared position).
+/// Rejects anything invalid (unknown creature, too many figurines, Kraken off the sea...).
 [[nodiscard]] std::expected<State, std::string> state_from_snapshot(const Board& board,
                                                                     const nlohmann::json& data);
 
-/// Règles d'une partie en JSON (docs/protocol.md) : tous les champs, plus `"version"`.
+/// A game's rules as JSON (docs/protocol.md): every field, plus `"version"`.
 [[nodiscard]] nlohmann::json rules_to_json(const Rules& rules);
-/// Lit des règles : `"version"` (facultatif : "1.0.0", "1.0.2", "1.0.3", "1.0.4") choisit la base, les autres
-/// champs la modifient. Refuse un champ inconnu ou une valeur hors limites.
+/// Reads rules: `"version"` (optional: "1.0.0", "1.0.2", "1.0.3", "1.0.4") picks the base, the other
+/// fields modify it. Rejects an unknown field or an out-of-range value.
 [[nodiscard]] std::expected<Rules, std::string> rules_from_json(const nlohmann::json& data);
-/// Version actuelle des règles (corrections comprises).
+/// Current rules version (fixes included).
 inline constexpr const char* kRulesVersion = "1.0.9";
 
 }  // namespace iraklia

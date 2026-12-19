@@ -1,7 +1,7 @@
-// Citations (1.0.6) : à l'achat d'un prêtre ou d'un philosophe, un toast montre une citation et sa source
-// (texte seul, pas de voix). Prêtres : Homère et Hésiode ; philosophes : philosophes grecs ; traductions du
-// domaine public, recopiées de Wikisource (client/assets/quotes.json, sources et liens dans le fichier).
-// Logique pure, testée par tests/quotes_tests.cpp.
+// Quotes (1.0.6): when a Priest or Philosopher is bought, a toast shows a quote and its source
+// (text only, no voice). Priests: Homer and Hesiod; Philosophers: Greek philosophers; public domain
+// translations, copied from Wikisource (client/assets/quotes.json, sources and links in the file).
+// Pure logic, tested by tests/quotes_tests.cpp.
 #pragma once
 
 #include <nlohmann/json.hpp>
@@ -17,12 +17,12 @@ namespace iraklia {
 
 struct Quote {
     std::string text;
-    std::string source;  // « Homère, Iliade, chant I, trad. Leconte de Lisle »
-    std::string voice;   // fichier de la citation lue (1.0.7), dans sounds/citations ; vide : texte seul
+    std::string source;  // e.g. "Homère, Iliade, chant I, trad. Leconte de Lisle"
+    std::string voice;   // file of the spoken quote (1.0.7), in sounds/citations; empty: text only
 };
 
-// Les citations par sorte de pion (« priest », « philosopher »), tirées sans répétition : chacune une fois avant
-// qu'une autre ne revienne. Une partie neuve repart de zéro (reset).
+// Quotes per pawn kind ("priest", "philosopher"), drawn without repetition: each one once before
+// any comes back. A new game starts over (reset).
 class QuoteDeck {
 public:
     void load(const nlohmann::json& j) {
@@ -43,12 +43,12 @@ public:
         if (empty(kind)) return nullptr;
         const auto& all = book_.at(kind);
         auto& used = drawn_[kind];
-        if (used.size() >= all.size()) used.clear();  // tout est passé : on recommence
+        if (used.size() >= all.size()) used.clear();  // all used: start over
         std::vector<std::size_t> left;
         for (std::size_t i = 0; i < all.size(); ++i)
             if (std::ranges::find(used, i) == used.end()) left.push_back(i);
-        // rng() % n plutôt qu'une distribution de la bibliothèque standard, qui diffère d'une plateforme à l'autre :
-        // le même tirage partout (captures comparables entre le natif et le navigateur).
+        // rng() % n rather than a standard library distribution, which differs from one platform to another:
+        // the same draw everywhere (screenshots comparable between native and browser).
         const std::size_t pick = left[static_cast<std::size_t>(rng() % left.size())];
         used.push_back(pick);
         return &all[pick];
@@ -59,10 +59,10 @@ private:
     std::map<std::string, std::vector<std::size_t>> drawn_;
 };
 
-// La citation entre guillemets sous `head`, puis sa source.
+// The quote in « » guillemets below `head`, then its source.
 inline std::string quote_text(const std::string& head, const Quote& q) {
-    // Extrait d'une phrase plus longue (commence par une minuscule) : « … » devant, le texte reste tel quel ; sans
-    // ponctuation finale, « … » derrière aussi.
+    // Excerpt of a longer sentence (starts with a lowercase letter): "…" in front, the text stays as is; without
+    // final punctuation, "…" after it too.
     const bool cut_start = !q.text.empty() && q.text[0] >= 'a' && q.text[0] <= 'z';
     const char last = q.text.empty() ? '.' : q.text.back();
     const bool cut_end = cut_start && last != '.' && last != '!' && last != '?';
@@ -71,7 +71,7 @@ inline std::string quote_text(const std::string& head, const Quote& q) {
     return out;
 }
 
-// Texte du toast : « Vous avez obtenu un prêtre. », la citation entre guillemets, puis sa source.
+// Toast text: `Vous avez obtenu un prêtre.`, the quote in quotation marks, then its source.
 inline std::string quote_toast(const std::string& kind, int count, const Quote& q) {
     const bool priest = kind == "priest";
     return quote_text(count > 1 ? "Vous avez obtenu " + std::to_string(count) + (priest ? " prêtres." : " philosophes.")
@@ -79,15 +79,15 @@ inline std::string quote_toast(const std::string& kind, int count, const Quote& 
                       q);
 }
 
-// Code Konami (1.0.7) : haut haut bas bas gauche droite gauche droite B A, donné touche par touche
-// ('U', 'D', 'L', 'R', 'B', 'A' ; toute autre touche : 0). Vrai à la dernière touche de la suite ; le client
-// montre alors une citation « virtue » (la triche et la vertu).
+// Konami code (1.0.7): up up down down left right left right B A, fed key by key
+// ('U', 'D', 'L', 'R', 'B', 'A'; any other key: 0). True on the last key of the sequence; the client
+// then shows a "virtue" quote (cheating and virtue).
 class KonamiCode {
 public:
     bool feed(char k) {
         static constexpr std::string_view kSeq = "UUDDLRLRBA";
         if (k == kSeq[pos_]) ++pos_;
-        else pos_ = k == 'U' ? (pos_ == 2 ? 2 : 1) : 0;  // « haut haut haut » : les deux derniers comptent encore
+        else pos_ = k == 'U' ? (pos_ == 2 ? 2 : 1) : 0;  // "up up up": the last two still count
         if (pos_ < kSeq.size()) return false;
         pos_ = 0;
         return true;

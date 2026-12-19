@@ -1,6 +1,6 @@
 #include "board_view.hpp"
 #include "hover_info.hpp"
-#include "track_view.hpp"  // art_texture : illustrations des créatures
+#include "track_view.hpp"  // art_texture: creature illustrations
 #include "number_text.hpp"
 
 #include <algorithm>
@@ -21,12 +21,12 @@ namespace iraklia {
 namespace {
 constexpr float kSqrt3 = 1.7320508f;
 
-// Position d'une case pour un rayon de 1, plateau tourné de 60° dans le sens anti-horaire à l'écran
-// pour correspondre à l'orientation du plateau réel (schémas du livret ; voir docs/board.md).
+// Position of a hex for a radius of 1, board rotated 60° counterclockwise on screen
+// to match the orientation of the physical board (rulebook diagrams; see docs/board.md).
 sf::Vector2f unit_pos(Hex h) {
     const float x = kSqrt3 * (static_cast<float>(h.x) - 0.5f * static_cast<float>(h.y));
     const float y = 1.5f * static_cast<float>(h.y);
-    constexpr float c = 0.5f, s = -0.8660254f;  // rotation de -60° (y vers le bas)
+    constexpr float c = 0.5f, s = -0.8660254f;  // rotation by -60° (y pointing down)
     return {x * c - y * s, x * s + y * c};
 }
 
@@ -38,7 +38,7 @@ sf::Color island_color(int id) {
 
 void hexagon(sf::RenderTarget& t, sf::Vector2f c, float radius, sf::Color fill, sf::Color outline,
              float thickness) {
-    sf::CircleShape shape(radius, 6);  // 6 points : hexagone pointe en haut
+    sf::CircleShape shape(radius, 6);  // 6 points: pointy-top hexagon
     shape.setOrigin({radius, radius});
     shape.setPosition(c);
     shape.setFillColor(fill);
@@ -46,32 +46,32 @@ void hexagon(sf::RenderTarget& t, sf::Vector2f c, float radius, sf::Color fill, 
     shape.setOutlineThickness(thickness);
     t.draw(shape);
 }
-// Textures de terrain répétables (mer, terre), facultatives : repli sur des aplats.
-// Images d'îles entières : une par forme (cases en rayons, relatives à la case 0), posées tournées/retournées.
+// Tileable terrain textures (sea, land), optional: falls back to flat colors.
+// Whole-island images: one per shape (hexes in radii, relative to hex 0), placed rotated/flipped.
 struct IslandSprite {
-    std::unique_ptr<sf::Texture> tex, rim, gray;  // rim : bande intérieure du contour (blanche), teintée à la couleur du joueur
+    std::unique_ptr<sf::Texture> tex, rim, gray;  // rim: inner band of the outline (white), tinted with the player's color
     std::vector<sf::Vector2f> tiles;
-    sf::Vector2f origin;  // centre de la case 0 dans l'image, en pixels
-    float radius = 80.f;  // rayon d'une case dans l'image
+    sf::Vector2f origin;  // center of hex 0 in the image, in pixels
+    float radius = 80.f;  // hex radius in the image
 };
 std::vector<IslandSprite> g_island_sprites;
 std::map<std::string, std::unique_ptr<sf::Texture>> g_building_tex;  // port, fortress, temple, university, metropolis
-// Cités sur deux cases (cities.json, prepare_art.py) : une image par orientation de la paire de cases.
+// Two-hex cities (cities.json, prepare_art.py): one image per orientation of the hex pair.
 struct CityArt {
     std::unique_ptr<sf::Texture> tex;
-    sf::Vector2f origin;  // centre de la 1re case dans l'image
-    sf::Vector2f second;  // centre de la 2e
-    float radius = 100.f; // rayon d'une case dans l'image
+    sf::Vector2f origin;  // center of the 1st hex in the image
+    sf::Vector2f second;  // center of the 2nd
+    float radius = 100.f; // hex radius in the image
 };
 std::map<std::string, CityArt> g_cities;
 
 
 struct IslandFit { const IslandSprite* sprite; sf::Vector2f anchor; float angle; bool mirror; };
 
-// Cherche pour l'île (positions écran en rayons) une image dont les cases coïncident, à rotation de 60° et miroir près.
+// Finds for the island (screen positions in radii) an image whose hexes match, up to 60° rotation and mirroring.
 std::optional<IslandFit> fit_island(const std::vector<sf::Vector2f>& island) {
-    // D'abord l'image exacte (ni rotation ni miroir) : la lumière et le sens de la texture sont alors ceux d'origine ;
-    // seulement ensuite les images tournées ou retournées.
+    // First the exact image (no rotation or mirror): the lighting and texture direction are then the original ones;
+    // only after that the rotated or flipped images.
     for (int pass = 0; pass < 2; ++pass)
     for (const auto& sp : g_island_sprites) {
         if (sp.tiles.size() != island.size()) continue;
@@ -101,7 +101,7 @@ std::optional<IslandFit> fit_island(const std::vector<sf::Vector2f>& island) {
     return std::nullopt;
 }
 
-// Ajustements d'images calculés une fois par plateau (les formes ne changent pas en cours de partie).
+// Image fits computed once per board (shapes do not change during a game).
 const std::map<int, IslandFit>& island_fits(const Board& board) {
     static std::map<int, IslandFit> cache;
     static const Board* cached_for = nullptr;
@@ -119,7 +119,7 @@ const std::map<int, IslandFit>& island_fits(const Board& board) {
     return cache;
 }
 
-// Bande teintée à la couleur du propriétaire, juste à l'intérieur du contour de l'île.
+// Band tinted with the owner's color, just inside the island's outline.
 void draw_island_rims(sf::RenderTarget& target, const Board& board, const HexLayout& layout, const std::map<int, int>& owners) {
     const auto player_rgb = [](int p) {
         switch (p) {
@@ -133,7 +133,7 @@ void draw_island_rims(sf::RenderTarget& target, const Board& board, const HexLay
     };
     for (const auto& [id, f] : island_fits(board)) {
         const auto o = owners.find(id);
-        if ((o == owners.end() || o->second <= 0) && f.sprite->gray) {  // île sans propriétaire : léger filtre décolorant
+        if ((o == owners.end() || o->second <= 0) && f.sprite->gray) {  // island without owner: light desaturating filter
             sf::Sprite g(*f.sprite->gray);
             const float k = layout.size / f.sprite->radius;
             g.setOrigin(f.sprite->origin);
@@ -151,7 +151,7 @@ void draw_island_rims(sf::RenderTarget& target, const Board& board, const HexLay
         sp.setScale({f.mirror ? -k : k, k});
         sp.setRotation(sf::degrees(f.angle));
         sp.setPosition({layout.origin.x + layout.size * f.anchor.x, layout.origin.y + layout.size * f.anchor.y});
-        // couleur choisie par le joueur (1.0.9), sinon celle du liseré de son siège (vert plus vif que celui des pions)
+        // color chosen by the player (1.0.9), else their seat's outline color (green brighter than the pawns')
         auto col = player_color(o->second) == seat_color(o->second) ? player_rgb(o->second) : player_color(o->second);
         col.a = 225;
         sp.setColor(col);
@@ -160,8 +160,8 @@ void draw_island_rims(sf::RenderTarget& target, const Board& board, const HexLay
 }
 
 std::unique_ptr<sf::Texture> g_sea_tex, g_land_tex, g_soldier_tex, g_crest_tex, g_ship_tex, g_sail_tex, g_ingot_tex, g_horn_tex;
-bool g_prosperity_ingots = false;  // réglage du joueur : lingots au lieu de la corne (menu F1)
-constexpr float kTileSizes = 6.f;  // une tuile de texture couvre 6 rayons de case : l'échelle suit le zoom du plateau
+bool g_prosperity_ingots = false;  // player setting: ingots instead of the horn (F1 menu)
+constexpr float kTileSizes = 6.f;  // one texture tile covers 6 hex radii: the scale follows the board zoom
 
 std::unique_ptr<sf::Texture> load_terrain(const std::string& path) {
     if (!std::filesystem::exists(path)) return nullptr;
@@ -173,14 +173,14 @@ std::unique_ptr<sf::Texture> load_terrain(const std::string& path) {
     return tex;
 }
 
-// Hexagone texturé : la texture est ancrée au plateau (origine du layout), donc continue d'une case à l'autre.
+// Textured hexagon: the texture is anchored to the board (layout origin), so continuous from one hex to the next.
 void hexagon_textured(sf::RenderTarget& t, sf::Vector2f c, float radius, const sf::Texture& tex, sf::Vector2f origin,
                       sf::Color tint, sf::Color outline, float thickness) {
     sf::CircleShape shape(radius, 6);
     shape.setOrigin({radius, radius});
     shape.setPosition(c);
     shape.setTexture(&tex);
-    const float px = static_cast<float>(tex.getSize().x) / (kTileSizes * radius);  // pixels de texture par pixel d'écran
+    const float px = static_cast<float>(tex.getSize().x) / (kTileSizes * radius);  // texture pixels per screen pixel
     const float w = kSqrt3 * radius, h = 2.f * radius;
     shape.setTextureRect(sf::IntRect({static_cast<int>(std::floor((c.x - w / 2.f - origin.x) * px)), static_cast<int>(std::floor((c.y - radius - origin.y) * px))},
                                      {static_cast<int>(std::round(w * px)), static_cast<int>(std::round(h * px))}));
@@ -218,7 +218,7 @@ void set_terrain_dir(const std::string& dir) {
     g_cities.clear();
     if (std::ifstream in(dir + "/cities.json"); in) {
         try {
-            const nlohmann::json doc = nlohmann::json::parse(in);  // gardé : items() ne garde pas un temporaire en vie
+            const nlohmann::json doc = nlohmann::json::parse(in);  // kept: items() does not keep a temporary alive
             for (const auto& [key, j] : doc.items()) {
                 CityArt c;
                 const std::string file = dir + "/" + j.at("file").get<std::string>();
@@ -256,13 +256,13 @@ void set_terrain_dir(const std::string& dir) {
             }
         } catch (const std::exception&) { g_island_sprites.clear(); }
     }
-    // Icône des armées : corps du casque en gris, crête à part (teintée à la couleur du joueur au dessin).
+    // Army icon: helmet body in grey, crest separate (tinted with the player's color when drawn).
     g_soldier_tex = load_terrain(dir + "/icon_soldier_body.png");
     g_crest_tex = load_terrain(dir + "/icon_soldier_crest.png");
-    g_ship_tex = load_terrain(dir + "/icon_ship_body.png");  // trirème : coque en couleurs, voile teintée au dessin
+    g_ship_tex = load_terrain(dir + "/icon_ship_body.png");  // trireme: hull in color, sail tinted when drawn
     g_sail_tex = load_terrain(dir + "/icon_ship_sail.png");
-    // Cornes d'abondance sur les îles et en mer : la corne (icon_horn.png) ou les lingots (icon_ingot.png),
-    // au choix du joueur (set_prosperity_ingots) ; l'une sert de repli si l'autre manque.
+    // Cornucopias on islands and at sea: the horn (icon_horn.png) or the ingots (icon_ingot.png),
+    // at the player's choice (set_prosperity_ingots); either one is the fallback if the other is missing.
     g_horn_tex = load_terrain(dir + "/icon_horn.png");
     g_ingot_tex = load_terrain(dir + "/icon_ingot.png");
     for (auto* t : {g_soldier_tex.get(), g_crest_tex.get(), g_ship_tex.get(), g_sail_tex.get(), g_ingot_tex.get(), g_horn_tex.get()})
@@ -271,11 +271,11 @@ void set_terrain_dir(const std::string& dir) {
 
 sf::Color emblem_back(sf::Color c) {
     const float lum = 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
-    return lum < 70.f ? sf::Color(226, 220, 208) : sf::Color(30, 26, 24);  // couleur très sombre : fond clair, sinon la crête disparaîtrait
+    return lum < 70.f ? sf::Color(226, 220, 208) : sf::Color(30, 26, 24);  // very dark color: light background, otherwise the crest would vanish
 }
 
 namespace {
-// Couleur choisie par chaque joueur (1.0.9, message lobby) et fond de ses pions : 0 selon la couleur, 1 sombre, 2 clair.
+// Color chosen by each player (1.0.9, lobby message) and their pawn background: 0 by color, 1 dark, 2 light.
 std::array<std::optional<sf::Color>, 6> g_chosen_color{};
 std::array<int, 6> g_chosen_back{};
 }  // namespace
@@ -288,11 +288,11 @@ void set_player_style(int player, std::optional<sf::Color> color, bool light_bac
 
 sf::Color seat_color(int player) {
     switch (player) {
-        case 1: return {138, 64, 200};   // violet (le noir est laissé aux morts-vivants, gris sur fond noir)
-        case 2: return {236, 200, 40};   // jaune
-        case 3: return {60, 110, 220};   // bleu
-        case 4: return {210, 55, 55};    // rouge
-        case 5: return {60, 170, 80};    // vert
+        case 1: return {138, 64, 200};   // purple (black is left to the undead, grey on a black background)
+        case 2: return {236, 200, 40};   // yellow
+        case 3: return {60, 110, 220};   // blue
+        case 4: return {210, 55, 55};    // red
+        case 5: return {60, 170, 80};    // green
         default: return {200, 200, 200};
     }
 }
@@ -347,7 +347,7 @@ void horn_marker(sf::RenderTarget& t, sf::Vector2f c, float rad) {
     const sf::Texture* tex = g_prosperity_ingots ? (g_ingot_tex ? g_ingot_tex.get() : g_horn_tex.get())
                                                  : (g_horn_tex ? g_horn_tex.get() : g_ingot_tex.get());
     if (!tex) { hexagon(t, c, rad, {240, 200, 60}, {120, 90, 20}, 1.5f); return; }
-    const float side = rad * 2.9f;  // image carrée : corne ou lingot d'or
+    const float side = rad * 2.9f;  // square image: horn or gold ingot
     sf::RectangleShape sp({side, side});
     sp.setOrigin({side / 2.f, side / 2.f});
     sp.setPosition(c);
@@ -356,8 +356,8 @@ void horn_marker(sf::RenderTarget& t, sf::Vector2f c, float rad) {
 }
 }  // namespace
 
-// Cornes d'une île, empilées en éventail dans le coin haut-droit d'une case ; au-delà de 3, la dernière
-// porte le nombre total.
+// An island's cornucopias, fanned out in the top-right corner of a hex; beyond 3, the last one
+// carries the total.
 void draw_island_horns(sf::RenderTarget& target, const Board& board, const HexLayout& layout, int island, int count,
                        const sf::Font* font) {
     const auto it = board.islands.find(island);
@@ -394,26 +394,26 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
     const float r = layout.size;
     const sf::Color sea{24, 70, 118}, sea_line{44, 100, 150};
 
-    if (g_sea_tex) {  // la mer s'étend à toute la zone de jeu, même texture et même ancrage que les cases
+    if (g_sea_tex) {  // the sea spans the whole play area, same texture and anchoring as the hexes
         const auto size = sf::Vector2f(target.getView().getSize());
         const float px = static_cast<float>(g_sea_tex->getSize().x) / (kTileSizes * r);
         sf::RectangleShape bg(size);
         bg.setTexture(g_sea_tex.get());
         bg.setTextureRect(sf::IntRect({static_cast<int>(std::floor(-layout.origin.x * px)), static_cast<int>(std::floor(-layout.origin.y * px))},
                                       {static_cast<int>(size.x * px), static_cast<int>(size.y * px)}));
-        bg.setFillColor({140, 154, 178});  // un peu plus sombre que les cases : le plateau reste lisible
+        bg.setFillColor({140, 154, 178});  // a bit darker than the hexes: the board stays readable
         target.draw(bg);
     }
 
-    // Hors de la zone de jeu, la mer est assombrie (plus de trait de bord) : on assombrit tout avant les cases,
-    // et les cases, dessinées ensuite, recouvrent la zone de jeu.
+    // Outside the play area, the sea is darkened (no more border line): everything is darkened before the hexes,
+    // and the hexes, drawn afterwards, cover the play area.
     {
         sf::RectangleShape dim(sf::Vector2f(target.getView().getSize()));
         dim.setFillColor({4, 10, 28, 80});
         target.draw(dim);
     }
 
-    // Îles dont la forme a une image : dessinées d'un bloc après les cases, sans la texture répétée.
+    // Islands whose shape has an image: drawn in one piece after the hexes, without the tiled texture.
     const auto& fits = island_fits(board);
     for (const auto& t : board.tiles) {
         const auto c = layout.to_screen(t.pos);
@@ -422,12 +422,12 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
             if (g_sea_tex) hexagon_textured(target, c, r, *g_sea_tex, layout.origin, {175, 190, 210}, sea_line, -1.f);
             else hexagon(target, c, r, sea, sea_line, -1.f);
         } else {
-            if (g_land_tex)  // terre : texture commune, teintée légèrement par île pour les distinguer
+            if (g_land_tex)  // land: shared texture, lightly tinted per island to tell them apart
                 hexagon_textured(target, c, r, *g_land_tex, layout.origin, mix(sf::Color::White, island_color(t.island), 0.2f), sf::Color::Transparent, 0.f);
             else hexagon(target, c, r, island_color(t.island), sf::Color::Transparent, 0.f);
         }
     }
-    for (const auto& [id, f] : fits) {  // images d'îles : ancrées sur la case 0, tournées par pas de 60°, éventuellement retournées
+    for (const auto& [id, f] : fits) {  // island images: anchored on hex 0, rotated in 60° steps, possibly flipped
         sf::Sprite sp(*f.sprite->tex);
         const float k = r / f.sprite->radius;
         sp.setOrigin(f.sprite->origin);
@@ -442,8 +442,8 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
         draw_island_rims(target, board, layout, owners);
     }
 
-    // Bord du plateau : un trait clair sur chaque arête qui n'a pas de case voisine, pour délimiter la zone de jeu
-    // sur la mer qui l'entoure (ombre portée sombre dessous).
+    // Board edge: a light line on each edge with no neighboring hex, to mark the play area
+    // against the surrounding sea (dark drop shadow underneath).
     {
         std::vector<sf::Vector2f> centers;
         centers.reserve(board.tiles.size());
@@ -453,11 +453,11 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
             const sf::Vector2f d = b - a;
             const float len = std::sqrt(d.x * d.x + d.y * d.y);
             const sf::Vector2f n{-d.y / len * width / 2.f, d.x / len * width / 2.f};
-            const sf::Vector2f e = d / len * (width / 2.f);  // prolonge un peu : pas de trou aux sommets
+            const sf::Vector2f e = d / len * (width / 2.f);  // extend a little: no gap at the corners
             const sf::Vector2f p0 = a - e, p1 = b + e;
             for (const auto& v : {p0 + n, p0 - n, p1 + n, p1 - n, p0 - n, p1 + n}) edges.append({v, col});
         };
-        // Contour des îles : seulement le périmètre de chaque île (pas de trait entre ses cases), fin, tracé vers l'intérieur.
+        // Island outlines: only each island's perimeter (no line between its hexes), thin, drawn inwards.
         {
             const float wi = std::max(1.f, r * 0.06f);
             const auto find_tile = [&](sf::Vector2f probe) -> int {
@@ -469,7 +469,7 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
             };
             for (std::size_t i = 0; i < centers.size(); ++i) {
                 const auto& ti = board.tiles[i];
-                if (!ti.land || fits.count(ti.island)) continue;  // une île avec image a son propre contour
+                if (!ti.land || fits.count(ti.island)) continue;  // an island with an image has its own outline
                 sf::Color outline{60, 50, 30};
                 if (const auto it = board.islands.find(ti.island); with_start_pieces && it != board.islands.end() && it->second.owner > 0)
                     outline = player_color(it->second.owner);
@@ -489,14 +489,14 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
         target.draw(edges);
     }
 
-    for (const auto& t : board.tiles)  // cornes de la mer : dans un coin de la case (un navire au centre ne la cache pas), au-dessus des contours
+    for (const auto& t : board.tiles)  // sea cornucopias: in a corner of the hex (a ship in the center does not hide it), above the outlines
         if (!t.land && t.horn)
             horn_marker(target, layout.to_screen(t.pos) + sf::Vector2f{r * 0.5f, -r * 0.5f}, r * 0.24f);
 
     if (island_horns)
         for (const auto& [id, isl] : board.islands) draw_island_horns(target, board, layout, id, isl.horns, nullptr);
 
-    // Armées : carré sur la première case de l'île.
+    // Armies: square on the island's first hex.
     for (const auto& a : board.armies) {
         if (!with_start_pieces) break;
         const auto it = board.islands.find(a.island);
@@ -511,7 +511,7 @@ void draw_board(sf::RenderTarget& target, const Board& board, const HexLayout& l
         target.draw(sq);
     }
 
-    // Flottes : disque dans la couleur du joueur.
+    // Fleets: disc in the player's color.
     for (const auto& f : board.fleets) {
         if (!with_start_pieces) break;
         sf::CircleShape d(r * 0.38f, 48);
@@ -532,11 +532,11 @@ void label(sf::RenderTarget& t, const sf::Font& font, const std::string& text, s
            unsigned size, sf::Color color) {
     sf::Text txt(font, text, size);
     const bool number = !text.empty() && std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; });
-    if (!number) txt.setStyle(sf::Text::Bold);  // les nombres ont une police grasse (Courier Prime Bold)
+    if (!number) txt.setStyle(sf::Text::Bold);  // numbers use a bold font (Courier Prime Bold)
     txt.setFillColor(color);
     txt.setOutlineColor({0, 0, 0, 200});
     txt.setOutlineThickness(1.5f);
-    if (number) {  // effectifs : centrés sur les dimensions de la police (number_text.hpp)
+    if (number) {  // unit counts: centered on the font's metrics (number_text.hpp)
         center_number(txt, center);
         t.draw(txt);
         return;
@@ -558,20 +558,20 @@ char building_letter(const std::string& b) {
 
 }  // namespace
 
-// Le Kraken sur sa case, centré en `c` (aussi pendant son animation, main.cpp) ; `scale` et `alpha` pour le
-// faire surgir de la mer.
+// The Kraken on its hex, centered on `c` (also during its animation, main.cpp); `scale` and `alpha` to make
+// it rise from the sea.
 void draw_kraken(sf::RenderTarget& target, const HexLayout& layout, sf::Vector2f c, const sf::Font* font, float scale, float alpha) {
     const float r = layout.size * scale;
     const auto text_size = static_cast<unsigned>(std::max(9.f, layout.size * 0.55f));
     const auto a = static_cast<std::uint8_t>(255.f * std::clamp(alpha, 0.f, 1.f));
     if (const sf::Texture* src = art_texture("kraken")) {
-        // Les yeux sont tout en haut de l'illustration, là où l'hexagone n'est qu'une pointe : on
-        // recompose une fois l'image aux proportions de l'hexagone (√3:2), décalée vers le bas juste
-        // assez pour que les yeux tombent dans la partie large, sur un fond de la couleur de la tête.
+        // The eyes are at the very top of the illustration, where the hexagon is only a point: we
+        // recompose the image once to the hexagon's proportions (√3:2), shifted down just
+        // enough for the eyes to fall in the wide part, on a background the color of the head.
         static std::optional<sf::RenderTexture> composed;
         static const sf::Texture* composed_from = nullptr;
         if (composed_from != src) {
-            composed_from = src;  // une seule tentative par illustration
+            composed_from = src;  // a single attempt per illustration
             const auto ts = sf::Vector2f(src->getSize());
             const sf::Vector2u size{src->getSize().x, static_cast<unsigned>(ts.x * 2.f / std::sqrt(3.f))};
             try {
@@ -582,7 +582,7 @@ void draw_kraken(sf::RenderTarget& target, const HexLayout& layout, sf::Vector2f
                 composed->draw(sprite);
                 composed->display();
                 composed->setSmooth(true);
-            } catch (const std::exception&) {  // pas de rendu hors écran : l'illustration telle quelle
+            } catch (const std::exception&) {  // no offscreen rendering: the illustration as is
                 composed.reset();
             }
         }
@@ -601,18 +601,18 @@ void draw_kraken(sf::RenderTarget& target, const HexLayout& layout, sf::Vector2f
 
 }
 
-// Médaillons d'une troupe et d'une flotte (aussi pour les unités en mouvement, main.cpp).
+// Medallions of a troop and a fleet (also for moving units, main.cpp).
 void draw_army(sf::RenderTarget& target, sf::Vector2f c, float r, int player, int count, const sf::Font* font) {
     const auto text_size = static_cast<unsigned>(std::max(9.f, r * 0.55f));
     (void)text_size;
-    if (g_soldier_tex) {  // casque en niveaux de gris incrusté dans un rond de la couleur du joueur, effectif en pastille
-        hexagon_disc(target, c, r * 0.36f, player_back(player), player_color(player), std::max(2.f, r * 0.07f));  // fond sombre, anneau du joueur
+    if (g_soldier_tex) {  // greyscale helmet set in a circle of the player's color, count in a badge
+        hexagon_disc(target, c, r * 0.36f, player_back(player), player_color(player), std::max(2.f, r * 0.07f));  // dark background, player's ring
         sf::RectangleShape icon({r * 0.75f, r * 0.75f});
         icon.setOrigin({r * 0.375f, r * 0.375f});
         icon.setPosition(c);
         icon.setTexture(g_soldier_tex.get());
         target.draw(icon);
-        if (g_crest_tex) {  // la crête prend la couleur du joueur (multiplication de la texture claire)
+        if (g_crest_tex) {  // the crest takes the player's color (multiplying the light texture)
             icon.setTexture(g_crest_tex.get());
             icon.setFillColor(player_color(player));
             target.draw(icon);
@@ -635,7 +635,7 @@ void draw_army(sf::RenderTarget& target, sf::Vector2f c, float r, int player, in
 void draw_fleet(sf::RenderTarget& target, sf::Vector2f c, float r, int player, int count, const sf::Font* font) {
     const auto text_size = static_cast<unsigned>(std::max(9.f, r * 0.55f));
     (void)text_size;
-    if (g_ship_tex) {  // trirème dans un rond sombre à anneau du joueur, voile à sa couleur, effectif en pastille
+    if (g_ship_tex) {  // trireme in a dark circle with the player's ring, sail in their color, count in a badge
         hexagon_disc(target, c, r * 0.5f, player_back(player), player_color(player), std::max(2.f, r * 0.08f));
         sf::RectangleShape icon({r * 0.95f, r * 0.95f});
         icon.setOrigin({r * 0.475f, r * 0.475f});
@@ -665,7 +665,7 @@ void draw_fleet(sf::RenderTarget& target, sf::Vector2f c, float r, int player, i
 void draw_battle_emblem(sf::RenderTarget& target, sf::Vector2f c, float r, int attacker, int defender, bool sea) {
     const float rr = r * (sea ? 0.5f : 0.36f);
     const float ring = std::max(2.f, r * (sea ? 0.08f : 0.07f));
-    // deux demi-disques de part et d'autre de la diagonale (haut droit → bas gauche), chacun avec son anneau
+    // two half-discs on either side of the diagonal (top right → bottom left), each with its ring
     const auto half = [&](float from_deg, float radius, sf::Color col) {
         sf::VertexArray fan(sf::PrimitiveType::TriangleFan, 2 + 24);
         fan[0] = {c, col};
@@ -675,10 +675,10 @@ void draw_battle_emblem(sf::RenderTarget& target, sf::Vector2f c, float r, int a
         }
         target.draw(fan);
     };
-    hexagon_disc(target, c, rr + ring, {240, 236, 225}, {20, 16, 14}, 1.5f);  // liseré clair autour
-    half(135.f, rr, player_color(attacker));  // haut gauche : l'attaquant
-    half(-45.f, rr, player_color(defender));  // bas droite : le défenseur
-    {   // trait sombre de la diagonale
+    hexagon_disc(target, c, rr + ring, {240, 236, 225}, {20, 16, 14}, 1.5f);  // light outline around
+    half(135.f, rr, player_color(attacker));  // top left: the attacker
+    half(-45.f, rr, player_color(defender));  // bottom right: the defender
+    {   // dark diagonal line
         const float len = 2.f * (rr + ring), w = std::max(2.f, r * 0.06f);
         sf::RectangleShape line({len, w});
         line.setOrigin({len / 2.f, w / 2.f});
@@ -695,7 +695,7 @@ void draw_battle_emblem(sf::RenderTarget& target, sf::Vector2f c, float r, int a
         icon.setPosition(c);
         icon.setTexture(tex);
         target.draw(icon);
-        // voile ou crête : claires, aucun des deux camps (sinon on voit le fond à travers)
+        // sail or crest: light, neither side's color (otherwise the background shows through)
         if (const sf::Texture* over = sea ? g_sail_tex.get() : g_crest_tex.get()) {
             icon.setTexture(over);
             icon.setFillColor({240, 236, 225});
@@ -708,27 +708,27 @@ sf::Vector2f metropolis_spot(const HexLayout& layout, const Island& isl) {
     if (isl.tiles.empty()) return {};
     const sf::Vector2f lift{0.f, layout.size * 0.12f};
     if (isl.tiles.size() < 2) return layout.to_screen(isl.tiles[0]) + lift;
-    return (layout.to_screen(isl.tiles[0]) + layout.to_screen(isl.tiles[1])) / 2.f + lift;  // à cheval sur ses deux cases
+    return (layout.to_screen(isl.tiles[0]) + layout.to_screen(isl.tiles[1])) / 2.f + lift;  // straddling its two hexes
 }
 
 
 namespace {
-// Cité sur les deux premières cases de l'île (celles de la Métropole). Faux si
-// l'île n'a pas deux cases voisines ou si l'image de cette orientation manque.
+// City on the island's first two hexes (the Metropolis ones). False if
+// the island does not have two neighboring hexes or the image for that orientation is missing.
 bool draw_city(sf::RenderTarget& target, const HexLayout& layout, const Island& isl, sf::Color tint) {
     if (isl.tiles.size() < 2) return false;
     sf::Vector2f a = layout.to_screen(isl.tiles[0]), b = layout.to_screen(isl.tiles[1]);
     const float r = layout.size;
     const sf::Vector2f d0 = b - a;
-    if (std::abs(std::hypot(d0.x, d0.y) - r * 1.7320508f) > r * 0.25f) return false;  // pas voisines
-    if (b.x < a.x - r * 0.1f || (std::abs(b.x - a.x) <= r * 0.1f && b.y < a.y)) std::swap(a, b);  // la 1re à gauche
+    if (std::abs(std::hypot(d0.x, d0.y) - r * 1.7320508f) > r * 0.25f) return false;  // not neighbors
+    if (b.x < a.x - r * 0.1f || (std::abs(b.x - a.x) <= r * 0.1f && b.y < a.y)) std::swap(a, b);  // the 1st on the left
     const float dy = b.y - a.y;
     const char* key = std::abs(dy) < r * 0.5f ? "n2_0.0-1.1" : dy > 0.f ? "n2_0.0-0.1" : "n2_0.0-1.0";
     const auto it = g_cities.find(key);
     if (it == g_cities.end()) return false;
     const sf::Texture* tex = it->second.tex.get();
     if (!tex) return false;
-    // 25 % plus petite que ses deux cases, centrée sur le milieu de la paire (choix de l'utilisateur, 18/12/2026)
+    // 25% smaller than its two hexes, centered on the middle of the pair (the user's choice, 18/12/2026)
     constexpr float kCityScale = 0.75f;
     sf::Sprite sp(*tex);
     sp.setOrigin((it->second.origin + it->second.second) / 2.f);
@@ -749,13 +749,13 @@ void draw_city_hint(sf::RenderTarget& target, const HexLayout& layout, const Boa
     std::vector<sf::Vector2f> centers{layout.to_screen(tiles[0])};
     if (tiles.size() >= 2) centers.push_back(layout.to_screen(tiles[1]));
     const sf::Vector2f shared = centers.size() == 2 ? (centers[0] + centers[1]) / 2.f : sf::Vector2f{1e9f, 1e9f};
-    // à la taille de la cité dessinée (kCityScale de draw_city), autour du milieu de ses cases
+    // at the size of the drawn city (draw_city's kCityScale), around the middle of its hexes
     const sf::Vector2f pivot = centers.size() == 2 ? shared : centers[0];
     const auto shrink = [&](sf::Vector2f p) { return pivot + (p - pivot) * 0.75f; };
     const auto a = static_cast<std::uint8_t>(230.f * std::clamp(alpha, 0.f, 1.f));
     const float dash = r * 0.16f, gap = r * 0.11f, w = std::max(1.5f, r * 0.045f);
     sf::VertexArray quads(sf::PrimitiveType::Triangles);
-    const auto segment = [&](sf::Vector2f p, sf::Vector2f q) {  // trait plein de p à q, épaisseur w
+    const auto segment = [&](sf::Vector2f p, sf::Vector2f q) {  // solid line from p to q, width w
         const sf::Vector2f d = q - p;
         const float len = std::hypot(d.x, d.y);
         if (len <= 0.f) return;
@@ -770,7 +770,7 @@ void draw_city_hint(sf::RenderTarget& target, const HexLayout& layout, const Boa
                 return c + sf::Vector2f{std::cos(ang), std::sin(ang)} * (r * 0.97f);
             };
             const sf::Vector2f mid = (corner(k) + corner(k + 1)) / 2.f - shared;
-            if (std::hypot(mid.x, mid.y) < r * 0.2f) continue;  // côté commun aux deux cases : à l'intérieur
+            if (std::hypot(mid.x, mid.y) < r * 0.2f) continue;  // side shared by the two hexes: inside
             const sf::Vector2f p = shrink(corner(k)), q = shrink(corner(k + 1));
             const sf::Vector2f d = q - p;
             const float len = std::hypot(d.x, d.y);
@@ -809,12 +809,12 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         const auto owner_it = view.island_owner.find(id);
         const int owner = owner_it == view.island_owner.end() ? 0 : owner_it->second;
         const auto slots = view.buildings.find(id);
-        // Métropole de l'île (le cœur la pose à l'emplacement 0 ; un état fait à la main peut la mettre ailleurs)
+        // The island's Metropolis (the core puts it in slot 0; a hand-made state may put it elsewhere)
         const bool has_metro = slots != view.buildings.end() &&
                                std::ranges::any_of(slots->second, [](const auto& b) { return b && *b == "metropolis"; });
         for (std::size_t i = 0; i < isl.tiles.size(); ++i) {
             const auto c = layout.to_screen(isl.tiles[i]);
-            if (owner > 0 && !island_fits(board).count(id)) {  // voile dégradé à la couleur du propriétaire : transparent au centre, plus dense au bord
+            if (owner > 0 && !island_fits(board).count(id)) {  // gradient veil in the owner's color: transparent in the center, denser at the edge
                 const auto pc = player_color(owner);
                 sf::VertexArray fan(sf::PrimitiveType::TriangleFan, 8);
                 fan[0] = {c, sf::Color(pc.r, pc.g, pc.b, 0)};
@@ -825,12 +825,12 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
                 target.draw(fan);
             }
         }
-        // Place de la future Métropole : la cité en fantôme blanc (un bâtiment posé là serait écrasé par elle)
+        // Spot of the future Metropolis: the city as a white ghost (a building placed there would be crushed by it)
         for (std::size_t i = 0; i < isl.tiles.size(); ++i) {
             const auto c = layout.to_screen(isl.tiles[i]);
             if (slots != view.buildings.end() && i < slots->second.size() && slots->second[i] && *slots->second[i] == "metropolis" &&
                 draw_city(target, layout, isl, sf::Color::White))
-                continue;  // cité sur ses deux cases
+                continue;  // city on its two hexes
             if (slots != view.buildings.end() && i < slots->second.size() && slots->second[i] && g_building_tex.count(*slots->second[i])) {
                 const bool metro = *slots->second[i] == "metropolis";
                 const float side = r * (metro ? 1.5f : 1.25f);
@@ -845,12 +845,12 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         }
     }
 
-    for (const auto& [id, isl] : board.islands) {  // cornes au-dessus du voile : de départ + marqueurs d'Apollon
+    for (const auto& [id, isl] : board.islands) {  // cornucopias above the veil: starting ones + Apollo markers
         const auto extra = view.extra_prosperity.find(id);
         draw_island_horns(target, board, layout, id, isl.horns + (extra == view.extra_prosperity.end() ? 0 : extra->second), font);
     }
 
-    // case d'un combat en cours : l'emblème partagé des deux camps à la place de celui du défenseur
+    // hex of an ongoing battle: the shared emblem of both sides instead of the defender's
     const bool land_battle = view.battle && !view.battle->sea_where && view.battle->kind != "sea";
     const std::optional<Hex> sea_battle = view.battle && view.battle->sea_where ? view.battle->sea_where : std::nullopt;
     if (land_battle)
@@ -863,8 +863,8 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         if (land_battle && id == view.battle->island) continue;
         const auto it = board.islands.find(id);
         if (it == board.islands.end() || it->second.tiles.empty()) continue;
-        const auto c = layout.to_screen(it->second.tiles.front()) + sf::Vector2f{-r * 0.2f, -r * 0.25f};  // petit, dans un coin : la place reste pour les bâtiments
-        hover_spots().mark(c, r * 0.36f, army.first);  // logo de déconnexion du joueur, s'il le faut (main.cpp)
+        const auto c = layout.to_screen(it->second.tiles.front()) + sf::Vector2f{-r * 0.2f, -r * 0.25f};  // small, in a corner: room is left for buildings
+        hover_spots().mark(c, r * 0.36f, army.first);  // player's disconnection logo, if needed (main.cpp)
         draw_army(target, c, r, army.first, army.second, font);
     }
 
@@ -875,15 +875,15 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
         draw_fleet(target, c, r, fleet.first, fleet.second, font);
     }
 
-    if (view.kraken) draw_kraken(target, layout, layout.to_screen(*view.kraken), font, 1.f, 1.f);  // case interdite
-    for (const auto& f : view.figurines) {  // figurine d'île : rond avec le visage de la créature, anneau du joueur
+    if (view.kraken) draw_kraken(target, layout, layout.to_screen(*view.kraken), font, 1.f, 1.f);  // forbidden hex
+    for (const auto& f : view.figurines) {  // island figurine: circle with the creature's face, player's ring
         const auto it = board.islands.find(f.island);
         if (it == board.islands.end() || it->second.tiles.empty()) continue;
         sf::Vector2f c = layout.to_screen(it->second.tiles.back()) - sf::Vector2f{0.f, r * 0.35f};
         if (const sf::Texture* tex = art_texture(f.creature)) {
             const float fr = r * 0.36f;
-            c += sf::Vector2f{-r * 0.5f, 0.f};  // à gauche du centre : l'armée de l'île reste visible
-            sf::CircleShape back(fr, 48);  // fond noir : l'illustration détourée ne laisse plus voir l'île à travers
+            c += sf::Vector2f{-r * 0.5f, 0.f};  // left of center: the island's army stays visible
+            sf::CircleShape back(fr, 48);  // black background: the cut-out illustration no longer lets the island show through
             back.setOrigin({fr, fr});
             back.setPosition(c);
             back.setFillColor(sf::Color(12, 10, 10));
@@ -892,7 +892,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
             face.setOrigin({fr, fr});
             face.setPosition(c);
             face.setTexture(tex);
-            // le haut de l'illustration, en carré : c'est là qu'est la tête (cadrage de tools/prepare_art.py)
+            // the top of the illustration, square: that is where the head is (framing from tools/prepare_art.py)
             const int w = static_cast<int>(tex->getSize().x);
             face.setTextureRect(sf::IntRect({w / 8, 0}, {w * 3 / 4, w * 3 / 4}));
             face.setOutlineColor(player_color(f.player));
@@ -903,7 +903,7 @@ void draw_game(sf::RenderTarget& target, const Board& board, const GameView& vie
                   {255, 120, 120});
         }
     }
-    if (view.battle) {  // combat : contour rouge sur le lieu
+    if (view.battle) {  // battle: red outline on the location
         if (view.battle->sea_where) {
             hexagon(target, layout.to_screen(*view.battle->sea_where), r, sf::Color::Transparent, {255, 60, 60}, -3.f);
         } else if (const auto it = board.islands.find(view.battle->island); it != board.islands.end()) {

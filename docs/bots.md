@@ -1,213 +1,213 @@
-# Bots et arène
+# Bots and arena
 
-Les bots vivent dans `bots/` (C++23, au-dessus du cœur de règles : `legal_actions`, `apply`) et ne
-dépendent ni du réseau ni de Python. Plan et raisons : `docs/adr/0003-coeur-cpp.md`.
+The bots live in `bots/` (C++23, on top of the rules core: `legal_actions`, `apply`) and
+depend on neither the network nor Python. Plan and reasons: `docs/adr/0003-coeur-cpp.md`.
 
-## L'arène
+## The arena
 
     cmake -S core -B build-core -G "Visual Studio 17 2022"
     cmake --build build-core --config Release --target iraklia-arena
     build-core\bin\Release\iraklia-arena.exe --games 2000 --players 4 --bots heuristic,random
 
-Options : `--games`, `--players` (2 à 5), `--bots a,b,…`, `--seed`, `--threads`, `--max-actions`.
-Les bots listés tournent d'une partie à l'autre sur les sièges (siège *i*, partie *g* : bot
-*(i + g)* modulo la liste), pour que la place ne favorise personne. Une partie ne dépend que de sa
-graine (`seed + numéro de partie`) : le résultat ne change pas avec le nombre de threads. Le hasard
-du jeu (dés, pioche) et celui des bots sont deux flux séparés.
+Options: `--games`, `--players` (2 to 5), `--bots a,b,…`, `--seed`, `--threads`, `--max-actions`.
+The listed bots rotate across seats from one game to the next (seat *i*, game *g*: bot
+*(i + g)* modulo the list), so that seating favors no one. A game depends only on its
+seed (`seed + game number`): the result does not change with the number of threads. The game's
+randomness (dice, draw pile) and the bots' randomness are two separate streams.
 
-La sortie donne le taux de victoire par bot (une victoire à égalité est partagée) et par siège, la
-vitesse (≈ 10 000 parties/s à 2–4 joueurs sur 16 threads) et le code de sortie vaut 1 si un bot a
-joué un coup refusé.
+The output gives the win rate per bot (a tied win is shared) and per seat, the
+speed (≈ 10,000 games/s with 2–4 players on 16 threads), and the exit code is 1 if a bot
+played a rejected move.
 
 ## Bots
 
-- `random` : un coup légal au hasard, en passant la main dans 7 % des cas seulement (sinon il
-  termine presque toujours son tour sans rien faire).
-- `heuristic` : pour chaque coup légal, joue-le sur une copie de l'état (dés tirés au hasard, les
-  mêmes pour tous les coups comparés) et garde celui qui améliore le plus `advantage` (score du
-  joueur moins moyenne des autres). Il termine son tour quand plus aucun coup n'améliore la position.
-  Les offrandes (voir plus bas) et les combats (tenir bon, ou battre en retraite quand on est en
-  infériorité) ont leur règle propre.
+- `random`: a random legal move, passing in only 7% of cases (otherwise it
+  almost always ends its turn without doing anything).
+- `heuristic`: for each legal move, plays it on a copy of the state (dice rolled at random, the
+  same for all compared moves) and keeps the one that improves `advantage` the most (the player's
+  score minus the average of the others). It ends its turn when no move improves the position anymore.
+  Offerings (see below) and battles (stand firm, or retreat when
+  outnumbered) have their own rule.
 
-- `beam` (ou `beam:LARGEUR:PROFONDEUR`, 6 et 6 par défaut) : recherche en faisceau sur le tour. Il
-  explore des séquences de ses propres actions (au plus PROFONDEUR, en gardant les LARGEUR meilleures
-  positions distinctes à chaque étape), juge chaque position par `advantage` et joue la première
-  action de la meilleure séquence ; la recherche est refaite à chaque action. Les dés sont tirés avec
-  la même graine pour tous les coups comparés. Les offrandes et les combats suivent la règle de
-  `heuristic`. Il ne regarde pas encore les tours des adversaires.
+- `beam` (or `beam:WIDTH:DEPTH`, 6 and 6 by default): beam search over the turn. It
+  explores sequences of its own actions (at most DEPTH, keeping the WIDTH best
+  distinct positions at each step), judges each position by `advantage` and plays the first
+  action of the best sequence; the search is redone at every action. Dice are rolled with
+  the same seed for all compared moves. Offerings and battles follow the rule of
+  `heuristic`. It does not look at the opponents' turns yet.
 
-## Réglage des poids (`iraklia-tune`)
+## Weight tuning (`iraklia-tune`)
 
     build-core\bin\Release\iraklia-tune.exe --generations 120 --population 32 --games 500 --out poids.json
     build-core\bin\Release\iraklia-arena.exe --bots heuristic@poids.json,heuristic
 
-Stratégie d'évolution : à chaque génération, `population` variantes des poids moyens (mutation
-multiplicative, `sigma` qui décroît) jouent chacune `games` parties (2 à 5 joueurs en alternance,
-sièges tournants) contre des copies des poids moyens ; les meilleurs quarts forment la nouvelle
-moyenne. Toutes les variantes d'une génération jouent les mêmes graines. À la fin, la moyenne est
-validée sur d'autres graines contre les poids d'origine. `--start` reprend d'un fichier,
-`--beam-depth P` règle pour le bot de recherche en faisceau plutôt que pour le bot à un coup. La
-Métropole (100) fixe l'échelle et n'est pas réglée.
+Evolution strategy: in each generation, `population` variants of the mean weights (multiplicative
+mutation, decreasing `sigma`) each play `games` games (2 to 5 players in turn,
+rotating seats) against copies of the mean weights; the best quarters form the new
+mean. All variants of a generation play the same seeds. At the end, the mean is
+validated on other seeds against the original weights. `--start` resumes from a file,
+`--beam-depth P` tunes for the beam search bot rather than the one-move bot. The
+Metropolis (100) sets the scale and is not tuned.
 
-Un bot prend ses poids d'un fichier avec `@` : `heuristic@fichier.json`, `beam:6:6@fichier.json`.
-`bots/weights/tuned-v1.json` est le résultat d'une session (120 générations de 32 variantes, 500
-parties : 408 s sur 16 threads).
+A bot takes its weights from a file with `@`: `heuristic@file.json`, `beam:6:6@file.json`.
+`bots/weights/tuned-v1.json` is the result of one session (120 generations of 32 variants, 500
+games: 408 s on 16 threads).
 
-- `look` (ou `beam:LARGEUR:PROFONDEUR:FINALISTES`, 6, 6 et 6) : comme `beam`, mais les FINALISTES
-  meilleures fins de séquence sont jouées jusqu'à son prochain tour : il termine son tour, les
-  adversaires jouent avec l'heuristique (offrandes comprises, les siennes aussi), puis il juge la
-  position à ce moment-là. Toutes les fins sont comparées au même point du jeu, ce qui règle aussi
-  l'écart de comparaison entre « finir son tour » (qui change de cycle) et les autres coups.
+- `look` (or `beam:WIDTH:DEPTH:FINALISTS`, 6, 6 and 6): like `beam`, but the FINALISTS
+  best sequence endings are played out until its next turn: it ends its turn, the
+  opponents play with the heuristic (offerings included, its own too), then it judges the
+  position at that point. All endings are compared at the same point in the game, which also fixes
+  the comparison gap between "end one's turn" (which changes the round) and the other moves.
 
-## Offrandes (`offerings.hpp`)
+## Offerings (`offerings.hpp`)
 
-Chaque mise est notée : **chance de garder le dieu × valeur du dieu − PO payés**. La valeur d'un dieu
-est ce qu'il permet ce cycle :
+Each bid is scored: **chance of keeping the god × value of the god − gold paid**. A god's value
+is what it enables this round:
 
-- une **Métropole** (le 4e type de bâtiment manquant, le 4e Philosophe avec Athéna), et beaucoup
-  plus si elle fait gagner ;
-- un type de bâtiment qui manque, des recrues (flottes pour Poséidon, troupes pour Arès, Prêtre pour
-  Zeus, Philosophe pour Athéna), le revenu d'Apollon (4 PO si on n'a qu'une île, la prospérité pour
-  le premier) ;
-- Zeus : une **créature clé** de la piste (Pégase, Cyclope, Pan, Chimère) à portée de nos PO ;
-- **la phase de partie** : Poséidon et Arès valent plus tôt, Zeus et Athéna plus tard (`early`,
-  `late`), Poséidon moins à fort revenu (`rich`) ;
-- **la privation** : ce que le dieu permettrait à un adversaire (une Métropole, la victoire) compte
-  pour une part `denial` de sa valeur.
+- a **Metropolis** (the missing 4th building type, the 4th Philosopher with Athena), and much
+  more if it wins the game;
+- a missing building type, recruits (fleets for Poseidon, troops for Ares, a Priest for
+  Zeus, a Philosopher for Athena), Apollo's income (4 gold with a single island, prosperity for
+  the first);
+- Zeus: a **key creature** on the track (Pegasus, Cyclops, Pan, Chimera) within reach of our gold;
+- **the game phase**: Poseidon and Ares are worth more early, Zeus and Athena later (`early`,
+  `late`), Poseidon less with high income (`rich`);
+- **denial**: what the god would enable for an opponent (a Metropolis, victory) counts
+  for a `denial` share of its value.
 
-Ces critères viennent des principes de jeu donnés par l'utilisateur (voir la mémoire du projet) :
-le meilleur dieu équilibre son coût, les opportunités qu'il crée et ce qu'il évite aux autres.
-`smart_bids = 0` restaure l'ancienne règle (valeur fixe par dieu) pour comparer.
+These criteria come from the play principles given by the user (see the project memory):
+the best god balances its cost, the opportunities it creates and what it denies the others.
+`smart_bids = 0` restores the old rule (fixed value per god) for comparison.
 
-## Évaluation (`evaluation.hpp`)
+## Evaluation (`evaluation.hpp`)
 
-Un score par joueur : Métropoles, types de bâtiments possédés (4 = une Métropole), Philosophes,
-îles, revenu, PO (plafonnés), troupes, flottes, Prêtres ; une victoire ajoute 1000. Les poids sont
-écrits à la main : l'étape suivante est de les régler par auto-jeu, puis de les remplacer par un
-réseau entraîné sur les parties de l'arène.
+A score per player: Metropolises, building types owned (4 = a Metropolis), Philosophers,
+islands, income, gold (capped), troops, fleets, Priests; a win adds 1000. The weights are
+handwritten: the next step is to tune them by self-play, then replace them with a
+network trained on arena games.
 
-## Premières mesures (graines 1 à 2000)
+## First measurements (seeds 1 to 2000)
 
-| joueurs | heuristic contre random | parties/s |
+| players | heuristic vs random | games/s |
 |---|---|---|
-| 2 | 95,8 % (hasard 4,2 %) | ≈ 9 300 |
-| 3 | 50,7 % (hasard 16 %) | ≈ 9 400 |
-| 4 | 49,5 % (hasard 0,5 %) | ≈ 6 200 |
-| 5 | 39,8 % (hasard 0,2 %) | ≈ 4 200 |
+| 2 | 95.8% (random 4.2%) | ≈ 9,300 |
+| 3 | 50.7% (random 16%) | ≈ 9,400 |
+| 4 | 49.5% (random 0.5%) | ≈ 6,200 |
+| 5 | 39.8% (random 0.2%) | ≈ 4,200 |
 
-(Un seul heuristique contre 1, 2, 3 ou 4 hasards : le taux est celui de l'ensemble des sièges
-heuristiques ; à 3 joueurs le siège heuristique gagne 50,7 % des parties sur 3 000 sièges.)
+(A single heuristic against 1, 2, 3 or 4 random bots: the rate is that of all heuristic
+seats; with 3 players the heuristic seat wins 50.7% of games over 3,000 seats.)
 
-Une partie d'heuristiques dure ≈ 11 cycles contre ≈ 23 pour des bots au hasard. Entre heuristiques,
-les sièges ne sont pas équilibrés à 4 joueurs (≈ 24 %, 20 %, 25 %, 31 %) : à vérifier plus tard,
-avec plus de parties, avant de conclure à un biais du plateau ou de l'ordre des offrandes.
+A game between heuristics lasts ≈ 11 rounds versus ≈ 23 for random bots. Between heuristics,
+seats are not balanced with 4 players (≈ 24%, 20%, 25%, 31%): to be checked later,
+with more games, before concluding there is a bias from the board or the offering order.
 
-### La recherche en faisceau contre l'heuristique à un coup (2000 parties)
+### Beam search vs the one-move heuristic (2000 games)
 
-| bot | joueurs | victoires | parties/s |
+| bot | players | wins | games/s |
 |---|---|---|---|
-| `beam:3:3` | 2 | 53,8 % | ≈ 2 150 |
-| `beam` (6, 6) | 2 | 61,4 % | ≈ 720 |
-| `beam:12:10` | 2 | 64,8 % | ≈ 310 |
-| `beam` (2 sièges) contre `heuristic` (2 sièges) | 4 | 31,9 % contre 18,1 % par siège | ≈ 320 |
+| `beam:3:3` | 2 | 53.8% | ≈ 2,150 |
+| `beam` (6, 6) | 2 | 61.4% | ≈ 720 |
+| `beam:12:10` | 2 | 64.8% | ≈ 310 |
+| `beam` (2 seats) vs `heuristic` (2 seats) | 4 | 31.9% vs 18.1% per seat | ≈ 320 |
 
-Chercher plus large et plus profond aide, avec des rendements décroissants : le plafond est surtout
-celui de l'évaluation, que les prochaines étapes remplacent.
+Searching wider and deeper helps, with diminishing returns: the ceiling is mostly
+that of the evaluation, which the next steps replace.
 
-### Poids réglés (`tuned-v1.json`) contre les poids d'origine (4000 parties)
+### Tuned weights (`tuned-v1.json`) vs the original weights (4000 games)
 
-| joueurs | `heuristic@tuned-v1` | `heuristic` (d'origine) |
+| players | `heuristic@tuned-v1` | `heuristic` (original) |
 |---|---|---|
-| 2 | 61,3 % | 38,7 % |
-| 3 | 40,5 % par siège | 26,1 % par siège |
-| 4 | 31,6 % par siège | 18,4 % par siège |
-| 5 | 25,5 % par siège | 14,5 % par siège |
+| 2 | 61.3% | 38.7% |
+| 3 | 40.5% per seat | 26.1% per seat |
+| 4 | 31.6% per seat | 18.4% per seat |
+| 5 | 25.5% per seat | 14.5% per seat |
 
-L'entraînement n'a vu que 2 et 4 joueurs : le gain se retrouve à 3 et 5. Avec ces poids, la
-recherche en faisceau bat encore l'heuristique à un coup (58 % à 2 joueurs, 2000 parties), mais de
-moins que lorsque les poids étaient mauvais (61 %) : une partie de ce qu'elle apportait était un
-rattrapage d'une mauvaise évaluation. Contre le hasard à 4 joueurs : 49,9 % des parties pour l'heuristique réglée (le hasard : 0,1 %).
+Training only saw 2 and 4 players: the gain carries over to 3 and 5. With these weights,
+beam search still beats the one-move heuristic (58% with 2 players, 2000 games), but by
+less than when the weights were bad (61%): part of what it brought was
+making up for a bad evaluation. Against random with 4 players: 49.9% of games for the tuned heuristic (random: 0.1%).
 
-Ce que les poids disent : les revenus et les bâtiments isolés comptent beaucoup moins qu'on ne
-l'écrivait (revenu 5 → 2,6 ; bâtiment 3 → 0,6), les Philosophes (5 → 8,7), les troupes (2 → 5,2) et
-les PO (1 → 1,8) comptent plus. À lire avec prudence : le réglage semble préférer les armées et les
-Philosophes à l'économie, pour atteindre vite 2 Métropoles.
+What the weights say: income and isolated buildings count much less than
+written by hand (income 5 → 2.6; building 3 → 0.6), Philosophers (5 → 8.7), troops (2 → 5.2) and
+gold (1 → 1.8) count more. To be read with caution: the tuning seems to prefer armies and
+Philosophers over the economy, to reach 2 Metropolises quickly.
 
-### Simulation des tours adverses (poids `tuned-v1`, parties à 2 joueurs, sièges alternés)
+### Simulating opponent turns (`tuned-v1` weights, 2-player games, alternating seats)
 
-| bot | contre | victoires | parties/s |
+| bot | against | wins | games/s |
 |---|---|---|---|
-| `look` (6, 6, 6) | `beam` | 52,8 % (1000 parties) | ≈ 300 |
-| `look` (6, 6, 6) | `heuristic` | 59,6 % (1000 parties) | ≈ 300 |
-| `beam:6:6:3` | `beam` | 50,7 % (1500) | ≈ 330 |
-| `beam:6:6:15` | `beam` | 53,1 % (1500) | ≈ 250 |
-| `beam:10:8:15` | `beam` | 52,4 % (1500) | ≈ 190 |
+| `look` (6, 6, 6) | `beam` | 52.8% (1000 games) | ≈ 300 |
+| `look` (6, 6, 6) | `heuristic` | 59.6% (1000 games) | ≈ 300 |
+| `beam:6:6:3` | `beam` | 50.7% (1500) | ≈ 330 |
+| `beam:6:6:15` | `beam` | 53.1% (1500) | ≈ 250 |
+| `beam:10:8:15` | `beam` | 52.4% (1500) | ≈ 190 |
 
-À 4 joueurs (2 `look`, 2 `beam`) : 26,9 % contre 23,1 % par siège. Le gain est faible (de l'ordre
-de 3 points, juste au-dessus du bruit à 1000–1500 parties) : prévoir les réponses de l'heuristique
-n'apprend pas grand-chose tant que l'évaluation de la position reste linéaire et peu informée. C'est
-l'argument pour la suite : une évaluation apprise donne à la recherche quelque chose à exploiter.
+With 4 players (2 `look`, 2 `beam`): 26.9% vs 23.1% per seat. The gain is small (around
+3 points, just above the noise at 1000–1500 games): predicting the heuristic's replies
+teaches little as long as the position evaluation stays linear and poorly informed. That
+is the argument for what comes next: a learned evaluation gives the search something to exploit.
 
-## Offrandes contextuelles et poids v2, v3
+## Contextual offerings and weights v2, v3
 
-Les mises contextuelles, avec les poids `tuned-v1` (4000 parties) : **68,7 %** contre les anciennes
-mises à 2 joueurs, 27,9 % contre 22,1 % par siège à 4 joueurs ; les parties durent plus longtemps
-(≈ 15 cycles au lieu de 11 à 2 joueurs). Les mises ont ensuite été réglées avec le reste :
+Contextual bids, with the `tuned-v1` weights (4000 games): **68.7%** against the old
+bids with 2 players, 27.9% vs 22.1% per seat with 4 players; games last longer
+(≈ 15 rounds instead of 11 with 2 players). The bids were then tuned along with the rest:
 
-- `tuned-v2.json` (100 générations, 2 et 4 joueurs seulement) : 87 % contre v1 à 2 joueurs, mais il
-  **perd à 3 joueurs** (27 % contre 39 % par siège) : surajustement aux deux formats entraînés.
-- `tuned-v3.json` (100 générations, 2 à 5 joueurs, départ de v2, 522 s) : le meilleur compromis.
+- `tuned-v2.json` (100 generations, 2 and 4 players only): 87% against v1 with 2 players, but it
+  **loses with 3 players** (27% vs 39% per seat): overfitting to the two trained formats.
+- `tuned-v3.json` (100 generations, 2 to 5 players, starting from v2, 522 s): the best compromise.
 
-| joueurs | v3 contre v1 | v3 contre v2 |
+| players | v3 vs v1 | v3 vs v2 |
 |---|---|---|
-| 2 | 78,5 % | 30,0 % (v2 meilleur) |
-| 3 | 33,2 % par siège (égalité) | 50,0 % par siège |
-| 4 | 33,1 % par siège | 30,7 % par siège |
-| 5 | 32,1 % par siège | 21,8 % par siège |
+| 2 | 78.5% | 30.0% (v2 better) |
+| 3 | 33.2% per seat (even) | 50.0% per seat |
+| 4 | 33.1% per seat | 30.7% per seat |
+| 5 | 32.1% per seat | 21.8% per seat |
 
-Ce que le réglage a changé : le **revenu pèse beaucoup plus** (2,6 → 10,3 ; 13,4 en v2), les
-Philosophes un peu moins (8,7 → 3,4), la privation des adversaires est montée à 0,79 (v2 : 0,96). Ça
-va dans le sens du principe « l'économie d'abord, empêcher les autres ensuite ». Les poids de
-`Weights` par défaut restent ceux écrits à la main ; pour jouer le meilleur bot, utiliser
-`heuristic@bots/weights/tuned-v3.json` (ou `look@…`).
+What the tuning changed: **income weighs much more** (2.6 → 10.3; 13.4 in v2),
+Philosophers a bit less (8.7 → 3.4), denial of opponents went up to 0.79 (v2: 0.96). That
+fits the principle "economy first, block the others second". The default
+`Weights` remain the handwritten ones; to play the best bot, use
+`heuristic@bots/weights/tuned-v3.json` (or `look@…`).
 
-### À surveiller
+### To watch
 
-- **Sièges déséquilibrés : c'est la position de départ, pas l'ordre du tour.** Entre bots identiques
-  (v3, 6000 parties à 4 joueurs), les victoires vont à 21 %, 16 %, 26 % et 37 % selon le siège. En
-  permutant les sièges 1↔4 et 2↔3 dans une copie de la carte (îles, flottes et armées de départ),
-  l'avantage suit la position : 37 %, 25 %, 17 % et 21 %. Le défaut n'est donc ni dans les règles
-  ni dans l'ordre des offrandes (aléatoire au 1er cycle) : certaines positions de départ valent
-  plus que d'autres. Les départs ont tous 2 PO de revenu, mais les uns les tirent des îles seules
-  (corne de 2 sur une île d'une case), les autres d'une île et d'une corne en mer sous une flotte :
-  ce dernier revenu est convoité. Mesuré sur 200 parties (v3, 4 joueurs) : les bots ne quittent
-  eux-mêmes leur corne en mer que 93 fois ; les adversaires en prennent 1 769 (déplacements de
-  flottes 451, Polyphème 302, flottes recrutées sur la case 289, Sirène 257, Kraken 251, Chimère
-  129, Zéphyr 85). C'est le « classique » de `docs/strategy.md` : Poséidon tôt pour prendre les
-  cornes en mer des autres. C'est cohérent avec le jeu
-  physique, où le placement donne un avantage ; à 2, 3, 4 et 5 joueurs, les positions qui gagnent
-  plus sont toujours celles dont tout le revenu vient des îles. Les taux par siège de l'arène sont
-  donc des taux par position ; les comparaisons de bots, elles, sont faites sièges tournants.
-- Le bot qui connaît la menace reste un bot : les mesures sont bots contre bots, pas contre un humain.
+- **Unbalanced seats: it is the starting position, not the turn order.** Between identical bots
+  (v3, 6000 games with 4 players), wins go 21%, 16%, 26% and 37% depending on the seat. By
+  swapping seats 1↔4 and 2↔3 in a copy of the map (starting islands, fleets and armies),
+  the advantage follows the position: 37%, 25%, 17% and 21%. So the flaw is neither in the rules
+  nor in the offering order (random in the 1st round): some starting positions are worth
+  more than others. All starts have 2 gold of income, but some get it from islands alone
+  (a 2-cornucopia on a one-hex island), others from an island and a sea cornucopia under a fleet:
+  the latter income is coveted. Measured over 200 games (v3, 4 players): the bots leave
+  their sea cornucopia of their own accord only 93 times; opponents take 1,769 of them (fleet
+  moves 451, Polyphemus 302, fleets recruited on the hex 289, Siren 257, Kraken 251, Chimera
+  129, Zephyr 85). This is the "classic" from `docs/strategy.md`: Poseidon early to take the
+  others' sea cornucopias. It is consistent with the physical
+  game, where placement gives an advantage; with 2, 3, 4 and 5 players, the positions that win
+  more are always those whose income all comes from islands. The arena's per-seat rates are
+  therefore per-position rates; bot comparisons, on the other hand, are made with rotating seats.
+- A bot that knows the threat is still a bot: the measurements are bots against bots, not against a human.
 
-## Où on en est, et la suite
+## Where we are, and what's next
 
-Fait : arène, bots `random` / `heuristic` / `beam` / `look`, évaluation réglée par auto-jeu
-(`tuned-v3.json`), offrandes contextuelles. Les principes de jeu qui les guident sont dans
-`docs/strategy.md`. Pas de test contre un humain à ce jour.
+Done: arena, `random` / `heuristic` / `beam` / `look` bots, evaluation tuned by self-play
+(`tuned-v3.json`), contextual offerings. The play principles that guide them are in
+`docs/strategy.md`. No test against a human so far.
 
-Reste à faire, dans l'ordre que je recommande :
+Still to do, in the order I recommend:
 
-1. **Menaces militaires** : premier essai sur la branche `bots-menaces` (gain incertain, voir la
-   fin de `docs/bots.md` sur cette branche). Défendre ses cornes en mer (les bots ne les quittent
-   presque jamais d'eux-mêmes, mais se les font prendre) et prendre celles des autres avec
-   Poséidon en début de partie (classique).
-2. **Voies de victoire multiples** : récompenser le fait d'en avoir plusieurs ouvertes, et la
-   menace de victoire en un tour d'un adversaire (Athéna : 2 Philosophes + 3 bâtiments).
-3. **Jouer contre un bot** avec le client existant (aucun bot n'est encore branché au serveur ;
-   `server/src/iraklia/bot.py` est l'ancien robot Python).
-4. **Évaluation par réseau de neurones**, entraînée sur le GPU à partir de parties de l'arène
-   (le C++ joue et enregistre, PyTorch entraîne, le C++ évalue le réseau exporté). À faire une fois
-   que les parties d'entraînement ressemblent à de vraies parties.
-5. Recommencer le réglage (`iraklia-tune`) après chaque changement de l'évaluation, sur les 4
-   formats (2 à 5 joueurs), et vérifier contre les versions précédentes (`tuned-v1/2/3`).
+1. **Military threats**: first attempt on the `bots-menaces` branch (uncertain gain, see the
+   end of `docs/bots.md` on that branch). Defend one's sea cornucopias (bots almost never leave them
+   of their own accord, but get them taken) and take the others' with
+   Poseidon early in the game (classic).
+2. **Multiple paths to victory**: reward having several open, and the
+   threat of an opponent winning in one turn (Athena: 2 Philosophers + 3 buildings).
+3. **Play against a bot** with the existing client (no bot is plugged into the server yet;
+   `server/src/iraklia/bot.py` is the old Python robot).
+4. **Neural network evaluation**, trained on the GPU from arena games
+   (C++ plays and records, PyTorch trains, C++ evaluates the exported network). To do once
+   the training games look like real games.
+5. Redo the tuning (`iraklia-tune`) after each change to the evaluation, on all 4
+   formats (2 to 5 players), and check against previous versions (`tuned-v1/2/3`).

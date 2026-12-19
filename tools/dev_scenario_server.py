@@ -1,24 +1,24 @@
-"""Serveur de développement avec une situation de jeu préparée (à lancer par tools/dev_game.py --scenario).
+"""Development server with a prepared game situation (run through tools/dev_game.py --scenario).
 
-Scénarios :
-- riche : offrandes du 1er cycle avec 60 PO pour chacun, et 3 Prêtres pour vous (mises au-delà de 10,
-  cases payées par les Prêtres).
-- poseidon : le dernier joueur (vous, qui rejoignez après les robots) joue Poséidon dès le départ, avec
-  une pile de 5 navires au large, un navire isolé à ramasser deux cases plus loin et de quoi payer.
-- annulation (1.0.5) : vous jouez Arès en premier avec 40 PO et 4 troupes sur une île ; piste Chimère,
-  Griffon, Pégase ; défausse Parques et Sphinx. De quoi essayer Ctrl+Z et « Recommencer le tour » sur
-  des coups annulables (recruter, construire, Chimère qui remélange, Sphinx) et les murs (Griffon, combat
-  ouvert par Pégase).
-- victoire (1.0.5) : à un coup de la victoire. Vous jouez Athéna en premier avec une Métropole déjà
-  construite et 3 Philosophes : recruter le 4e (gratuit) fonde la seconde Métropole, la partie se
-  gagne à la fin du cycle (écran de victoire).
-- defaite (1.0.5) : un robot (joueur 1) a déjà deux Métropoles ; il gagne à la fin du cycle (écran de
-  victoire d'un autre joueur, avec son pseudo). Vous jouez le premier dieu.
-- surenchere (1.0.5, à 3 joueurs) : offrandes du 1er cycle, vous misez en premier, deux dieux visibles.
-  Misez 1 sur le premier dieu de la piste : le premier robot prend l'autre dieu, le second, sans dieu
-  libre, vous déloge (toast « délogé par… », assombrissement sur le dieu perdu).
+Scenarios:
+- riche: offerings of round 1 with 60 gold each, and 3 Priests for you (bids above 10,
+  slots paid by the Priests).
+- poseidon: the last player (you, joining after the bots) plays Poseidon from the start, with
+  a stack of 5 ships out at sea, a lone ship to pick up two hexes away and enough gold to pay.
+- annulation (1.0.5): you play Ares first with 40 gold and 4 troops on an island; track Chimera,
+  Griffin, Pegasus; discard pile Fates and Sphinx. Lets you try Ctrl+Z and `Recommencer le tour` on
+  undoable moves (recruit, build, Chimera reshuffling, Sphinx) and the walls (Griffin, battle
+  opened by Pegasus).
+- victoire (1.0.5): one move from victory. You play Athena first with a Metropolis already
+  built and 3 Philosophers: recruiting the 4th (free) founds the second Metropolis, and the game
+  is won at the end of the round (victory screen).
+- defaite (1.0.5): a bot (player 1) already has two Metropolises; it wins at the end of the round
+  (another player's victory screen, with their nickname). You play the first god.
+- surenchere (1.0.5, 3 players): offerings of round 1, you bid first, two gods visible.
+  Bid 1 on the first god of the track: the first bot takes the other god, the second, with no
+  free god, outbids you (toast `délogé par…`, the lost god is dimmed).
 
-Exécuté avec le python du serveur ; le jeu lui-même n'est pas modifié, seul l'état de départ l'est.
+Run with the server's python; the game itself is unchanged, only the starting state is.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from iraklia.hexgrid import Hex
 
 
 def free_open_sea(snap: dict[str, Any], players: int) -> list[Hex]:
-    """Cases de mer sans flotte, dont au moins quatre voisines sont libres, du centre vers le bord."""
+    """Sea hexes without a fleet, with at least four free neighbours, from the centre outwards."""
     sea = load_map(players).sea
     taken = {Hex(x, y) for x, y, _, _ in snap["fleets"]}
     xs = [h.x for h in sea]
@@ -49,7 +49,7 @@ def free_open_sea(snap: dict[str, Any], players: int) -> list[Hex]:
 
 
 def poseidon(snap: dict[str, Any]) -> None:
-    """Modifie l'instantané de l'état de départ (format de iraklia_core)."""
+    """Edits the snapshot of the starting state (iraklia_core format)."""
     count = len(snap["players"])
     me = count
     open_sea = free_open_sea(snap, count)
@@ -78,7 +78,7 @@ def poseidon(snap: dict[str, Any]) -> None:
 
 
 def riche(snap: dict[str, Any]) -> None:
-    """Offrandes du 1er cycle : 60 PO pour tous, 3 Prêtres pour le dernier joueur (vous)."""
+    """Offerings of round 1: 60 gold for everyone, 3 Priests for the last player (you)."""
     count = len(snap["players"])
     snap["players"] = [
         [60, 3 if i == count - 1 else priests, philosophers]
@@ -91,7 +91,7 @@ def _without(cards: list[Any], *gone: str) -> list[Any]:
 
 
 def annulation(snap: dict[str, Any]) -> None:
-    """Vous (dernier joueur) jouez Arès en premier : troupes, créatures et murs de l'annulation."""
+    """You (last player) play Ares first: troops, creatures and undo walls."""
     count = len(snap["players"])
     me = count
     mine = [island for island, owner in snap["island_owner"] if owner == me]
@@ -105,7 +105,7 @@ def annulation(snap: dict[str, Any]) -> None:
     snap["creature_draw"] = _without(snap["creature_draw"], *track, *discard)
     for card in snap["creature_track"]:
         assert card not in snap["creature_draw"]
-    # autant de dieux visibles que la partie en prévoit (2 à 3 joueurs : le cycle suivant montre les cachés)
+    # as many visible gods as the game expects (2 to 3 players: the next round shows the hidden ones)
     shown = len(snap["gods_visible"])
     gods = ["ares", *[g for g in ["poseidon", "athena", "zeus"]]][:shown]
     others = [p for p in range(1, count + 1) if p != me]
@@ -130,7 +130,7 @@ def annulation(snap: dict[str, Any]) -> None:
 
 
 def surenchere(snap: dict[str, Any]) -> None:
-    """Offrandes : vous misez en premier, deux dieux visibles ; le dernier robot devra vous déloger."""
+    """Offerings: you bid first, two gods visible; the last bot will have to outbid you."""
     count = len(snap["players"])
     me = count
     visible = snap["gods_visible"][:2]
@@ -142,7 +142,7 @@ def surenchere(snap: dict[str, Any]) -> None:
 
 
 def victoire(snap: dict[str, Any]) -> None:
-    """Vous (dernier joueur) jouez Athéna en premier : une Métropole, 3 Philosophes ; le 4e gagne."""
+    """You (last player) play Athena first: one Metropolis, 3 Philosophers; the 4th wins."""
     count = len(snap["players"])
     me = count
     buildings = dict((island, slots) for island, slots in snap["buildings"])
@@ -172,7 +172,7 @@ def victoire(snap: dict[str, Any]) -> None:
 
 
 def defaite(snap: dict[str, Any]) -> None:
-    """Le joueur 1 (un robot) a deux Métropoles : la partie se termine à la fin du cycle, à son profit."""
+    """Player 1 (a bot) has two Metropolises: the game ends at the end of the round, in its favour."""
     count = len(snap["players"])
     me = count
     buildings = dict((island, slots) for island, slots in snap["buildings"])
@@ -200,10 +200,10 @@ def defaite(snap: dict[str, Any]) -> None:
 
 
 def dryade(snap: dict[str, Any]) -> None:
-    """Comme « annulation », avec la Dryade sur le dessus de la défausse (son illustration)."""
+    """Like "annulation", with the Dryad on top of the discard pile (its artwork)."""
     annulation(snap)
     snap["creature_draw"] = _without(snap["creature_draw"], "dryad")
-    snap["creature_discard"] = ["fates", "sphinx", "dryad"]  # la dernière est celle qu'on voit
+    snap["creature_discard"] = ["fates", "sphinx", "dryad"]  # the last one is the one shown
 
 
 SCENARIOS = {
@@ -218,7 +218,7 @@ SCENARIOS = {
 
 
 def replay_log(path: str, upto: int) -> tuple[int, int, list[dict[str, Any]]]:
-    """Graine, nombre de joueurs et actions (champ "s" <= upto) d'un journal de partie du serveur."""
+    """Seed, player count and actions (field "s" <= upto) of a server game log."""
     seed, players, actions = 0, 0, []
     with open(path, encoding="utf-8") as f:
         for line in f:
@@ -227,29 +227,29 @@ def replay_log(path: str, upto: int) -> tuple[int, int, list[dict[str, Any]]]:
             entry = json.loads(line)
             if entry.get("kind") == "start":
                 seed, players = int(entry["seed"]), int(entry["players"])
-            elif "a" in entry:  # format compact des journaux déployés
+            elif "a" in entry:  # compact format of deployed logs
                 if int(entry["s"]) <= upto:
                     actions.append(entry["a"])
-            # format de docs/game-logs.md (lignes "rejected" ignorées)
+            # docs/game-logs.md format ("rejected" lines ignored)
             elif entry.get("kind") == "action" and int(entry.get("seq", 0)) <= upto:
                 actions.append(entry["action"])
             elif entry.get("kind") == "undo" and int(entry.get("seq", 0)) <= upto:
-                actions.append({"_undo": len(entry["undone"])})  # annulation du tour (1.0.5)
+                actions.append({"_undo": len(entry["undone"])})  # turn undo (1.0.5)
     if not players:
         sys.exit(f"{path} : pas de ligne start")
     return seed, players, actions
 
 
 def install_replay(path: str, upto: int, seat: int) -> int:
-    """La partie démarre avec la graine du journal et ses actions rejouées jusqu'au coup `upto` (même
-    hasard que la vraie partie) ; la place `seat` est gardée pour le premier joueur qui n'est pas un
-    robot. Renvoie le nombre de joueurs du journal."""
+    """The game starts with the log's seed and its actions replayed up to move `upto` (same
+    randomness as the real game); seat `seat` is kept for the first player who is not a
+    bot. Returns the log's player count."""
     seed, players, actions = replay_log(path, upto)
     real_start = core.start_game
 
     def patched(board: Any, _seed: int, rules: str = "{}") -> Any:
         state, events = real_start(board, seed, rules)
-        saved: list[Any] = []  # annulation : états d'avant les coups réversibles du dieu en cours
+        saved: list[Any] = []  # undo: states before the current god's reversible moves
         for action in actions:
             if "_undo" in action:
                 state.restore(saved[-action["_undo"]])
@@ -260,14 +260,14 @@ def install_replay(path: str, upto: int, seat: int) -> int:
                 _, step = state.apply_turn(json.dumps(action))
                 saved = [*saved, before] if step == "reversible" else []
             except Exception:
-                # Journal d'avant la Métropole par conquête : on la fonde (premier choix légal) et on reprend.
+                # Log from before Metropolis-by-conquest: found it (first legal choice) and carry on.
                 legal = json.loads(state.legal_actions())
                 if not legal or legal[0].get("_") != "FoundMetropolis":
                     raise
                 state.apply(json.dumps(legal[0]))
                 print(f"rejeu : Métropole fondée d'office {legal[0]}", flush=True)
                 state.apply(json.dumps(action))
-                saved = []  # journal d'avant l'annulation du tour : rien à annuler
+                saved = []  # log from before turn undo: nothing to undo
         print(f"rejeu : {len(actions)} actions jouées, au tour du joueur {state.current_player}", flush=True)
         return state, events
 
@@ -281,7 +281,7 @@ def install_replay(path: str, upto: int, seat: int) -> int:
             return real_join(self, name, token)
         human = not name.strip().startswith("robot")
         if self.seats[seat - 1] is None:
-            if human:  # l'humain prend la place voulue : on cache les autres le temps du join
+            if human:  # the human takes the wanted seat: hide the others during the join
                 others = [i for i, s in enumerate(self.seats) if s is None and i != seat - 1]
                 for i in others:
                     self.seats[i] = held
@@ -290,7 +290,7 @@ def install_replay(path: str, upto: int, seat: int) -> int:
                 finally:
                     for i in others:
                         self.seats[i] = None
-            self.seats[seat - 1] = held  # un robot ne prend pas la place gardée
+            self.seats[seat - 1] = held  # a bot does not take the kept seat
             try:
                 return real_join(self, name, token)
             finally:
@@ -304,9 +304,9 @@ def install_replay(path: str, upto: int, seat: int) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--scenario", choices=sorted(SCENARIOS))
-    parser.add_argument("--replay", help="journal de partie du serveur (.jsonl) à rejouer")
-    parser.add_argument("--upto", type=int, default=10**9, help="dernier coup rejoué (champ s)")
-    parser.add_argument("--seat", type=int, default=0, help="place gardée pour l'humain")
+    parser.add_argument("--replay", help="server game log (.jsonl) to replay")
+    parser.add_argument("--upto", type=int, default=10**9, help="last move replayed (field s)")
+    parser.add_argument("--seat", type=int, default=0, help="seat kept for the human")
     args, rest = parser.parse_known_args()
     if args.replay:
         install_replay(args.replay, args.upto, args.seat)

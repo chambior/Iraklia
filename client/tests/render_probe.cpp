@@ -1,9 +1,9 @@
-// Sonde de rendu : le même programme est compilé en natif (SFML) et pour le navigateur (backend
-// WebGL2, client/web). Il dessine dans une RenderTexture un échantillon de ce qu'utilise le client
-// (formes et contours, textures répétées et lissées, texte avec contour, sprite tourné, tableau de
-// sommets, RenderTexture imbriquée, modes de mélange, vue zoomée) et l'enregistre en PNG.
-// tests/compare_render.py compare les deux images.
-//   render_probe <sortie.png> <police.ttf>
+// Render probe: the same program is built natively (SFML) and for the browser (WebGL2
+// backend, client/web). It draws into a RenderTexture a sample of what the client uses
+// (shapes and outlines, repeated and smoothed textures, outlined text, rotated sprite, vertex
+// array, nested RenderTexture, blend modes, zoomed view) and saves it as PNG.
+// tests/compare_render.py compares the two images.
+//   render_probe <output.png> <font.ttf>
 #include <SFML/Graphics.hpp>
 
 #include <cmath>
@@ -15,15 +15,15 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "usage : render_probe <sortie.png> <police.ttf>\n");
         return 2;
     }
-    // Un contexte graphique est nécessaire dans le navigateur ; en natif, la fenêtre est inutile mais
-    // sans effet sur le rendu (on dessine dans une RenderTexture).
+    // A graphics context is needed in the browser; natively, the window is unnecessary but
+    // has no effect on rendering (we draw into a RenderTexture).
     sf::RenderWindow window(sf::VideoMode({64, 64}), "probe");
 
     const sf::Vector2u size{480, 320};
     sf::RenderTexture rt(size);
     rt.clear(sf::Color(24, 70, 118));
 
-    // Texture générée : damier avec dégradé, répétée et lissée
+    // Generated texture: checkerboard with gradient, repeated and smoothed
     sf::Image img(sf::Vector2u{16, 16}, sf::Color::Black);
     for (unsigned y = 0; y < 16; ++y)
         for (unsigned x = 0; x < 16; ++x)
@@ -39,7 +39,7 @@ int main(int argc, char** argv) {
     rect.setOutlineThickness(3);
     rt.draw(rect);
 
-    sf::CircleShape circle(40, 6);  // hexagone, comme les cases du plateau
+    sf::CircleShape circle(40, 6);  // hexagon, like the board's hexes
     circle.setOrigin({40, 40});
     circle.setPosition({240, 70});
     circle.setTexture(&tex);
@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
     strip[3] = {{160, 240}, sf::Color(255, 255, 255, 60)};
     rt.draw(strip);
 
-    // RenderTexture imbriquée (pixels retournés) dessinée par un sprite
+    // Nested RenderTexture (flipped pixels) drawn by a sprite
     sf::RenderTexture inner({100, 60});
     inner.clear(sf::Color::Transparent);
     sf::CircleShape dot(20);
@@ -96,7 +96,7 @@ int main(int argc, char** argv) {
     innerSprite.setPosition({190, 170});
     rt.draw(innerSprite);
 
-    // Mélanges : multiplication et soustraction (le client s'en sert pour les voiles et masques)
+    // Blending: multiply and subtract (the client uses them for veils and masks)
     sf::RectangleShape veil({120, 50});
     veil.setPosition({300, 200});
     veil.setFillColor(sf::Color(255, 120, 120));
@@ -106,7 +106,7 @@ int main(int argc, char** argv) {
     cut.setFillColor(sf::Color(0, 0, 0, 255));
     rt.draw(cut, sf::BlendMode(sf::BlendMode::Factor::Zero, sf::BlendMode::Factor::OneMinusSrcAlpha));
 
-    // Vue zoomée et tournée sur une sous-partie de la cible
+    // Zoomed and rotated view on a sub-area of the target
     sf::View view(sf::FloatRect({0, 0}, {240, 160}));
     view.setViewport(sf::FloatRect({0.5f, 0.75f}, {0.25f, 0.25f}));
     view.setRotation(sf::degrees(10));

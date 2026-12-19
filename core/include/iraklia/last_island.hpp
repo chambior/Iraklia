@@ -1,7 +1,7 @@
 #pragma once
 
-// Attaque de la dernière île d'un joueur : la preuve que la partie se termine à la fin du cycle
-// (docs/derniere-ile.md, §4 et §5). Fonctions pures, sans I/O.
+// Attacking a player's last island: the proof that the game ends at the end of the round
+// (docs/derniere-ile.md, §4 and §5). Pure functions, no I/O.
 
 #include <cstdint>
 #include <string>
@@ -12,48 +12,48 @@
 
 namespace iraklia {
 
-/// Verdict sur une conquête de dernière île.
+/// Verdict on a last-island conquest.
 struct LastIslandCheck {
-    bool allowed = false;      // la conquête est permise
-    bool clear_track = false;  // permise seulement avec l'obligation d'acheter les créatures restantes (§6)
-    std::string reason;        // pourquoi elle est refusée (français), vide si elle est permise
+    bool allowed = false;      // the conquest is allowed
+    bool clear_track = false;  // allowed only with the obligation to buy the remaining creatures (§6)
+    std::string reason;        // why it is refused (in French), empty if it is allowed
 };
 
-/// Un tour restant du cycle, après celui de l'attaquant (ordre R, §2).
+/// A remaining turn of the round, after the attacker's (order R, §2).
 struct RemainingTurn {
     ActionSlot slot{};
-    std::uint32_t creatures = 0;  // Acc : bit = Creature (§5.2)
-    std::uint16_t takes = 0;      // Prise : bit = IslandId, ensemble fixe qui contient les îles du joueur (§5.3)
+    std::uint32_t creatures = 0;  // Acc: bit = Creature (§5.2)
+    std::uint16_t takes = 0;      // Take: bit = IslandId, a fixed set containing the player's islands (§5.3)
 };
 
-/// Bit d'une créature dans `RemainingTurn::creatures`.
+/// A creature's bit in `RemainingTurn::creatures`.
 [[nodiscard]] constexpr std::uint32_t creature_bit(Creature creature) noexcept {
     return creature == Creature::none ? 0U : 1U << static_cast<unsigned>(creature);
 }
 
-/// Métropoles de `player` juste après une conquête, dans l'état `after` : les siennes, plus celle qui
-/// lui est due s'il a les 4 types de bâtiments et une île sans Métropole pour la recevoir (§4, P0).
+/// `player`'s Metropolises right after a conquest, in state `after`: their own, plus the one owed
+/// to them if they have all 4 building types and an island without a Metropolis to hold it (§4, P0).
 [[nodiscard]] unsigned metropolises_after_conquest(const Board& board, const State& after, PlayerId player);
 
-/// Les tours restants (R) avec, pour chacun, Acc et Prise calculés dans l'état après conquête `after`.
-/// Le tour en cours (`after.action_cursor`) est celui de l'attaquant.
+/// The remaining turns (R), each with Acc and Take computed in the post-conquest state `after`.
+/// The current turn (`after.action_cursor`) is the attacker's.
 [[nodiscard]] std::vector<RemainingTurn> remaining_threats(const Board& board, const State& after);
 
-/// Certificat de fin de partie (§4 et §5) dans l'état après conquête `after` (§2 : après l'achat de la
-/// carte de l'attaque, l'île prise à l'attaquant). Prudent : refuse dès qu'une suite de prises par les
-/// joueurs qui jouent encore peut laisser tout le monde sous le nombre de Métropoles de la victoire.
+/// End-of-game certificate (§4 and §5) in the post-conquest state `after` (§2: after buying the
+/// attack card, the island taken by the attacker). Conservative: refuses as soon as a sequence of takes
+/// by the players still to play can leave everyone below the number of Metropolises needed to win.
 [[nodiscard]] LastIslandCheck last_island_certificate(const Board& board, const State& after, PlayerId attacker);
 
-/// L'état où les créatures restantes de la piste sont parties à la défausse (§6).
+/// The state where the remaining creatures on the track have gone to the discard pile (§6).
 [[nodiscard]] State with_empty_track(const State& state);
 
-/// Plan d'achats (§6.4) : `attacker`, dont c'est le tour, peut acheter les créatures restantes de la piste
-/// dans un ordre et avec des effets légaux tels que la preuve tienne après chaque achat (piste supposée
-/// vidée). La Métropole due, s'il y en a une, est fondée d'abord, avec une pose qui garde la preuve.
+/// Purchase plan (§6.4): `attacker`, whose turn it is, can buy the remaining creatures on the track
+/// in an order and with legal effects such that the proof holds after each purchase (track assumed
+/// emptied). The Metropolis owed, if any, is founded first, with a placement that keeps the proof.
 [[nodiscard]] bool clear_plan_exists(const Board& board, const State& state, PlayerId attacker);
 
-/// Verdict complet (§5 et §6) : permis tel quel, permis avec l'obligation de vider la piste (s'il existe un
-/// plan d'achats), ou refusé avec sa raison.
+/// Full verdict (§5 and §6): allowed as is, allowed with the obligation to clear the track (if a
+/// purchase plan exists), or refused with its reason.
 [[nodiscard]] LastIslandCheck last_island_verdict(const Board& board, const State& after, PlayerId attacker);
 
 }  // namespace iraklia

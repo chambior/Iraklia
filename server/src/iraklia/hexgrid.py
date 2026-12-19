@@ -1,8 +1,8 @@
-"""Grille hexagonale.
+"""Hex grid.
 
-Coordonnées (x, y) héritées de l'ancien Pyclades : les 6 voisins de (x, y) sont
-(x±1, y), (x, y±1), (x+1, y+1) et (x-1, y-1). C'est une grille axiale standard dont l'axe r est
-inversé (r = -y). Voir docs/board.md.
+(x, y) coordinates inherited from the old Pyclades: the 6 neighbours of (x, y) are
+(x±1, y), (x, y±1), (x+1, y+1) and (x-1, y-1). This is a standard axial grid with the r axis
+flipped (r = -y). See docs/board.md.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ class Hex(NamedTuple):
 
     def distance(self, other: Hex) -> int:
         dx, dy = self.x - other.x, self.y - other.y
-        if dx * dy > 0:  # même sens : la diagonale (1,1) raccourcit
+        if dx * dy > 0:  # same direction: the (1,1) diagonal is a shortcut
             return max(abs(dx), abs(dy))
         return abs(dx) + abs(dy)
 

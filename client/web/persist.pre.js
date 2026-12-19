@@ -1,10 +1,10 @@
-// Fichiers que le client garde d'une fois sur l'autre, comme en natif : sa session (serveur, salon,
-// nom, jeton de place), ses préférences (menu F1 : son, toasts, affichage) et la disposition des
-// fenêtres ImGui. Un nouveau fichier de ce genre dans main.cpp doit être ajouté à `files`. Dans le navigateur, ils vivent dans
-// IndexedDB, chacun dans son propre point de montage : relus avant le démarrage du client, puis
-// enregistrés un par un quand ils ont changé. Un onglet qui ne modifie que ses fenêtres ImGui ne
-// repousse donc pas son ancienne session par-dessus celle qu'un autre onglet vient d'enregistrer.
-// (Inclus dans le module par --pre-js : FS et IDBFS y sont accessibles.)
+// Files the client keeps from one run to the next, as in native: its session (server, lobby,
+// name, seat token), its preferences (F1 menu: sound, toasts, display) and the layout of the
+// ImGui windows. Any new file of this kind in main.cpp must be added to `files`. In the browser they live in
+// IndexedDB, each in its own mount point: read back before the client starts, then saved one
+// by one when they have changed. So a tab that only changes its ImGui windows does not push its
+// old session over the one another tab has just saved.
+// (Included in the module by --pre-js: FS and IDBFS are accessible there.)
 Module['preRun'] = Module['preRun'] || [];
 Module['preRun'].push(function persistFiles() {
   var files = {

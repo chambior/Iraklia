@@ -20,7 +20,7 @@ std::uint8_t metropolis_count(const Board& board, const State& state, PlayerId p
 }
 
 std::uint8_t creature_cost(const Board& board, const State& state, PlayerId player, std::uint8_t slot) {
-    // une Métropole cumule les effets : elle compte aussi comme un Temple
+    // a Metropolis combines the effects: it also counts as a Temple
     unsigned owned = 0;
     for (const IslandId island : board.island_ids) {
         if (state.island_owner[island] != player) continue;

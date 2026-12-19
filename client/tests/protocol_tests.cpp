@@ -9,7 +9,7 @@ using namespace iraklia::protocol;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); std::exit(1); } } while (0)
 
 int main() {
-    // adresse du serveur : l'hôte seul, essayé en wss:// puis en ws://
+    // server address: the host only, tried with wss:// then ws://
     CHECK(iraklia::server_address("127.0.0.1:39250") == "127.0.0.1:39250");
     CHECK(iraklia::server_address("  localhost:8765 ") == "localhost:8765");
     CHECK(iraklia::server_address("ws://127.0.0.1:39250") == "127.0.0.1:39250");
@@ -19,9 +19,9 @@ int main() {
     CHECK(iraklia::server_address("") == "");
     CHECK((iraklia::server_url_candidates("127.0.0.1:39250") == std::vector<std::string>{"ws://127.0.0.1:39250", "wss://127.0.0.1:39250"}));
     CHECK((iraklia::server_url_candidates("jeu.example.org:39039") == std::vector<std::string>{"wss://jeu.example.org:39039", "ws://jeu.example.org:39039"}));
-    CHECK((iraklia::server_url_candidates("ws://iraklia.tchkll.fr/ws") == std::vector<std::string>{"wss://iraklia.tchkll.fr/ws"}));  // sans port : jamais en clair
+    CHECK((iraklia::server_url_candidates("ws://iraklia.tchkll.fr/ws") == std::vector<std::string>{"wss://iraklia.tchkll.fr/ws"}));  // no port: never in clear
     CHECK(iraklia::server_url_candidates(" ").empty());
-    {   // 1.0.9 : couleur choisie (client -> serveur) et couleurs du salon (lobby)
+    {   // 1.0.9: chosen color (client -> server) and lobby colors
         const auto sc = encode(SetColor{"#112233", "light"});
         const auto back = decode(sc.data(), sc.size());
         CHECK(back && std::holds_alternative<SetColor>(*back) && std::get<SetColor>(*back).color == "#112233" &&
@@ -32,7 +32,7 @@ int main() {
         CHECK(ld && std::holds_alternative<Lobby>(*ld));
         const auto& got = std::get<Lobby>(*ld).colors;
         CHECK(got.size() == 2 && got[0] && got[0]->color == "#e0e0e0" && got[0]->backdrop == "dark" && !got[1]);
-        Lobby old{"r", {std::string("a")}, false, nlohmann::json::object(), {}, {}};  // serveur d'avant la 1.0.9
+        Lobby old{"r", {std::string("a")}, false, nlohmann::json::object(), {}, {}};  // server older than 1.0.9
         const auto ob = encode(old);
         const auto od = decode(ob.data(), ob.size());
         CHECK(od && std::get<Lobby>(*od).colors.empty());
@@ -44,12 +44,12 @@ int main() {
     const std::uint8_t garbage[] = {0xc1};
     CHECK(!decode(garbage, 1));
 
-    // Octets produits par le serveur Python : {"v":1,"type":"pong","seq":7}
+    // Bytes produced by the Python server: {"v":1,"type":"pong","seq":7}
     const std::uint8_t py[] = {0x83, 0xa1, 'v', 0x01, 0xa4, 't','y','p','e', 0xa4, 'p','o','n','g',
                                0xa3, 's','e','q', 0x07};
     const auto p = decode(py, sizeof py);
     CHECK(p && std::holds_alternative<Pong>(*p) && std::get<Pong>(*p).seq == 7);
-    // Messages de salon : aller-retour C++.
+    // Lobby messages: C++ round trip.
     {
         const auto jb = encode(Join{"salle", "ana", 5, std::string("tok")});
         const auto jm = decode(jb.data(), jb.size());
@@ -69,7 +69,7 @@ int main() {
         CHECK(gm && std::holds_alternative<GetState>(*gm));
     }
 
-    // Octets produits par le serveur Python (voir server/src/iraklia/protocol.py).
+    // Bytes produced by the Python server (see server/src/iraklia/protocol.py).
     {
         // Joined("g", 2, "tok", ("ana", None), True)
         const std::uint8_t joined[] = {
@@ -96,17 +96,17 @@ int main() {
         const auto& u = std::get<Update>(*um);
         CHECK(u.events.size() == 1 && u.events[0].at("_") == "TurnEnded" && u.state.at("cycle") == 1);
 
-        // Undo(all=True) : annulation du tour (docs/annulation.md)
+        // Undo(all=True): turn undo (docs/annulation.md)
         const std::uint8_t undo[] = {0x83, 0xa1, 0x76, 0x01, 0xa4, 0x74, 0x79, 0x70, 0x65, 0xa4,
                                      0x75, 0x6e, 0x64, 0x6f, 0xa3, 0x61, 0x6c, 0x6c, 0xc3};
         const auto dm = decode(undo, sizeof undo);
         CHECK(dm && std::holds_alternative<Undo>(*dm) && std::get<Undo>(*dm).all);
-        // ce que le client envoie se relit comme le serveur l'attend (clés dans un autre ordre)
+        // what the client sends reads back as the server expects (keys in another order)
         const auto ours = encode(Undo{true});
         CHECK(nlohmann::json::from_msgpack(ours) == nlohmann::json::from_msgpack(undo, undo + sizeof undo));
     }
 
-    // Annulation : `all` facultatif (faux par défaut), et refusé s'il n'est pas booléen.
+    // Undo: `all` optional (false by default), and rejected if not a boolean.
     {
         const auto bare = nlohmann::json::to_msgpack({{"v", 1}, {"type", "undo"}});
         const auto bm = decode(bare.data(), bare.size());
@@ -115,7 +115,7 @@ int main() {
         CHECK(!decode(bad.data(), bad.size()));
     }
 
-    // Un joined sans liste de places est rejeté sans exception.
+    // A joined without a seat list is rejected without an exception.
     {
         const auto bad = nlohmann::json::to_msgpack(
             {{"v", 1}, {"type", "joined"}, {"room", "g"}, {"seat", 1}, {"token", "t"},
@@ -123,7 +123,7 @@ int main() {
         CHECK(!decode(bad.data(), bad.size()));
     }
 
-    // Tous les messages font l'aller-retour, y compris ceux que seul le serveur envoie.
+    // Every message round-trips, including those only the server sends.
     {
         auto roundtrip = [](const Message& m) {
             const auto b = encode(m);
@@ -140,8 +140,8 @@ int main() {
               joined.seats[1] == "bob");
         const auto lobby = std::get<Lobby>(roundtrip(Lobby{"r", {"a", std::nullopt, "c"}, false}));
         CHECK(lobby.room == "r" && !lobby.started && lobby.seats.size() == 3 && !lobby.seats[1]);
-        CHECK(lobby.rules.is_object() && lobby.rules.empty());  // serveur d'avant la 1.0.3 : pas de règles
-        // Règles de la partie : envoyées avec join, renvoyées par joined et lobby.
+        CHECK(lobby.rules.is_object() && lobby.rules.empty());  // server older than 1.0.3: no rules
+        // Game rules: sent with join, sent back by joined and lobby.
         const auto rjoin = std::get<Join>(roundtrip(Join{"r", "ana", 2, std::nullopt, nlohmann::json{{"bid_cap", 10}}}));
         CHECK(rjoin.rules && rjoin.rules->at("bid_cap") == 10);
         CHECK(!std::get<Join>(roundtrip(Join{"r", "ana", 2, std::nullopt, std::nullopt})).rules);
@@ -151,7 +151,7 @@ int main() {
         Lobby lobby_rules{"r", {"ana"}, false};
         lobby_rules.rules = {{"bid_cap", 25}};
         CHECK(std::get<Lobby>(roundtrip(lobby_rules)).rules.at("bid_cap") == 25);
-        // Qui est connecté (1.0.5) : facultatif, une liste de booléens par siège.
+        // Who is connected (1.0.5): optional, a list of booleans per seat.
         Lobby presence{"r", {"ana", "bob"}, true};
         presence.online = {true, false};
         CHECK((std::get<Lobby>(roundtrip(presence)).online == std::vector<bool>{true, false}));
@@ -164,7 +164,7 @@ int main() {
         CHECK(std::holds_alternative<GetState>(roundtrip(GetState{})));
         CHECK(!std::get<Undo>(roundtrip(Undo{})).all);
         CHECK(std::get<Undo>(roundtrip(Undo{true})).all);
-        // Valeurs par défaut du salon : 5 places, pas de jeton, nom vide accepté.
+        // Lobby defaults: 5 seats, no token, empty name accepted.
         const auto minimal = nlohmann::json::to_msgpack({{"v", 1}, {"type", "join"}, {"room", "r"}});
         const auto jm = decode(minimal.data(), minimal.size());
         CHECK(jm && std::get<Join>(*jm).players == 5 && std::get<Join>(*jm).name.empty() && !std::get<Join>(*jm).token);
@@ -172,25 +172,25 @@ int main() {
         CHECK(std::get<Error>(*decode(err.data(), err.size())).reason.empty());
     }
 
-    // Messages mal formés : refus silencieux (nullopt), jamais d'exception ni de plantage.
+    // Malformed messages: silent rejection (nullopt), never an exception or a crash.
     {
         using nlohmann::json;
         const json bad[] = {
-            json::array({1, 2}),                                             // pas une map
-            {{"v", 2}, {"type", "ping"}, {"seq", 1}},                        // mauvaise version
-            {{"type", "ping"}, {"seq", 1}},                                  // pas de version
-            {{"v", 1}},                                                      // pas de type
-            {{"v", 1}, {"type", "inconnu"}},                                 // type inconnu
-            {{"v", 1}, {"type", "ping"}},                                    // champ manquant
-            {{"v", 1}, {"type", "ping"}, {"seq", "x"}},                      // mauvais type de champ
+            json::array({1, 2}),                                             // not a map
+            {{"v", 2}, {"type", "ping"}, {"seq", 1}},                        // wrong version
+            {{"type", "ping"}, {"seq", 1}},                                  // no version
+            {{"v", 1}},                                                      // no type
+            {{"v", 1}, {"type", "inconnu"}},                                 // unknown type
+            {{"v", 1}, {"type", "ping"}},                                    // missing field
+            {{"v", 1}, {"type", "ping"}, {"seq", "x"}},                      // wrong field type
             {{"v", 1}, {"type", "pong"}},
             {{"v", 1}, {"type", "get_board"}},
-            {{"v", 1}, {"type", "board"}, {"board", 3}},                     // carte absente de forme
-            {{"v", 1}, {"type", "join"}},                                    // salon manquant
-            {{"v", 1}, {"type", "join"}, {"room", "r"}, {"token", 3}},       // jeton non textuel
-            {{"v", 1}, {"type", "joined"}, {"room", "r"}},                   // reste manquant
+            {{"v", 1}, {"type", "board"}, {"board", 3}},                     // map with no shape
+            {{"v", 1}, {"type", "join"}},                                    // missing room
+            {{"v", 1}, {"type", "join"}, {"room", "r"}, {"token", 3}},       // non-string token
+            {{"v", 1}, {"type", "joined"}, {"room", "r"}},                   // rest missing
             {{"v", 1}, {"type", "joined"}, {"room", "r"}, {"seat", 1}, {"token", "t"},
-             {"seats", {1}}, {"started", true}},                              // place non textuelle
+             {"seats", {1}}, {"started", true}},                              // non-string seat
             {{"v", 1}, {"type", "lobby"}, {"room", "r"}, {"seats", 3}, {"started", true}},
             {{"v", 1}, {"type", "action"}, {"action", 3}},
             {{"v", 1}, {"type", "update"}, {"events", 3}, {"state", json::object()}},
@@ -200,7 +200,7 @@ int main() {
             const auto bytes = json::to_msgpack(j);
             CHECK(!decode(bytes.data(), bytes.size()));
         }
-        CHECK(!decode(nullptr, 0));  // message vide
+        CHECK(!decode(nullptr, 0));  // empty message
         const std::uint8_t truncated[] = {0x83, 0xa1, 'v'};
         CHECK(!decode(truncated, sizeof truncated));
     }

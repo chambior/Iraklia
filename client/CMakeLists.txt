@@ -6,20 +6,20 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-# Version shown on the client's home screen. Empty: "Version de développement". The release CI takes it
-# from the tag (v1.2.3 -> 1.2.3): -DIRAKLIA_VERSION=1.2.3
+# Version shown on the client's home screen. Empty: "Version de développement" (development version).
+# The release CI takes it from the tag (v1.2.3 -> 1.2.3): -DIRAKLIA_VERSION=1.2.3
 set(IRAKLIA_VERSION "" CACHE STRING "Client version (empty: development version)")
 
 include(FetchContent)
 set(FETCHCONTENT_QUIET OFF)
 
-# Navigateur : même code, backend WebGL2 à la place de SFML pour le rendu et la fenêtre.
+# Browser: same code, WebGL2 backend instead of SFML for rendering and the window.
 if(EMSCRIPTEN)
     add_subdirectory(web)
     return()
 endif()
 
-# --- Dépendances (versions épinglées) ---
+# --- Dependencies (pinned versions) ---
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
 # Windows: the Visual C++ runtime is linked statically (/MT), for the client and all its dependencies: the
@@ -32,7 +32,7 @@ endif()
 
 FetchContent_Declare(SFML
     GIT_REPOSITORY https://github.com/SFML/SFML.git GIT_TAG 3.0.2 GIT_SHALLOW ON)
-set(SFML_BUILD_AUDIO ON CACHE BOOL "" FORCE)  # sons (1.0.6) : miniaudio ; ogg/vorbis/flac fournis par SFML sous Windows, à installer sous Linux (README)
+set(SFML_BUILD_AUDIO ON CACHE BOOL "" FORCE)  # sounds (1.0.6): miniaudio; ogg/vorbis/flac bundled by SFML on Windows, to install on Linux (README)
 set(SFML_BUILD_NETWORK OFF CACHE BOOL "" FORCE)
 
 FetchContent_Declare(imgui
@@ -49,19 +49,19 @@ FetchContent_Declare(json
 
 FetchContent_Declare(IXWebSocket
     GIT_REPOSITORY https://github.com/machinezone/IXWebSocket.git GIT_TAG v11.4.6 GIT_SHALLOW ON)
-set(USE_TLS OFF CACHE BOOL "" FORCE)   # TLS via reverse proxy (wss) à terme ; voir docs/adr
-set(USE_ZLIB OFF CACHE BOOL "" FORCE)  # pas de permessage-deflate pour l'instant
+set(USE_TLS OFF CACHE BOOL "" FORCE)   # TLS via a reverse proxy (wss) eventually; see docs/adr
+set(USE_ZLIB OFF CACHE BOOL "" FORCE)  # no permessage-deflate for now
 
 FetchContent_MakeAvailable(SFML imgui)
 FetchContent_MakeAvailable(ImGui-SFML json IXWebSocket)
 
-# --- Bibliothèque protocole (sans dépendance graphique, testable) ---
+# --- Protocol library (no graphics dependency, testable) ---
 add_library(iraklia_core INTERFACE)
-# `prices.hpp` vient du cœur de règles (en-tête seul : le client ne lie pas le cœur)
+# `prices.hpp` comes from the rules core (header only: the client does not link the core)
 target_include_directories(iraklia_core INTERFACE src ${CMAKE_CURRENT_SOURCE_DIR}/../core/include)
 target_link_libraries(iraklia_core INTERFACE nlohmann_json::nlohmann_json)
 
-# --- Exécutable ---
+# --- Executable ---
 add_executable(iraklia-client src/main.cpp src/net.cpp src/board_view.cpp src/track_view.cpp src/console.cpp src/notify.cpp src/audio.cpp)
 target_compile_definitions(iraklia-client PRIVATE IRAKLIA_VERSION="${IRAKLIA_VERSION}")
 target_link_libraries(iraklia-client PRIVATE
@@ -70,7 +70,7 @@ if(MSVC)
     target_compile_options(iraklia-client PRIVATE /W4 /utf-8)
 endif()
 if(WIN32)
-    target_sources(iraklia-client PRIVATE src/iraklia.rc)  # icône de l'exécutable (client/assets/icon)
+    target_sources(iraklia-client PRIVATE src/iraklia.rc)  # executable icon (client/assets/icon)
 endif()
 
 # --- Tests ---
@@ -135,10 +135,10 @@ add_executable(creature_info_tests tests/creature_info_tests.cpp)
 target_link_libraries(creature_info_tests PRIVATE iraklia_core)
 add_test(NAME creature_info COMMAND creature_info_tests)
 
-# Planche de contrôle des nombres (outil de développement, pas un test) : voir tests/number_sheet.cpp
+# Number check sheet (development tool, not a test): see tests/number_sheet.cpp
 add_executable(number_sheet tests/number_sheet.cpp src/board_view.cpp)
 target_link_libraries(number_sheet PRIVATE iraklia_core SFML::Graphics)
 
-# Sonde de rendu (comparée à la version navigateur : client/web/README.md)
+# Render probe (compared with the browser build: client/web/README.md)
 add_executable(render_probe tests/render_probe.cpp)
 target_link_libraries(render_probe PRIVATE SFML::Graphics)

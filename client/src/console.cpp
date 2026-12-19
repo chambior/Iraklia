@@ -1,6 +1,6 @@
-// Sous Windows, le client reste un programme console (un terminal attend sa fin : captures
-// --screenshot, tools/dev_game.py), mais au double-clic Windows lui crée une console à lui seul :
-// on la ferme pour ne laisser que la fenêtre du jeu.
+// On Windows the client stays a console program (a terminal waits for it to exit: --screenshot
+// captures, tools/dev_game.py), but on double-click Windows creates a console just for it:
+// we close it to leave only the game window.
 #include "console.hpp"
 
 #ifdef _WIN32
@@ -12,7 +12,7 @@ namespace iraklia {
 
 void hide_own_console() {
     DWORD pids[2];
-    // Un seul processus attaché : la console a été créée pour nous (double-clic), pas par un terminal.
+    // Only one attached process: the console was created for us (double-click), not by a terminal.
     if (GetConsoleProcessList(pids, 2) == 1) FreeConsole();
 }
 

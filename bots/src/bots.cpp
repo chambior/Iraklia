@@ -22,11 +22,11 @@ namespace iraklia::bots {
 namespace {
 
 #ifdef _MSC_VER
-#pragma warning(disable : 4324)  // `State` est aligné : le remplissage de nos structures locales est voulu
+#pragma warning(disable : 4324)  // `State` is aligned: the padding of our local structs is intended
 #endif
 
-/// Un coup légal au hasard, mais plutôt autre chose que finir son tour (sinon les parties ne vont
-/// nulle part : on passerait presque toujours la main avant d'avoir joué).
+/// A random legal move, but preferably something other than ending the turn (otherwise games go
+/// nowhere: the bot would almost always pass before having played).
 class RandomBot final : public Bot {
 public:
     Action choose(const Board& board, const State& state, Pcg32Rng& rng) override {
@@ -46,8 +46,8 @@ private:
     std::vector<const Action*> busy_;
 };
 
-/// Joue le coup qui améliore le plus l'évaluation de la position (un coup d'avance, dés tirés au
-/// hasard). Termine son tour quand plus aucun coup n'améliore la position.
+/// Plays the move that most improves the position's evaluation (one move ahead, dice rolled at
+/// random). Ends its turn when no move improves the position any more.
 class HeuristicBot : public Bot {
 public:
     explicit HeuristicBot(const Weights& weights) : weights_(weights) {}
@@ -65,18 +65,18 @@ protected:
     Weights weights_;
     std::unique_ptr<ActionList> list_ = std::make_unique<ActionList>();
 
-    /// Le coup à jouer hors offrandes et combats ; `list_` contient les coups légaux.
+    /// The move to play outside offerings and battles; `list_` holds the legal moves.
     virtual Action choose_move(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) {
         return best_single_move(board, state, me, rng);
     }
 
-    /// Ce qu'on attend de chaque dieu, à peu près : le plus cher est Athéna (Métropoles).
+    /// Roughly what to expect from each god: the most valuable is Athena (Metropolises).
     static double god_value(const State& state, PlayerId me, God god) {
         switch (god) {
             case God::apollo: {
                 unsigned islands = 0;
                 for (const IslandId island : kIslands) islands += state.island_owner[island] == me ? 1U : 0U;
-                return islands <= 1 ? 5.0 : 2.0;  // 4 PO au lieu de 1 pour qui n'a qu'une île
+                return islands <= 1 ? 5.0 : 2.0;  // 4 gold instead of 1 for a player with a single island
             }
             case God::poseidon: return 3.0;
             case God::ares: return 4.0;
@@ -104,7 +104,7 @@ protected:
         return *ties[rng.below(static_cast<std::uint32_t>(ties.size()))];
     }
 
-    /// Tient bon quand on est au moins aussi nombreux que l'adversaire ; sinon bat en retraite si possible.
+    /// Stands when at least as numerous as the opponent; otherwise retreats if possible.
     Action choose_in_battle(const Board&, const State& state, PlayerId me) {
         const Battle& fight = state.battle;
         const UnitStack defending = fight.kind == BattleKind::sea ? state.fleets[fight.where] : state.troops[fight.where];
@@ -136,8 +136,8 @@ protected:
         const std::uint64_t dice_seed = rng.next();
         const double now = advantage(evaluate(board, state, weights_), me, state.player_count);
 
-        // Terminer son tour : on compare toutes les variantes à la plus simple, car la fin d'un
-        // cycle change les PO de tout le monde et fausserait la comparaison avec `now`.
+        // Ending the turn: every variant is compared with the plainest one, because the end of a
+        // round changes everyone's gold and would skew the comparison with `now`.
         const Action* plain_end = nullptr;
         for (const Action& action : *list_) {
             if (action.kind() == ActionKind::end_turn && action.get<EndTurn>().apollo_island == 0) plain_end = &action;
@@ -145,7 +145,7 @@ protected:
         bool legal = false;
         const double end_base = plain_end ? value_after(board, state, me, *plain_end, dice_seed, legal) : 0.0;
 
-        double best = 1e-9;  // un coup doit apporter quelque chose pour battre « finir son tour »
+        double best = 1e-9;  // a move must bring something to beat "end the turn"
         double best_end = 1e-9;
         std::vector<const Action*> ties, end_ties;
         for (const Action& action : *list_) {
@@ -174,11 +174,11 @@ protected:
     }
 };
 
-/// Recherche en faisceau sur le tour : explore des séquences d'actions du joueur (jusqu'à `depth`
-/// actions, les `width` meilleures positions gardées à chaque étape), les juge par l'évaluation de la
-/// position atteinte et joue la première action de la meilleure séquence. Les dés sont tirés avec la
-/// même graine pour tous les coups comparés. La recherche est refaite à chaque action : après un
-/// combat, la séquence prévue n'a plus de raison d'être valable.
+/// Beam search over the turn: explores sequences of the player's actions (up to `depth` actions,
+/// keeping the `width` best positions at each step), judges them by the evaluation of the position
+/// reached and plays the first action of the best sequence. Dice are rolled with the same seed for
+/// every compared move. The search is redone at each action: after a battle, the planned sequence
+/// has no reason to still be valid.
 class BeamBot final : public HeuristicBot {
 public:
     BeamBot(unsigned width, unsigned depth, unsigned finalists, const Weights& weights)
@@ -206,7 +206,7 @@ protected:
         std::vector<Node> beam;
         beam.push_back({state, (*list_)[0], false});
 
-        // Terminer le tour tout de suite est toujours possible : c'est la référence à battre.
+        // Ending the turn right away is always possible: it is the baseline to beat.
         double best_score = -std::numeric_limits<double>::infinity();
         Action best = (*list_)[0];
         std::vector<Candidate> candidates;
@@ -218,7 +218,7 @@ protected:
             std::uint64_t hash;
             bool done;
         };
-        std::vector<Finalist> finals;  // les fins de séquence, pour la simulation des tours adverses
+        std::vector<Finalist> finals;  // sequence endings, for simulating the opponents' turns
 
         for (unsigned depth = 1; depth <= depth_ && !beam.empty(); ++depth) {
             candidates.clear();
@@ -237,7 +237,7 @@ protected:
                     if (finalists_ > 0 && (done || depth == depth_)) {
                         finals.push_back({next, node.has_first ? node.first : action, score, hash, done});
                     }
-                    // un coup de plus qui ne rapporte rien ne vaut pas la peine : à score égal on garde le plus court
+                    // an extra move that brings nothing is not worth it: on equal score keep the shortest
                     const double adjusted = score - 1e-6 * static_cast<double>(depth);
                     if (adjusted > best_score) {
                         best_score = adjusted;
@@ -272,13 +272,13 @@ protected:
 private:
     unsigned width_;
     unsigned depth_;
-    unsigned finalists_;   // combien de fins de tour on regarde jusqu'à notre tour suivant (0 : aucune)
-    HeuristicBot opponents_;  // joue les tours des autres (et nos offrandes) dans la simulation
+    unsigned finalists_;   // how many turn endings are followed up to our next turn (0: none)
+    HeuristicBot opponents_;  // plays the others' turns (and our offerings) in the simulation
     ActionList scratch_;
 
-    /// Reprend les `finalists_` meilleures fins de séquence, termine notre tour si besoin, fait jouer
-    /// les autres par l'heuristique jusqu'à notre prochain tour (offrandes comprises), et juge la
-    /// position à ce moment : tous les finalistes sont comparés au même point du jeu.
+    /// Takes the `finalists_` best sequence endings, ends our turn if needed, has the heuristic play
+    /// the others until our next turn (offerings included), and judges the position at that
+    /// moment: all finalists are compared at the same point of the game.
     template <typename Finalist>
     Action best_after_replies(const Board& board, PlayerId me, std::uint64_t seed, std::vector<Finalist>& finals,
                               Pcg32Rng& rng) {
@@ -295,7 +295,7 @@ private:
             State after = finalist.state;
             Pcg32Rng dice(seed);
             NullSink sink;
-            if (!finalist.done) {  // fin de profondeur : on termine le tour
+            if (!finalist.done) {  // end of depth: end the turn
                 legal_actions(board, after, scratch_);
                 bool ended = false;
                 for (const Action& action : scratch_) {
@@ -326,7 +326,7 @@ private:
     }
 
     static std::uint64_t hash_of(const State& state) {
-        // `State` n'a aucun octet de remplissage (static_assert dans state.hpp) : ses octets suffisent
+        // `State` has no padding byte (static_assert in state.hpp): its bytes are enough
         return std::hash<std::string_view>{}(std::string_view(reinterpret_cast<const char*>(&state), sizeof(State)));
     }
 };
@@ -341,7 +341,7 @@ std::unique_ptr<Bot> make_beam_bot(unsigned width, unsigned depth, const Weights
     return std::make_unique<BeamBot>(width, depth, finalists, weights);
 }
 
-/// `LARGEUR:PROFONDEUR` ou `LARGEUR:PROFONDEUR:FINALISTES` (les trois, des entiers > 0 ; le dernier peut valoir 0).
+/// `WIDTH:DEPTH` or `WIDTH:DEPTH:FINALISTS` (all three integers > 0; the last may be 0).
 std::unique_ptr<Bot> parse_beam(std::string_view text, const Weights& weights) {
     std::array<unsigned, 3> numbers{0, 0, 0};
     std::size_t count = 0;

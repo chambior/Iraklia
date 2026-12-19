@@ -1,90 +1,90 @@
-# Illustrations du client : provenance et droits
+# Client illustrations: origin and rights
 
-Passe sur les droits faite le 18/12/2026 en vue d'une 1.1.0 publique et gratuite. Elle a été faite par la session des illustrations,
-à partir de l'historique de `CycladesIllustrations/imggen`. Chaque image du client a été rattachée à sa génération d'origine :
-- par empreinte md5 entre `ressources/`, les originaux x1 (`imggen/archives/x1_originaux/`) et les dossiers de génération ;
-- par comparaison d'image quand le fichier du client a été retouché ou recadré ;
-- par les commandes conservées dans les journaux de session.
+Rights review done on 18/12/2026 ahead of a public, free 1.1.0. It was done by the illustrations session,
+from the history of `CycladesIllustrations/imggen`. Each image in the client was traced back to the generation it came from:
+- by md5 hash across `ressources/`, the x1 originals (`imggen/archives/x1_originaux/`) and the generation folders;
+- by image comparison when the client's file had been retouched or cropped;
+- by the commands kept in the session logs.
 
-Les licences ont été lues en texte intégral le 18/12/2026 sur leurs sources primaires (fiches Hugging Face, fichiers LICENSE,
-dépôts GitHub). Ce document n'est pas un avis juridique.
+The licenses were read in full on 18/12/2026 from their primary sources (Hugging Face model cards, LICENSE files,
+GitHub repositories). This document is not legal advice.
 
-## En bref
+## In short
 
-- **Seuls trois modèles de génération sont à l'origine d'images du client** :
-  - Animagine XL 4.0 ;
-  - Illustrious XL v2.0 (Apollon et Kraken seulement) ;
+- **Only three generation models produced images in the client**:
+  - Animagine XL 4.0;
+  - Illustrious XL v2.0 (Apollo and Kraken only);
   - Z-Image Turbo.
-  NoobAI, Anima, FLUX.2 et Qwen-Image n'ont servi qu'à des essais : **aucune image livrée n'en vient**.
-- **Aucune de ces licences ne demande de joindre un texte de licence, une attribution ou une mention de modification quand on ne
-  distribue que des images.** Ces obligations visent toutes la redistribution des poids des modèles, et le jeu ne distribue aucun poids.
-- **Aucune image de référence extérieure, aucun LoRA, aucun img2img depuis une image qui n'est pas à nous.** L'image-à-image n'a
-  servi que sur nos propres images : agrandissement ×2 et esquisses des cités, faites par script.
-- **Point d'attention :** le tag `sword art online` utilisé pour **Apollon** (et le Kraken). Voir « Risques » plus bas.
+  NoobAI, Anima, FLUX.2 and Qwen-Image were only used for trials: **no shipped image comes from them**.
+- **None of these licenses requires including a license text, an attribution or a modification notice when only
+  images are distributed.** These obligations all concern redistributing the model weights, and the game distributes no weights.
+- **No outside reference image, no LoRA, no img2img from an image that is not ours.** Image-to-image was only
+  used on our own images: ×2 upscaling and the city sketches, made by script.
+- **Watch point:** the `sword art online` tag used for **Apollo** (and the Kraken). See "Risks" below.
 
-## Modèles et outils utilisés
+## Models and tools used
 
-| Outil | Poids exacts | Licence (lue) | Ce qu'elle dit des images produites |
+| Tool | Exact weights | License (read) | What it says about the images produced |
 |---|---|---|---|
-| Animagine XL 4.0 | `cagliostrolab/animagine-xl-4.0`, fichier `animagine-xl-4.0-opt.safetensors` (diffusers) | CreativeML Open RAIL++-M, reprise sans modification (texte de `stabilityai/stable-diffusion-xl-base-1.0/LICENSE.md`) | §6 : « Licensor claims no rights in the Output… You are accountable for the Output… No use of the output can contravene any provision ». Usage commercial et distribution libres ; seuls les usages interdits de l'Attachment A (§5) s'appliquent aussi aux images. La copie de licence, les notices et la mention des fichiers modifiés (§4) ne concernent que la redistribution du modèle. |
-| Illustrious XL v2.0 | `OnomaAIResearch/Illustrious-XL-v2.0`, `Illustrious-XL-v2.0.safetensors` | Tag `creativeml-openrail-m` (texte RAIL-M de SD 1.x) ; la fiche n'ajoute aucune condition | Sur les images, mêmes termes que RAIL++-M (§6 et Attachment A). Le §7 RAIL-M prévoit en plus des mises à jour du modèle. La v1.x était étiquetée SDXL RAIL++-M, ce qui ne change rien pour les images. |
-| Z-Image Turbo | `Tongyi-MAI/Z-Image-Turbo`, reconditionné par `Comfy-Org/Z-Image-Turbo` (`z_image_turbo_bf16.safetensors`, `qwen_3_4b.safetensors`, `ae.safetensors`), ComfyUI | Apache-2.0 | Rien sur les sorties : ni propriété revendiquée, ni restriction. Les obligations (§4) visent le modèle. |
-| SAM 2.1 | `facebook/sam2.1-hiera-large` (transformers) | Apache-2.0 | Rien sur les masques produits. |
-| ViTMatte | `hustvl/vitmatte-base-composition-1k` (transformers) | Apache-2.0 sur Hugging Face, MIT sur le GitHub hustvl/ViTMatte, toutes deux permissives | Rien sur les mattes produits. Non vérifié : les conditions du jeu de données Composition-1k (Adobe) qui a servi à l'entraîner ; elles portent sur les données, pas sur nos images. |
-| rembg + isnet-anime | `danielgatis/rembg`, modèle `isnet-anime` demandé explicitement dans nos scripts (`new_session("isnet-anime")`), poids de SkyTNT/anime-segmentation (`skytnt/anime-seg`) | code MIT ; poids Apache-2.0 | Rien sur les masques produits. Attention : le modèle par défaut de rembg est désormais BRIA RMBG-2.0, payant pour un usage commercial. Nos scripts ne l'ont jamais utilisé. |
-| Code maison | `imggen/scripts/` : détourage par clé de couleur (`detourer2.py`, `post_aides.py`), îles (`make_islands.py`), textures sans raccord (`gen_tiles.py`), cités (`cite_double.py`) ; `tools/prepare_art.py` (recadrage, réduction) | à nous | — |
+| Animagine XL 4.0 | `cagliostrolab/animagine-xl-4.0`, file `animagine-xl-4.0-opt.safetensors` (diffusers) | CreativeML Open RAIL++-M, reused unmodified (text of `stabilityai/stable-diffusion-xl-base-1.0/LICENSE.md`) | §6: "Licensor claims no rights in the Output… You are accountable for the Output… No use of the output can contravene any provision". Commercial use and distribution are free; only the prohibited uses of Attachment A (§5) also apply to the images. The license copy, notices and mention of modified files (§4) only concern redistributing the model. |
+| Illustrious XL v2.0 | `OnomaAIResearch/Illustrious-XL-v2.0`, `Illustrious-XL-v2.0.safetensors` | Tag `creativeml-openrail-m` (RAIL-M text of SD 1.x); the model card adds no conditions | For images, same terms as RAIL++-M (§6 and Attachment A). RAIL-M §7 additionally provides for model updates. v1.x was labeled SDXL RAIL++-M, which changes nothing for the images. |
+| Z-Image Turbo | `Tongyi-MAI/Z-Image-Turbo`, repackaged by `Comfy-Org/Z-Image-Turbo` (`z_image_turbo_bf16.safetensors`, `qwen_3_4b.safetensors`, `ae.safetensors`), ComfyUI | Apache-2.0 | Nothing on outputs: no ownership claimed, no restriction. The obligations (§4) concern the model. |
+| SAM 2.1 | `facebook/sam2.1-hiera-large` (transformers) | Apache-2.0 | Nothing on the masks produced. |
+| ViTMatte | `hustvl/vitmatte-base-composition-1k` (transformers) | Apache-2.0 on Hugging Face, MIT on the hustvl/ViTMatte GitHub, both permissive | Nothing on the mattes produced. Not checked: the terms of the Composition-1k dataset (Adobe) it was trained on; they cover the data, not our images. |
+| rembg + isnet-anime | `danielgatis/rembg`, model `isnet-anime` requested explicitly in our scripts (`new_session("isnet-anime")`), weights from SkyTNT/anime-segmentation (`skytnt/anime-seg`) | code MIT; weights Apache-2.0 | Nothing on the masks produced. Note: rembg's default model is now BRIA RMBG-2.0, paid for commercial use. Our scripts never used it. |
+| In-house code | `imggen/scripts/`: color-key cutout (`detourer2.py`, `post_aides.py`), islands (`make_islands.py`), seamless textures (`gen_tiles.py`), cities (`cite_double.py`); `tools/prepare_art.py` (cropping, downscaling) | ours | — |
 
-Modèles **essayés sans qu'aucune image n'en sorte dans le client** :
-- NoobAI-XL Vpred 1.0. Licence FAIPL-1.0-SD, plus des conditions de Laxhar qui interdisent toute commercialisation des
-  « model-generated products » et demandent de publier prompts et workflows. **À ne pas utiliser pour le jeu.**
-- Anima aesthetic v1.1. Images commercialisables (§2(e) de la licence CircleStone), mais modèle non commercial.
-- FLUX.2 klein 4B et Qwen-Image-2512, tous deux sous Apache-2.0.
+Models **tried without any image ending up in the client**:
+- NoobAI-XL Vpred 1.0. License FAIPL-1.0-SD, plus terms from Laxhar that forbid any commercialization of
+  "model-generated products" and require publishing prompts and workflows. **Not to be used for the game.**
+- Anima aesthetic v1.1. Images can be sold (§2(e) of the CircleStone license), but the model is non-commercial.
+- FLUX.2 klein 4B and Qwen-Image-2512, both under Apache-2.0.
 
-## Séries
+## Series
 
-Le style « anime » des personnages vient des tags `a-1 pictures, anime screenshot` (Animagine). Tous les personnages ont été
-agrandis ×2 en img2img (force 0.35, même modèle et même prompt que l'image d'origine), puis détourés, recadrés et réduits par
+The "anime" style of the characters comes from the tags `a-1 pictures, anime screenshot` (Animagine). All characters were
+upscaled ×2 with img2img (strength 0.35, same model and same prompt as the original image), then cut out, cropped and downscaled by
 `tools/prepare_art.py`.
 
-| Série (fichiers du client) | Origine retrouvée | Entrées | Détourage | Verdict |
+| Series (client files) | Origin traced | Inputs | Cutout | Verdict |
 |---|---|---|---|---|
-| Dieux : `ares`, `athena`, `hades`, `poseidon`, `zeus` (+ `full/`) | Animagine XL 4.0, `a-1 pictures, anime screenshot`. Arès : `redo.py` seed 1 ; Athéna : `athena_round2/athena3` seed 66 (n'était pas établi) ; Hadès, Poséidon : 1re série (`previews.py`) ; Zeus : `zeus.py` seed 71 | prompt texte seul ; ×2 sur notre image | ViTMatte pleine résolution sur une trimap .pdn faite à la main par l'auteur (chaîne `perso_chaine.py`, 15/12/2026), retouches manuelles de l'auteur | **OK** |
-| `apollo` (+ `full/`) | **Illustrious XL v2.0**, tags `sword art online, anime screenshot` (1re série), ×2 avec Illustrious | prompt texte seul | idem | **OK avec condition** : voir « Risques » |
-| Créatures Animagine : `chimera`, `chiron`, `cyclops`, `dryad`, `fates` (Grées), `giant`, `griffin`, `harpy`, `medusa`, `minotaur`, `pegasus`, `polyphemus`, `satyr`, `siren`, `sphinx`, `sylph` (+ `full/`) | Animagine XL 4.0, `a-1 pictures, anime screenshot` : 1re série (Cyclope, Dryade, Grées, Méduse, Satyre, Sirène, Sylphe) et retouches `redo.py`/`redo2.py`/`redo3.py` | prompt texte seul | idem (la Dryade avec SAM 2.1 en plus) | **OK** |
-| `kraken` (+ `full/`) | **Illustrious XL v2.0**, `sword art online, anime screenshot` | prompt texte seul | idem | **OK** (monstre, aucun personnage existant visé) |
-| Bustes et icônes de prêtre, prêtresse et philosophe : `bust_*`, `icon_priest`, `icon_priestess`, `icon_philosopher` (n'étaient pas notés) | Animagine XL 4.0, `a-1 pictures` : prêtre `redo12.py` seed 132, prêtresse `redo7.py` seed 70 (mains retouchées à la main par l'auteur dans Paint.NET), philosophe `redo9.py` seed 102 | prompt texte seul ; ×2 (force 0.20) | rembg isnet-anime | **OK** |
-| Bâtiments : `building_*` | Z-Image Turbo (`batiments_non_retenus/series/<bâtiment>/seedN`, prompt « Game building icon, stylized hand-painted… ») | prompt texte seul | clé de couleur maison | **OK** |
-| Soldat et bateau : `icon_soldier_*`, `icon_ship_*` (n'étaient pas établis) | Z-Image Turbo : casque corinthien (`tests_modeles_icones/zimage`), trirème de côté seed 1 | prompt texte seul | clé de couleur maison, découpe en deux calques par `prepare_art.py` | **OK** |
-| `icon_ingot` (n'était pas établi) | Z-Image Turbo (`lingots/series`) | prompt texte seul | clé de couleur maison | **OK** |
-| Ajouts 1.0.4 (n'étaient pas notés) : `card_back`, `icon_cards`, `icon_horn`, `icon_move_land`, `icon_move_sea`, `icon_coin` | Z-Image Turbo, `gen_aides.py` du 12/12/2026 : dos de carte `dos_carte_b` seed 1 ; `icon_cards` = deux copies de ce dos (`icone_cartes.py`) ; corne `corne_v2` seed 1 ; îles `iles_b` seed 3 ; vague `deplacement_vague` seed 3 (retouchée) ; pièce `piece_or` seed 2 (liseré retiré le 14/12) | prompt texte seul | clé de couleur maison | **OK** |
-| Textures : `terrain_land`, `terrain_sea` (n'étaient pas établies) | **Animagine XL 4.0**, `gen_tiles.py` (convolutions en padding circulaire pour une texture sans raccord) : `olive` seed 1, `eau2` seed 4 (empreintes md5 identiques) | prompt texte seul | — | **OK** |
-| Îles : `islands/` (n'étaient pas établies) | Composées par script (`make_islands.py`) à partir de la texture `olive` ci-dessus : côte, plage et écume procédurales | nos textures | — | **OK** |
-| Cités sur deux cases : `cities/` | Z-Image Turbo en img2img depuis une esquisse dessinée par script, qui contient le capitole de notre icône de Métropole (Z-Image) | nos images | fond blanc retiré par script | **OK** |
-| `_contact.png` | planche-contact produite par `prepare_art.py` | — | — | outil de contrôle : **à exclure du paquet public** |
+| Gods: `ares`, `athena`, `hades`, `poseidon`, `zeus` (+ `full/`) | Animagine XL 4.0, `a-1 pictures, anime screenshot`. Ares: `redo.py` seed 1; Athena: `athena_round2/athena3` seed 66 (was not established); Hades, Poseidon: 1st series (`previews.py`); Zeus: `zeus.py` seed 71 | text prompt only; ×2 on our image | full-resolution ViTMatte on a .pdn trimap made by hand by the author (`perso_chaine.py` pipeline, 15/12/2026), manual touch-ups by the author | **OK** |
+| `apollo` (+ `full/`) | **Illustrious XL v2.0**, tags `sword art online, anime screenshot` (1st series), ×2 with Illustrious | text prompt only | same | **OK with a condition**: see "Risks" |
+| Animagine creatures: `chimera`, `chiron`, `cyclops`, `dryad`, `fates` (Graeae), `giant`, `griffin`, `harpy`, `medusa`, `minotaur`, `pegasus`, `polyphemus`, `satyr`, `siren`, `sphinx`, `sylph` (+ `full/`) | Animagine XL 4.0, `a-1 pictures, anime screenshot`: 1st series (Cyclops, Dryad, Graeae, Medusa, Satyr, Siren, Sylph) and redos `redo.py`/`redo2.py`/`redo3.py` | text prompt only | same (the Dryad also with SAM 2.1) | **OK** |
+| `kraken` (+ `full/`) | **Illustrious XL v2.0**, `sword art online, anime screenshot` | text prompt only | same | **OK** (a monster, no existing character targeted) |
+| Busts and icons of priest, priestess and philosopher: `bust_*`, `icon_priest`, `icon_priestess`, `icon_philosopher` (were not recorded) | Animagine XL 4.0, `a-1 pictures`: priest `redo12.py` seed 132, priestess `redo7.py` seed 70 (hands retouched by hand by the author in Paint.NET), philosopher `redo9.py` seed 102 | text prompt only; ×2 (strength 0.20) | rembg isnet-anime | **OK** |
+| Buildings: `building_*` | Z-Image Turbo (`batiments_non_retenus/series/<building>/seedN`, prompt "Game building icon, stylized hand-painted…") | text prompt only | in-house color key | **OK** |
+| Soldier and ship: `icon_soldier_*`, `icon_ship_*` (were not established) | Z-Image Turbo: Corinthian helmet (`tests_modeles_icones/zimage`), trireme side view seed 1 | text prompt only | in-house color key, split into two layers by `prepare_art.py` | **OK** |
+| `icon_ingot` (was not established) | Z-Image Turbo (`lingots/series`) | text prompt only | in-house color key | **OK** |
+| 1.0.4 additions (were not recorded): `card_back`, `icon_cards`, `icon_horn`, `icon_move_land`, `icon_move_sea`, `icon_coin` | Z-Image Turbo, `gen_aides.py` of 12/12/2026: card back `dos_carte_b` seed 1; `icon_cards` = two copies of that back (`icone_cartes.py`); horn `corne_v2` seed 1; islands `iles_b` seed 3; wave `deplacement_vague` seed 3 (retouched); coin `piece_or` seed 2 (outline removed on 14/12) | text prompt only | in-house color key | **OK** |
+| Textures: `terrain_land`, `terrain_sea` (were not established) | **Animagine XL 4.0**, `gen_tiles.py` (convolutions with circular padding for a seamless texture): `olive` seed 1, `eau2` seed 4 (identical md5 hashes) | text prompt only | — | **OK** |
+| Islands: `islands/` (were not established) | Composed by script (`make_islands.py`) from the `olive` texture above: procedural coast, beach and foam | our textures | — | **OK** |
+| Two-hex cities: `cities/` | Z-Image Turbo img2img from a sketch drawn by script, which contains the capitol of our Metropolis icon (Z-Image) | our images | white background removed by script | **OK** |
+| `_contact.png` | contact sheet produced by `prepare_art.py` | — | — | checking tool: **to exclude from the public package** |
 
-## Risques et décisions
+## Risks and decisions
 
-1. **Tag `sword art online` (Apollon, Kraken).**
-   - Le tag ne copie pas un style protégé : un style n'est pas protégé en tant que tel.
-   - Il pousse en revanche le modèle vers les personnages de la série, qui, eux, sont protégés. Nos essais l'ont montré :
-     Illustrious et NoobAI avec ce tag reproduisent des personnages de SAO.
-   - Pour le Kraken, ce n'est pas un problème : c'est un monstre, sans visage de personnage.
-   - Pour Apollon, l'auteur juge le visage « clairement distinct » de tout personnage existant. C'est son évaluation, et aucune
-     comparaison systématique n'a été faite.
-   - **Condition pour une diffusion publique :**
-     - soit une comparaison attentive avec les personnages masculins principaux de SAO, consignée ici ;
-     - soit, pour lever tout doute à faible coût, une nouvelle génération d'Apollon avec Animagine et `a-1 pictures`, comme les autres dieux.
-   - Recommandation : refaire Apollon si le jeu doit un jour être monétisé.
-   - **Décision de l'auteur (18/12/2026)** : il juge qu'Apollon ressemble suffisamment peu à un personnage existant ; le portrait
-     est gardé tel quel pour la diffusion publique gratuite (1.1.0). À revoir si le jeu devient payant.
-2. **Tag `a-1 pictures`.** C'est le nom d'un studio, utilisé comme tag de style. Il ne vise aucun personnage, et un style seul n'est
-   pas protégé. Risque faible ; nos essais n'ont pas montré de copie de personnage avec ce tag sur Animagine.
-3. **Usages interdits (Attachment A des RAIL).** Ils s'appliquent à l'usage des images : pas d'usage illégal, de harcèlement,
-   de désinformation, de contenu visant des mineurs, etc. Des illustrations de jeu n'y tombent pas.
-4. **Pas de fichier de licence à joindre.** Une ligne de crédits est facultative mais recommandée : « Illustrations générées
-   localement avec Animagine XL 4.0, Illustrious XL v2.0 et Z-Image Turbo ; détourage SAM 2.1 et ViTMatte ».
-5. **Retouches de l'auteur.** Les bords et le détourage ont été nettoyés à la main (14/12 et 15/12/2026), la Sirène (oreille) et
-   le Sphinx (bouche) ont été repeints localement, et les mains de la prêtresse corrigées. Ce sont des modifications de nos
-   propres images, sans conséquence sur les droits.
-6. **Images hors jeu.** Les fan arts de personnages Nintendo générés dans `imggen/out/fanart_zelda` sont personnels et ne
-   doivent jamais entrer dans le jeu.
+1. **The `sword art online` tag (Apollo, Kraken).**
+   - The tag does not copy a protected style: a style is not protected as such.
+   - It does, however, push the model toward the series' characters, which are protected. Our trials showed it:
+     Illustrious and NoobAI with this tag reproduce SAO characters.
+   - For the Kraken, this is not a problem: it is a monster, with no character face.
+   - For Apollo, the author judges the face "clearly distinct" from any existing character. That is their assessment, and no
+     systematic comparison was made.
+   - **Condition for public distribution:**
+     - either a careful comparison with SAO's main male characters, recorded here;
+     - or, to remove any doubt at low cost, a new generation of Apollo with Animagine and `a-1 pictures`, like the other gods.
+   - Recommendation: redo Apollo if the game is ever monetized.
+   - **Author's decision (18/12/2026)**: they judge that Apollo looks little enough like an existing character; the portrait
+     is kept as is for the free public release (1.1.0). To be revisited if the game becomes paid.
+2. **The `a-1 pictures` tag.** It is the name of a studio, used as a style tag. It targets no character, and a style alone is
+   not protected. Low risk; our trials showed no character copying with this tag on Animagine.
+3. **Prohibited uses (Attachment A of the RAIL licenses).** They apply to how the images are used: no illegal use, harassment,
+   disinformation, content targeting minors, etc. Game illustrations do not fall under them.
+4. **No license file to include.** A credits line is optional but recommended: "Illustrations generated
+   locally with Animagine XL 4.0, Illustrious XL v2.0 and Z-Image Turbo; cutouts with SAM 2.1 and ViTMatte".
+5. **Author's touch-ups.** Edges and cutouts were cleaned by hand (14/12 and 15/12/2026), the Siren (ear) and
+   the Sphinx (mouth) were locally repainted, and the priestess's hands were fixed. These are modifications of our
+   own images, with no effect on rights.
+6. **Out-of-game images.** The fan art of Nintendo characters generated in `imggen/out/fanart_zelda` is personal and must
+   never go into the game.

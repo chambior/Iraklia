@@ -1,5 +1,5 @@
-// Test différentiel : rejoue les parties enregistrées par le moteur Python (voir
-// server/tests/core_trace.py) et exige les mêmes états et les mêmes événements, coup par coup.
+// Differential test: replays the games recorded by the Python engine (see
+// server/tests/core_trace.py) and requires the same states and events, move by move.
 
 #include <fstream>
 
@@ -33,7 +33,7 @@ std::vector<Draw> draws_from(const json& list) {
     return draws;
 }
 
-/// Rejoue chaque partie de `file` et compare états et événements coup par coup.
+/// Replays each game of `file` and compares states and events move by move.
 std::size_t replay_file(const char* file, std::size_t minimum) {
     std::ifstream in(std::filesystem::path(DATA_DIR) / file);
     REQUIRE(in.good());
@@ -46,11 +46,11 @@ std::size_t replay_file(const char* file, std::size_t minimum) {
         INFO(file << " : joueurs = " << players << ", graine = " << seed);
 
         Board board = load_map(players);
-        board.rules = trace.contains("rules") ? rules_from_json(trace.at("rules")).value() : kRules_1_0_0;  // sans version : 1.0.0
+        board.rules = trace.contains("rules") ? rules_from_json(trace.at("rules")).value() : kRules_1_0_0;  // no version: 1.0.0
         ReplayRng rng(draws_from(trace.at("draws")));
         EventLog log;
         State state;
-        if (trace.value("from_snapshot", false)) {  // position préparée côté Python
+        if (trace.value("from_snapshot", false)) {  // position prepared on the Python side
             auto loaded = state_from_snapshot(board, trace.at("initial").at("state"));
             REQUIRE(loaded.has_value());
             state = *loaded;
@@ -74,11 +74,11 @@ std::size_t replay_file(const char* file, std::size_t minimum) {
             if (step.at("ok").get<bool>()) {
                 REQUIRE(code == ErrorCode::ok);
                 if (!legacy_sylph(step.at("action"))) {
-                    CHECK(action_to_json(board, *action) == step.at("action"));  // et se réécrit à l'identique
+                    CHECK(action_to_json(board, *action) == step.at("action"));  // and is written back identically
                     CHECK(events_json(board, log) == step.at("events"));
                 }
                 CHECK(snapshot(board, state) == step.at("state"));
-                // l'instantané se recharge à l'identique (octet pour octet)
+                // the snapshot reloads identically (byte for byte)
                 const auto reloaded = state_from_snapshot(board, snapshot(board, state));
                 REQUIRE(reloaded.has_value());
                 CHECK(*reloaded == state);
@@ -97,11 +97,11 @@ std::size_t replay_file(const char* file, std::size_t minimum) {
 
 }  // namespace
 
-TEST_CASE("les parties d'offrandes de Python se rejouent à l'identique") {
+TEST_CASE("Python's offerings games replay identically") {
     replay_file("offerings_traces.json", 12);
 }
 
-TEST_CASE("les parties sur plusieurs cycles et les victoires de Python se rejouent à l'identique") {
+TEST_CASE("Python's multi-round games and victories replay identically") {
     replay_file("game_traces.json", 100);
 }
 
@@ -140,7 +140,7 @@ void fill(SmallVec<Creature, N>& vec, const json& list) {
 
 }  // namespace
 
-TEST_CASE("arrange_gods et refresh_creatures reproduisent Python sur des entrées variées") {
+TEST_CASE("arrange_gods and refresh_creatures match Python on varied inputs") {
     std::ifstream in(std::filesystem::path(DATA_DIR) / "cycle_traces.json");
     REQUIRE(in.good());
     const json cases = json::parse(in);
@@ -165,7 +165,7 @@ TEST_CASE("arrange_gods et refresh_creatures reproduisent Python sur des entrée
             for (std::size_t i = 0; i < 3; ++i) state.creature_track[i] = creature_named(c.at("track")[i]);
             fill(state.creature_draw, c.at("draw"));
             fill(state.creature_discard, c.at("discard"));
-            refresh_creatures(state, rng, false);  // ordre de la version Python
+            refresh_creatures(state, rng, false);  // order of the Python version
 
             json track = json::array();
             for (const Creature t : state.creature_track) {
@@ -182,7 +182,7 @@ TEST_CASE("arrange_gods et refresh_creatures reproduisent Python sur des entrée
     CHECK(refreshed == 200);
 }
 
-TEST_CASE("décodage des actions JSON") {
+TEST_CASE("decoding JSON actions") {
     const Board board = load_map(2);
     CHECK(action_from_json(board, {{"_", "PlaceBid"}, {"player", 2}, {"god", "ares"}, {"amount", 4}}).value() ==
           Action::make(PlaceBid{2, God::ares, 4}));

@@ -1,5 +1,5 @@
-// Coups légaux : le générateur C++ doit produire exactement ceux de `legal.py` (traces de Python),
-// sans doublon, sans jamais proposer un coup que `apply` refuse, et tenir dans la liste.
+// Legal moves: the C++ generator must produce exactly those of `legal.py` (Python traces),
+// with no duplicate, never offering a move that `apply` rejects, and fit in the list.
 
 #include <bit>
 #include <fstream>
@@ -34,7 +34,7 @@ struct Totals {
     std::size_t largest = 0;
 };
 
-/// Compare les coups légaux de `state` à ceux de Python (`expected`, au format JSON des actions).
+/// Compares the legal moves of `state` with Python's (`expected`, in the JSON action format).
 void check_state(const Board& board, const State& state, const json& expected, Totals& totals) {
     ActionList list;
     legal_actions(board, state, list);
@@ -42,14 +42,14 @@ void check_state(const Board& board, const State& state, const json& expected, T
 
     std::set<Bytes> mine;
     for (const Action& action : list) {
-        CHECK(mine.insert(bytes_of(action)).second);  // pas de doublon
+        CHECK(mine.insert(bytes_of(action)).second);  // no duplicate
     }
     std::set<Bytes> theirs;
     for (const json& data : expected) {
         const auto action = action_from_json(board, data);
         REQUIRE(action.has_value());
         theirs.insert(bytes_of(*action));
-        if (!legacy_sylph(data)) CHECK(action_to_json(board, *action) == data);  // l'écriture JSON est celle de Python
+        if (!legacy_sylph(data)) CHECK(action_to_json(board, *action) == data);  // the JSON output matches Python's
         if (!mine.contains(bytes_of(*action))) FAIL_CHECK("manque : " << data.dump());
     }
     for (const Action& action : list) {
@@ -63,7 +63,7 @@ void check_state(const Board& board, const State& state, const json& expected, T
 
 }  // namespace
 
-TEST_CASE("les coups légaux sont ceux de legal.py sur toutes les positions des traces") {
+TEST_CASE("legal moves match legal.py at every position of the traces") {
     Totals totals;
     for (const char* file : {"offerings_traces.json", "game_traces.json"}) {
         std::ifstream in(std::filesystem::path(DATA_DIR) / file);
@@ -73,7 +73,7 @@ TEST_CASE("les coups légaux sont ceux de legal.py sur toutes les positions des 
             const int players = trace.at("players").get<int>();
             INFO(file << " : joueurs = " << players << ", graine = " << trace.at("seed"));
             Board board = load_map(players);
-            board.rules = trace.contains("rules") ? rules_from_json(trace.at("rules")).value() : kRules_1_0_0;  // sans version : 1.0.0
+            board.rules = trace.contains("rules") ? rules_from_json(trace.at("rules")).value() : kRules_1_0_0;  // no version: 1.0.0
             const auto initial = state_from_snapshot(board, trace.at("initial").at("state"));
             REQUIRE(initial.has_value());
             check_state(board, *initial, trace.at("initial").at("legal"), totals);
@@ -89,10 +89,10 @@ TEST_CASE("les coups légaux sont ceux de legal.py sur toutes les positions des 
         }
     }
     CHECK(totals.states > 1200);
-    CHECK(totals.largest > 150);  // les achats de créatures donnent les plus longues listes
+    CHECK(totals.largest > 150);  // creature purchases give the longest lists
 }
 
-TEST_CASE("des parties jouées au hasard parmi les coups légaux vont à leur terme") {
+TEST_CASE("games played at random among legal moves run to completion") {
     std::size_t finished = 0, bought = 0, largest = 0;
     for (const int players : {2, 3, 4, 5}) {
         for (std::uint64_t seed = 1; seed <= 6; ++seed) {
@@ -109,7 +109,7 @@ TEST_CASE("des parties jouées au hasard parmi les coups légaux vont à leur te
                 REQUIRE_FALSE(list.empty());
                 REQUIRE(current_player(state) != 0);
                 largest = std::max(largest, list.size());
-                // on joue plutôt autre chose que finir son tour, pour que la partie ne soit pas vide
+                // prefer something other than ending the turn, so the game is not empty
                 std::vector<const Action*> busy;
                 for (const Action& action : list) {
                     if (action.kind() != ActionKind::end_turn) busy.push_back(&action);
@@ -133,7 +133,7 @@ TEST_CASE("des parties jouées au hasard parmi les coups légaux vont à leur te
     CHECK(largest > 50);
 }
 
-TEST_CASE("la liste d'actions a une capacité fixe et signale la troncature") {
+TEST_CASE("the action list has a fixed capacity and reports truncation") {
     ActionList list;
     CHECK(list.empty());
     for (std::size_t i = 0; i < kMaxLegalActions; ++i) list.push(Action::make(EndTurn{1, 0}));

@@ -1,9 +1,9 @@
-// Fait jouer des bots les uns contre les autres et affiche les taux de victoire.
+// Plays bots against each other and prints the win rates.
 //
 //   iraklia-arena --games 200 --players 4 --bots heuristic,random,random,random
 //
-// Les bots sont répartis sur les sièges en tournant d'une partie à l'autre (siège i, partie g :
-// bot (i + g) modulo le nombre de bots listés), pour que la place ne favorise personne.
+// Bots rotate over the seats from one game to the next (seat i, game g: bot (i + g) modulo the
+// number of listed bots), so that seating favours no one.
 
 #include <algorithm>
 #include <atomic>

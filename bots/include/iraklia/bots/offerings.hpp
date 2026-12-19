@@ -1,11 +1,11 @@
 #pragma once
 
-// Offrandes : ce que vaut un dieu pour un joueur, et la mise qui en découle.
+// Offerings: what a god is worth to a player, and the bid that follows from it.
 //
-// Un dieu vaut ce qu'il permet ce cycle : une Métropole (4 types de bâtiments, ou 4 Philosophes),
-// un bâtiment qui manque, des recrues, une créature clé à portée (Zeus), le revenu d'Apollon ; plus
-// ce qu'il permet aux adversaires (on les en prive : `denial`). L'importance relative des dieux
-// change avec la partie : Poséidon et Arès tôt, Zeus et Athéna tard, Poséidon moins à fort revenu.
+// A god is worth what it allows this round: a Metropolis (4 building types, or 4 Philosophers),
+// a missing building, recruits, a key creature within reach (Zeus), Apollo's income; plus what
+// it allows the opponents (we deny it to them: `denial`). The relative weight of the gods
+// shifts over the game: Poseidon and Ares early, Zeus and Athena late, Poseidon less at high income.
 
 #include "iraklia/action.hpp"
 #include "iraklia/board.hpp"
@@ -14,14 +14,14 @@
 
 namespace iraklia::bots {
 
-/// Combien de Métropoles le joueur peut obtenir en un tour avec ce dieu (0, 1 ou 2), avec les PO
-/// qu'il a : bâtiment manquant qui complète les 4 types, 4e Philosophe (Athéna).
+/// How many Metropolises the player can get in one turn with this god (0, 1 or 2), with the gold
+/// they have: missing building that completes the 4 types, 4th Philosopher (Athena).
 [[nodiscard]] unsigned metropolises_with(const Board& board, const State& state, PlayerId player, God god);
 
-/// Valeur du dieu pour `me`, en unités de l'évaluation (menace pour les adversaires comprise).
+/// Value of the god for `me`, in evaluation units (threat to opponents included).
 [[nodiscard]] double god_value(const Board& board, const State& state, PlayerId me, God god, const Weights& weights);
 
-/// Score d'une mise : chance de garder le dieu × sa valeur − les PO payés.
+/// Score of a bid: chance of keeping the god × its value − the gold paid.
 [[nodiscard]] double bid_score(const Board& board, const State& state, const PlaceBid& bid, const Weights& weights);
 
 }  // namespace iraklia::bots

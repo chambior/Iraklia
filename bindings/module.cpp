@@ -1,7 +1,7 @@
-// Surface Python du cœur : charger une carte, créer une partie, jouer des actions, lister les coups
-// légaux, lire l'état. Les actions, événements et états passent en JSON (texte) : même format que
-// le protocole (docs/protocol.md). Python orchestre, C++ boucle : les opérations lourdes (recherche,
-// playouts) restent côté C++.
+// Python surface of the core: load a map, create a game, play actions, list legal moves, read the
+// state. Actions, events and states go through JSON (text): same format as the protocol
+// (docs/protocol.md). Python orchestrates, C++ loops: the heavy operations (search, playouts)
+// stay on the C++ side.
 
 #include <memory>
 #include <stdexcept>
@@ -22,15 +22,15 @@ using namespace iraklia;
 
 namespace {
 
-/// Une partie : le plateau qu'elle partage (l'état seul ne sait pas décoder ses indices), l'état et
-/// son hasard (la graine suffit à rejouer la partie à l'identique).
+/// A game: the board it shares (the state alone cannot decode its indices), the state and its
+/// randomness (the seed is enough to replay the game identically).
 struct PyState {
     std::shared_ptr<const Board> board;
     State state;
     Pcg32Rng rng;
 };
 
-/// Action refusée par le moteur (sous-classe de `ValueError` côté Python).
+/// Action rejected by the engine (subclass of `ValueError` on the Python side).
 struct IllegalActionError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
@@ -48,7 +48,7 @@ Rules parse_rules(const std::string& rules_json) {
     return *rules;
 }
 
-/// Le plateau de la carte, avec les règles de la partie (une copie : la carte chargée est partagée).
+/// The map's board, with the game's rules (a copy: the loaded map is shared).
 std::shared_ptr<const Board> with_rules(const std::shared_ptr<const Board>& board, const std::string& rules_json) {
     auto played = std::make_shared<Board>(*board);
     played->rules = parse_rules(rules_json);
@@ -58,7 +58,7 @@ std::shared_ptr<const Board> with_rules(const std::shared_ptr<const Board>& boar
 }  // namespace
 
 NB_MODULE(iraklia_core, m) {
-    m.doc() = "Cœur de règles d'Iraklia (C++23)";
+    m.doc() = "Iraklia rules core (C++23)";
     nb::exception<IllegalActionError>(m, "IllegalAction", PyExc_ValueError);
 
     nb::class_<std::shared_ptr<const Board>>(m, "Board")
@@ -68,41 +68,41 @@ NB_MODULE(iraklia_core, m) {
                         if (!board) throw std::runtime_error(board.error());
                         return std::make_shared<const Board>(std::move(*board));
                     },
-                    nb::arg("path"), "Charge une carte au format v1.")
+                    nb::arg("path"), "Loads a map in v1 format.")
         .def_prop_ro("players", [](const std::shared_ptr<const Board>& b) { return int{b->players}; });
 
     nb::class_<PyState>(m, "State")
         .def_prop_ro("cycle", [](const PyState& s) { return int{s.state.cycle}; })
         .def_prop_ro("phase", [](const PyState& s) { return std::string(to_string(s.state.phase)); })
         .def_prop_ro("current_player", [](const PyState& s) { return int{current_player(s.state)}; },
-                     "Joueur qui doit décider (0 si la partie est finie).")
+                     "Player who must decide (0 if the game is over).")
         .def("gold", [](const PyState& s, int player) {
             return int{s.state.player(checked_player(s, player)).gold};
         })
         .def("snapshot", [](const PyState& s) { return snapshot(*s.board, s.state).dump(); },
-             "L'état complet, en JSON (même format que les traces de tests).")
+             "The full state, as JSON (same format as the test traces).")
         .def("view", [](const PyState& s, int player) {
                  if (player != 0) checked_player(s, player);
                  return state_view(*s.board, s.state, static_cast<PlayerId>(player)).dump();
              },
-             nb::arg("player"), "L'état vu par ce joueur (0 : spectateur), en JSON, comme le protocole.")
-        .def("copy", [](const PyState& s) { return s; }, "Une copie indépendante (état et hasard).")
+             nb::arg("player"), "The state as seen by this player (0: spectator), as JSON, like the protocol.")
+        .def("copy", [](const PyState& s) { return s; }, "An independent copy (state and randomness).")
         .def("legal_actions",
              [](const PyState& s) {
-                 const auto list = std::make_unique<ActionList>();  // grande : pas sur la pile
+                 const auto list = std::make_unique<ActionList>();  // large: not on the stack
                  legal_actions(*s.board, s.state, *list);
                  nlohmann::json out = nlohmann::json::array();
                  for (const Action& action : *list) out.push_back(action_to_json(*s.board, action));
                  return out.dump();
              },
-             "Les actions que `current_player` peut jouer (JSON), avec les simplifications de legal.hpp.")
+             "The actions `current_player` can play (JSON), with the simplifications of legal.hpp.")
         .def("apply",
              [](PyState& s, const std::string& action_json) {
                  const auto data = nlohmann::json::parse(action_json, nullptr, /*allow_exceptions=*/false);
                  if (data.is_discarded()) throw std::invalid_argument("action : JSON illisible");
                  const auto action = action_from_json(*s.board, data);
                  if (!action) throw std::invalid_argument(action.error());
-                 // un refus ne consomme aucun tirage : on reprend le hasard tel qu'il était
+                 // a rejection consumes no draw: restore the randomness as it was
                  const Pcg32Rng rng_before = s.rng;
                  EventLog log;
                  if (const ErrorCode error = apply(*s.board, s.state, *action, s.rng, log); error != ErrorCode::ok) {
@@ -113,7 +113,7 @@ NB_MODULE(iraklia_core, m) {
                  for (const Event& event : log.events) events.push_back(event_to_json(*s.board, event));
                  return events.dump();
              },
-             nb::arg("action"), "Joue une action (JSON) ; renvoie les événements (JSON) ou lève IllegalAction.")
+             nb::arg("action"), "Plays an action (JSON); returns the events (JSON) or raises IllegalAction.")
         .def("apply_turn",
              [](PyState& s, const std::string& action_json) {
                  const auto data = nlohmann::json::parse(action_json, nullptr, /*allow_exceptions=*/false);
@@ -129,23 +129,23 @@ NB_MODULE(iraklia_core, m) {
                  }
                  nlohmann::json events = nlohmann::json::array();
                  for (const Event& event : log.events) events.push_back(event_to_json(*s.board, event));
-                 // le décodage a vérifié que le joueur de l'action est un nombre valide
+                 // decoding has checked that the action's player is a valid number
                  const auto player = static_cast<PlayerId>(data.value("player", 0));
                  const UndoStep step = undo_step(before, player, log.events, s.state);
                  return std::make_pair(events.dump(), std::string(to_string(step)));
              },
              nb::arg("action"),
-             "Comme apply, et classe le coup pour l'annulation du tour (docs/annulation.md) : renvoie "
-             "(événements JSON, 'reversible' | 'irreversible' | 'turn_over' | 'outside').")
+             "Like apply, and classifies the move for turn undo (docs/annulation.md): returns "
+             "(JSON events, 'reversible' | 'irreversible' | 'turn_over' | 'outside').")
         .def("restore",
              [](PyState& s, const PyState& saved) { s.state = saved.state; },
              nb::arg("saved"),
-             "Annulation du tour : reprend l'état d'une sauvegarde (copy), sans toucher au hasard en cours.");
+             "Turn undo: restores the state from a saved copy (copy), without touching the current randomness.");
 
     m.def("rules",
           [](const std::string& rules_json) { return rules_to_json(parse_rules(rules_json)).dump(); },
           nb::arg("rules") = "{}",
-          "Règles complètes (JSON) à partir de règles partielles ; lève ValueError si elles sont invalides.");
+          "Full rules (JSON) from partial rules; raises ValueError if they are invalid.");
 
     m.def("new_game",
           [](const std::shared_ptr<const Board>& board, std::uint64_t seed, const std::string& rules_json) {
@@ -157,7 +157,7 @@ NB_MODULE(iraklia_core, m) {
               return PyState{played, *state, rng};
           },
           nb::arg("board"), nb::arg("seed"), nb::arg("rules") = "{}",
-          "Crée une partie (règles : JSON, voir `rules`) et lance le premier cycle.");
+          "Creates a game (rules: JSON, see `rules`) and starts the first round.");
 
     m.def("start_game",
           [](const std::shared_ptr<const Board>& board, std::uint64_t seed, const std::string& rules_json) {
@@ -171,7 +171,7 @@ NB_MODULE(iraklia_core, m) {
               return std::make_pair(PyState{played, *state, rng}, events.dump());
           },
           nb::arg("board"), nb::arg("seed"), nb::arg("rules") = "{}",
-          "Comme new_game, mais renvoie aussi les événements du début de partie (JSON).");
+          "Like new_game, but also returns the events of the start of the game (JSON).");
 
     m.def("state_from_snapshot",
           [](const std::shared_ptr<const Board>& board, const std::string& snapshot_json, std::uint64_t seed) {
@@ -182,5 +182,5 @@ NB_MODULE(iraklia_core, m) {
               return PyState{board, *state, Pcg32Rng(seed)};
           },
           nb::arg("board"), nb::arg("snapshot"), nb::arg("seed"),
-          "Recharge un état depuis un instantané (position préparée, tests).");
+          "Reloads a state from a snapshot (prepared position, tests).");
 }

@@ -1,4 +1,4 @@
-// Fiche des créatures : 17 cartes, identifiants uniques, recherche par identifiant.
+// Creature table: 17 cards, unique ids, lookup by id.
 #include "creature_info.hpp"
 
 #include <cstdio>
@@ -18,17 +18,17 @@ int main() {
     int figurines = 0;
     for (const auto& c : kCreatures) {
         CHECK(c.id && *c.id && c.name && *c.name && c.effect && *c.effect);
-        CHECK(ids.insert(c.id).second);    // identifiants uniques
-        CHECK(names.insert(c.name).second);  // noms uniques
+        CHECK(ids.insert(c.id).second);    // unique ids
+        CHECK(names.insert(c.name).second);  // unique names
         CHECK(creature_info(c.id) == &c);
         CHECK(creature_name(c.id) == c.name);
         figurines += c.figurine ? 1 : 0;
     }
-    CHECK(figurines == 5);  // Minotaure, Méduse, Chiron, Polyphème, Kraken
+    CHECK(figurines == 5);  // Minotaur, Medusa, Chiron, Polyphemus, Kraken
 
     CHECK(creature_info("nope") == nullptr);
     CHECK(creature_info("") == nullptr);
-    CHECK(creature_name("nope") == "nope");  // inconnue : on affiche l'identifiant tel quel
+    CHECK(creature_name("nope") == "nope");  // unknown: the id is shown as is
     CHECK(std::strcmp(creature_info("fates")->name, "Les Grées") == 0);
     CHECK(creature_info("kraken")->figurine && !creature_info("harpy")->figurine);
     std::puts("ok");

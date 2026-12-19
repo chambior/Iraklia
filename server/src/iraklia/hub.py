@@ -1,6 +1,6 @@
-"""Le « hub » relie connexions et salons. Pur : reçoit un message, renvoie des messages à envoyer.
+"""The "hub" ties connections to lobbies. Pure: takes a message, returns messages to send.
 
-Aucune E/S ici (voir server.py) : on peut donc le tester sans ouvrir de socket.
+No I/O here (see server.py), so it can be tested without opening a socket.
 """
 
 from __future__ import annotations
@@ -50,8 +50,8 @@ class Hub:
         self._sessions: dict[Hashable, _Session] = {}
 
     def disconnect(self, conn: Hashable) -> list[Outgoing]:
-        """La place reste réservée : le joueur reviendra avec son jeton. Les autres joueurs du salon
-        reçoivent la liste à jour de qui est connecté."""
+        """The seat stays reserved: the player will come back with their token. The other players in
+        the lobby get the updated list of who is connected."""
         session = self._sessions.pop(conn, None)
         if session is None:
             return []
@@ -60,7 +60,7 @@ class Hub:
         return [Outgoing(c, lobby) for c in self._members(session.room)]
 
     def note(self, conn: Hashable, kind: str, **fields: object) -> None:
-        """Journalise un événement de connexion dans le salon du joueur (s'il en a un)."""
+        """Logs a connection event in the player's lobby (if they have one)."""
         session = self._sessions.get(conn)
         if session is not None:
             session.room.note(kind, seat=session.seat, **fields)
@@ -105,7 +105,7 @@ class Hub:
             case SetColor(color, backdrop):
                 session = self._session(conn)
                 session.room.set_color(session.seat, color, backdrop)
-                lobby = self._lobby(session.room)  # tout le salon voit la nouvelle couleur
+                lobby = self._lobby(session.room)  # the whole lobby sees the new colour
                 return [Outgoing(c, lobby) for c in self._members(session.room)]
             case GetState():
                 session = self._session(conn)
@@ -127,7 +127,7 @@ class Hub:
         room = self.lobby.room(msg.room, msg.players, msg.rules)
         seat, token = room.join(msg.name, msg.token)
         for other in [c for c, s in self._sessions.items() if s.room is room and s.seat == seat]:
-            del self._sessions[other]  # une seule connexion par siège : la plus récente
+            del self._sessions[other]  # one connection per seat: the most recent
         self._sessions[conn] = _Session(room, seat)
         room.note("connect", seat=seat, reconnect=msg.token is not None)
         out = [
@@ -137,7 +137,7 @@ class Hub:
         ]
         if msg.token is not None and room.started:
             out.append(Outgoing(conn, self._update(room, seat, [])))
-            # tout le salon (le revenant compris) apprend qu'il est de nouveau là
+            # the whole lobby (the returning player included) learns they are back
             lobby = self._lobby(room)
             return out + [Outgoing(c, lobby) for c in self._members(room)]
         events: list[dict[str, object]] = []
@@ -145,13 +145,13 @@ class Hub:
             events = room.start()
         lobby = self._lobby(room)
         out += [Outgoing(c, lobby) for c in self._members(room) if c != conn]
-        out.append(Outgoing(conn, lobby))  # l'arrivant apprend qui est connecté
+        out.append(Outgoing(conn, lobby))  # the newcomer learns who is connected
         if room.started:
             out += self._broadcast(room, events)
         return out
 
     def _lobby(self, room: Room) -> LobbyMessage:
-        """Qui est assis, et qui est connecté en ce moment (une session par siège au plus)."""
+        """Who is seated, and who is connected right now (at most one session per seat)."""
         here = {s.seat for s in self._sessions.values() if s.room is room}
         online = tuple(seat in here for seat in range(1, room.players + 1))
         return LobbyMessage(

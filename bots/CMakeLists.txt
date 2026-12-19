@@ -1,5 +1,5 @@
-# Bots d'Iraklia : joueurs automatiques au-dessus du cœur de règles, et l'arène qui les fait jouer
-# les uns contre les autres.
+# Iraklia bots: automated players on top of the rules core, and the arena that plays them
+# against each other.
 #   cmake -S core -B build-core && cmake --build build-core --config Release --target iraklia-arena
 #   build-core/bin/Release/iraklia-arena --games 200 --players 4 --bots heuristic,random,random,random
 

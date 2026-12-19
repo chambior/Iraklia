@@ -1,4 +1,4 @@
-// Adresse du serveur tapée par le joueur : l'hôte seul, le protocole (wss:// ou ws://) est trouvé par le client.
+// Server address typed by the player: the host only, the protocol (wss:// or ws://) is found by the client.
 #pragma once
 #include <string>
 #include <string_view>
@@ -6,8 +6,8 @@
 
 namespace iraklia {
 
-// L'adresse telle que le joueur la voit et telle qu'on la garde : espaces retirés, sans protocole
-// (ws://, wss://, http://, https:// sont enlevés). « ws://127.0.0.1:39250 » devient « 127.0.0.1:39250 ».
+// The address as the player sees it and as we store it: spaces removed, no protocol
+// (ws://, wss://, http://, https:// are stripped). "ws://127.0.0.1:39250" becomes "127.0.0.1:39250".
 inline std::string server_address(std::string_view in) {
     while (!in.empty() && (in.front() == ' ' || in.front() == '\t')) in.remove_prefix(1);
     while (!in.empty() && (in.back() == ' ' || in.back() == '\t')) in.remove_suffix(1);
@@ -16,9 +16,9 @@ inline std::string server_address(std::string_view in) {
     return std::string(in);
 }
 
-// Adresses à essayer dans l'ordre. Sans port (serveur public derrière TLS) : wss:// seulement, pour que le jeton de
-// place ne parte jamais en clair. Avec un port : wss:// puis ws:// ; sur une adresse locale (127.*, localhost, réseau
-// privé), ws:// d'abord. Vide : rien.
+// Addresses to try, in order. Without a port (public server behind TLS): wss:// only, so the seat
+// token is never sent in clear. With a port: wss:// then ws://; on a local address (127.*, localhost, private
+// network), ws:// first. Empty: nothing.
 inline std::vector<std::string> server_url_candidates(std::string_view in) {
     const std::string host = server_address(in);
     if (host.empty()) return {};

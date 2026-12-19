@@ -1,12 +1,12 @@
 #pragma once
 
-// Moteur : `new_game` et `apply`. Portage de `engine.py`.
+// Engine: `new_game` and `apply`. Port of `engine.py`.
 //
-//  - L'état est modifié en place, mais une action illégale le laisse intact : chaque gestionnaire
-//    valide tout avant de modifier quoi que ce soit. Pour « essayer » un coup, on applique sur une
-//    copie de l'état (quelques centaines d'octets).
-//  - Les événements sortent par le puits `S` (voir sink.hpp) ; `NullSink` les supprime.
-//  - Le hasard vient de `Rng`.
+//  - The state is modified in place, but an illegal action leaves it untouched: each handler
+//    validates everything before changing anything. To "try" a move, apply it to a copy of the
+//    state (a few hundred bytes).
+//  - Events go out through the sink `S` (see sink.hpp); `NullSink` discards them.
+//  - Randomness comes from `Rng`.
 
 #include <expected>
 
@@ -19,11 +19,11 @@
 
 namespace iraklia {
 
-/// Crée la partie et lance le premier cycle.
+/// Creates the game and starts the first round.
 template <EventSink S>
 [[nodiscard]] std::expected<State, ErrorCode> new_game(const Board& board, Rng& rng, S& sink);
 
-/// Joue une action. Renvoie `ErrorCode::ok`, ou la raison pour laquelle elle est illégale.
+/// Plays an action. Returns `ErrorCode::ok`, or the reason it is illegal.
 template <EventSink S>
 [[nodiscard]] ErrorCode apply(const Board& board, State& state, const Action& action, Rng& rng,
                               S& sink);

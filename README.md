@@ -1,15 +1,15 @@
 # Iraklia
 
-Jeu de plateau en ligne, inspiré des règles de *Cyclades* (mer Égée, dieux, flottes, armées).
-Les règles sont réimplémentées à partir de zéro ; **les assets sont originaux**. Ce projet n'est
-affilié à aucun éditeur.
+Online board game inspired by the rules of *Cyclades* (Aegean Sea, gods, fleets, armies).
+The rules are reimplemented from scratch; **the assets are original**. This project is not
+affiliated with any publisher.
 
-- `core/` + `bindings/` : cœur de règles en C++23 (état, actions, `apply`, coups légaux), et son module Python
-- `bots/` : joueurs automatiques en C++ et l'arène qui les fait jouer (`iraklia-arena`)
-- `server/` : serveur autoritaire en Python (réseau asyncio, salons) ; il joue les parties avec le cœur
-- `client/` : client C++20 (SFML pour le plateau, Dear ImGui pour l'interface) ; le **même client** se
-  compile pour le navigateur (WebAssembly, `client/web/`)
-- `docs/`   : protocole, règles, décisions d'architecture (ADR)
+- `core/` + `bindings/`: rules core in C++23 (state, actions, `apply`, legal moves), and its Python module
+- `bots/`: C++ bots and the arena that runs them (`iraklia-arena`)
+- `server/`: authoritative Python server (asyncio networking, lobbies); it plays games with the core
+- `client/`: C++20 client (SFML for the board, Dear ImGui for the UI); the **same client** also
+  compiles for the browser (WebAssembly, `client/web/`)
+- `docs/`: protocol, rules, architecture decision records (ADR)
 
 ## Play, build
 
@@ -22,69 +22,69 @@ affilié à aucun éditeur.
       cmake --build build --config Release
       build\bin\Release\iraklia-client.exe
 
-## Essayer le prototype
+## Trying the prototype
 
-Après avoir installé le serveur et compilé le client (ci-dessus) :
+Once the server is installed and the client built (see above):
 
     py tools/dev_game.py
 
-Ce script Python (bibliothèque standard seule) lance le serveur, 4 robots et le client. Dans le
-client : laissez le serveur et le salon (`salle`), entrez un nom, cliquez **Rejoindre** : vous êtes le 5ᵉ joueur et la partie démarre.
-Les robots jouent des coups légaux au hasard avec une pause de 0,6 s (`--delay`). Fermer le client
-arrête tout. Les robots se lancent aussi à la main :
-`python -m iraklia.bot --url ws://hôte:39039 --room salle --count 4`.
+This Python script (standard library only) starts the server, 4 bots and the client. In the
+client: keep the server and the lobby (`salle`), enter a name, click **Rejoindre** (Join): you are the 5th player and the game starts.
+The bots play random legal moves with a 0.6 s pause (`--delay`). Closing the client
+stops everything. The bots can also be started by hand:
+`python -m iraklia.bot --url ws://host:39039 --room salle --count 4`.
 
-Jeu : cliquez une case ou une île pour la sélectionner ; les boutons de la fenêtre « Actions »
-dépendent de votre dieu. Pour déplacer, cliquez le départ puis l'arrivée. Les achats de créatures
-passent pour l'instant par la zone « Action JSON » (voir `docs/protocol.md`).
+Playing: click a hex or an island to select it; the buttons of the `Actions` window
+depend on your god. To move, click the start then the destination. Creature purchases
+go through the `Action JSON` area for now (see `docs/protocol.md`).
 
-## État
+## Status
 
-- M0 : squelette, protocole WebSocket + MessagePack, CI.
-- M1 : plateau hexagonal, carte à 5 joueurs (3 et 4 : à refaire), pathfinding des flottes (A*) et
-  accessibilité des armées, affichage de la carte dans le client. Voir `docs/board.md`.
+- M0: skeleton, WebSocket + MessagePack protocol, CI.
+- M1: hex board, 5-player map (3 and 4: to redo), fleet pathfinding (A*) and
+  army reachability, map display in the client. See `docs/board.md`.
 
-- M2 (en cours) : moteur de jeu pur et testé : cycle, piste des créatures, ordre des dieux, revenus,
-  offrandes, Apollon, victoire, recruter, construire, Métropoles, déplacements,
-  combats, les 17 créatures (`docs/rules.md`, `docs/adr/0002-moteur-de-jeu.md`).
-- M3 : réseau (salons, actions, état filtré par joueur, `docs/protocol.md`), interface du client,
-  robots de test : **prototype jouable à 5 joueurs**. À venir : authentification, cartes 3/4/2 joueurs,
-  interface des créatures, extensions.
+- M2 (in progress): pure, tested game engine: round, creature track, god order, income,
+  offerings, Apollo, victory, recruiting, building, Metropolises, movement,
+  battles, all 17 creatures (`docs/rules.md`, `docs/adr/0002-moteur-de-jeu.md`).
+- M3: networking (lobbies, actions, per-player filtered state, `docs/protocol.md`), client UI,
+  test bots: **playable 5-player prototype**. Coming next: authentication, 3/4/2-player maps,
+  creature UI, expansions.
 
-## Revue de code (2026-12-10)
+## Code review (2026-12-10)
 
-Revue des 5 derniers commits (rendu du plateau côté client) : aucun bug sérieux, aucune violation
-des règles du projet (pas d'asset commité, format de carte et protocole inchangés). Points à
-traiter, par ordre d'intérêt :
+Review of the last 5 commits (client-side board rendering): no serious bug, no breach of the
+project's rules (no asset committed, map format and protocol unchanged). Points to
+address, most useful first:
 
-- `client/src/main.cpp`, `screenshot()` : `view.troops[arm.island] = {arm.player, 1}` écrase la
-  valeur ; deux armées d'un même joueur sur une île afficheraient 1 (incrémenter, comme pour les
-  flottes). Aucun effet sur les cartes actuelles.
-- `client/src/main.cpp:44-45` : le dossier d'art est cherché relativement au répertoire courant ;
-  hors de la racine du dépôt, la capture n'applique pas les textures, sans erreur.
-- `client/src/track_view.cpp` : couleur du philosophe `{170,120,220}` proche du violet du joueur 1
-  `{138,64,200}` (icônes confondables dans la réserve) ; sans `icon_priest.png` /
-  `icon_philosopher.png`, le buste est un médaillon vide.
-- `client/src/board_view.cpp` : bord dessiné avant les cases, un contour de case de mer voisine
-  pourrait le recouvrir (à vérifier visuellement).
-- `tools/prepare_art.py` : `x0` peut être négatif si l'image source est très étroite.
-- Tests manquants : `player_color`, `emblem_back` (5 couleurs distinctes, fond lisible) et la
-  capture hors-ligne.
+- `client/src/main.cpp`, `screenshot()`: `view.troops[arm.island] = {arm.player, 1}` overwrites the
+  value; two armies of the same player on one island would show 1 (increment, as for
+  fleets). No effect on the current maps.
+- `client/src/main.cpp:44-45`: the art folder is looked up relative to the current directory;
+  outside the repository root, the screenshot applies no textures, without any error.
+- `client/src/track_view.cpp`: the Philosopher colour `{170,120,220}` is close to player 1's purple
+  `{138,64,200}` (icons easy to confuse in the reserve); without `icon_priest.png` /
+  `icon_philosopher.png`, the bust is an empty medallion.
+- `client/src/board_view.cpp`: the border is drawn before the hexes, a neighbouring sea hex outline
+  could cover it (to check visually).
+- `tools/prepare_art.py`: `x0` can be negative if the source image is very narrow.
+- Missing tests: `player_color`, `emblem_back` (5 distinct colours, readable background) and the
+  offline screenshot.
 
-## Crédits
+## Credits
 
-- **Illustrations** (`client/assets/art/`) : générées localement avec Animagine XL 4.0, Illustrious XL v2.0 et Z-Image
-  Turbo ; détourage SAM 2.1 et ViTMatte. Provenance de chaque série, licences et droits : `client/assets/art/README.md`.
-- **Sons et voix** : `client/assets/sounds/CREDITS.md` (les voix des citations, XTTS-v2, sont sous licence Coqui CPML,
-  non commerciale).
+- **Art** (`client/assets/art/`): generated locally with Animagine XL 4.0, Illustrious XL v2.0 and Z-Image
+  Turbo; cut-outs with SAM 2.1 and ViTMatte. Provenance of each series, licences and rights: `client/assets/art/README.md`.
+- **Sounds and voices**: `client/assets/sounds/CREDITS.md` (the quote voices, XTTS-v2, are under the Coqui CPML licence,
+  non-commercial).
 
-## Principes
+## Principles
 
-1. La logique de jeu (le cœur C++, `core/`) est pure — `apply(state, action)` — sans I/O, et testée.
-2. Le serveur est autoritaire ; le client affiche l'état et envoie des intentions.
-3. Le protocole est documenté dans `docs/protocol.md` et versionné.
+1. The game logic (the C++ core, `core/`) is pure — `apply(state, action)` — with no I/O, and tested.
+2. The server is authoritative; the client displays the state and sends intents.
+3. The protocol is documented in `docs/protocol.md` and versioned.
 
 ## Windows / PowerShell
 
-`python` peut pointer vers l'alias du Microsoft Store. Utilisez `py`, ou directement le venv :
+`python` may point to the Microsoft Store alias. Use `py`, or the venv directly:
 `server\.venv\Scripts\python -m iraklia.server`.

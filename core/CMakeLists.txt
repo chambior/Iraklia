@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 project(IrakliaRules VERSION 0.0.1 LANGUAGES CXX)
 
-# Cœur de règles d'Iraklia : bibliothèque C++23 sans dépendance graphique ni réseau.
+# Iraklia rules core: a C++23 library with no graphics or network dependency.
 #   cmake -S core -B build-core && cmake --build build-core --config Release
 #   ctest --test-dir build-core -C Release
 
@@ -11,13 +11,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 if(PROJECT_IS_TOP_LEVEL)
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
-    option(IRAKLIA_BUILD_TESTS "Compile les tests du cœur" ON)
+    option(IRAKLIA_BUILD_TESTS "Build the core tests" ON)
 else()
-    option(IRAKLIA_BUILD_TESTS "Compile les tests du cœur" OFF)
+    option(IRAKLIA_BUILD_TESTS "Build the core tests" OFF)
 endif()
-option(IRAKLIA_WERROR "Les avertissements sont des erreurs" ON)
-option(IRAKLIA_BUILD_PYTHON "Compile le module Python (nanobind)" OFF)
-option(IRAKLIA_BUILD_BOTS "Compile les bots et l'arène" ON)
+option(IRAKLIA_WERROR "Treat warnings as errors" ON)
+option(IRAKLIA_BUILD_PYTHON "Build the Python module (nanobind)" OFF)
+option(IRAKLIA_BUILD_BOTS "Build the bots and the arena" ON)
 
 include(FetchContent)
 set(FETCHCONTENT_QUIET OFF)
@@ -60,7 +60,7 @@ set_target_properties(iraklia_rules PROPERTIES POSITION_INDEPENDENT_CODE ON)
 iraklia_warnings(iraklia_rules)
 
 if(PROJECT_IS_TOP_LEVEL)
-    # Outil de développement : rejoue un journal de partie du serveur (voir core/tools/replay.cpp).
+    # Dev tool: replays a server game log (see core/tools/replay.cpp).
     add_executable(iraklia-replay tools/replay.cpp)
     target_link_libraries(iraklia-replay PRIVATE iraklia_rules nlohmann_json::nlohmann_json)
     iraklia_warnings(iraklia-replay)

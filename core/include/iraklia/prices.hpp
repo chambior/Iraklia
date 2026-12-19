@@ -1,8 +1,8 @@
 #pragma once
 
-// Prix de recrutement et de construction : une seule table pour le moteur et pour le client (qui ne
-// lie pas le cœur mais inclut cet en-tête seul). Le prix de la n-ième unité recrutée dans un tour
-// est `prices[n]` ; le serveur reste l'arbitre.
+// Recruitment and building prices: a single table for the engine and the client (which does not
+// link the core but includes this header alone). The price of the n-th unit recruited in a turn
+// is `prices[n]`; the server remains the referee.
 
 #include <array>
 #include <cstddef>
@@ -16,10 +16,10 @@ inline constexpr std::array<std::uint8_t, 4> kTroop{0, 2, 3, 4};
 inline constexpr std::array<std::uint8_t, 2> kPriest{0, 4};
 inline constexpr std::array<std::uint8_t, 2> kPhilosopher{0, 4};
 inline constexpr std::uint8_t kBuild = 2;
-inline constexpr std::uint8_t kMove = 1;  // un déplacement de flottes (Poséidon) ou de troupes (Arès)
+inline constexpr std::uint8_t kMove = 1;  // one fleet move (Poseidon) or troop move (Ares)
 
-/// Coût de `count` unités de plus quand `already` ont été recrutées ce tour ; rien si le tour n'en
-/// permet pas autant (ou si les paramètres sont absurdes).
+/// Cost of `count` more units when `already` have been recruited this turn; nothing if the turn
+/// does not allow that many (or if the parameters are nonsensical).
 template <std::size_t N>
 [[nodiscard]] constexpr std::optional<int> recruit_cost(const std::array<std::uint8_t, N>& prices, int already,
                                                         int count) {

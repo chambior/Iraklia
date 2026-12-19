@@ -1,10 +1,10 @@
 #pragma once
 
-// Vecteur de capacité fixe, trivialement copiable, sans allocation.
+// Fixed-capacity vector, trivially copyable, with no allocation.
 //
-// Les cases inutilisées restent toujours à zéro (y compris après un retrait) : la représentation
-// en octets est canonique, donc comparable et hachable par `memcmp`. D'où l'alignement 1 imposé :
-// aucun octet de remplissage indéterminé.
+// Unused slots always stay zero (including after a removal): the byte representation is
+// canonical, hence comparable and hashable with `memcmp`. Hence the required alignment of 1:
+// no indeterminate padding bytes.
 
 #include <array>
 #include <cstddef>
@@ -39,7 +39,7 @@ public:
         data_[size_++] = item;
     }
 
-    /// Retire l'élément `index` en décalant les suivants (l'ordre est significatif dans le jeu).
+    /// Removes element `index`, shifting the following ones (order matters in the game).
     constexpr void erase(std::size_t index) {
         IRAKLIA_ASSERT(index < size_);
         for (std::size_t i = index + 1; i < size_; ++i) data_[i - 1] = data_[i];

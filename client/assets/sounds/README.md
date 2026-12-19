@@ -1,16 +1,16 @@
-# Sons du client
+# Client sounds
 
-- **Vrais sons** : ici, `client/assets/sounds/<id>.wav` (ou `.ogg`, `.flac` ; le client navigateur lit le WAV
-  et l'OGG), et `<id>_1`, `<id>_2`... pour les sons à variantes, tirées au hasard. Identifiants : catalogue de
-  `client/src/sound_plan.hpp`. Licence visée : CC0 (voir `docs/sons.md`).
-- **Sons Gameboy** : `gameboy/`, les premiers sons du jeu, synthétiques (`tools/make_placeholder_sounds.py`,
-  aucune source extérieure). Gardés à long terme comme jeu de sons à part (menu F1 › Son, « Sons
-  Gameboy ») ; sans la case, ils remplacent les vrais sons qui manquent encore.
+- **Real sounds**: here, `client/assets/sounds/<id>.wav` (or `.ogg`, `.flac`; the browser client plays WAV
+  and OGG), and `<id>_1`, `<id>_2`... for sounds with variants, picked at random. Identifiers: catalog in
+  `client/src/sound_plan.hpp`. Target license: CC0 (see `docs/sons.md`).
+- **Gameboy sounds**: `gameboy/`, the game's first sounds, synthetic (`tools/make_placeholder_sounds.py`,
+  no outside source). Kept long-term as a separate sound set (F1 menu › `Son`, `Sons
+  Gameboy`); with the box unchecked, they stand in for the real sounds still missing.
 
-Les vrais sons portent les noms de la session « Sons dans Iraklia » (`Cyclades-sounds/montage`) :
-`sounds.json` dit quels fichiers joue chaque identifiant du catalogue, avec leurs règles d'aléatoire
-(hauteur en demi-tons, volume, pas deux fois la même variante). Une entrée `"files": []` rend un son muet ;
-sans entrée, c'est le son Gameboy. Provenance et licence de chaque fichier : `CREDITS.md` (CC0, et MIT
-pour les rendus MuseScore_General, dont les mentions de copyright sont à garder).
+The real sounds use the names from the "Sounds in Iraklia" session (`Cyclades-sounds/montage`):
+`sounds.json` says which files each catalog identifier plays, with their randomness rules
+(pitch in semitones, volume, never the same variant twice). An entry `"files": []` mutes a sound;
+with no entry, the Gameboy sound plays. Origin and license of each file: `CREDITS.md` (CC0, and MIT
+for the MuseScore_General renders, whose copyright notices must be kept).
 
-Le client navigateur lit aussi l'OGG (libvorbis, port Emscripten) : mêmes sons qu'en natif.
+The browser client also plays OGG (libvorbis, Emscripten port): same sounds as native.

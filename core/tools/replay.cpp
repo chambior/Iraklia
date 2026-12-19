@@ -1,11 +1,11 @@
-// Rejoue un journal de partie du serveur (docs/game-logs.md : une ligne `start` avec la graine,
-// puis une ligne par action acceptée) et affiche, coup par coup, les événements et l'état des
-// créatures (piste, pioche, défausse). Sert à reproduire un bug signalé après une partie.
+// Replays a server game log (docs/game-logs.md: a `start` line with the seed, then one line per
+// accepted action) and prints, move by move, the events and the creatures' state (track, draw
+// pile, discard pile). Used to reproduce a bug reported after a game.
 //
-//   iraklia-replay <carte.json> <journal.jsonl> [--state N]
+//   iraklia-replay <map.json> <log.jsonl> [--state N]
 //
-// --state N : écrit en plus l'instantané complet après l'action numéro N du journal (champ "s").
-// Code de sortie 1 si une action du journal est refusée par le moteur actuel.
+// --state N: also writes the full snapshot after action number N of the log (field "s").
+// Exit code 1 if an action in the log is rejected by the current engine.
 
 #include <cstdio>
 #include <fstream>
@@ -41,7 +41,7 @@ std::string creatures_line(const json& snap) {
            ")=[" + list(snap.at("creature_discard")) + "]";
 }
 
-/// Joueurs qui possèdent les 4 types de bâtiments (Port, Forteresse, Temple, Université) sur leurs îles.
+/// Players who own the 4 building types (Port, Fortress, Temple, University) on their islands.
 std::string four_types_line(const json& snap) {
     std::map<int, int> owner;
     for (const json& pair : snap.at("island_owner")) owner[pair[0].get<int>()] = pair[1].get<int>();
@@ -74,15 +74,15 @@ int main(int argc, char** argv) {
     std::string line;
     std::optional<State> state;
     std::optional<Pcg32Rng> rng;
-    std::optional<json> join_rules;  // règles notées à la création du salon (premier join)
-    std::vector<State> saved;        // annulation : états d'avant chaque coup réversible du dieu en cours
+    std::optional<json> join_rules;  // rules recorded when the lobby was created (first join)
+    std::vector<State> saved;        // undo: states before each reversible move of the current god
     while (std::getline(in, line)) {
         if (line.empty()) continue;
         const json entry = json::parse(line);
         if (entry.value("kind", "") == "join" && !join_rules && entry.contains("rules")) join_rules = entry.at("rules");
         if (entry.value("kind", "") == "start") {
-            // Règles de la partie : celles de la ligne start, sinon du premier join, sinon (journal
-            // d'avant la 1.0.3) les règles 1.0.2, comme le serveur à la reprise d'une partie.
+            // The game's rules: those of the start line, else of the first join, else (log from
+            // before 1.0.3) the 1.0.2 rules, as the server does when resuming a game.
             const json noted = entry.contains("rules") ? entry.at("rules") : join_rules.value_or(json{{"version", "1.0.2"}});
             const auto rules = rules_from_json(noted);
             if (!rules) { std::fprintf(stderr, "règles : %s\n", rules.error().c_str()); return 2; }
@@ -98,8 +98,8 @@ int main(int argc, char** argv) {
             std::cout << "    " << creatures_line(snapshot(*board, *state)) << "\n";
             continue;
         }
-        // Annulation du tour (1.0.5) : on reprend l'état d'avant les `undone` derniers coups
-        // réversibles, sans toucher au hasard (comme le serveur ; docs/game-logs.md).
+        // Turn undo (1.0.5): restore the state from before the last `undone` reversible moves,
+        // without touching the randomness (as the server does; docs/game-logs.md).
         if (entry.value("kind", "") == "undo") {
             const long s = entry.value("seq", 0L);
             const std::size_t count = entry.value("undone", json::array()).size();
@@ -119,8 +119,8 @@ int main(int argc, char** argv) {
             if (s == dump_at) std::cout << "ÉTAT " << snap.dump() << "\n";
             continue;
         }
-        // Deux formats : compact {"s","a"} (journaux déployés) ou celui de docs/game-logs.md
-        // ({"seq","kind":"action","action"} ; les lignes "rejected" n'ont rien changé à la partie).
+        // Two formats: compact {"s","a"} (deployed logs) or the one in docs/game-logs.md
+        // ({"seq","kind":"action","action"}; "rejected" lines changed nothing in the game).
         json payload;
         long s = 0;
         if (entry.contains("a")) {

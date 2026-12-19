@@ -22,8 +22,8 @@ void Net::connect(const std::string& address) {
 }
 
 void Net::start_attempt() {
-    // Une seule connexion à la fois : la précédente (même en pleine poignée de main) est arrêtée
-    // avant d'en ouvrir une autre, sinon elle pourrait aboutir et recevoir ce qu'on enverra.
+    // One connection at a time: the previous one (even mid-handshake) is stopped
+    // before opening another, otherwise it could connect and receive what we send.
     ws_.stop();
     connected_ = false;
     opened_ = false;
@@ -33,7 +33,7 @@ void Net::start_attempt() {
         return;
     }
     ws_.setUrl(candidates_[attempt_]);
-    // Pas de reconnexion automatique avant d'avoir abouti : wss:// puis ws://, une fois chacun (poll).
+    // No automatic reconnection before succeeding: wss:// then ws://, once each (poll).
     ws_.disableAutomaticReconnection();
     const int n = static_cast<int>(attempt_);
     ws_.setOnMessageCallback([this, n](const ix::WebSocketMessagePtr& m) {
@@ -76,7 +76,7 @@ void Net::disconnect() {
     url_.clear();
     candidates_.clear();
     failed_ = -1;
-    std::lock_guard lock(mutex_);  // ce qui restait (dont la fermeture) ne concerne plus la partie quittée
+    std::lock_guard lock(mutex_);  // what was left (including the close) no longer concerns the game we left
     inbox_.clear();
 }
 
@@ -91,12 +91,12 @@ void Net::push(Event e) {
 }
 
 std::deque<Net::Event> Net::poll() {
-    // Tentative ratée avant d'aboutir (sur le fil principal : on ne peut pas arrêter le WebSocket depuis son
-    // propre rappel) : la suivante, ou une seule erreur quand il n'y en a plus.
+    // Attempt failed before connecting (on the main thread: the WebSocket cannot be stopped from its
+    // own callback): try the next one, or a single error when none are left.
     if (const int n = failed_.exchange(-1); n >= 0 && static_cast<std::size_t>(n) == attempt_ && !opened_) {
         if (++attempt_ < candidates_.size()) start_attempt();
         else {
-            ws_.stop();  // la raison d'IXWebSocket (« Connect error: No error »...) n'apprend rien au joueur
+            ws_.stop();  // IXWebSocket's reason ("Connect error: No error"...) tells the player nothing
             push({"erreur réseau : impossible de joindre le serveur " + url_ + ", ni en chiffré (wss) ni en clair (ws)", std::nullopt});
         }
     }

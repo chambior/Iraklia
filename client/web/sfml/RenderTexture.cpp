@@ -1,7 +1,7 @@
-// sf::RenderTexture pour le navigateur : un framebuffer WebGL2 dont la texture de couleur est
-// sf::Texture. Comme l'implémentation FBO de SFML 3.0.2, les pixels sont « retournés » (ligne 0 = bas) :
-// la matrice de texture de RenderTarget en tient compte (m_pixelsFlipped). Pas d'anticrénelage
-// multi-échantillon (le client n'en demande pas pour ses RenderTexture).
+// sf::RenderTexture for the browser: a WebGL2 framebuffer whose color texture is an
+// sf::Texture. As in SFML 3.0.2's FBO implementation, pixels are "flipped" (row 0 = bottom):
+// RenderTarget's texture matrix accounts for it (m_pixelsFlipped). No multisample
+// anti-aliasing (the client does not request any for its RenderTextures).
 #include "web_gl.hpp"
 
 #include <SFML/Graphics/RenderTexture.hpp>
@@ -77,8 +77,8 @@ bool RenderTexture::setActive(bool active) {
 }
 
 void RenderTexture::display() {
-    // WebGL2 : le framebuffer écrit directement dans la texture ; on la marque modifiée pour que les
-    // tracés suivants ne réutilisent pas d'état mis en cache.
+    // WebGL2: the framebuffer writes straight into the texture; mark it modified so that later
+    // draws do not reuse cached state.
     m_texture.m_cacheId = m_texture.m_cacheId + 1;
     if (m_texture.m_hasMipmap) (void)m_texture.generateMipmap();
 }

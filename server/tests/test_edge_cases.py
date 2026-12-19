@@ -1,4 +1,4 @@
-"""Cas limites : cartes invalides, erreurs de protocole, journal de partie."""
+"""Edge cases: invalid maps, protocol errors, game log."""
 
 import json
 from pathlib import Path
@@ -23,7 +23,7 @@ from iraklia.protocol import (
     encode,
 )
 
-# --- plateau ----------------------------------------------------------------------------------
+# --- board ------------------------------------------------------------------------------------
 
 
 def _broken(mutate: Any) -> Board:
@@ -64,10 +64,10 @@ def test_map_rejects_an_army_on_an_unknown_island() -> None:
         _broken(lambda d: d["armies"][0].update(island=999))
 
 
-# --- pistes de créatures et ordre des dieux ---------------------------------------------------
+# --- creature tracks and god order ------------------------------------------------------------
 
 
-# --- journal de partie ------------------------------------------------------------------------
+# --- game log ---------------------------------------------------------------------------------
 
 
 def test_game_log_appends_json_lines(tmp_path: Path) -> None:
@@ -97,7 +97,7 @@ def test_server_only_messages_are_refused_from_a_client() -> None:
     assert out[0].message == Error("message inattendu côté serveur")
 
 
-# --- protocole --------------------------------------------------------------------------------
+# --- protocol ---------------------------------------------------------------------------------
 
 
 def _pack(**fields: Any) -> bytes:
@@ -107,7 +107,7 @@ def _pack(**fields: Any) -> bytes:
 @pytest.mark.parametrize(
     "raw",
     [
-        msgpack.packb([1, 2]),  # pas une map
+        msgpack.packb([1, 2]),  # not a map
         _pack(type="join", room="r", name="n", token=3),
         _pack(type="join", room=3, name="n"),
         _pack(type="joined", room="r", seat=1, token="t", seats=[1], started=True),

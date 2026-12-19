@@ -1,8 +1,8 @@
-"""Salons de jeu : sièges, démarrage, application des actions. Logique pure, sans réseau.
+"""Game lobbies: seats, start, applying actions. Pure logic, no network.
 
-Un salon a un nombre de places fixe (celui d'une carte disponible). Chaque joueur reçoit un jeton de
-siège pour se reconnecter ; la vraie authentification viendra s'y brancher (voir docs/protocol.md).
-La partie démarre quand toutes les places sont prises.
+A lobby has a fixed number of seats (that of an available map). Each player gets a seat token to
+reconnect; real authentication will plug in there later (see docs/protocol.md).
+The game starts when all seats are taken.
 """
 
 from __future__ import annotations
@@ -24,19 +24,19 @@ log = logging.getLogger("iraklia.lobby")
 _ROOM_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 MAX_NAME = 24
 
-# Un salon sans activité depuis ce délai n'est ni repris au redémarrage ni gardé quand la place
-# manque : jamais démarré, 24 h ; partie commencée (abandonnée en route), 72 h.
+# A lobby idle for longer than this is neither resumed on restart nor kept when space runs
+# short: never started, 24 h; game started (abandoned midway), 72 h.
 IDLE_HOURS_WAITING = 24.0
 IDLE_HOURS_STARTED = 72.0
 
-# Règles des journaux d'avant la 1.0.3, qui ne les notent pas : celles des versions 1.0.1 et 1.0.2.
+# Rules for logs from before 1.0.3, which do not record them: those of versions 1.0.1 and 1.0.2.
 LEGACY_RULES: dict[str, Any] = {"version": "1.0.2"}
 
-# Couleurs des sièges 1 à 5 tant qu'un joueur n'en a pas choisi
+# Colours of seats 1 to 5 until a player picks one
 # (client/src/board_view.cpp, player_color).
 SEAT_COLORS = ("#8a40c8", "#ecc828", "#3c6edc", "#d23737", "#3caa50")
-# Distance minimale (RVB) entre la couleur choisie et celle d'un autre joueur :
-# on doit les distinguer.
+# Minimum (RGB) distance between the chosen colour and another player's:
+# they must be told apart.
 MIN_COLOR_DISTANCE = 90.0
 _HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 
@@ -45,29 +45,29 @@ def _rgb(color: str) -> tuple[int, int, int]:
     return int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
 
 
-# Enregistreur de partie : reçoit un dict JSON par ligne (voir docs/game-logs.md).
+# Game recorder: receives one JSON dict per line (see docs/game-logs.md).
 Recorder = Callable[[dict[str, Any]], None]
 
 
 class LobbyError(Exception):
-    """Demande refusée (salon plein, jeton invalide, action d'un autre joueur...)."""
+    """Request refused (lobby full, invalid token, another player's action...)."""
 
 
 @dataclass
 class Seat:
     name: str
     token: str
-    color: str | None = None  # « #rrggbb » choisi par le joueur (1.0.9) ; None : celle du siège
-    backdrop: str = "dark"  # fond de ses pions : « dark » ou « light »
+    color: str | None = None  # "#rrggbb" chosen by the player (1.0.9); None: the seat's colour
+    backdrop: str = "dark"  # backdrop of their pieces: "dark" or "light"
 
 
 @dataclass
 class _Saved:
-    """Annulation du tour (docs/annulation.md) : l'état d'avant un coup réversible."""
+    """Turn undo (docs/annulation.md): the state before a reversible move."""
 
-    state: core.State  # copie de la partie juste avant le coup
+    state: core.State  # copy of the game just before the move
     action: dict[str, Any]
-    seq: int  # ligne du journal où le coup est noté (0 sans journal)
+    seq: int  # log line where the move is recorded (0 without a log)
 
 
 class Room:
@@ -88,17 +88,17 @@ class Room:
         self.rules = normalize_rules(rules)
         self.seats: list[Seat | None] = [None] * players
         self.game: core.State | None = None
-        # La graine suffit à rejouer la partie à l'identique : mêmes dés, même pioche.
+        # The seed is enough to replay the game identically: same dice, same draw pile.
         self.seed = secrets.randbits(64) if seed is None else seed
         self._recorder = recorder
         self._seq = 0
-        self.last_active = time.time()  # dernière ligne de journal (arrivée, coup, connexion…)
-        # Annulation du tour : une sauvegarde par coup réversible du dieu en cours, la plus récente
-        # en dernier. Vidée à chaque coup irréversible et au dieu suivant ; en mémoire seulement.
+        self.last_active = time.time()  # last log line (arrival, move, connection…)
+        # Turn undo: one save per reversible move with the current god, most recent last.
+        # Cleared on every irreversible move and at the next god; in memory only.
         self._undo: list[_Saved] = []
-        # Ce qui a fermé l'annulation pendant ce dieu (le « mur ») : "griffin", "dice", "draw"
-        # (carte retournée par Zeus), "decision" (un autre joueur a décidé), "resume" (reprise
-        # après un redémarrage), ou None (on remonte jusqu'au début du dieu).
+        # What closed off undo during this god (the "wall"): "griffin", "dice", "draw"
+        # (card turned over by Zeus), "decision" (another player decided), "resume" (resumed
+        # after a restart), or None (we can go back to the start of the god).
         self._undo_after: str | None = None
 
     @property
@@ -110,7 +110,7 @@ class Room:
         return self.game is not None and self.game.phase == "finished"
 
     def idle(self, now: float | None = None) -> bool:
-        """Terminé, ou sans activité depuis plus longtemps que sa limite (voir IDLE_HOURS_*)."""
+        """Finished, or idle for longer than its limit (see IDLE_HOURS_*)."""
         hours = IDLE_HOURS_STARTED if self.started else IDLE_HOURS_WAITING
         return self.finished or (now or time.time()) - self.last_active > hours * 3600
 
@@ -118,7 +118,7 @@ class Room:
         return [s.name if s else None for s in self.seats]
 
     def colors(self) -> tuple[tuple[str, str] | None, ...]:
-        """Couleur choisie par siège (avec le fond de ses pions), None : celle du siège."""
+        """Colour chosen per seat (with its pieces' backdrop), None: the seat's colour."""
         return tuple(
             (s.color, s.backdrop) if s is not None and s.color is not None else None
             for s in self.seats
@@ -131,8 +131,8 @@ class Room:
         return SEAT_COLORS[(seat - 1) % len(SEAT_COLORS)]
 
     def set_color(self, seat: int, color: str, backdrop: str) -> None:
-        """Le joueur `seat` choisit sa couleur (« #rrggbb », vide : celle du siège) et le fond
-        de ses pions. Refusée si elle est trop proche de celle d'un autre joueur."""
+        """Player `seat` picks their colour ("#rrggbb", empty: the seat's colour) and their
+        pieces' backdrop. Refused if it is too close to another player's colour."""
         if backdrop not in ("dark", "light"):
             raise LobbyError("fond des pions : « dark » ou « light »")
         if color and not _HEX_COLOR.fullmatch(color):
@@ -142,7 +142,7 @@ class Room:
             raise LobbyError("place libre")
         wanted = color.lower() if color else SEAT_COLORS[(seat - 1) % len(SEAT_COLORS)]
         mine = _rgb(wanted)
-        for other in range(1, self.players + 1):  # places libres comprises : leur couleur de siège
+        for other in range(1, self.players + 1):  # free seats included: their seat colour
             if other == seat:
                 continue
             theirs = _rgb(self.color_of(other))
@@ -156,7 +156,7 @@ class Room:
         self._record("color", seat=seat, color=seat_obj.color, backdrop=backdrop)
 
     def join(self, name: str, token: str | None = None) -> tuple[int, str]:
-        """Prend une place (ou reprend la sienne avec son jeton). Renvoie (joueur 1..N, jeton)."""
+        """Takes a seat (or takes back one's own with its token). Returns (player 1..N, token)."""
         if token is not None:
             for index, seat in enumerate(self.seats):
                 if seat is not None and secrets.compare_digest(seat.token, token):
@@ -169,12 +169,12 @@ class Room:
             raise LobbyError("la partie a déjà commencé")
         if any(s is not None and s.name == name for s in self.seats):
             raise LobbyError("ce nom est déjà pris dans le salon")
-        for index, seat in enumerate(self.seats):  # pragma: no branch  (complet => démarrée)
+        for index, seat in enumerate(self.seats):  # pragma: no branch  (full => started)
             if seat is None:
                 fresh = Seat(name, secrets.token_hex(16))
                 self.seats[index] = fresh
-                # Le jeton est écrit dans le journal : il permet de reprendre la partie après un
-                # redémarrage du serveur (voir `restore`). Le journal reste donc privé.
+                # The token is written to the log: it lets the game resume after a server
+                # restart (see `restore`). So the log stays private.
                 self._record(
                     "join",
                     players=self.players,
@@ -184,7 +184,7 @@ class Room:
                     token=fresh.token,
                 )
                 return index + 1, fresh.token
-        raise LobbyError("salon complet")  # pragma: no cover  (défensif)
+        raise LobbyError("salon complet")  # pragma: no cover  (defensive)
 
     @property
     def full(self) -> bool:
@@ -212,20 +212,20 @@ class Room:
         return events
 
     def view(self, seat: int) -> dict[str, Any]:
-        """L'état tel que le joueur `seat` peut le voir (voir docs/protocol.md)."""
+        """The state as player `seat` can see it (see docs/protocol.md)."""
         assert self.game is not None
         view: dict[str, Any] = json.loads(self.game.view(seat))
-        view["undo"] = len(self._undo)  # coups que le joueur qui agit peut encore annuler
-        view["undo_after"] = self._undo_after  # jusqu'où « Revenir » ramène (None : début du dieu)
+        view["undo"] = len(self._undo)  # moves the acting player can still undo
+        view["undo_after"] = self._undo_after  # how far `Revenir` goes back (None: start of god)
         return view
 
     @property
     def undoable(self) -> int:
-        """Nombre de coups du dieu en cours qui peuvent encore être annulés."""
+        """Number of moves with the current god that can still be undone."""
         return len(self._undo)
 
     def act(self, player: int, action: dict[str, Any]) -> list[dict[str, Any]]:
-        """Applique l'action de `player` ; l'action doit porter son propre numéro de joueur."""
+        """Applies `player`'s action; the action must carry the player's own number."""
         if self.game is None:
             raise LobbyError("la partie n'a pas commencé")
         if action.get("player") != player:
@@ -244,10 +244,10 @@ class Room:
         before = self.game.copy()
         try:
             raw, step = self.game.apply_turn(text)
-        except core.IllegalAction as exc:  # le cœur ne consomme aucun dé quand il refuse
+        except core.IllegalAction as exc:  # the core consumes no dice when it refuses
             self._record("rejected", player=player, action=action, reason=str(exc))
             raise LobbyError(f"action refusée : {exc}") from exc
-        except ValueError as exc:  # action mal formée
+        except ValueError as exc:  # malformed action
             self._record("rejected", player=player, action=action, reason=f"mal formée : {exc}")
             raise LobbyError(f"action invalide : {exc}") from exc
         events: list[dict[str, Any]] = json.loads(raw)
@@ -262,20 +262,20 @@ class Room:
         step: str,
         events: list[dict[str, Any]] | None = None,
     ) -> None:
-        """Tient la pile d'annulation à jour après un coup joué (classé par le cœur)."""
+        """Keeps the undo stack up to date after a move (classified by the core)."""
         if step == "reversible":
             self._undo.append(_Saved(before, action, self._seq))
             return
-        # irréversible, dieu suivant, ou hors d'un tour de dieu : on ne remonte plus avant
+        # irreversible, next god, or outside a god turn: no going back past this
         self._undo.clear()
         self._undo_after = _wall(events or []) if step == "irreversible" else None
 
     def undo(self, player: int, all_steps: bool = False) -> list[dict[str, Any]]:
-        """Annule le dernier coup de `player`, ou tous ceux du dieu en cours (`all_steps`, bouton
-        « Recommencer le tour »).
+        """Undoes `player`'s last move, or all moves with the current god (`all_steps`, button
+        `Recommencer le tour`, "restart the turn").
 
-        Seul le joueur qui joue son dieu peut annuler, et seulement les coups réversibles joués
-        depuis le début du dieu ou depuis le dernier coup irréversible (docs/annulation.md)."""
+        Only the player playing their god can undo, and only reversible moves played since
+        the start of the god or since the last irreversible move (docs/annulation.md)."""
         if self.game is None:
             raise LobbyError("la partie n'a pas commencé")
         if self.game.phase != "actions" or self.game.current_player != player:
@@ -298,11 +298,11 @@ class Room:
         return events
 
     def _rewind(self, player: int, count: int, all_steps: bool) -> list[dict[str, Any]]:
-        """Reprend l'état d'avant les `count` derniers coups ; renvoie l'événement TurnRewound."""
+        """Restores the state from before the last `count` moves; returns the TurnRewound event."""
         assert self.game is not None and 1 <= count <= len(self._undo)
         undone = self._undo[-count:]
         del self._undo[-count:]
-        self.game.restore(undone[0].state)  # le hasard continue : il n'est pas sauvegardé
+        self.game.restore(undone[0].state)  # randomness carries on: it is not saved
         return [
             {
                 "_": "TurnRewound",
@@ -315,14 +315,14 @@ class Room:
         ]
 
     def note(self, kind: str, **fields: Any) -> None:
-        """Ajoute une ligne au journal (connexions, messages invalides) : sans effet sur le jeu."""
+        """Adds a line to the log (connections, invalid messages): no effect on the game."""
         self._record(kind, **fields)
 
     @classmethod
     def restore(cls, entries: list[dict[str, Any]], recorder: Recorder | None) -> Room | None:
-        """Reconstruit un salon depuis son journal : sièges, jetons, et la partie rejouée.
+        """Rebuilds a lobby from its log: seats, tokens, and the replayed game.
 
-        Renvoie None si le journal ne se rejoue pas (ancien moteur, journal sans joueurs)."""
+        Returns None if the log does not replay (old engine, log without players)."""
         joins = [e for e in entries if e.get("kind") == "join"]
         start = next((e for e in entries if e.get("kind") == "start"), None)
         if start is not None:
@@ -334,15 +334,15 @@ class Room:
         else:
             return None
         if start is not None and len({int(e["seat"]) for e in joins}) < players:
-            return None  # journal d'avant les jetons : les joueurs n'ont plus de siège à reprendre
-        # Les règles notées au départ (ou à la première arrivée) ; un journal d'avant la 1.0.3 n'en
-        # a pas : ce sont alors celles de la 1.0.2, pour rejouer la partie à l'identique.
+            return None  # log from before tokens: players have no seat to take back
+        # The rules recorded at start (or at the first arrival); a log from before 1.0.3 has
+        # none: use those of 1.0.2, to replay the game identically.
         noted = start if start is not None else joins[0]
         rules = noted.get("rules", LEGACY_RULES)
         room = cls(str(entries[0]["room"]), players, seed=seed, rules=rules)
         for e in joins:
             room.seats[int(e["seat"]) - 1] = Seat(str(e["name"]), str(e["token"]))
-        for e in entries:  # couleurs choisies (1.0.9), la dernière de chaque siège
+        for e in entries:  # chosen colours (1.0.9), the last one for each seat
             if e.get("kind") == "color" and room.seats[int(e["seat"]) - 1] is not None:
                 chosen = room.seats[int(e["seat"]) - 1]
                 assert chosen is not None
@@ -350,7 +350,7 @@ class Room:
                 chosen.backdrop = str(e.get("backdrop", "dark"))
         if start is not None:
             game, raw = core.start_game(load_board(players), room.seed, json.dumps(room.rules))
-            # La mise en place aussi doit se rejouer à l'identique (îles, dieux, créatures tirés).
+            # The setup must also replay identically (islands, gods, creatures drawn).
             if "events" in start and json.loads(raw) != start["events"]:
                 log.warning(
                     "journal non repris : %s (la mise en place ne redonne pas les mêmes "
@@ -364,8 +364,8 @@ class Room:
                     before = game.copy()
                     raw, step = game.apply_turn(json.dumps(e["action"]))
                     events = json.loads(raw)
-                    # Un moteur dont les règles ont changé peut accepter le coup mais en tirer
-                    # autre chose : on ne reprend pas une partie qui ne se rejoue pas à l'identique.
+                    # An engine whose rules changed may accept the move but derive something else
+                    # from it: we do not resume a game that does not replay identically.
                     if "events" in e and events != e["events"]:
                         log.warning(
                             "journal non repris : %s (le coup n° %s ne redonne pas les mêmes "
@@ -377,8 +377,8 @@ class Room:
                     room._seq = int(e.get("seq", 0))
                     room._track_undo(before, e["action"], step, events)
                 elif e.get("kind") == "undo":
-                    # Les coups annulés sont restés dans le journal (le hasard a avancé pendant
-                    # eux) : on les a rejoués, on annule maintenant comme pendant la partie.
+                    # Undone moves stayed in the log (randomness advanced during them): we
+                    # replayed them, and now undo them as during the game.
                     count = len(e.get("undone", []))
                     if not 1 <= count <= len(room._undo):
                         log.warning(
@@ -397,9 +397,9 @@ class Room:
                             e.get("seq"),
                         )
                         return None
-            room._undo.clear()  # la pile vit en mémoire : vide après une reprise
+            room._undo.clear()  # the stack lives in memory: empty after a resume
             if game.phase == "actions":
-                room._undo_after = "resume"  # en plein dieu : on ne remontera pas avant la reprise
+                room._undo_after = "resume"  # mid-god: no going back past the resume
         room._seq = max((int(e.get("seq", 0)) for e in entries), default=0)
         room._recorder = recorder
         room.last_active = _timestamp(entries[-1])
@@ -416,21 +416,21 @@ class Room:
 
 
 class Lobby:
-    """Registre de salons."""
+    """Lobby registry."""
 
     MAX_ROOMS = 200
 
     def __init__(self, recorder_for: Callable[[str], Recorder] | None = None) -> None:
         self.rooms: dict[str, Room] = {}
         self._recorder_for = recorder_for
-        # Salons où quelqu'un est connecté (fourni par le hub) : jamais oubliés par purge().
+        # Lobbies where someone is connected (provided by the hub): never dropped by purge().
         self.in_use: Callable[[Room], bool] = lambda room: False
 
     def restore(self, resumable: list[tuple[list[dict[str, Any]], Recorder]]) -> int:
-        """Remet en place les salons d'avant un redémarrage ; renvoie combien ont été repris.
+        """Restores the lobbies from before a restart; returns how many were resumed.
 
-        Au plus MAX_ROOMS salons, les plus récemment actifs d'abord : des journaux en trop ne
-        doivent pas empêcher d'ouvrir de nouveaux salons."""
+        At most MAX_ROOMS lobbies, most recently active first: excess logs must not
+        prevent opening new lobbies."""
         count = 0
         resumable = sorted(
             resumable, key=lambda r: _timestamp(r[0][-1]) if r[0] else 0.0, reverse=True
@@ -441,7 +441,7 @@ class Lobby:
         for entries, recorder in resumable:
             try:
                 room = Room.restore(entries, recorder)
-            except Exception:  # un journal abîmé ne doit pas empêcher le serveur de démarrer
+            except Exception:  # a damaged log must not stop the server from starting
                 log.exception("journal non repris : %s", entries[0].get("room") if entries else "?")
                 continue
             if room is not None:
@@ -450,7 +450,7 @@ class Lobby:
         return count
 
     def purge(self, now: float | None = None) -> int:
-        """Oublie les salons terminés ou inactifs (voir Room.idle) ; renvoie combien."""
+        """Drops finished or idle lobbies (see Room.idle); returns how many."""
         stale = [rid for rid, r in self.rooms.items() if r.idle(now) and not self.in_use(r)]
         for rid in stale:
             del self.rooms[rid]
@@ -459,8 +459,8 @@ class Lobby:
         return len(stale)
 
     def room(self, room_id: str, players: int, rules: dict[str, Any] | None = None) -> Room:
-        """Le salon existant (ses règles restent les siennes), ou un nouveau salon de `players`
-        places avec ces règles (les règles officielles si aucune n'est donnée)."""
+        """The existing lobby (its rules stay its own), or a new lobby with `players` seats
+        and these rules (the official rules if none are given)."""
         existing = self.rooms.get(room_id)
         if existing is not None:
             return existing
@@ -479,7 +479,7 @@ class Lobby:
 
 
 def normalize_rules(rules: Any) -> dict[str, Any]:
-    """Règles complètes, vérifiées par le cœur (champs manquants : règles officielles)."""
+    """Complete rules, checked by the core (missing fields: official rules)."""
     if rules is None:
         rules = {}
     if not isinstance(rules, dict):
@@ -492,13 +492,13 @@ def normalize_rules(rules: Any) -> dict[str, Any]:
 
 
 def with_kraken_path(events: list[dict[str, Any]], action: Any) -> list[dict[str, Any]]:
-    """Ajoute au `CreatureEffect` du Kraken sa case de plongée et son chemin, tirés de l'action.
+    """Adds to the Kraken's `CreatureEffect` its dive hex and path, taken from the action.
 
-    Le cœur ne donne que la case d'arrivée ; le client en a besoin pour montrer le trajet. Ajouté
-    seulement aux événements envoyés : le journal garde ceux du cœur, pour rejouer à l'identique.
+    The core only gives the destination hex; the client needs them to show the route. Added
+    only to the events sent out: the log keeps the core's, to replay identically.
     """
     effect = action.get("effect") if isinstance(action, dict) else None
-    # La Chimère peut rejouer le Kraken : son effet est dans le sien.
+    # The Chimera can replay the Kraken: its effect is nested inside the Chimera's.
     while isinstance(effect, dict) and effect.get("_") == "ChimeraEffect":
         effect = effect.get("effect")
     if not isinstance(effect, dict) or effect.get("_") != "KrakenEffect":
@@ -511,7 +511,7 @@ def with_kraken_path(events: list[dict[str, Any]], action: Any) -> list[dict[str
 
 
 def _wall(events: list[dict[str, Any]]) -> str:
-    """Ce qu'a révélé un coup irréversible, pour le bouton « Revenir après … » du client."""
+    """What an irreversible move revealed, for the client's `Revenir après …` button."""
     kinds = {e.get("_") for e in events}
     if kinds & {"BattleStarted", "AssaultResolved"}:
         return "dice"
@@ -519,11 +519,11 @@ def _wall(events: list[dict[str, Any]]) -> str:
         return "griffin"
     if any(e.get("_") == "TrackReplaced" and e.get("drawn") is not None for e in events):
         return "draw"
-    return "decision"  # retraite, ou autre décision d'un autre joueur
+    return "decision"  # retreat, or another decision by another player
 
 
 def _timestamp(entry: dict[str, Any]) -> float:
-    """Heure d'une ligne de journal (0 si absente ou illisible)."""
+    """Time of a log line (0 if missing or unreadable)."""
     try:
         return float(entry.get("t", 0))
     except (TypeError, ValueError):
@@ -531,7 +531,7 @@ def _timestamp(entry: dict[str, Any]) -> float:
 
 
 def _loggable(value: Any) -> Any:
-    """La valeur telle quelle si elle s'écrit en JSON, sinon sa représentation (octets…)."""
+    """The value as is if it serializes to JSON, otherwise its repr (bytes…)."""
     try:
         json.dumps(value)
     except (TypeError, ValueError):

@@ -1,4 +1,4 @@
-// Les citations lues (assets/sounds/citations) se chargent toutes avec SFML, comme Audio::narrate.
+// The spoken quotes (assets/sounds/citations) all load with SFML, like Audio::narrate.
 #include <SFML/Audio/SoundBuffer.hpp>
 #include <SFML/System/Err.hpp>
 

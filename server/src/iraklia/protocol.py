@@ -1,6 +1,6 @@
-"""Protocole client/serveur : enveloppes MessagePack versionnées.
+"""Client/server protocol: versioned MessagePack envelopes.
 
-Chaque message est une map `{"v": 1, "type": str, ...champs}`. Voir docs/protocol.md.
+Each message is a map `{"v": 1, "type": str, ...fields}`. See docs/protocol.md.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ PROTOCOL_VERSION = 1
 
 
 class ProtocolError(Exception):
-    """Message mal formé ou version non supportée."""
+    """Malformed message or unsupported version."""
 
 
 @dataclass(frozen=True)
@@ -34,62 +34,62 @@ class Error:
 
 @dataclass(frozen=True)
 class GetBoard:
-    """Client -> serveur : demande la carte pour ce nombre de joueurs."""
+    """Client -> server: asks for the map for this number of players."""
 
     players: int
 
 
 @dataclass(frozen=True)
 class BoardMessage:
-    """Serveur -> client : carte (format JSON de docs/board.md) dans le champ `board`."""
+    """Server -> client: map (JSON format from docs/board.md) in the `board` field."""
 
     board: dict[str, Any]
 
 
 @dataclass(frozen=True)
 class Join:
-    """Client -> serveur : rejoindre (ou créer) un salon, ou reprendre sa place avec `token`."""
+    """Client -> server: join (or create) a lobby, or take back one's seat with `token`."""
 
     room: str
     name: str = ""
     players: int = 5
     token: str | None = None
-    # Règles voulues si le salon est créé par ce message (sinon ignorées) ; voir docs/rules.md §8.
+    # Requested rules if this message creates the lobby (ignored otherwise); see docs/rules.md §8.
     rules: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
 class Joined:
-    """Serveur -> client : place attribuée (`seat` = numéro de joueur) et jeton de reconnexion."""
+    """Server -> client: assigned seat (`seat` = player number) and reconnection token."""
 
     room: str
     seat: int
     token: str
     seats: tuple[str | None, ...]
     started: bool
-    rules: dict[str, Any] | None = None  # règles du salon (complètes)
+    rules: dict[str, Any] | None = None  # lobby rules (complete)
 
 
 @dataclass(frozen=True)
 class LobbyMessage:
-    """Serveur -> salon : noms des joueurs assis (None = place libre) et règles du salon."""
+    """Server -> lobby: names of the seated players (None = free seat) and lobby rules."""
 
     room: str
     seats: tuple[str | None, ...]
     started: bool
     rules: dict[str, Any] | None = None
-    # Qui est connecté, par siège (1.0.5) ; None : inconnu (serveur plus ancien). Envoyé à tout le
-    # salon à chaque arrivée, reconnexion ou déconnexion.
+    # Who is connected, per seat (1.0.5); None: unknown (older server). Sent to the whole lobby
+    # on every arrival, reconnection or disconnection.
     online: tuple[bool, ...] | None = None
-    # Couleur choisie par siège (1.0.9) : (« #rrggbb », fond des pions « dark » ou « light »),
-    # ou None pour la couleur par défaut du siège. None pour tout le champ : serveur plus ancien.
+    # Colour chosen per seat (1.0.9): ("#rrggbb", piece backdrop "dark" or "light"),
+    # or None for the seat's default colour. None for the whole field: older server.
     colors: tuple[tuple[str, str] | None, ...] | None = None
 
 
 @dataclass(frozen=True)
 class SetColor:
-    """Client -> serveur (1.0.9) : sa couleur (« #rrggbb ») et le fond de ses pions
-    (« dark » ou « light »). Une couleur vide revient à celle du siège."""
+    """Client -> server (1.0.9): the player's colour ("#rrggbb") and their pieces' backdrop
+    ("dark" or "light"). An empty colour reverts to the seat's colour."""
 
     color: str
     backdrop: str = "dark"
@@ -97,27 +97,27 @@ class SetColor:
 
 @dataclass(frozen=True)
 class ActionMessage:
-    """Client -> serveur : une action de jeu (map `{"_": ...}`, voir docs/protocol.md)."""
+    """Client -> server: a game action (map `{"_": ...}`, see docs/protocol.md)."""
 
     action: dict[str, Any]
 
 
 @dataclass(frozen=True)
 class Undo:
-    """Client -> serveur : annule son dernier coup du dieu en cours (`all` : tous, « Recommencer
-    le tour »). Voir docs/annulation.md."""
+    """Client -> server: undoes the player's last move with the current god (`all`: all of them,
+    `Recommencer le tour`, "restart the turn"). See docs/annulation.md."""
 
     all: bool = False
 
 
 @dataclass(frozen=True)
 class GetState:
-    """Client -> serveur : redemande l'état courant (après une reconnexion)."""
+    """Client -> server: asks again for the current state (after a reconnection)."""
 
 
 @dataclass(frozen=True)
 class Update:
-    """Serveur -> client : événements qui viennent d'avoir lieu et état vu par ce joueur."""
+    """Server -> client: events that just happened and the state as seen by this player."""
 
     events: tuple[dict[str, Any], ...]
     state: dict[str, Any]
@@ -185,7 +185,7 @@ def encode(msg: Message) -> bytes:
             body = {"type": "undo", "all": all_steps}
         case GetState():
             body = {"type": "get_state"}
-        case Update(events, state):  # pragma: no branch  (union de messages exhaustive)
+        case Update(events, state):  # pragma: no branch  (exhaustive message union)
             body = {"type": "update", "events": list(events), "state": state}
     return msgpack.packb({"v": PROTOCOL_VERSION, **body})  # type: ignore[no-any-return]
 

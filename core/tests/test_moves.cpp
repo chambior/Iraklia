@@ -1,5 +1,5 @@
-// Recruter et construire : cas que les traces de Python ne peuvent pas porter (combats pas encore
-// portés, Kraken) et décodage JSON. Les règles elles-mêmes sont vérifiées par game_traces.json.
+// Recruiting and building: cases the Python traces cannot carry (battles not yet ported,
+// Kraken) and JSON decoding. The rules themselves are checked by game_traces.json.
 
 #include "helpers.hpp"
 #include "iraklia/queries.hpp"
@@ -8,7 +8,7 @@ using namespace testing_helpers;
 
 namespace {
 
-/// Phase d'actions : `player` joue `god` (un seul pion), avec de quoi payer.
+/// Actions phase: `player` plays `god` (a single pawn), with enough to pay.
 Game acting(PlayerId player, God god, int players = 5) {
     auto game = start(players);
     game.state.phase = Phase::actions;
@@ -21,7 +21,7 @@ Game acting(PlayerId player, God god, int players = 5) {
     return game;
 }
 
-/// Une case de mer libre voisine d'une île du joueur.
+/// A free sea hex next to one of the player's islands.
 SeaIndex shore_of(const Game& game, PlayerId player) {
     for (SeaIndex sea = 0; sea < game.board.sea.size(); ++sea) {
         if (!game.state.fleets[sea].empty()) continue;
@@ -36,13 +36,13 @@ SeaIndex shore_of(const Game& game, PlayerId player) {
 
 }  // namespace
 
-TEST_CASE("recruter des flottes sur une mer occupée par un adversaire ouvre un combat") {
+TEST_CASE("recruiting fleets on a sea held by an opponent starts a battle") {
     auto game = acting(1, God::poseidon);
     const SeaIndex sea = shore_of(game, 1);
     game.state.fleets[sea] = UnitStack(2, 1);
     const auto gold = game.state.player(1).gold;
     REQUIRE(game.apply(Action::make(RecruitFleets{1, {sea, sea}})) == ErrorCode::ok);
-    CHECK(game.state.player(1).gold == gold - 1);  // 2 flottes : 0 + 1 PO
+    CHECK(game.state.player(1).gold == gold - 1);  // 2 fleets: 0 + 1 gold
     CHECK(game.state.turn.recruited == 2);
     CHECK(game.find<Recruited>()->count == 2);
     const auto started = game.find<BattleStarted>();
@@ -50,8 +50,8 @@ TEST_CASE("recruter des flottes sur une mer occupée par un adversaire ouvre un 
     CHECK(started->where == sea);
     CHECK(started->attackers == 2);
     CHECK(started->defender == 2);
-    CHECK(game.count<AssaultResolved>() >= 1);  // le premier assaut se joue aussitôt
-    // deux cases attaquées à la fois : refusé
+    CHECK(game.count<AssaultResolved>() >= 1);  // the first assault is played at once
+    // two hexes attacked at once: rejected
     auto other_game = acting(1, God::poseidon);
     other_game.state.fleets[sea] = UnitStack(2, 1);
     other_game.state.fleets[sea + 1] = UnitStack(2, 1);
@@ -60,7 +60,7 @@ TEST_CASE("recruter des flottes sur une mer occupée par un adversaire ouvre un 
     CHECK(other_game.state == before);
 }
 
-TEST_CASE("aucune flotte ne peut accoster sur le Kraken ni hors de la mer") {
+TEST_CASE("no fleet can be placed on the Kraken or off the sea") {
     auto game = acting(1, God::poseidon);
     const SeaIndex sea = shore_of(game, 1);
     game.state.kraken = sea;
@@ -69,7 +69,7 @@ TEST_CASE("aucune flotte ne peut accoster sur le Kraken ni hors de la mer") {
     CHECK(game.state.fleets[sea].empty());
 }
 
-TEST_CASE("un joueur ne recrute que ce que son dieu permet, et jamais pendant un combat") {
+TEST_CASE("a player recruits only what their god allows, and never during a battle") {
     auto game = acting(1, God::ares);
     const SeaIndex sea = shore_of(game, 1);
     CHECK(game.apply(Action::make(RecruitFleets{1, {sea}})) == ErrorCode::wrong_god);
@@ -87,23 +87,23 @@ TEST_CASE("un joueur ne recrute que ce que son dieu permet, et jamais pendant un
     CHECK(offerings.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::not_actions_phase);
 }
 
-TEST_CASE("le prix des unités augmente à chaque unité recrutée dans le tour") {
+TEST_CASE("unit prices rise with each unit recruited in the turn") {
     auto game = acting(1, God::zeus);
     game.state.player(1).gold = 4;
-    REQUIRE(game.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::ok);  // la 1re est gratuite
+    REQUIRE(game.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::ok);  // the 1st is free
     CHECK(game.state.player(1).gold == 4);
     CHECK(game.find<Recruited>()->cost == 0);
     game.state.player(1).gold = 3;
-    CHECK(game.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::not_enough_gold);  // la 2e coûte 4
+    CHECK(game.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::not_enough_gold);  // the 2nd costs 4
     game.state.player(1).gold = 4;
     REQUIRE(game.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::ok);
     CHECK(game.state.player(1).gold == 0);
     CHECK(game.state.player(1).priests == 2);
     CHECK(game.state.turn.recruited == 2);
-    CHECK(game.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::bad_unit_count);  // au plus 2 Prêtres par tour
+    CHECK(game.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::bad_unit_count);  // at most 2 Priests per turn
 }
 
-TEST_CASE("construire coûte 2 PO et consigne l'événement") {
+TEST_CASE("building costs 2 gold and records the event") {
     auto game = acting(1, God::athena);
     IslandId island = 0;
     for (const IslandId id : game.board.island_ids) {
@@ -124,14 +124,14 @@ TEST_CASE("construire coûte 2 PO et consigne l'événement") {
     CHECK(game.apply(Action::make(Build{1, island, 1, 0, {}})) == ErrorCode::not_enough_gold);
 }
 
-TEST_CASE("décodage des actions de recrutement et de construction") {
+TEST_CASE("decoding recruit and build actions") {
     const Board board = load_map(5);
     const Hex shore = board.sea[3];
     const auto fleets = action_from_json(
         board, {{"_", "RecruitFleets"}, {"player", 2}, {"seas", {{shore.x, shore.y}, {-99, -99}}}});
     REQUIRE(fleets.has_value());
     const auto decoded = fleets->get<RecruitFleets>();
-    CHECK(decoded.seas == SmallVec<SeaIndex, 4>{3, kNoSea});  // une case hors mer devient kNoSea
+    CHECK(decoded.seas == SmallVec<SeaIndex, 4>{3, kNoSea});  // a hex off the sea becomes kNoSea
 
     CHECK_FALSE(action_from_json(board, {{"_", "RecruitFleets"}, {"player", 2},
                                          {"seas", {{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}}}}).has_value());
@@ -156,7 +156,7 @@ TEST_CASE("décodage des actions de recrutement et de construction") {
                                          {"remove", {{6, 0}, {6, 1}, {7, 0}, {7, 1}, {7, 1}}}}).has_value());
 }
 
-TEST_CASE("événements de recrutement et de construction au format du protocole") {
+TEST_CASE("recruit and build events in the protocol format") {
     const Board board = load_map(5);
     CHECK(event_to_json(board, Event::make(Recruited{2, Unit::philosopher, 1, 4})) ==
           nlohmann::json{{"_", "Recruited"}, {"player", 2}, {"unit", "philosopher"}, {"count", 1}, {"cost", 4}});
@@ -166,36 +166,36 @@ TEST_CASE("événements de recrutement et de construction au format du protocole
           nlohmann::json{{"_", "MetropolisCreated"}, {"player", 3}, {"island", 5}});
 }
 
-// --- déplacements : codes d'erreur exacts et parcours du plateau ---------------------------------
-// Plateau en ligne : mer (0,0)..(4,0) (indices 0 à 4), île 1 en (0,1) (voisine de la case 0) et
-// île 2 en (4,1) (voisine des cases 3 et 4).
+// --- movement: exact error codes and board traversal ----------------------------------------------
+// Line board: sea (0,0)..(4,0) (indices 0 to 4), island 1 at (0,1) (next to hex 0) and
+// island 2 at (4,1) (next to hexes 3 and 4).
 
-TEST_CASE("les masques de voisinage du plateau") {
+TEST_CASE("the board's neighbourhood masks") {
     const Line line(God::poseidon);
-    CHECK(line.board.sea_near[1] == 0b00101);   // voisines de la case 1 : 0 et 2
+    CHECK(line.board.sea_near[1] == 0b00101);   // neighbours of hex 1: 0 and 2
     CHECK(line.board.sea_near[0] == 0b00010);
-    CHECK(line.board.sea_islands[0] == 0b010);  // l'île 1 touche la case 0
+    CHECK(line.board.sea_islands[0] == 0b010);  // island 1 touches hex 0
     CHECK(line.board.sea_islands[3] == 0b100);
     CHECK(line.board.sea_islands[2] == 0);
     CHECK(line.board.island_shore[1] == 0b00001);
     CHECK(line.board.island_shore[2] == 0b11000);
 }
 
-TEST_CASE("une armée n'atteint une île que par une chaîne continue de flottes amies") {
+TEST_CASE("an army reaches an island only through an unbroken chain of friendly fleets") {
     Line line(God::ares);
     line.state.fleets[0] = UnitStack(1, 1);
     CHECK(reachable_islands(line.board, line.state, 1, 1) == 0);
-    for (const SeaIndex cell : std::array<SeaIndex, 2>{1, 3}) line.state.fleets[cell] = UnitStack(1, 1);  // trou en 2
+    for (const SeaIndex cell : std::array<SeaIndex, 2>{1, 3}) line.state.fleets[cell] = UnitStack(1, 1);  // gap at 2
     CHECK(reachable_islands(line.board, line.state, 1, 1) == 0);
-    line.state.fleets[2] = UnitStack(2, 1);  // flotte adverse : ne prolonge pas la chaîne
+    line.state.fleets[2] = UnitStack(2, 1);  // enemy fleet: does not extend the chain
     CHECK(reachable_islands(line.board, line.state, 1, 1) == 0);
     line.state.fleets[2] = UnitStack(1, 1);
     CHECK(reachable_islands(line.board, line.state, 1, 1) == 0b100);
-    CHECK(reachable_islands(line.board, line.state, 1, 2) == 0b010);  // et dans l'autre sens
-    CHECK(reachable_islands(line.board, line.state, 2, 1) == 0);      // les flottes sont à l'autre joueur
+    CHECK(reachable_islands(line.board, line.state, 1, 2) == 0b010);  // and the other way
+    CHECK(reachable_islands(line.board, line.state, 2, 1) == 0);      // the fleets belong to the other player
 }
 
-TEST_CASE("déplacer des flottes : chaque refus a son code") {
+TEST_CASE("moving fleets: each rejection has its code") {
     Line line(God::poseidon);
     line.state.fleets[0] = UnitStack(1, 3);
     const auto go = [&](SeaIndex origin, std::uint8_t count, SmallVec<FleetStep, 3> steps) {
@@ -215,9 +215,9 @@ TEST_CASE("déplacer des flottes : chaque refus a son code") {
     CHECK(go(0, 1, {{1, 0, 0}}) == ErrorCode::forbidden_sea);
     line.state.kraken = kNoSea;
 
-    line.state.fleets[2] = UnitStack(2, 1);  // flotte adverse en 2
+    line.state.fleets[2] = UnitStack(2, 1);  // enemy fleet at 2
     CHECK(go(0, 1, {{1, 0, 0}, {2, 0, 0}, {3, 0, 0}}) == ErrorCode::enemy_in_the_way);
-    CHECK(go(0, 1, {{1, 0, 0}, {2, 1, 0}}) == ErrorCode::bad_drop);  // rien à ramasser au combat
+    CHECK(go(0, 1, {{1, 0, 0}, {2, 1, 0}}) == ErrorCode::bad_drop);  // nothing to pick up at the battle
 
     line.state.player(1).gold = 0;
     CHECK(go(0, 1, {{1, 0, 0}}) == ErrorCode::not_enough_gold);
@@ -225,10 +225,10 @@ TEST_CASE("déplacer des flottes : chaque refus a son code") {
     CHECK(go(0, 2, {{1, 0, 1}}) == ErrorCode::ok);
     CHECK(line.state.player(1).gold == 0);
     CHECK(line.state.fleets[0] == UnitStack(1, 1));
-    CHECK(line.state.fleets[1] == UnitStack(1, 2));  // 1 laissée + 1 qui s'arrête en 1
+    CHECK(line.state.fleets[1] == UnitStack(1, 2));  // 1 dropped + 1 stopping at 1
 }
 
-TEST_CASE("déplacer des troupes : refus, prise d'île, dernière île") {
+TEST_CASE("moving troops: rejections, island capture, last island") {
     Line line(God::ares);
     for (const SeaIndex cell : std::array<SeaIndex, 4>{0, 1, 2, 3}) line.state.fleets[cell] = UnitStack(1, 1);
     line.state.troops[1] = UnitStack(1, 3);
@@ -243,11 +243,11 @@ TEST_CASE("déplacer des troupes : refus, prise d'île, dernière île") {
     CHECK(go(1, 0, 1) == ErrorCode::unknown_island);
     CHECK(go(1, 99, 1) == ErrorCode::unknown_island);
 
-    // île 2 : dernière île du joueur 2, sans Métropole ; l'attaquant n'a pas de quoi gagner
+    // island 2: player 2's last island, without a Metropolis; the attacker cannot win
     CHECK(go(1, 2, 1) == ErrorCode::last_island);
-    // l'attaquant a assez de Métropoles : la conquête gagne la partie, elle est permise
+    // the attacker has enough Metropolises: the conquest wins the game, so it is allowed
     line.state.buildings[1][0] = Building::metropolis;
-    line.state.buildings[2][0] = Building::metropolis;  // 1 + 1 >= 2 (5 joueurs : seuil 2)
+    line.state.buildings[2][0] = Building::metropolis;  // 1 + 1 >= 2 (5 players: threshold 2)
     line.state.player_count = 5;
     CHECK(go(1, 2, 1) == ErrorCode::ok);
     CHECK(line.state.island_owner[2] == 1);
@@ -258,8 +258,8 @@ TEST_CASE("déplacer des troupes : refus, prise d'île, dernière île") {
 }
 
 namespace {
-/// Îles 1 et 2 à 4 emplacements, île 3 à 1 emplacement ; le joueur 1 joue Arès, flottes sur toute la mer,
-/// 3 troupes sur l'île 1. L'île 2, sans troupes, est la dernière du joueur 2.
+/// Islands 1 and 2 with 4 slots, island 3 with 1 slot; player 1 plays Ares, fleets over the whole sea,
+/// 3 troops on island 1. Island 2, without troops, is player 2's last.
 Line last_island_line(Rules rules) {
     Line line(God::ares);
     line.board = make_board({{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}},
@@ -271,13 +271,13 @@ Line last_island_line(Rules rules) {
 }
 }  // namespace
 
-TEST_CASE("dernière île : la Métropole due pour les 4 types compte (docs/derniere-ile.md §4)") {
+TEST_CASE("last island: the Metropolis due for the 4 types counts (docs/derniere-ile.md §4)") {
     for (const bool corrected : {true, false}) {
         CAPTURE(corrected);
         Rules rules{};
         rules.last_island_proof = corrected;
         auto line = last_island_line(rules);
-        line.state.player_count = 3;  // il faut 2 Métropoles
+        line.state.player_count = 3;  // 2 Metropolises needed
         line.state.island_owner[3] = 1;
         line.state.buildings[3][0] = Building::metropolis;
         line.state.buildings[1][0] = Building::temple;
@@ -285,10 +285,10 @@ TEST_CASE("dernière île : la Métropole due pour les 4 types compte (docs/dern
         line.state.buildings[2][0] = Building::port;
         const auto go = [&] { return line.apply(Action::make(MoveTroops{1, 1, 2, 1})); };
 
-        CHECK(go() == ErrorCode::last_island);  // 3 types seulement : 1 Métropole
+        CHECK(go() == ErrorCode::last_island);  // only 3 types: 1 Metropolis
         line.state.buildings[2][1] = Building::university;
         if (!corrected) {
-            CHECK(go() == ErrorCode::last_island);  // 1.0.3 : la Métropole due était oubliée
+            CHECK(go() == ErrorCode::last_island);  // 1.0.3: the Metropolis due was overlooked
             continue;
         }
         CHECK(go() == ErrorCode::ok);
@@ -297,8 +297,8 @@ TEST_CASE("dernière île : la Métropole due pour les 4 types compte (docs/dern
     }
 }
 
-TEST_CASE("dernière île : la Métropole due ne compte que s'il reste une île pour la recevoir") {
-    auto line = last_island_line(Rules{});  // 2 joueurs : il faut 3 Métropoles
+TEST_CASE("last island: the Metropolis due counts only if an island is left to hold it") {
+    auto line = last_island_line(Rules{});  // 2 players: 3 Metropolises needed
     line.state.buildings[1][0] = Building::metropolis;
     line.state.buildings[1][2] = Building::temple;
     line.state.buildings[1][3] = Building::port;
@@ -307,27 +307,27 @@ TEST_CASE("dernière île : la Métropole due ne compte que s'il reste une île 
     line.state.buildings[2][3] = Building::university;
     const auto go = [&] { return line.apply(Action::make(MoveTroops{1, 1, 2, 1})); };
 
-    CHECK(go() == ErrorCode::last_island);  // 1 + 1 prise ; les 4 types, mais toutes ses îles ont une Métropole
-    line.state.island_owner[3] = 1;         // une île libre : 1 + 1 + 1 due
+    CHECK(go() == ErrorCode::last_island);  // 1 + 1 captured; the 4 types, but all their islands have a Metropolis
+    line.state.island_owner[3] = 1;         // a free island: 1 + 1 + 1 due
     CHECK(go() == ErrorCode::ok);
     CHECK(line.state.pending_metropolis == 1);
 }
 
-TEST_CASE("réserves de l'édition de l'auteur : 18 Prêtres et 17 Philosophes en tout") {
+TEST_CASE("author's edition supply: 18 Priests and 17 Philosophers in total") {
     auto zeus = acting(1, God::zeus);
-    zeus.board.rules.priests = 18;  // variante « matériel limité » (sans limite par défaut depuis la 1.0.9)
+    zeus.board.rules.priests = 18;  // `Matériel limité` (limited components) variant (unlimited by default since 1.0.9)
     zeus.state.player(2).priests = 17;
-    REQUIRE(zeus.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::ok);  // le 18e
+    REQUIRE(zeus.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::ok);  // the 18th
     CHECK(zeus.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::priest_pool_empty);
 
     auto athena = acting(1, God::athena);
     athena.board.rules.philosophers = 17;
     athena.state.player(2).philosophers = 16;
-    REQUIRE(athena.apply(Action::make(RecruitPhilosophers{1, 1, {}})) == ErrorCode::ok);  // le 17e
+    REQUIRE(athena.apply(Action::make(RecruitPhilosophers{1, 1, {}})) == ErrorCode::ok);  // the 17th
     CHECK(athena.apply(Action::make(RecruitPhilosophers{1, 1, {}})) == ErrorCode::philosopher_pool_empty);
 }
 
-TEST_CASE("1.0.9 : Prêtres sans limite par défaut") {
+TEST_CASE("1.0.9: Priests unlimited by default") {
     auto zeus = acting(1, God::zeus);
     zeus.state.player(2).priests = 30;
     CHECK(zeus.apply(Action::make(RecruitPriests{1, 1})) == ErrorCode::ok);

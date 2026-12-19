@@ -1,14 +1,13 @@
 #pragma once
 
-// État d'une partie : un struct plat, trivialement copiable, sans pointeur ni allocation.
-// Copier un état = copier quelques centaines d'octets ; c'est ce que fait la recherche.
+// Game state: a flat struct, trivially copyable, with no pointer or allocation.
+// Copying a state = copying a few hundred bytes; that is what the search does.
 //
-// Règles de conception :
-//  - tout est adressé par indice (joueur, île, case de mer), le plateau vit à part (`Board`) ;
-//  - aucun octet de remplissage (vérifié par static_assert) : l'égalité et le hachage par octets
-//    sont exacts ;
-//  - le reste du code n'accède à l'état que par ces champs et les fonctions de `engine.hpp`, pour
-//    qu'une représentation plus compacte reste possible sans toucher aux bots.
+// Design rules:
+//  - everything is addressed by index (player, island, sea hex); the board lives apart (`Board`);
+//  - no padding bytes (checked by static_assert): bytewise equality and hashing are exact;
+//  - the rest of the code accesses the state only through these fields and the functions of
+//    `engine.hpp`, so that a more compact representation stays possible without touching the bots.
 
 #include <array>
 #include <cstdint>
@@ -23,12 +22,12 @@ struct PlayerState {
     std::uint16_t gold = 0;
     std::uint8_t priests = 0;
     std::uint8_t philosophers = 0;
-    std::uint8_t temples_used = 0;  // réductions de Temple utilisées ce cycle (Rules::temple_once_per_cycle)
-    std::uint8_t reserved = 0;      // octet libre (toujours 0) : pas de remplissage implicite
+    std::uint8_t temples_used = 0;  // Temple discounts used this round (Rules::temple_once_per_cycle)
+    std::uint8_t reserved = 0;      // spare byte (always 0): no implicit padding
     friend constexpr bool operator==(const PlayerState&, const PlayerState&) = default;
 };
 
-/// Flottes ou troupes d'un joueur sur une case : (propriétaire, nombre) dans un octet.
+/// A player's fleets or troops on a hex: (owner, count) in one byte.
 class UnitStack {
 public:
     constexpr UnitStack() = default;
@@ -50,12 +49,12 @@ private:
 };
 
 struct Bid {
-    PlayerId player = 0;  // 0 = pas d'offrande sur ce dieu
+    PlayerId player = 0;  // 0 = no offering on this god
     std::uint8_t amount = 0;
     friend constexpr bool operator==(const Bid&, const Bid&) = default;
 };
 
-/// Joueur délogé qui doit miser sur un autre dieu (`player == 0` : personne).
+/// Displaced player who must bid on another god (`player == 0`: nobody).
 struct Displaced {
     PlayerId player = 0;
     God god = God::apollo;
@@ -63,7 +62,7 @@ struct Displaced {
     friend constexpr bool operator==(const Displaced&, const Displaced&) = default;
 };
 
-/// Place dans l'ordre d'action : (joueur, dieu qu'il joue).
+/// Place in the action order: (player, god they play).
 struct ActionSlot {
     PlayerId player = 0;
     God god = God::apollo;
@@ -78,14 +77,14 @@ struct TurnState {
 
 enum class BattleKind : std::uint8_t { none, sea, land };
 
-/// Combat engagé (jalon suivant). `where` : indice de case de mer, ou identifiant d'île.
+/// Ongoing battle (next milestone). `where`: sea hex index, or island id.
 struct Battle {
     BattleKind kind = BattleKind::none;
     std::uint8_t where = 0;
     PlayerId attacker = 0;
     std::uint8_t attackers = 0;
     PlayerId defender = 0;
-    PlayerId deciding = 0;  // joueur qui doit choisir : retraite ou combat ; 0 = personne
+    PlayerId deciding = 0;  // player who must choose: retreat or fight; 0 = nobody
     friend constexpr bool operator==(const Battle&, const Battle&) = default;
 };
 
@@ -103,20 +102,20 @@ struct State {
     std::uint8_t player_count = 0;
     Phase phase = Phase::offerings;
 
-    std::array<PlayerId, kMaxIslands> island_owner{};  // 0 = neutre
+    std::array<PlayerId, kMaxIslands> island_owner{};  // 0 = neutral
     std::array<std::array<Building, kMaxSlots>, kMaxIslands> buildings{};
     std::array<std::uint8_t, kMaxIslands> extra_prosperity{};
     std::array<UnitStack, kMaxSea> fleets{};
     std::array<UnitStack, kMaxIslands> troops{};
 
-    SmallVec<PlayerId, kMaxPlayers> turn_order{};  // ordre des offrandes du cycle
+    SmallVec<PlayerId, kMaxPlayers> turn_order{};  // offering order of the round
     std::array<Creature, kTrackSlots> creature_track{Creature::none, Creature::none, Creature::none};
     SmallVec<Creature, kCreatureCount> creature_draw{};
     SmallVec<Creature, kCreatureCount> creature_discard{};
     SmallVec<God, 4> gods_visible{};
     SmallVec<God, 4> gods_hidden{};
 
-    std::array<Bid, kGodCount> bids{};  // indexé par God (Apollon n'est jamais dedans)
+    std::array<Bid, kGodCount> bids{};  // indexed by God (Apollo is never in it)
     SmallVec<PlayerId, kMaxPlayers> apollo_order{};
     std::uint8_t bid_cursor = 0;
     Displaced displaced{};
@@ -127,17 +126,17 @@ struct State {
     Battle battle{};
     SmallVec<Figurine, 4> figurines{};
     SeaIndex kraken = kNoSea;
-    std::uint8_t winners = 0;  // masque de bits : bit (joueur - 1)
-    /// Joueur qui doit fonder une Métropole après une conquête (`FoundMetropolis`) ; 0 = personne.
-    /// Tant qu'il est armé, aucune autre action n'est acceptée.
+    std::uint8_t winners = 0;  // bit mask: bit (player - 1)
+    /// Player who must found a Metropolis after a conquest (`FoundMetropolis`); 0 = nobody.
+    /// While it is set, no other action is accepted.
     PlayerId pending_metropolis = 0;
-    /// Joueur qui doit acheter toutes les créatures restantes de la piste après la prise d'une dernière île
-    /// (docs/derniere-ile.md §6.2) ; 0 = personne. Tant qu'il est armé, il ne peut qu'acheter.
+    /// Player who must buy all the remaining creatures on the track after taking a last island
+    /// (docs/derniere-ile.md §6.2); 0 = nobody. While it is set, that player can only buy.
     PlayerId pending_clear_track = 0;
-    /// Joueur qui a pris une dernière île pendant ce tour : ses actions suivantes, jusqu'à la fin de son
-    /// tour, doivent garder la preuve que la partie se termine (§7) ; 0 = personne.
+    /// Player who took a last island during this turn: their following actions, until the end of their
+    /// turn, must keep the proof that the game ends (§7); 0 = nobody.
     PlayerId last_island_attacker = 0;
-    std::uint8_t reserved = 0;  // octet libre (toujours 0) : la taille reste paire, sans remplissage implicite
+    std::uint8_t reserved = 0;  // spare byte (always 0): the size stays even, with no implicit padding
 
     friend constexpr bool operator==(const State&, const State&) = default;
 
@@ -147,7 +146,7 @@ struct State {
 
 static_assert(std::is_trivially_copyable_v<State>);
 static_assert(std::has_unique_object_representations_v<State>,
-              "l'état ne doit contenir aucun octet de remplissage");
-static_assert(sizeof(State) <= 512, "l'état doit rester petit : il est copié à chaque coup");
+              "the state must contain no padding bytes");
+static_assert(sizeof(State) <= 512, "the state must stay small: it is copied on every move");
 
 }  // namespace iraklia
