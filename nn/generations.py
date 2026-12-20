@@ -147,6 +147,14 @@ class Loop:
         candidate = self.train(gen)
         best = self.state["best"]
         even = 100.0 / self.args.players
+        if candidate.read_bytes() == Path(best).read_bytes():  # l'affinage n'a rien amélioré : pas de match
+            self.log(f"génération {gen} : candidat identique à net-{self.state['best_generation']}, rejeté sans match")
+            self.state["history"].append({"generation": gen, "share": 0.0, "games": 0, "accepted": False,
+                                          "against": self.state["best_generation"], "identical": True,
+                                          "time": datetime.now().isoformat(timespec="minutes")})
+            self.state["generation"] = gen + 1
+            self.save()
+            return
         first = self.state.get(f"match_{gen}")
         if first is None:
             first = self.arena(str(candidate), best, self.args.games, 7000 + 10 * gen, self.dir / f"arena-{gen}.txt")
