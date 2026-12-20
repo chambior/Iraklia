@@ -62,7 +62,7 @@ Données : `iraklia-selfplay`, positions échantillonnées avec la part de victo
 ## Bot par défaut sur le serveur (`bots/tools/netbot.py`)
 
 - 2 joueurs : `plan:100000:43@tuned-n2.json#value-v7.bin`
-- 3 joueurs : `plan:100000:43@tuned-n3.json#value-v3.bin`
+- 3 joueurs : `plan:100000:43@tuned-n3.json#value-v8.bin`
 - 4 et 5 joueurs : `plan:100000:43@tuned-v3.json#value-v3.bin`
 
 Depuis le 17/12 : poids `hostility` = 2 et `win_watch` = 1 dans tuned-n3 et tuned-v3, drapeau 32

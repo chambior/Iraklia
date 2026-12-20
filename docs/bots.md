@@ -923,5 +923,10 @@ anciens, puis match candidat contre meilleur, mêmes bot et poids ; gardé à 55
 
 Le meilleur, net-4, devient `value-v7.bin` (profil à 2 joueurs). La boucle plafonne après trois rejets.
 À 3 joueurs (départ v3, `tuned-n3`, 4 puis 8 threads), la génération 1 bat v3 : **41,8 %** sur 400 parties
-(égalité 33,3 %), premier gain à 3 joueurs depuis v3. La boucle continue, avec une boucle à 4 joueurs
-(départ v3, `tuned-v3`) à côté.
+(égalité 33,3 %), premier gain à 3 joueurs depuis v3. Les générations 2, 3 et 4 sont rejetées
+(34,0 %, 30,5 %, puis 33,8 % sur 800) : la boucle plafonne et net-1 devient `value-v8.bin`, réseau du
+profil à 3 joueurs.
+
+À 4 joueurs (départ v3, `tuned-v3`), la génération 1 bat v3 : **29,8 %** sur 400 parties (égalité 25 %).
+Les deux suivantes n'apprennent rien : le réseau v3 (256-128) sur-apprend dès la première époque, et le
+candidat reste identique au meilleur (rejeté sans match). Affinage adouci ensuite (lr 1e-4, 4 époques).
