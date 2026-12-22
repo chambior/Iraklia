@@ -11,5 +11,6 @@
 - Never commit copyrighted assets (see `docs/adr/0001-architecture.md`).
 - Release notes: each version adds its section at the top of `CHANGELOG.md`, in the PR that merges it into `main`.
 - Releases: a `vX.Y.Z` tag pushed on `main` triggers `.github/workflows/release.yml`, which builds, tests, packages the zips (`tools/package.ps1`) and publishes the release with the `## X.Y.Z` section of the CHANGELOG as notes (see `BUILDING.md`). The CI (`ci.yml`) is a safety net: tests run locally first.
+- Updates (`client/updater/`, `docs/updates.md`): the elevated updater trusts nothing it is given; a file added to the packages goes through `tools/make_manifest.py`; never publish a build made with `IRAKLIA_UPDATE_TEST`.
 - No Claude attribution in commits (commits in the user's name only).
 - Engine: `core/src/engine.cpp` (`apply`), rules in `docs/rules.md`; every added rule is described there and tested. Copyrighted references go in `docs/private/` (ignored by git).

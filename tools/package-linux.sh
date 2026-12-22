@@ -9,13 +9,15 @@
 # desktop libraries (X11, OpenGL, udev).
 #
 # Archive contents, like the Windows zip: the executable, the launcher `iraklia` (starts the client from its
-# own folder, where it finds its assets and keeps its settings), the game files tracked by git (client/assets),
-# README.txt (client/README-release-linux.txt with the version filled in) and CHANGELOG.md.
+# own folder, where it finds its assets), the updater `iraklia-update`, the game files tracked by git (client/assets),
+# README.txt (client/README-release-linux.txt with the version filled in), CHANGELOG.md and
+# the file list used by updates (iraklia-files.txt).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 version=${1:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}
 version=${version#v}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || version=0.0.0-dev
 build=${2:-build}
 exe=$build/bin/iraklia-client
 [[ -x $exe ]] || { echo "No executable $exe: build the client first (BUILDING.md)." >&2; exit 1; }
@@ -25,11 +27,18 @@ stage=dist/$name
 rm -rf "$stage"
 mkdir -p "$stage"
 install -m 755 "$exe" "$stage/iraklia-client"
-strip "$stage/iraklia-client" 2>/dev/null || true
+install -m 755 "$build/bin/iraklia-update" "$stage/iraklia-update"
+strip "$stage/iraklia-client" "$stage/iraklia-update" 2>/dev/null || true
+# A test build looks for updates on this computer: it must never be published.
+if grep -q IRAKLIA_UPDATE_API "$stage/iraklia-client" "$stage/iraklia-update"; then
+    echo "Update test build (IRAKLIA_UPDATE_TEST)" >&2; exit 1
+fi
+shown=$("$exe" --version)
+[[ $shown == "$version" || $shown == dev ]] || { echo "The executable says version '$shown', not '$version'" >&2; exit 1; }
 
 cat > "$stage/iraklia" <<'SH'
 #!/bin/sh
-# Starts Iraklia from its own folder (the client looks for assets/ there and keeps its settings there).
+# Starts Iraklia from its own folder (the client looks for assets/ there).
 cd "$(dirname "$(readlink -f "$0")")" && exec ./iraklia-client "$@"
 SH
 chmod 755 "$stage/iraklia"
@@ -44,6 +53,7 @@ done
 
 sed "s/{{VERSION}}/$version/g" client/README-release-linux.txt > "$stage/README.txt"
 cp CHANGELOG.md "$stage/"
+python3 tools/make_manifest.py "$stage" "$version"
 
 tar -C dist -czf "dist/$name.tar.gz" "$name"
 echo "dist/$name.tar.gz ($(du -h "dist/$name.tar.gz" | cut -f1))"

@@ -37,7 +37,7 @@ jobs:
           filters: |
             core: ["core/**", "bots/**", ".github/workflows/ci.yml"]
             server: ["server/**", "core/**", "bots/**", "bindings/**", ".github/workflows/ci.yml"]
-            client: ["client/**", "core/include/**", "server/src/iraklia/maps/**", ".github/workflows/ci.yml"]
+            client: ["client/**", "tools/make_manifest.py", "core/include/**", "server/src/iraklia/maps/**", ".github/workflows/ci.yml"]
 
   # Rules core: three toolchains, warnings as errors.
   core:
@@ -106,6 +106,25 @@ jobs:
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure
 
+  # Linux client: build and tests, updates included (client/updater has its own code for each system).
+  client-linux:
+    needs: changes
+    if: needs.changes.outputs.client == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: >
+          sudo apt-get update -q && sudo apt-get install -y -q libx11-dev libxrandr-dev libxcursor-dev libxi-dev
+          libudev-dev libgl1-mesa-dev libcurl4
+      - uses: seanmiddleditch/gha-setup-ninja@v5
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with: { variant: sccache, key: client-linux }
+      - run: >
+          cmake -S client -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSFML_USE_SYSTEM_DEPS=OFF
+          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_C_COMPILER_LAUNCHER=sccache
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure
+
   # Browser client: the same code compiled by Emscripten. Mostly checks the link.
   web:
     needs: changes
@@ -125,7 +144,7 @@ jobs:
   # passed or was skipped, fails if one failed or was cancelled.
   ci-result:
     name: CI result
-    needs: [changes, core, server, client, web]
+    needs: [changes, core, server, client, client-linux, web]
     if: always()
     runs-on: ubuntu-latest
     steps:

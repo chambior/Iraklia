@@ -13,8 +13,8 @@ affiliated with any publisher.
 
 ## Play, build
 
-- **Play**: download the Windows client from the [releases](https://github.com/chambior/Iraklia/releases),
-  unzip it and run `iraklia-client.exe`.
+- **Play**: download the client from the [releases](https://github.com/chambior/Iraklia/releases): installer or zip
+  for Windows, archive for Linux. It then updates itself in one click ([`docs/updates.md`](docs/updates.md)).
 - **Build** the client (Windows, Linux, browser), the core or the server, and **publish a version**:
   [`BUILDING.md`](BUILDING.md). In short, for the Windows client (Visual Studio 2022, CMake ≥ 3.24):
 

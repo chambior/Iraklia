@@ -2,15 +2,17 @@
 #
 #   git tag v1.2.3 && git push origin v1.2.3
 #
-# Builds the Windows, Linux and browser clients with the tag's version, runs the client tests, makes the
-# archives (tools/package.ps1, tools/package-linux.sh) and creates the release; its notes are the "## 1.2.3" section of CHANGELOG.md
+# Builds the Windows and Linux clients with the tag's version, runs the client tests, makes the installer and
+# the archives (tools/package.ps1, tools/package-linux.sh) and creates the release; its notes are the "## 1.2.3" section of CHANGELOG.md
 # (required: without it, nothing is published). A tag with a hyphen (v1.2.3-rc1) gives a pre-release.
 # Re-running the workflow on an already published tag replaces its files and notes.
 #
 # By hand (Actions tab, "Run workflow"): publish a tag that already exists, e.g. one created before this
-# workflow. The code is the tag's; the packaging script and the release README come from main.
+# workflow. The code is the tag's; the packaging scripts and the release README come from main. From 1.2.0 only:
+# older versions have no updater to package.
 #
-# On a PR that touches packaging: everything is built (files downloadable from the run), nothing is published.
+# On a PR that touches packaging: everything is built (files downloadable from the run), nothing is published;
+# `update-kit` also holds two test versions, to try an update by hand (docs/updates.md).
 name: Release
 on:
   push:
@@ -22,6 +24,7 @@ on:
         required: true
   pull_request:
     paths: [".github/workflows/release.yml", "tools/package.ps1", "tools/package-linux.sh", "client/README-release.txt",
+            "tools/installer.iss", "tools/check_installer.ps1", "tools/make_manifest.py", "client/updater/**",
             "client/README-release-linux.txt", "client/CMakeLists.txt", "client/web/CMakeLists.txt"]
 
 concurrency:
@@ -32,7 +35,7 @@ permissions:
   contents: read
 
 env:
-  # v1.2.3 -> TAG=v1.2.3; on a PR: no tag, version "pr-<number>"
+  # v1.2.3 -> TAG=v1.2.3; on a PR: no tag, version "0.0.0-pr<number>"
   TAG: ${{ github.event.inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
 
 jobs:
@@ -51,7 +54,7 @@ jobs:
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
             echo "tag=" >> "$GITHUB_OUTPUT"
-            echo "version=pr-${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
+            echo "version=0.0.0-pr${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -66,20 +69,28 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: |
           git fetch --depth 1 origin ${{ github.sha }}
-          git checkout ${{ github.sha }} -- tools/package.ps1 client/README-release.txt
+          git checkout ${{ github.sha }} -- tools/package.ps1 tools/make_manifest.py tools/installer.iss tools/check_installer.ps1 client/README-release.txt
       - uses: ilammy/msvc-dev-cmd@v1
       - uses: seanmiddleditch/gha-setup-ninja@v5
       - uses: hendrikmuhs/ccache-action@v1.2
         with: { variant: sccache, key: client-windows }
       - run: >
-          cmake -S client -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DIRAKLIA_VERSION=${{ env.VERSION }}
+          cmake -S client -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DIRAKLIA_VERSION=${{ env.VERSION }}"
           -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_C_COMPILER_LAUNCHER=sccache
+      # (quotes: without them PowerShell cuts the version at its first dot; 1.1.1 and 1.1.2 said "Version 1")
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure
-      - run: ./tools/package.ps1 -Version $env:VERSION -BuildDir build
+      - name: The executable knows its version
         shell: pwsh
+        run: if ((./build/bin/iraklia-client.exe --version) -ne $env:VERSION) { throw "wrong version" }
+      - run: choco install innosetup --version=6.3.3 --allow-downgrade --yes --no-progress
+      - run: ./tools/package.ps1 -Version $env:VERSION -BuildDir build -Installer
+        shell: pwsh
+      - name: Install, then uninstall
+        shell: pwsh
+        run: ./tools/check_installer.ps1 -Setup "dist/Iraklia-$env:VERSION-windows-x64-setup.exe" -Version $env:VERSION
       - uses: actions/upload-artifact@v4
-        with: { name: windows, path: "dist/*.zip", if-no-files-found: error }
+        with: { name: windows, path: "dist/Iraklia-*-windows-x64*.*", if-no-files-found: error }
 
   # Linux client: SFML's audio and font libraries are built in (SFML_USE_SYSTEM_DEPS=OFF) and the C++ runtime
   # is static, so the executable only needs the usual desktop libraries (X11, OpenGL, udev) and glibc >= the
@@ -95,7 +106,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: |
           git fetch --depth 1 origin ${{ github.sha }}
-          git checkout ${{ github.sha }} -- tools/package-linux.sh client/README-release-linux.txt
+          git checkout ${{ github.sha }} -- tools/package-linux.sh tools/make_manifest.py client/README-release-linux.txt
       - name: Build dependencies (BUILDING.md)
         run: |
           sudo apt-get update -q
@@ -119,30 +130,40 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: "dist/*.tar.gz", if-no-files-found: error }
 
-  web:
-    needs: meta
-    runs-on: ubuntu-latest
-    env: { VERSION: "${{ needs.meta.outputs.version }}" }
+  # To try an update by hand: two versions that look for their updates on the computer itself
+  # (tools/update_test_server.py). Never published.
+  update-kit:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-        with: { ref: "${{ needs.meta.outputs.tag || github.sha }}" }
-      - uses: mymindstorm/setup-emsdk@v14
-        with: { version: latest, actions-cache-folder: emsdk-cache }
+      - uses: ilammy/msvc-dev-cmd@v1
       - uses: seanmiddleditch/gha-setup-ninja@v5
-      - run: emcmake cmake -S client -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release -DIRAKLIA_VERSION=$VERSION
-      - run: cmake --build build-web --target iraklia-client
-      - name: Browser package (static files to serve)
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with: { variant: sccache, key: client-windows }
+      - run: choco install innosetup --version=6.3.3 --allow-downgrade --yes --no-progress
+      - name: Two test versions
+        shell: pwsh
         run: |
-          name="Iraklia-$VERSION-web"
-          mkdir -p "dist/$name"
-          cp build-web/bin/iraklia-client.* "dist/$name/"
-          (cd dist && zip -qr "$name.zip" "$name")
-          ls -l dist/*.zip
+          $ErrorActionPreference = "Stop"; $PSNativeCommandUseErrorActionPreference = $true
+          foreach ($v in "1.2.0-test1", "1.2.0-test2") {
+            cmake -S client -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DIRAKLIA_UPDATE_TEST=ON "-DIRAKLIA_VERSION=$v" `
+              -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_C_COMPILER_LAUNCHER=sccache
+            cmake --build build --target iraklia-client iraklia-update
+            ./tools/package.ps1 -Version $v -BuildDir build -TestBuild -Installer
+          }
+          Copy-Item tools/update_test_server.py dist
       - uses: actions/upload-artifact@v4
-        with: { name: web, path: "dist/*.zip", if-no-files-found: error }
+        with:
+          name: update-kit
+          path: |
+            dist/*.exe
+            dist/*.zip
+            dist/*.py
+          if-no-files-found: error
 
   publish:
-    needs: [meta, windows, linux, web]
+    needs: [meta, windows, linux]
     if: needs.meta.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions: { contents: write }
@@ -166,9 +187,8 @@ jobs:
             exit 1
           fi
           {
-            echo "**Windows**: \`Iraklia-$VERSION-windows-x64.zip\`, unzip it and run \`iraklia-client.exe\`."
+            echo "**Windows**: \`Iraklia-$VERSION-windows-x64-setup.exe\` (installer), or \`Iraklia-$VERSION-windows-x64.zip\`, unzip it and run \`iraklia-client.exe\`."
             echo "**Linux** (x86-64, glibc 2.38+): \`Iraklia-$VERSION-linux-x64.tar.gz\`, unpack it and run \`./iraklia\`."
-            echo "**Browser**: \`Iraklia-$VERSION-web.zip\`, static files to serve (\`client/web/README.md\`)."
             echo "Build it yourself: [BUILDING.md](https://github.com/${{ github.repository }}/blob/main/BUILDING.md)."
             echo
             cat section.md
@@ -179,7 +199,7 @@ jobs:
           [[ "$VERSION" == *-* ]] && flags+=(--prerelease)
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release edit "$TAG" --title "Iraklia $VERSION" --notes-file notes.md "${flags[@]}"
-            gh release upload "$TAG" dist/*.zip dist/*.tar.gz --clobber
+            gh release upload "$TAG" dist/*.exe dist/*.zip dist/*.tar.gz --clobber
           else
-            gh release create "$TAG" dist/*.zip dist/*.tar.gz --title "Iraklia $VERSION" --notes-file notes.md --verify-tag "${flags[@]}"
+            gh release create "$TAG" dist/*.exe dist/*.zip dist/*.tar.gz --title "Iraklia $VERSION" --notes-file notes.md --verify-tag "${flags[@]}"
           fi

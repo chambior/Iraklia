@@ -15,6 +15,10 @@
 #include "toasts.hpp"
 #include "track_view.hpp"
 #include "user_dirs.hpp"
+#ifndef __EMSCRIPTEN__
+#include "session.hpp"  // updates (client/updater)
+#include "swap.hpp"
+#endif
 
 #include <SFML/Graphics.hpp>
 #include <SFML/OpenGL.hpp>
@@ -457,6 +461,15 @@ int main(int argc, char** argv) {
         }
     if (board_arg && shot_arg) return screenshot(*board_arg, *shot_arg, state_arg, perspective_arg);
 
+#ifndef __EMSCRIPTEN__
+    // Started from another folder (shortcut, terminal, PATH): the game files are next to the executable.
+    const auto install_dir = iraklia::update::own_executable().parent_path();
+    if (std::error_code ec; !std::filesystem::exists("client/assets", ec) && !std::filesystem::exists("assets", ec) &&
+                            std::filesystem::exists(install_dir / "assets", ec)) {
+        if (ui_shot_arg) ui_shot_arg = std::filesystem::absolute(*ui_shot_arg, ec).string();
+        std::filesystem::current_path(install_dir, ec);
+    }
+#endif
     sf::ContextSettings ctx;
     ctx.antiAliasingLevel = 8;  // smoothing of circles and outlines
     sf::RenderWindow window(sf::VideoMode({win_w, win_h}), "Iraklia", sf::Style::Default, sf::State::Windowed, ctx);
@@ -922,6 +935,31 @@ int main(int argc, char** argv) {
         if (logfile) { logfile << s << '\n'; logfile.flush(); }
     };
     auto trace = [&](const std::string& s) { if (logfile) { logfile << "# " << s << '\n'; logfile.flush(); } };  // diagnostics, log file only
+#ifndef __EMSCRIPTEN__
+    // Updates (docs/updates.md): offered on the home screen only. Nothing in a development build (no version).
+    namespace up = iraklia::update;
+    up::Session updates(auto_join ? "" : IRAKLIA_VERSION, install_dir, iraklia::state_dir());
+    updates.check();
+    if (updates.previous() == up::Session::Previous::updated)
+        toasts.push(iraklia::Toast::Kind::info, trf("Iraklia est à jour : version {}.", {IRAKLIA_VERSION}), 8.f);
+    if (updates.previous() == up::Session::Previous::failed)
+        toasts.push(iraklia::Toast::Kind::error, tr("La mise à jour n'a pas abouti : le jeu est resté comme avant."), 12.f);
+    const auto update_error = [](up::Code c) {
+        switch (c) {
+            case up::Code::network: return tr("Téléchargement impossible : vérifiez votre connexion.");
+            case up::Code::release: return tr("Cette version n'est pas disponible pour votre système.");
+            case up::Code::checksum:
+            case up::Code::archive: return tr("Le fichier reçu est abîmé : il n'a pas été installé.");
+            case up::Code::write: return tr("Le dossier du jeu n'a pas pu être modifié.");
+            case up::Code::cancelled: return tr("Mise à jour annulée.");
+            case up::Code::refused: return tr("Windows n'a pas donné l'autorisation : rien n'a changé.");
+            case up::Code::busy: return tr("Iraklia est ouvert dans une autre fenêtre : fermez-la d'abord.");
+            case up::Code::updater:
+            case up::Code::none: break;
+        }
+        return tr("Le programme de mise à jour ne répond pas.");
+    };
+#endif
     // Net event texts compared as tokens ("connecté"...): also accepted translated (net.cpp may translate them).
     const auto net_is = [](const std::string& text, const char* fr) { return text == fr || text == i18n::tr(std::string(fr)); };
     // Refusal of a click on the board: visible on the hex (no longer only in the log).
@@ -3056,6 +3094,50 @@ int main(int argc, char** argv) {
 #endif
             ImGui::End();
         }
+#ifndef __EMSCRIPTEN__
+        // New version: a toast with its button, on the home screen only (never during a game or in a lobby).
+        updates.poll();
+        if (updates.step() == up::Session::Step::close) window.close();  // the updater waits for it
+        const bool offer = updates.step() == up::Session::Step::available || updates.step() == up::Session::Step::failed;
+        if (offer && !view && !in_room) {
+            ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 16.f, 16.f}, ImGuiCond_Always, {1.f, 0.f});
+            ImGui::SetNextWindowBgAlpha(0.95f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {16.f, 12.f});
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.f);
+            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.85f, 0.70f, 0.38f, 0.9f));
+            ImGui::Begin("##update", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                                                  ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoMove);
+            const bool failed = updates.step() == up::Session::Step::failed;
+            ImGui::TextColored({1.f, 0.82f, 0.35f, 1.f}, "%s", tr("Nouvelle version disponible"));
+            ImGui::TextUnformatted(trf("Version {} (vous avez la {})", {updates.new_version(), IRAKLIA_VERSION}).c_str());
+            if (failed) ImGui::TextColored({1.f, 0.42f, 0.38f, 1.f}, "%s", update_error(updates.error()));
+            ImGui::Spacing();
+            if (ImGui::Button(failed ? tr("Réessayer###update") : tr("Mettre à jour###update"), {150.f, 0.f})) updates.begin();
+            ImGui::SameLine();
+            if (ImGui::Button(tr("Plus tard"), {110.f, 0.f})) updates.dismiss();
+            ImGui::End();
+            ImGui::PopStyleColor();
+            ImGui::PopStyleVar(2);
+        }
+        if (updates.step() == up::Session::Step::working) {
+            using A = up::Session::Activity;
+            ImGui::OpenPopup(tr("Mise à jour###updating"));
+            ImGui::SetNextWindowPos(screen_mid, ImGuiCond_Always, {0.5f, 0.5f});
+            if (ImGui::BeginPopupModal(tr("Mise à jour###updating"), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) {
+                const char* what = tr("Préparation…");
+                if (updates.activity() == A::repairing) what = tr("Réparation du programme de mise à jour…");
+                if (updates.activity() == A::elevating) what = tr("Windows demande votre autorisation…");
+                if (updates.activity() == A::downloading) what = tr("Téléchargement…");
+                if (updates.activity() == A::unpacking) what = tr("Vérification…");
+                ImGui::TextUnformatted(what);
+                const bool measured = updates.activity() == A::downloading || updates.activity() == A::repairing;
+                ImGui::ProgressBar(measured ? static_cast<float>(updates.percent()) / 100.f : updates.activity() == A::unpacking ? 1.f : 0.f, {360.f, 0.f});
+                ImGui::TextDisabled("%s", tr("Le jeu se fermera puis se relancera tout seul."));
+                if (ImGui::Button(tr("Annuler"), {120.f, 0.f})) updates.cancel();
+                ImGui::EndPopup();
+            }
+        }
+#endif
         // Escape menu, in game.
         if (view && pause_open) {
             ImGui::SetNextWindowPos(screen_mid, ImGuiCond_Always, {0.5f, 0.5f});
