@@ -41,6 +41,7 @@ LOW = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
 class Loop:
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
+        self.bin = Path(args.bin)
         self.dir: Path = args.dir
         self.dir.mkdir(parents=True, exist_ok=True)
         self.state_path = self.dir / "state.json"
@@ -94,10 +95,22 @@ class Loop:
             out = folder / f"self-{chunk}.bin"
             tmp = folder / f"self-{chunk}.part"
             seed = 1_000_000 * gen + 1000 * chunk + self.args.seed
-            code = self.run([str(BIN / "iraklia-selfplay.exe"), "--games", str(self.args.chunk), "--players",
+            # Mises (encodage version 2) : cible à court terme et professeur jugés par le meilleur réseau, mises
+            # explorées. Sans ces options, la commande est celle d'avant.
+            extra: list[str] = []
+            if self.args.short_target or self.args.teach > 0:
+                extra += ["--net", str(self.state["best"])]
+            if self.args.explore_bids > 0:
+                extra += ["--explore-bids", str(self.args.explore_bids)]
+            if self.args.sample_auction >= 0:
+                extra += ["--sample-auction", str(self.args.sample_auction)]
+            if self.args.teach > 0:
+                extra += ["--teach", str(self.args.teach), "--teach-rollouts", str(self.args.teach_rollouts)]
+            code = self.run([str(self.bin / "iraklia-selfplay.exe"), "--games", str(self.args.chunk), "--players",
                              str(self.args.players), "--sample", str(self.args.sample), "--seed", str(seed),
                              "--threads", str(self.threads()), "--bots", self.spec(self.state["best"]),
-                             "--weights", str(self.args.weights), "--out", str(tmp)], folder / f"self-{chunk}.log")
+                             "--weights", str(self.args.weights), "--out", str(tmp), *extra],
+                            folder / f"self-{chunk}.log")
             if code != 0:
                 self.log(f"génération {gen} : auto-jeu en erreur (code {code}), tranche {chunk} refaite dans 60 s")
                 time.sleep(60)
@@ -132,7 +145,7 @@ class Loop:
     def arena(self, tested: str, field: str, games: int, seed: int, out: Path) -> float:
         a, b = self.spec(tested), self.spec(field)
         bots = [a] + [b] * (self.args.players - 1)
-        code = self.run([str(BIN / "iraklia-arena.exe"), "--games", str(games), "--players", str(self.args.players),
+        code = self.run([str(self.bin / "iraklia-arena.exe"), "--games", str(games), "--players", str(self.args.players),
                          "--seed", str(seed), "--threads", str(self.threads()), "--bots", ",".join(bots)], out)
         for line in out.read_text(encoding="utf-8", errors="replace").splitlines():
             parts = line.split()
@@ -218,6 +231,15 @@ def main() -> None:
     parser.add_argument("--max-generations", type=int, default=1000)
     parser.add_argument("--threads", type=int, default=12)
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--bin", type=Path, default=BIN, help="dossier des exécutables (iraklia-selfplay, iraklia-arena)")
+    parser.add_argument("--short-target", action="store_true",
+                        help="auto-jeu : écrit la cible à court terme (début du cycle suivant, jugé par le meilleur réseau)")
+    parser.add_argument("--explore-bids", type=float, default=0.0, help="auto-jeu : part des mises tirées au hasard")
+    parser.add_argument("--sample-auction", type=float, default=-1.0,
+                        help="auto-jeu : part des positions de mises gardées (défaut : --sample)")
+    parser.add_argument("--teach", type=float, default=0.0,
+                        help="auto-jeu : part des mises où la recherche complète sert de professeur")
+    parser.add_argument("--teach-rollouts", type=int, default=2)
     args = parser.parse_args()
     Loop(args).loop()
 

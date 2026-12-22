@@ -332,6 +332,11 @@ protected:
         PlayerState& them = base.player(who);
         them.gold = static_cast<std::uint16_t>(them.gold - std::min<unsigned>(them.gold, offering_cost(them, amount)));
         release_own_figurines(base, who);
+        return wins_from(board, base, who, target, seed);
+    }
+
+    /// `who`, à qui c'est le tour dans `base` (phase d'actions), atteint-il `target` Métropoles dans ce tour ?
+    bool wins_from(const Board& board, const State& base, PlayerId who, unsigned target, std::uint64_t seed) const {
         if (metropolis_count(board, base, who) >= target) return true;
         const auto progress = [&](const State& s) {
             return 1000.0 * metropolis_count(board, s, who) + 60.0 * s.player(who).philosophers +
@@ -588,6 +593,9 @@ public:
 protected:
     Action choose_move(const Board& board, const State& state, PlayerId me, Pcg32Rng& rng) override {
         const std::uint64_t seed = rng.next();
+        if ((plan_ & kPlanAuction) != 0 && net_) {
+            if (const auto deny = deny_win(board, state, me, seed)) return *deny;
+        }
         // Avec `rotation`, faire tourner la piste (Zeus) se décide à part, en regardant ce que chaque carte
         // de la pioche permettrait ; la recherche ne compare alors que des tours sans rotation.
         const bool rotation = weights_.rotation > 0.5 &&
@@ -613,6 +621,7 @@ protected:
     /// possible ; une mise plus forte retire l'or en plus avant de juger. Une mise non-Apollon peut être
     /// délogée : probabilité de la garder `hold` (poids), sinon on se rabat sur Apollon.
     Action choose_bid(const Board& board, const State& real, PlayerId me, Pcg32Rng& rng) override {
+        if ((plan_ & kPlanAuction) != 0 && net_) return auction_bid(board, real, me, rng);
         if ((plan_ & kPlanBids) == 0) return HeuristicBot::choose_bid(board, real, me, rng);
         if (weights_.win_watch > 0.5) {
             if (const auto bid = win_block_bid(board, real, me, rng)) return Action::make(*bid);
@@ -752,6 +761,208 @@ protected:
         if (ties.empty()) return HeuristicBot::choose_bid(board, real, me, rng);
         return *ties[rng.below(static_cast<std::uint32_t>(ties.size()))];
     }
+
+    // --- Recherche dans l'enchère (kPlanAuction) -----------------------------------------------------------------
+    // L'enchère est un petit jeu : on l'explore jusqu'au début des actions, chaque joueur choisissant la mise qui
+    // maximise sa propre part de victoire (max-n), jugée par le réseau à la feuille. Aucune formule de mise :
+    // garder ou perdre son dieu, laisser un dieu pas cher, bloquer, tout vient de l'arbre. Là où le réseau est
+    // aveugle (une victoire dans le cycle), la feuille est prolongée par une recherche du tour du joueur qui
+    // menace, dans l'ordre réel de la file (`auction_leaf`).
+
+    using Shares = std::array<double, kMaxPlayers>;
+    static constexpr unsigned kAuctionKeep = 3;   // mises gardées par nœud sous la racine (les meilleures à un coup)
+    static constexpr unsigned kAuctionPlies = 10; // au-delà, le réseau juge la position de mises telle quelle
+
+    /// La plus forte mise que `who` peut payer (Prêtres comptés).
+    static unsigned max_bid(const State& state, PlayerId who) {
+        unsigned amount = 0;
+        while (amount < 60 && offering_cost(state.player(who), static_cast<std::uint16_t>(amount + 1U)) <= state.player(who).gold) ++amount;
+        return amount;
+    }
+
+    /// Les mises à explorer pour le joueur qui doit miser : par dieu, la moins chère, la mise « imprenable » (la
+    /// plus petite qu'aucun adversaire ne peut couvrir), et à la racine les deux suivantes ; plus Apollon.
+    void auction_candidates(const Board& board, const State& state, bool root, ActionList& legal, std::vector<Action>& out) const {
+        out.clear();
+        legal_actions(board, state, legal);
+        const PlayerId mover = current_player(state);
+        unsigned richest = 0;
+        for (PlayerId other = 1; other <= state.player_count; ++other)
+            if (other != mover) richest = std::max(richest, max_bid(state, other));
+        std::array<unsigned, 8> lowest;
+        lowest.fill(std::numeric_limits<unsigned>::max());
+        for (const Action& action : legal) {
+            const PlaceBid bid = action.get<PlaceBid>();
+            lowest[static_cast<std::size_t>(bid.god)] = std::min<unsigned>(lowest[static_cast<std::size_t>(bid.god)], bid.amount);
+        }
+        for (const Action& action : legal) {
+            const PlaceBid bid = action.get<PlaceBid>();
+            if (bid.god == God::apollo) {
+                out.push_back(action);
+                continue;
+            }
+            // Se surenchérir avec un pion libre ne sert à rien.
+            if (state.bids[static_cast<std::size_t>(bid.god)].player == mover && state.displaced.player != mover) continue;
+            const unsigned low = lowest[static_cast<std::size_t>(bid.god)];
+            const bool cheap = bid.amount == low || (root && bid.amount <= low + 2U);
+            const bool safe = bid.amount == std::max(low, richest);
+            if (cheap || safe) out.push_back(action);
+        }
+    }
+
+    /// Parts de victoire de chacun selon le réseau.
+    Shares shares_of(const Board& board, const State& state) const {
+        Shares shares{};
+        if (state.phase == Phase::finished) {
+            const auto winners = static_cast<double>(std::popcount(static_cast<unsigned>(state.winners)));
+            for (PlayerId id = 1; id <= state.player_count; ++id)
+                shares[id - 1U] = ((state.winners >> (id - 1U)) & 1U) != 0 && winners > 0 ? 1.0 / winners : 0.0;
+            return shares;
+        }
+        for (PlayerId id = 1; id <= state.player_count; ++id) shares[id - 1U] = win_share(board, state, id);
+        return shares;
+    }
+
+    /// `who` gagne-t-il à son tour (case `slot` de la file), les joueurs d'avant n'ayant rien fait ? Mémorisé par
+    /// (joueur, dieu, or, créature retirée de la piste) : le reste de la position ne change pas dans l'enchère.
+    bool auction_wins(const Board& board, const State& leaf, std::size_t slot, Creature removed) {
+        const PlayerId who = leaf.action_order[slot].player;
+        const God god = leaf.action_order[slot].god;
+        const std::uint16_t gold = leaf.player(who).gold;
+        for (const auto& [w, g, o, c, result] : auction_wins_)
+            if (w == who && g == god && o == gold && c == removed) return result;
+        State base = leaf;
+        base.action_cursor = static_cast<std::uint8_t>(slot);
+        base.turn = {};
+        release_own_figurines(base, who);
+        if (removed != Creature::none)
+            for (Creature& creature : base.creature_track)
+                if (creature == removed) creature = Creature::none;
+        const unsigned target = leaf.player_count == 2 ? 3U : 2U;
+        const bool result = wins_from(board, base, who, target, auction_seed_);
+        auction_wins_.emplace_back(who, god, gold, removed, result);
+        return result;
+    }
+
+    /// Feuille de l'enchère : le début des actions. Le réseau juge ; mais si un joueur gagne à son tour (recherche
+    /// de son tour, dans l'ordre de la file), il prend tout, sauf si un joueur qui passe avant lui peut l'en
+    /// empêcher en achetant une créature de la piste (c'est ce que fait un joueur qui tient le premier dieu).
+    Shares auction_leaf(const Board& board, const State& leaf) {
+        Shares shares = shares_of(board, leaf);
+        if (leaf.phase != Phase::actions) return shares;
+        for (std::size_t slot = leaf.action_cursor; slot < leaf.action_order.size(); ++slot) {
+            const PlayerId who = leaf.action_order[slot].player;
+            if (leaf.action_order[slot].god == God::apollo) continue;
+            if (!auction_wins(board, leaf, slot, Creature::none)) continue;
+            bool denied = false;
+            for (std::size_t before = leaf.action_cursor; before < slot && !denied; ++before) {
+                const PlayerId blocker = leaf.action_order[before].player;
+                if (blocker == who) continue;
+                for (std::size_t place = 0; place < leaf.creature_track.size() && !denied; ++place) {
+                    const Creature creature = leaf.creature_track[place];
+                    if (creature == Creature::none) continue;
+                    // peut-il la payer ? (prix de la place, Temples comptés par le moteur)
+                    State turn = leaf;
+                    turn.action_cursor = static_cast<std::uint8_t>(before);
+                    turn.turn = {};
+                    bot_actions(board, turn, scratch_);
+                    bool buyable = false;
+                    for (const Action& action : scratch_)
+                        buyable = buyable || (action.kind() == ActionKind::buy_creature && action.get<BuyCreature>().slot == place);
+                    if (buyable && !auction_wins(board, leaf, slot, creature)) denied = true;
+                }
+            }
+            if (denied) continue;
+            shares.fill(0.0);
+            shares[who - 1U] = 1.0;
+            return shares;
+        }
+        return shares;
+    }
+
+    Shares auction_node(const Board& board, const State& state, unsigned ply, Pcg32Rng& dice) {
+        if (state.phase != Phase::offerings) return auction_leaf(board, state);
+        if (ply >= kAuctionPlies) return shares_of(board, state);
+        if (auction_lists_.size() <= ply) auction_lists_.push_back(std::make_unique<ActionList>());
+        std::vector<Action> candidates;
+        auction_candidates(board, state, false, *auction_lists_[ply], candidates);
+        const PlayerId mover = current_player(state);
+        NullSink sink;
+        // Les meilleures mises à un coup, du point de vue de celui qui mise.
+        std::vector<std::pair<double, State>> children;
+        for (const Action& action : candidates) {
+            State child = state;
+            if (apply(board, child, action, dice, sink) != ErrorCode::ok) continue;
+            ++ops_;
+            const double quick = child.phase == Phase::finished ? shares_of(board, child)[mover - 1U] : win_share(board, child, mover);
+            children.emplace_back(quick, child);
+        }
+        if (children.empty()) return shares_of(board, state);
+        std::ranges::sort(children, [](const auto& a, const auto& b) { return a.first > b.first; });
+        if (children.size() > kAuctionKeep) children.resize(kAuctionKeep);
+        Shares best{};
+        bool first = true;
+        for (const auto& [quick, child] : children) {
+            const Shares shares = auction_node(board, child, ply + 1U, dice);
+            if (first || shares[mover - 1U] > best[mover - 1U]) best = shares;
+            first = false;
+        }
+        return best;
+    }
+
+    Action auction_bid(const Board& board, const State& real, PlayerId me, Pcg32Rng& rng) {
+        State state = real;  // l'ordre de la pioche et des dieux cachés est inconnu
+        shuffle(rng, state.creature_draw.span());
+        shuffle(rng, state.gods_hidden.span());
+        auction_seed_ = rng.next();
+        auction_wins_.clear();
+        Pcg32Rng dice(auction_seed_);
+        NullSink sink;
+        std::vector<Action> candidates;
+        if (auction_lists_.empty()) auction_lists_.push_back(std::make_unique<ActionList>());
+        auction_candidates(board, state, true, *auction_lists_[0], candidates);
+        double best = -1.0;
+        std::vector<Action> ties;
+        for (const Action& action : candidates) {
+            State child = state;
+            if (apply(board, child, action, dice, sink) != ErrorCode::ok) continue;
+            // Une mise plus chère pour le même résultat ne vaut jamais mieux : l'or payé départage.
+            const double value = auction_node(board, child, 1, dice)[me - 1U] - 1e-4 * action.get<PlaceBid>().amount;
+            if (value > best + 1e-9) {
+                best = value;
+                ties.clear();
+            }
+            if (value >= best - 1e-9) ties.push_back(action);
+        }
+        if (ties.empty()) return HeuristicBot::choose_bid(board, real, me, rng);
+        return ties[rng.below(static_cast<std::uint32_t>(ties.size()))];
+    }
+
+    /// Au début de notre tour : un joueur qui passe après nous gagne-t-il à son tour, et l'achat d'une créature de
+    /// la piste l'en empêche-t-il ? Alors on l'achète d'abord (c'est ce que l'enchère a supposé, `auction_leaf`).
+    std::optional<Action> deny_win(const Board& board, const State& state, PlayerId me, std::uint64_t seed) {
+        const auto turn = std::tuple{state.cycle, me, state.action_cursor};
+        if (turn == deny_turn_) return std::nullopt;
+        deny_turn_ = turn;
+        if (state.battle.kind != BattleKind::none || state.pending_metropolis != 0 || state.pending_clear_track != 0) return std::nullopt;
+        auction_seed_ = seed;
+        auction_wins_.clear();
+        for (std::size_t slot = state.action_cursor + 1U; slot < state.action_order.size(); ++slot) {
+            if (state.action_order[slot].player == me || state.action_order[slot].god == God::apollo) continue;
+            if (!auction_wins(board, state, slot, Creature::none)) continue;
+            for (const Action& action : *list_) {
+                if (action.kind() != ActionKind::buy_creature) continue;
+                const Creature creature = state.creature_track[action.get<BuyCreature>().slot];
+                if (creature != Creature::none && !auction_wins(board, state, slot, creature)) return action;
+            }
+        }
+        return std::nullopt;
+    }
+    std::tuple<std::uint16_t, PlayerId, std::uint8_t> deny_turn_{};
+
+    std::vector<std::unique_ptr<ActionList>> auction_lists_;  // une liste de coups par profondeur
+    std::vector<std::tuple<PlayerId, God, std::uint16_t, Creature, bool>> auction_wins_;
+    std::uint64_t auction_seed_ = 0;
 
     /// Apollon tôt dans les offrandes, à 4 et 5 joueurs : chaque adversaire qui mise encore après nous a un dieu
     /// de moins à disputer, donc moins cher (remarque d'un joueur humain : « ça donne les dieux super pas chers
@@ -1215,6 +1426,7 @@ public:
     static constexpr unsigned kPlanOdds = 32;    // combats jugés en moyenne sur plusieurs tirages de dés
     static constexpr unsigned kPlanApollo3 = 64; // Apollon retenu dès 3 joueurs (sinon dès 4)
     static constexpr unsigned kPlanBidRisk = 16; // offrandes : le tour simulé compte aussi le risque évité
+    static constexpr unsigned kPlanAuction = 128; // offrandes : recherche dans l'enchère (max-n), jugée par le réseau
     /// Bot « plan » : `budget` opérations (coups appliqués dans les recherches) par décision, sans dépendre de
     /// la machine ; `flags` : combinaison de kPlan*.
     void set_plan(unsigned budget, unsigned flags) {
@@ -1336,7 +1548,7 @@ std::unique_ptr<Bot> parse_plan(std::string_view text, const Weights& weights, c
         if (colon == std::string_view::npos) break;
         text.remove_prefix(colon + 1);
     }
-    if (numbers[1] == 0 || numbers[1] > 127) return nullptr;
+    if (numbers[1] == 0 || numbers[1] > 255) return nullptr;
     if (count == 3 || numbers[2] > 32 || numbers[3] > 16 || (numbers[2] > 0) != (numbers[3] > 0)) return nullptr;
     if (numbers[4] == 0 || numbers[4] > 16) return nullptr;
     auto bot = std::make_unique<BeamBot>(6, 6, 6, weights, net, numbers[2], numbers[3], numbers[4]);

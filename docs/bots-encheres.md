@@ -1,0 +1,75 @@
+# Bots : les mises dans la recherche et dans l'apprentissage
+
+Chantier ouvert le 22/12/2026 après deux parties d'un joueur humain contre les réseaux v7 (2 joueurs) et v8
+(3 joueurs), toutes deux perdues par les bots. Trois reproches : le second pion sur Apollon à 2 joueurs, l'or et
+les cornes préférés aux vrais acquis, et un blocage à 12 PO sur Poséidon alors que l'adversaire gagnait par Zeus,
+premier dieu de la file. Objectif : que les mises sortent de la recherche et de l'apprentissage, pas d'une formule.
+Voir aussi [bots.md](bots.md).
+
+## Positions de test
+
+`bots/tests/data/positions/*.json` : douze positions de mises de ces deux parties (état complet, sans nom ni
+jeton), écrites par `iraklia-bidlab --log partie.jsonl --steps N --export dossier`.
+
+- `trio-64` : le 12 sur Poséidon. Zeus en tête de file, Chimère sur la piste, Pégase en défausse, l'adversaire a
+  11 PO. Attendu : tenir Zeus. C'est un test (`[auction]` dans `bots/tests/test_bots.cpp`).
+- `duel-3`, `duel-47` : le second pion sur Apollon. Attendu : un dieu.
+- `duel-1`, `-11`, `-31`, `-46`, `-59`, `-74`, `-95`, `-116` : le premier pion, joué sur Apollon aux cycles 1 à 8.
+
+## Ce que coûte une recherche à travers les mises
+
+`iraklia-bidlab --measure` compare, sur des positions de mises tirées de parties du bot :
+
+- A : pour chaque mise candidate, l'enchère est jouée jusqu'au bout par le bot, le réseau juge le début des actions ;
+- B : comme A, puis tout le cycle d'actions est joué dans l'ordre de la file, le réseau juge le début du cycle suivant.
+
+| joueurs | bot `plan:100000:43` | A | B |
+|---|---|---|---|
+| 2 | 0,26 s | 10,5 s | 23 s |
+| 3 | 0,86 s | 7,3 s | 54 s |
+| 5 | 4,1 s | 75 s | 248 s |
+
+(32 positions par ligne, une simulation par candidate, 8 threads.) B partout mettrait une partie à 5 joueurs à
+près de 5 heures : c'est un professeur, pas un joueur. Sur les positions de test, B va dans le sens du joueur
+humain (Poséidon de 2 à 13 PO : 5 %, Zeus : 20 à 33 % ; un dieu plutôt que le second Apollon du cycle 1 ; un dieu
+5 fois sur 8 au premier pion). A, le réseau seul, non : il garde son or (Apollon 22 fois sur 32 à 5 joueurs).
+
+## L'enchère cherchée : `plan`, drapeau 128
+
+`plan:100000:171` (43 + 128). À son tour de miser, le bot explore l'arbre de l'enchère jusqu'au début des
+actions : sa mise, puis celles des autres dans l'ordre réel, délogements compris. Chaque joueur choisit la mise
+qui maximise sa propre part de victoire (max-n), jugée par le réseau à la feuille. Mises explorées par dieu : la
+moins chère, la mise « imprenable » (qu'aucun adversaire ne peut couvrir), les deux suivantes à la racine, et
+Apollon ; sous la racine, les trois meilleures à un coup. Ni `bid_score`, ni `hold_chance`, ni `apollo_gift`, ni
+`win_block_bid`, ni veto.
+
+Victoire dans le cycle : à une feuille, si un joueur gagne à son tour (recherche `wins_from`, dans l'ordre de la
+file), il prend tout, sauf si un joueur qui passe avant lui peut l'en empêcher en achetant une créature de la
+piste. Au début de son tour, le bot fait cet achat s'il arrête la victoire d'un joueur qui passe après lui
+(`deny_win`).
+
+Résultats avec les réseaux actuels :
+
+- `trio-64` : Zeus à 12 PO, en 0,07 s (le bot en service : Poséidon à 12).
+- duel : Apollon 5 fois sur 10 au lieu de 10, mais les deux seconds pions restent sur Apollon.
+- match à 2 joueurs contre `plan:100000:43`, même réseau v7 : **28,5 % sur 400 parties**. Sans la prolongation
+  des victoires : 28,0 % sur 200. La perte ne vient donc pas de la détection des victoires mais du réseau, qui
+  n'a jamais appris à juger le résultat d'une enchère : en auto-jeu tous les bots misaient avec la même formule.
+
+L'enchère cherchée n'est donc pas un progrès tant que le réseau n'a pas été entraîné pour elle.
+
+## Ce qui change pour l'apprentissage
+
+- **Encodage version 2** (`features.hpp`) : la version 1, suivie de la défausse et, par joueur, du second pion à
+  2 joueurs, des pions à poser, du joueur délogé, du rang sur Apollon, du second dieu joué et des Temples. Un
+  réseau de version 1 lit le début du vecteur et reste utilisable ; `nn/train.py --init` l'élargit (entrées en
+  plus à zéro : il calcule d'abord comme avant).
+- **Auto-jeu** (`iraklia-selfplay`) : `--explore-bids P` tire une mise sur P parmi les moins chères ; `--net`
+  écrit une cible à court terme (part de victoire estimée au début du cycle suivant) ; `--teach P` essaie, à une
+  mise sur P, chaque candidate par la recherche complète B et écrit la position d'après la mise avec cette valeur.
+- **Entraînement** (`nn/train.py`) : fichiers des deux versions mélangés, perte = cible finale + `--soon` × cible à
+  court terme ; la validation reste sur la cible finale.
+- **Générations** (`nn/generations.py`) : `--short-target`, `--explore-bids`, `--sample-auction`, `--teach`,
+  `--teach-rollouts`, `--bin` (dossier des exécutables). Sans ces options, la commande d'auto-jeu est inchangée.
+
+Aucune génération n'a encore tourné avec ces options.

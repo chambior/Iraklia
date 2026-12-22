@@ -63,7 +63,7 @@ TEST_CASE("les bots connus se fabriquent, les autres non", "[bots]") {
     REQUIRE(make_bot("plan:5000:127"));
     REQUIRE(make_bot("plan:5000:11:3:3"));
     REQUIRE(make_bot("plan:5000:11:3:3:4"));
-    for (const char* bad : {"plan:", "plan:x", "plan:5000:0", "plan:5000:128", "plan:5000:11:3", "plan:5000:11:3:0", "plan:5000:11:3:3:0", "plan:5000:3:1"}) {
+    for (const char* bad : {"plan:", "plan:x", "plan:5000:0", "plan:5000:256", "plan:5000:11:3", "plan:5000:11:3:0", "plan:5000:11:3:3:0", "plan:5000:3:1"}) {
         INFO(bad);
         REQUIRE(make_bot(bad) == nullptr);
     }
@@ -645,6 +645,15 @@ TEST_CASE("le réseau de valeur : lecture du fichier et calcul", "[bots][nn]") {
     // couche 1 : [0.75, relu(0.5 - 0.25) = 0.25] ; sortie : 2 x 0.75 + 0.25 - 1 = 0.75
     REQUIRE(std::abs((*net)->predict(features) - 1.0 / (1.0 + std::exp(-0.75))) < 1e-6);
 
+    // un réseau de version 1 lit le début de l'encodage : même calcul, les valeurs en plus sont ignorées
+    write(1, kFeatureCountV1, false);
+    const auto old = ValueNet::load(file);
+    REQUIRE(old.has_value());
+    features[kFeatureCountV1] = 1.0F;
+    REQUIRE(std::abs((*old)->predict(features) - 1.0 / (1.0 + std::exp(-0.75))) < 1e-6);
+    write(1, kFeatureCount, false);
+    REQUIRE_FALSE(ValueNet::load(file).has_value());  // version 1 : l'ancienne taille seulement
+
     write(kFeatureVersion + 1, kFeatureCount, false);
     REQUIRE_FALSE(ValueNet::load(file).has_value());  // autre encodage
     write(kFeatureVersion, kFeatureCount - 1, false);
@@ -832,4 +841,27 @@ TEST_CASE("bot réseau : l'état reconstruit depuis la vue d'un joueur colle à 
         }
     }
     CHECK(checked > 1000);
+}
+
+TEST_CASE("enchère cherchée (plan, drapeau 128) : tenir le premier dieu de la file quand un adversaire gagne avec", "[bots][offerings][auction]") {
+    // Partie à 3 du 22/12/2026, cycle 6 : Zeus est en tête de file, la Chimère sur la piste, et un adversaire
+    // (11 PO) gagne dans le cycle s'il obtient Zeus. Le bot en service a misé 12 sur Poséidon, qui ne bloquait
+    // rien : Zeus passe devant. L'enchère cherchée doit tenir Zeus, à un prix que l'adversaire ne peut pas couvrir.
+    std::ifstream in(std::filesystem::path(POSITIONS_DIR) / "trio-64.json");
+    REQUIRE(in);
+    const nlohmann::json position = nlohmann::json::parse(in);
+    Board board = board_for(position.at("players").get<unsigned>());
+    board.rules = *rules_from_json(position.at("rules"));
+    const auto state = state_from_snapshot(board, position.at("state"));
+    REQUIRE(state.has_value());
+    REQUIRE(state->phase == Phase::offerings);
+    const std::string weights = std::string(WEIGHTS_DIR) + "/tuned-n3.json#" + WEIGHTS_DIR + "/value-v8.bin";
+    const auto searched = make_bot("plan:100000:171@" + weights);
+    REQUIRE(searched);
+    for (std::uint64_t seed = 1; seed <= 3; ++seed) {
+        Pcg32Rng thinking(seed);
+        const PlaceBid bid = searched->choose(board, *state, thinking).get<PlaceBid>();
+        CHECK(bid.god == God::zeus);
+        CHECK(bid.amount >= 11);
+    }
 }

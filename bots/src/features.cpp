@@ -167,6 +167,76 @@ void encode(const Board& board, const State& state, PlayerId perspective, Featur
         w.put(fleets.count() / 3.0);
         w.flag(board.horns_at_sea[cell]);
     }
+    IRAKLIA_ASSERT(w.at() == kFeatureCountV1);
+
+    // --- version 2 : ce qui manquait pour juger une position de mises
+    for (std::size_t creature = 0; creature < kCreatureCount; ++creature) {
+        bool discarded = false;
+        for (const Creature c : state.creature_discard) discarded = discarded || static_cast<std::size_t>(c) == creature;
+        w.flag(discarded);
+    }
+    for (std::size_t rel = 0; rel < kMaxPlayers; ++rel) {
+        if (rel >= n) {
+            w.skip(kExtraPlayerFeatures);
+            continue;
+        }
+        const PlayerId p = player_at(rel);
+        // ses pions d'offrande : dieux tenus (avec le montant), puis Apollon. La version 1 n'en montre qu'un
+        // (Apollon s'il y est, sinon le dernier dieu) : ici l'autre, s'il y en a deux (2 joueurs).
+        std::array<std::pair<std::size_t, double>, 4> pawns{};
+        std::size_t count = 0, shown = 0;
+        for (std::size_t g = 0; g < kGodCount; ++g) {
+            if (state.bids[g].player == p && count < pawns.size()) {
+                shown = count;
+                pawns[count++] = {g, state.bids[g].amount / 20.0};
+            }
+        }
+        bool on_apollo = false;
+        double apollo_rank = 0;
+        for (std::size_t i = 0; i < state.apollo_order.size(); ++i) {
+            if (state.apollo_order[i] != p) continue;
+            if (!on_apollo) {
+                shown = count;
+                apollo_rank = static_cast<double>(i + 1) / static_cast<double>(n);
+            }
+            on_apollo = true;
+            if (count < pawns.size()) pawns[count++] = {static_cast<std::size_t>(God::apollo), 0.0};
+        }
+        std::size_t second = kGodCount;
+        double second_amount = 0;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (i == shown) continue;
+            second = pawns[i].first;
+            second_amount = pawns[i].second;
+            break;
+        }
+        w.one_hot(second, kGodCount);
+        w.put(second_amount);
+        const std::size_t discs = n == 2 ? 2 : 1;
+        w.put(state.phase == Phase::offerings && count < discs ? static_cast<double>(discs - count) / 2.0 : 0.0);
+        w.flag(state.phase == Phase::offerings && state.displaced.player == p);
+        w.put(apollo_rank);
+        // son autre dieu du cycle (2 joueurs) : la version 1 montre le dernier de la file
+        std::size_t other_god = kGodCount, last_slot = state.action_order.size();
+        bool other_played = false;
+        for (std::size_t i = 0; i < state.action_order.size(); ++i)
+            if (state.action_order[i].player == p) last_slot = i;
+        for (std::size_t i = 0; i < last_slot && i < state.action_order.size(); ++i) {
+            if (state.action_order[i].player != p) continue;
+            other_god = static_cast<std::size_t>(state.action_order[i].god);
+            other_played = i < state.action_cursor;
+            break;
+        }
+        w.one_hot(other_god, kGodCount);
+        w.flag(other_played);
+        unsigned temples = 0;
+        for (const IslandId island : board.island_ids) {
+            if (state.island_owner[island] != p) continue;
+            for (std::size_t slot = 0; slot < board.islands[island].size; ++slot)
+                temples += state.buildings[island][slot] == Building::temple ? 1U : 0U;
+        }
+        w.put(temples / 3.0);
+    }
     IRAKLIA_ASSERT(w.at() == kFeatureCount);
 }
 

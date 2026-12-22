@@ -1,0 +1,270 @@
+{
+ "played": {
+  "_": "PlaceBid",
+  "amount": 0,
+  "god": "apollo",
+  "player": 1
+ },
+ "players": 2,
+ "rules": {
+  "bid_cap": 0,
+  "chimera_reshuffle": true,
+  "figurines_coexist": false,
+  "figurines_until_first_turn": true,
+  "fleet_pickup": true,
+  "last_island_proof": true,
+  "mandatory_effects": true,
+  "philosophers": 0,
+  "polyphemus_blocks_passage": true,
+  "priests": 0,
+  "refill_cheapest_first": true,
+  "shuffle_starts": true,
+  "temple_once_per_cycle": true,
+  "version": "1.0.9",
+  "zephyr_jump": false
+ },
+ "state": {
+  "action_cursor": 0,
+  "action_order": [],
+  "apollo_order": [
+   1
+  ],
+  "battle": null,
+  "bid_cursor": 1,
+  "bids": [],
+  "buildings": [
+   [
+    1,
+    [
+     "temple"
+    ]
+   ],
+   [
+    2,
+    [
+     null,
+     null,
+     null,
+     null
+    ]
+   ],
+   [
+    3,
+    [
+     null,
+     null
+    ]
+   ],
+   [
+    4,
+    [
+     "port",
+     null,
+     null
+    ]
+   ],
+   [
+    5,
+    [
+     null,
+     null
+    ]
+   ],
+   [
+    6,
+    [
+     null
+    ]
+   ],
+   [
+    7,
+    [
+     null,
+     null,
+     null
+    ]
+   ],
+   [
+    8,
+    [
+     null
+    ]
+   ]
+  ],
+  "creature_discard": [
+   "fates",
+   "pegasus",
+   "chiron"
+  ],
+  "creature_draw": [
+   "chimera",
+   "minotaur",
+   "harpy",
+   "satyr",
+   "cyclops",
+   "sphinx",
+   "kraken",
+   "dryad",
+   "polyphemus",
+   "sylph",
+   "griffin"
+  ],
+  "creature_track": [
+   "giant",
+   "siren",
+   "medusa"
+  ],
+  "cycle": 4,
+  "displaced": null,
+  "extra_prosperity": [
+   [
+    1,
+    1
+   ],
+   [
+    4,
+    2
+   ]
+  ],
+  "figurines": [],
+  "fleets": [
+   [
+    1,
+    3,
+    1,
+    1
+   ],
+   [
+    1,
+    4,
+    1,
+    1
+   ],
+   [
+    1,
+    6,
+    1,
+    1
+   ],
+   [
+    4,
+    1,
+    1,
+    1
+   ],
+   [
+    5,
+    5,
+    1,
+    1
+   ],
+   [
+    6,
+    1,
+    1,
+    1
+   ],
+   [
+    6,
+    4,
+    1,
+    1
+   ],
+   [
+    6,
+    6,
+    1,
+    1
+   ]
+  ],
+  "gods_hidden": [
+   "zeus"
+  ],
+  "gods_visible": [
+   "ares",
+   "athena",
+   "poseidon"
+  ],
+  "island_owner": [
+   [
+    1,
+    2
+   ],
+   [
+    2,
+    2
+   ],
+   [
+    3,
+    1
+   ],
+   [
+    4,
+    1
+   ],
+   [
+    5,
+    0
+   ],
+   [
+    6,
+    2
+   ],
+   [
+    7,
+    0
+   ],
+   [
+    8,
+    2
+   ]
+  ],
+  "kraken": null,
+  "phase": "offerings",
+  "players": [
+   [
+    7,
+    0,
+    0
+   ],
+   [
+    8,
+    3,
+    1
+   ]
+  ],
+  "troops": [
+   [
+    1,
+    2,
+    4
+   ],
+   [
+    3,
+    1,
+    1
+   ],
+   [
+    4,
+    1,
+    1
+   ],
+   [
+    8,
+    2,
+    1
+   ]
+  ],
+  "turn": [
+   0,
+   0
+  ],
+  "turn_order": [
+   1,
+   1,
+   2,
+   2
+  ],
+  "winners": []
+ }
+}

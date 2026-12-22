@@ -43,6 +43,13 @@ target_compile_definitions(iraklia-review PRIVATE
     MAPS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps")
 iraklia_warnings(iraklia-review)
 
+# Banc d'essai des mises : coût et choix d'une recherche à travers la phase d'offrandes.
+add_executable(iraklia-bidlab src/bidlab_main.cpp)
+target_link_libraries(iraklia-bidlab PRIVATE iraklia_bots nlohmann_json::nlohmann_json)
+target_compile_definitions(iraklia-bidlab PRIVATE
+    MAPS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps")
+iraklia_warnings(iraklia-bidlab)
+
 # Cerveau du bot réseau (bots/tools/netbot.py fait la connexion au serveur).
 add_executable(iraklia-netbot src/netbot_main.cpp)
 target_link_libraries(iraklia-netbot PRIVATE iraklia_bots nlohmann_json::nlohmann_json)
@@ -53,7 +60,8 @@ if(IRAKLIA_BUILD_TESTS)
     target_link_libraries(bots_tests PRIVATE iraklia_bots nlohmann_json::nlohmann_json Catch2::Catch2WithMain)
     target_compile_definitions(bots_tests PRIVATE
         MAPS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps"
-        WEIGHTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/weights")
+        WEIGHTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/weights"
+        POSITIONS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/positions")
     iraklia_warnings(bots_tests)
     add_test(NAME bots COMMAND bots_tests)
 endif()
