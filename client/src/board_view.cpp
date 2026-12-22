@@ -104,11 +104,11 @@ std::optional<IslandFit> fit_island(const std::vector<sf::Vector2f>& island) {
 // Image fits computed once per board (shapes do not change during a game).
 const std::map<int, IslandFit>& island_fits(const Board& board) {
     static std::map<int, IslandFit> cache;
-    static const Board* cached_for = nullptr;
-    static std::size_t cached_tiles = 0, cached_sprites = 0;
-    if (cached_for != &board || cached_tiles != board.tiles.size() || cached_sprites != g_island_sprites.size()) {
+    static IslandShapes shapes;
+    static std::size_t cached_sprites = 0;
+    if (shapes.update(board) || cached_sprites != g_island_sprites.size()) {
         cache.clear();
-        cached_for = &board; cached_tiles = board.tiles.size(); cached_sprites = g_island_sprites.size();
+        cached_sprites = g_island_sprites.size();
         if (!g_island_sprites.empty())
             for (const auto& [id, isl] : board.islands) {
                 std::vector<sf::Vector2f> pts;
