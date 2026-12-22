@@ -100,6 +100,8 @@ endif()
 add_executable(board_tests tests/board_tests.cpp)
 target_link_libraries(board_tests PRIVATE iraklia_core)
 target_compile_definitions(board_tests PRIVATE
+    MAP_2P="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps/2p.json"
+    MAP_3P="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps/3p.json"
     MAP_5P="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps/5p.json")
 add_test(NAME board COMMAND board_tests)
 

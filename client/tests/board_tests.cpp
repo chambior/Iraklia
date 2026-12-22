@@ -76,6 +76,24 @@ int main() {
     broken = json;
     for (auto& t : broken["tiles"]) if (t["kind"] == "land") { t.erase("island"); break; }
     CHECK(throws(broken));
+    // From a 2-player game to a 3-player one in the same client: same Board object, same number of hexes, other
+    // islands. The island images must be placed again (1.1.1 kept those of the previous map).
+    const auto load = [](const char* path) {
+        std::ifstream file(path);
+        CHECK(file.good());
+        return board_from_json(nlohmann::json::parse(file));
+    };
+    std::optional<Board> board = load(MAP_2P);
+    const auto hexes = board->tiles.size();
+    IslandShapes shapes;
+    CHECK(shapes.update(*board));
+    CHECK(!shapes.update(*board));
+    board.reset();
+    board = load(MAP_3P);
+    CHECK(board->tiles.size() == hexes);
+    CHECK(shapes.update(*board));
+    CHECK(!shapes.update(*board));
+
     // Error texts: French by default, English when chosen (1.1.1).
     auto message = [&](nlohmann::json bad) {
         try { (void)board_from_json(bad); } catch (const std::runtime_error& e) { return std::string(e.what()); }

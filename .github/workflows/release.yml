@@ -2,8 +2,8 @@
 #
 #   git tag v1.2.3 && git push origin v1.2.3
 #
-# Builds the Windows client and the browser client with the tag's version, runs the client tests, makes the
-# zips (tools/package.ps1) and creates the release; its notes are the "## 1.2.3" section of CHANGELOG.md
+# Builds the Windows, Linux and browser clients with the tag's version, runs the client tests, makes the
+# archives (tools/package.ps1, tools/package-linux.sh) and creates the release; its notes are the "## 1.2.3" section of CHANGELOG.md
 # (required: without it, nothing is published). A tag with a hyphen (v1.2.3-rc1) gives a pre-release.
 # Re-running the workflow on an already published tag replaces its files and notes.
 #
@@ -21,7 +21,8 @@ on:
         description: "Existing tag to publish (e.g. v1.1.0)"
         required: true
   pull_request:
-    paths: [".github/workflows/release.yml", "tools/package.ps1", "client/README-release.txt", "client/CMakeLists.txt", "client/web/CMakeLists.txt"]
+    paths: [".github/workflows/release.yml", "tools/package.ps1", "tools/package-linux.sh", "client/README-release.txt",
+            "client/README-release-linux.txt", "client/CMakeLists.txt", "client/web/CMakeLists.txt"]
 
 concurrency:
   group: release-${{ github.event.inputs.tag || github.ref }}
@@ -80,6 +81,44 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: "dist/*.zip", if-no-files-found: error }
 
+  # Linux client: SFML's audio and font libraries are built in (SFML_USE_SYSTEM_DEPS=OFF) and the C++ runtime
+  # is static, so the executable only needs the usual desktop libraries (X11, OpenGL, udev) and glibc >= the
+  # runner's (README-release-linux.txt).
+  linux:
+    needs: meta
+    runs-on: ubuntu-24.04
+    env: { VERSION: "${{ needs.meta.outputs.version }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ needs.meta.outputs.tag || github.sha }}" }
+      - name: Packaging script and release README from this workflow (an old tag may lack them)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git fetch --depth 1 origin ${{ github.sha }}
+          git checkout ${{ github.sha }} -- tools/package-linux.sh client/README-release-linux.txt
+      - name: Build dependencies (BUILDING.md)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build libx11-dev libxrandr-dev libxcursor-dev libxi-dev libudev-dev libgl1-mesa-dev xvfb
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with: { variant: sccache, key: client-linux }
+      - run: >
+          cmake -S client -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DIRAKLIA_VERSION=${{ env.VERSION }}
+          -DSFML_USE_SYSTEM_DEPS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
+          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_C_COMPILER_LAUNCHER=sccache
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure
+      - run: tools/package-linux.sh "$VERSION" build
+      - name: Smoke test of the package (offline board screenshot from the unpacked archive)
+        run: |
+          mkdir -p /tmp/try && tar -C /tmp/try -xzf dist/*.tar.gz
+          cd /tmp/try/Iraklia-$VERSION-linux-x64
+          ldd ./iraklia-client
+          xvfb-run -a ./iraklia --board "$GITHUB_WORKSPACE/server/src/iraklia/maps/5p.json" --screenshot /tmp/try/board.png
+          test -s /tmp/try/board.png
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: "dist/*.tar.gz", if-no-files-found: error }
+
   web:
     needs: meta
     runs-on: ubuntu-latest
@@ -103,7 +142,7 @@ jobs:
         with: { name: web, path: "dist/*.zip", if-no-files-found: error }
 
   publish:
-    needs: [meta, windows, web]
+    needs: [meta, windows, linux, web]
     if: needs.meta.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions: { contents: write }
@@ -128,6 +167,7 @@ jobs:
           fi
           {
             echo "**Windows**: \`Iraklia-$VERSION-windows-x64.zip\`, unzip it and run \`iraklia-client.exe\`."
+            echo "**Linux** (x86-64, glibc 2.38+): \`Iraklia-$VERSION-linux-x64.tar.gz\`, unpack it and run \`./iraklia\`."
             echo "**Browser**: \`Iraklia-$VERSION-web.zip\`, static files to serve (\`client/web/README.md\`)."
             echo "Build it yourself: [BUILDING.md](https://github.com/${{ github.repository }}/blob/main/BUILDING.md)."
             echo
@@ -139,7 +179,7 @@ jobs:
           [[ "$VERSION" == *-* ]] && flags+=(--prerelease)
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release edit "$TAG" --title "Iraklia $VERSION" --notes-file notes.md "${flags[@]}"
-            gh release upload "$TAG" dist/*.zip --clobber
+            gh release upload "$TAG" dist/*.zip dist/*.tar.gz --clobber
           else
-            gh release create "$TAG" dist/*.zip --title "Iraklia $VERSION" --notes-file notes.md --verify-tag "${flags[@]}"
+            gh release create "$TAG" dist/*.zip dist/*.tar.gz --title "Iraklia $VERSION" --notes-file notes.md --verify-tag "${flags[@]}"
           fi
