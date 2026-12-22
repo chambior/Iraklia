@@ -92,6 +92,13 @@ async def answers(ws: ClientConnection) -> list[Any]:
         out.append(m)
 
 
+async def everyone_answers(side: list[ClientConnection], sender: int) -> list[list[Any]]:
+    """What each client received. The sender is asked first: the server reads each connection on
+    its own, so another client's ping could be answered before the sender's message is read."""
+    first = await answers(side[sender])
+    return [first if i == sender else await answers(ws) for i, ws in enumerate(side)]
+
+
 def same(a: Any, b: Any, what: str) -> None:
     if a != b:
         text = [json.dumps(x, ensure_ascii=False, sort_keys=True, default=repr) for x in (a, b)]
@@ -227,16 +234,16 @@ async def game(exe: Path, seed: int, moves: int) -> str:
         for turn in range(2):
             sockets = [[await s.connect() for _ in range(players)] for s in servers]
 
-            async def everyone(what: str, sockets: Any = sockets) -> list[Any]:
+            async def everyone(what: str, sender: int = 0, sockets: Any = sockets) -> list[Any]:
                 """What each player received, from both servers; must be equal."""
-                got = [[await answers(ws) for ws in side] for side in sockets]
+                got = [await everyone_answers(side, sender) for side in sockets]
                 same(got[0], got[1], what)
                 return got[0]
 
             async def send(seat: int, data: bytes, what: str, sockets: Any = sockets) -> list[Any]:
                 for side in sockets:
                     await side[seat].send(data)
-                return await everyone(what)
+                return await everyone(what, seat)
 
             for i in range(players):
                 await send(i, msg("get_state"), "before join")
@@ -269,6 +276,7 @@ async def game(exe: Path, seed: int, moves: int) -> str:
                     for k, s in enumerate(servers):
                         await sockets[k][0].close()
                         sockets[k][0] = await s.connect()
+                    await asyncio.sleep(0.2)  # the time to see that this player left
                     await everyone(where + ": player gone")
                     seat = room.seats[0]
                     assert seat is not None
@@ -340,7 +348,8 @@ async def network(exe: Path) -> str:
                 (c, msg("join", room="n", name="late")),
             ):
                 await ws.send(data)
-                got.append([await answers(x) for x in (a, b, c)])
+                clients = [a, b, c]
+                got.append(await everyone_answers(clients, clients.index(ws)))
             await a.send("text")
             got.append(await answers(a))
             await a.send([msg("ping", seq=5)[:4], msg("ping", seq=5)[4:]])  # in two frames
@@ -389,7 +398,8 @@ async def network(exe: Path) -> str:
         for _ in range(20):
             t = time.perf_counter()
             await answers(many[1])
-            assert time.perf_counter() - t < 1
+            # one client's requests must not hold up the others
+            assert time.perf_counter() - t < 0.5
             await asyncio.sleep(0.02)
         task.cancel()
         deaf.transport.abort()

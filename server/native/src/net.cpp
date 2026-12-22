@@ -72,12 +72,16 @@ struct Handle {
     ~Handle() { if (s != kNone) close_socket(s); }
 };
 
+/// Time given to one client's messages before the others get their turn: 64 KB can hold thousands of requests.
+constexpr auto kTurnShare = std::chrono::milliseconds(5);
+
 struct Connection {
     ConnId id;
     Handle socket;
     ws::Reader reader{};
     std::string request{}, out{};  // out: bytes still to send
     std::size_t sent = 0;
+    bool unread = false;           // messages already received may be left in the reader
     bool open = false;             // handshake done
     bool closing = false;          // everything said: send what is left, then close
     bool half_closed = false;      // nothing more to send
@@ -85,6 +89,7 @@ struct Connection {
     Clock::time_point since = Clock::now(), heard = since, pinged{};  // since: start, or start of the closing
     Connection(ConnId number, Handle h) : id(number), socket(std::move(h)) {}
     std::size_t waiting() const { return out.size() - sent; }
+    bool ready() const { return unread && !closing && waiting() < kPauseReading; }
 };
 
 std::string address(const sockaddr* a, socklen_t size) {
@@ -149,7 +154,8 @@ private:
         const auto first = fds.size(), count = connections_.size();
         for (const auto& c : connections_) {
             short events = 0;
-            if (c->waiting() < kPauseReading) events |= POLLIN;
+            if (c->waiting() < kPauseReading && !c->ready()) events |= POLLIN;
+            if (c->ready()) ms = 0;
             if (c->waiting() > 0) events |= POLLOUT;
             fds.push_back({c->socket.s, events, 0});
         }
@@ -157,8 +163,9 @@ private:
         for (std::size_t i = 0; i < count; ++i) {
             auto& c = *connections_[i];
             const auto got = fds[first + i].revents;
-            if (got & (POLLIN | POLLHUP | POLLERR)) receive(c);
-            else if (got & POLLNVAL) c.dead = true;
+            if (got & POLLNVAL) c.dead = true;
+            else if (c.ready()) read_messages(c);  // before anything else, even if the client is gone
+            else if (got & (POLLIN | POLLHUP | POLLERR)) receive(c);
         }
         for (std::size_t i = 0; i < first; ++i)
             if (fds[i].revents) accept_all(listeners_[i].s);
@@ -206,11 +213,17 @@ private:
             bytes = rest;
         }
         c.reader.feed(bytes);
-        while (!c.closing) {
+        read_messages(c);
+    }
+
+    void read_messages(Connection& c) {
+        c.unread = true;
+        const auto end = Clock::now() + kTurnShare;
+        do {
             const auto e = c.reader.next();
             using E = ws::Reader::Event;
             switch (e.kind) {
-                case E::none: return;
+                case E::none: c.unread = false; return;
                 case E::pong: break;
                 case E::ping: c.out += ws::frame(ws::Op::pong, e.data); break;
                 case E::close: case E::error: finish(c, e.code); return;
@@ -225,7 +238,7 @@ private:
                         finish(c, 1011);
                     }
             }
-        }
+        } while (!c.closing && !c.dead && c.waiting() < kPauseReading && Clock::now() < end);
     }
 
     void deliver(const Replies& replies) {
