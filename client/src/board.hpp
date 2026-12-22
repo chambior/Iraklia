@@ -49,6 +49,23 @@ struct Board {
     }
 };
 
+// Remembers a board's islands, to know when what is computed from them must be redone. It compares the islands
+// themselves: the next game's board may take the same place in memory and have as many hexes (2 and 3 players).
+class IslandShapes {
+public:
+    // True if the islands of `board` are not the remembered ones; they then replace them.
+    bool update(const Board& board) {
+        if (std::ranges::equal(known_, board.islands, [](const auto& a, const auto& b) { return a.first == b.first && a.second == b.second.tiles; }))
+            return false;
+        known_.clear();
+        for (const auto& [id, isl] : board.islands) known_.emplace(id, isl.tiles);
+        return true;
+    }
+
+private:
+    std::map<int, std::vector<Hex>> known_;
+};
+
 // Throws std::runtime_error if the map is malformed.
 inline Board board_from_json(const nlohmann::json& j) {
     try {

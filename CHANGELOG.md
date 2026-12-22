@@ -4,6 +4,22 @@ One section per version, most recent at the top. Each version that goes to `main
 in the same PR (what changes for players first, then for whoever runs a server, then
 the tools).
 
+## 1.1.2 — 22/12/2026
+
+### Players
+- **Linux client in the releases**: each version now also comes with `Iraklia-X.Y.Z-linux-x64.tar.gz`
+  (x86-64, glibc 2.38 or newer: Ubuntu 24.04, Debian 13, Fedora 39 or newer). Unpack it and run `./iraklia`.
+  It only needs the usual desktop libraries (X11, OpenGL, udev); sound and fonts are built in.
+- **Islands of the previous game**: going from a 2-player game to a 3-player one (or back) without restarting the
+  client kept the island images and colored outlines of the first map, so the pawns seemed to stand on other
+  players' islands. The islands now always match the game's map.
+- **Waiting screen**: after a long time in a background tab, the illustrations no longer rush by, one per frame.
+
+### Tools
+- `.github/workflows/release.yml`: a `linux` job builds the client on Ubuntu 24.04 with SFML's bundled audio and
+  font libraries and the static C++ runtime, runs the client tests, packages it (`tools/package-linux.sh`,
+  `client/README-release-linux.txt`) and checks the unpacked archive with an offline board screenshot.
+
 ## 1.1.1 — 19/12/2026
 
 ### Players

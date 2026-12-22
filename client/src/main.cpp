@@ -3703,7 +3703,9 @@ int main(int argc, char** argv) {
                 std::shuffle(showcase.files.begin(), showcase.files.end(), sound_rng);
                 showcase.current = load_slide(0);
             }
-            showcase.t += frame_dt.asSeconds();
+            // A background tab runs very few frames, a sleeping computer none: that time is not caught up, otherwise
+            // the slides would rush by, one per frame, when the player comes back.
+            showcase.t += std::min(frame_dt.asSeconds(), 0.1f);
             if (showcase.t > kShowcaseSlide - kShowcaseFade && !showcase.next && showcase.files.size() > 1) {
                 showcase.next = load_slide(showcase.index + 1);
                 if (!showcase.next) {  // unreadable: removed from the slideshow, rather than reloaded on every frame
