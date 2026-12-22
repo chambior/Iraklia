@@ -126,7 +126,7 @@ jobs:
       - name: Same games on both servers
         run: |
           pip install -e server nanobind
-          cmake -S core -B build-core -DIRAKLIA_BUILD_TESTS=OFF -DIRAKLIA_BUILD_BOTS=OFF -DIRAKLIA_BUILD_PYTHON=ON "-DPython_EXECUTABLE=$(python -c 'import sys; print(sys.executable.replace(chr(92), "/"))')"
+          cmake -S core -B build-core -DIRAKLIA_BUILD_TESTS=OFF -DIRAKLIA_BUILD_BOTS=OFF -DIRAKLIA_WERROR=OFF -DIRAKLIA_BUILD_PYTHON=ON "-DPython_EXECUTABLE=$(python -c 'import sys; print(sys.executable.replace(chr(92), "/"))')"
           cmake --build build-core --target iraklia_core
           python -X utf8 server/native/tests/compare.py "build-server/bin/iraklia-server${{ runner.os == 'Windows' && '.exe' || '' }}"
 

@@ -94,7 +94,15 @@ std::unique_ptr<Process> start(const fs::path& exe, const std::vector<std::strin
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, DETACHED_PROCESS, nullptr, cwd.c_str(), &si, &pi)) return nullptr;
+    DWORD type = 0;
+    if (!GetBinaryTypeW(exe.c_str(), &type) || type != SCS_64BIT_BINARY) return nullptr;
+    // For a damaged program, Windows may open a message box and make us wait until it is closed: only the error.
+    DWORD mode = 0;
+    SetThreadErrorMode(SEM_FAILCRITICALERRORS, &mode);
+    const BOOL started = CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, DETACHED_PROCESS | CREATE_DEFAULT_ERROR_MODE, nullptr,
+                                        cwd.c_str(), &si, &pi);
+    SetThreadErrorMode(mode, nullptr);
+    if (!started) return nullptr;
     AllowSetForegroundWindow(pi.dwProcessId);  // so that the administrator prompt, then the game, come to the front
     CloseHandle(pi.hThread);
     return std::make_unique<WinProcess>(pi.hProcess);

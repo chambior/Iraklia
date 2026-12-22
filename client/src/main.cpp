@@ -3098,6 +3098,7 @@ int main(int argc, char** argv) {
         // New version: a toast with its button, on the home screen only (never during a game or in a lobby).
         updates.poll();
         if (updates.step() == up::Session::Step::close) window.close();  // the updater waits for it
+        if (ui_shot_arg && ui_shot_phase == "update" && updates.step() == up::Session::Step::available) updates.begin();  // development: as a click
         const bool offer = updates.step() == up::Session::Step::available || updates.step() == up::Session::Step::failed;
         if (offer && !view && !in_room) {
             ImGui::SetNextWindowPos({static_cast<float>(window.getSize().x) - 16.f, 16.f}, ImGuiCond_Always, {1.f, 0.f});

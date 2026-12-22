@@ -1,9 +1,9 @@
-"""The server updates itself when it starts, for real: two packages, a local server standing for GitHub.
+"""The server updates itself when it starts, for real: two packages, a local server for GitHub.
 
     python server/native/tests/update_e2e.py <folder of the packages> <old version> <new version>
 
-The packages are made by tools/package_server.py --test-build. Checked: update, options kept, player's files kept,
---no-update, wrong checksum, no network.
+The packages are made by tools/package_server.py --test-build. Checked: update, options kept, other
+files kept, --no-update, wrong checksum, no network.
 """
 
 import hashlib
@@ -45,7 +45,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 def package(folder: Path, version: str) -> Path:
-    return folder / (f"Iraklia-server-{version}-" + ("windows-x64.zip" if WINDOWS else "linux-x64.tar.gz"))
+    return folder / (
+        f"Iraklia-server-{version}-" + ("windows-x64.zip" if WINDOWS else "linux-x64.tar.gz")
+    )
 
 
 def unpack(archive: Path, to: Path) -> Path:
@@ -59,15 +61,22 @@ def unpack(archive: Path, to: Path) -> Path:
 
 
 def start(folder: Path, api: str, *options: str) -> tuple[str, int, int]:
-    """Starts the server, waits until it answers, stops it: its output, its exit code and the port it used."""
+    """Starts the server, waits until it answers, stops it: its output, exit code and port."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = int(s.getsockname()[1])
-    env = {k: v for k, v in os.environ.items() if k != "IRAKLIA_SERVER_UPDATED"} | {"IRAKLIA_UPDATE_API": api}
+    env = {k: v for k, v in os.environ.items() if k != "IRAKLIA_SERVER_UPDATED"} | {
+        "IRAKLIA_UPDATE_API": api
+    }
     out = folder.parent / "out.txt"
     with out.open("wb") as f:
-        p = subprocess.Popen([folder / EXE, "--port", str(port), *options], cwd=folder, env=env, stderr=f,
-                             creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        p = subprocess.Popen(
+            [folder / EXE, "--port", str(port), *options],
+            cwd=folder,
+            env=env,
+            stderr=f,
+            creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+        )
         try:
             for _ in range(300):
                 assert p.poll() is None, out.read_text("utf-8")
@@ -97,14 +106,26 @@ def main() -> None:
     files[name] = data
 
     def publish(digest: str) -> None:
-        release.update(tag_name="v" + new, assets=[{"name": name, "browser_download_url": f"{base}/{name}", "digest": "sha256:" + digest}])
+        release.update(
+            tag_name="v" + new,
+            assets=[
+                {
+                    "name": name,
+                    "browser_download_url": f"{base}/{name}",
+                    "digest": "sha256:" + digest,
+                }
+            ],
+        )
 
     work = Path(tempfile.mkdtemp(prefix="iraklia serveur é "))
     try:
         folder = unpack(package(dist, old), work)
         (folder / "logs/games").mkdir(parents=True)
         (folder / "logs/games/mine.txt").write_text("kept")
-        version = lambda: subprocess.run([folder / EXE, "--version"], capture_output=True, text=True, check=True).stdout.strip()  # noqa: E731
+
+        def version() -> str:
+            shown = subprocess.run([folder / EXE, "--version"], capture_output=True, check=True)
+            return shown.stdout.decode().strip()
 
         publish("0" * 64)
         text, code, _ = start(folder, base + "/latest")
@@ -117,7 +138,12 @@ def main() -> None:
         print("- --no-update")
 
         text, code, _ = start(folder, base + "/latest")
-        assert code == 0 and f"mise à jour : {old} -> {new}" in text and f"Iraklia {new}" in text and version() == new, text
+        assert (
+            code == 0
+            and f"mise à jour : {old} -> {new}" in text
+            and f"Iraklia {new}" in text
+            and version() == new
+        ), text
         assert (folder / "logs/games/mine.txt").read_text() == "kept"
         for line in (folder / "iraklia-files.txt").read_text("utf-8").splitlines()[1:]:
             digest, path = line.split("  ", 1)

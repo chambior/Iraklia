@@ -2,10 +2,10 @@
 
     python server/native/tests/compare.py <iraklia-server executable> [--games N] [--moves N]
 
-Needs the Python server (server/, with the core's module). Each game starts from a log written by the Python
-server's own code; both servers resume it, then every message is sent to both: legal and illegal moves, undos,
-colours, broken messages, reconnections. Answers must be equal for every player, then the logs too. Last, each
-server resumes the other's log.
+Needs the Python server (server/, with the core's module). Each game starts from a log written by the
+Python server's own code; both servers resume it, then every message is sent to both: legal and
+illegal moves, undos, colours, broken messages, reconnections. Answers must be equal for every
+player, then the logs too. Last, each server resumes the other's log.
 """
 
 from __future__ import annotations
@@ -95,19 +95,26 @@ async def answers(ws: ClientConnection) -> list[Any]:
 def same(a: Any, b: Any, what: str) -> None:
     if a != b:
         text = [json.dumps(x, ensure_ascii=False, sort_keys=True, default=repr) for x in (a, b)]
-        at = next((i for i, (x, y) in enumerate(zip(*text, strict=False)) if x != y), min(map(len, text)))
+        at = next(
+            (i for i, (x, y) in enumerate(zip(*text, strict=False)) if x != y), min(map(len, text))
+        )
         lo = max(0, at - 200)
-        raise SystemExit(f"DIFFERENT: {what}\n  python: …{text[0][lo:at + 200]}\n  c++   : …{text[1][lo:at + 200]}")
+        raise SystemExit(
+            f"DIFFERENT: {what}\n  python: …{text[0][lo : at + 200]}"
+            f"\n  c++   : …{text[1][lo : at + 200]}"
+        )
 
 
 def lines(folder: Path) -> list[dict[str, Any]]:
-    """The logs without what cannot be equal: times, file name, and the order of the disconnections at the end."""
+    """The logs without what cannot be equal: times and file names."""
     out = []
     for path in sorted(folder.glob("*.jsonl")):
         for raw in path.read_text("utf-8").splitlines():
             e = json.loads(raw)
             e.pop("t")
-            if isinstance(e.get("action"), str):  # unreadable action, as text: the order of its fields is free
+            if isinstance(
+                e.get("action"), str
+            ):  # unreadable action, as text: the order of its fields is free
                 e["action"] = "".join(sorted(e["action"]))
             out.append(e)
     return out
@@ -115,7 +122,9 @@ def lines(folder: Path) -> list[dict[str, Any]]:
 
 def prepare(folder: Path, players: int, rng: random.Random, moves: int) -> Room:
     """A game in progress, written by the Python server's code."""
-    room = Room("salle", players, seed=rng.getrandbits(64), recorder=file_recorders(folder)("salle"))
+    room = Room(
+        "salle", players, seed=rng.getrandbits(64), recorder=file_recorders(folder)("salle")
+    )
     for i in range(players):
         room.join(f"{'robot' if i else 'Zoé'} {i}")
     room.start()
@@ -131,7 +140,9 @@ def choose(room: Room, rng: random.Random) -> tuple[int, dict[str, Any]] | None:
     legal = json.loads(room.game.legal_actions())
     if not legal:
         return None
-    kind = rng.choice(sorted({a["_"] for a in legal}))  # by kind: otherwise nearly always fleet moves
+    kind = rng.choice(
+        sorted({a["_"] for a in legal})
+    )  # by kind: otherwise nearly always fleet moves
     return room.game.current_player, rng.choice([a for a in legal if a["_"] == kind])
 
 
@@ -148,24 +159,59 @@ def odd(rng: random.Random, player: int) -> bytes:
     deep: Any = 1
     for _ in range(30):
         deep = [deep]
-    return rng.choice([
-        b"\xc1", b"", b"\x93\x01", msgpack.packb([1]), msgpack.packb({"v": 2, "type": "ping"}),
-        msgpack.packb({"v": "l'é\n", "type": "ping"}), msgpack.packb({"type": "ping"}), msgpack.packb({1: 2}),
-        msg("ping"), msg("ping", seq=True), msg("ping", seq=1.5), msg("ping", seq=2**63), msg("nope"), msg("pong", seq=1),
-        msgpack.packb({"v": 1}), msgpack.packb({"v": 1, "type": ["a", None, 1.5, {"b": False}]}),
-        msg("get_board", players=3), msg("get_board", players=9), msg("get_board", players=-1), msg("get_board", players="5"),
-        msg("join", room="autre"), msg("join"), msg("join", room="x", token=3), msg("join", room="x", rules=[]),
-        msg("undo", all=1), msg("undo"), msg("undo", all=True), msg("get_state"),
-        msg("set_color", color="#8A40C8"), msg("set_color", color="#12ab9F", backdrop="light"), msg("set_color", color=""),
-        msg("set_color", color="rouge"), msg("set_color", color="#ffffff", backdrop="rose"), msg("set_color"),
-        msg("action"), msg("action", action=[]), msg("action", action={}), msg("action", action={"_": "EndTurn"}),
-        msg("action", action={"_": "EndTurn", "player": player % 2 + 1}), msg("action", action={"_": "EndTurn", "player": player}),
-        msg("action", action={"_": "Nope", "player": player}), msg("action", action={"_": "Nope", "player": player, "x": deep}),
-        msg("action", action={"_": "PlaceBid", "player": player, "god": "zeus", "amount": -1}),
-        msg("action", action={"_": "PlaceBid", "player": player, "god": "ares", "amount": 200}),
-        msg("action", action={"_": "PlaceBid", "player": player, "god": "ares", "amount": b"\x00'\xff"}),
-        msg("action", action={"_": "RecruitFleets", "player": player, "positions": [[99, 99]]}),
-    ])
+    return rng.choice(
+        [
+            b"\xc1",
+            b"",
+            b"\x93\x01",
+            msgpack.packb([1]),
+            msgpack.packb({"v": 2, "type": "ping"}),
+            msgpack.packb({"v": "l'é\n", "type": "ping"}),
+            msgpack.packb({"type": "ping"}),
+            msgpack.packb({1: 2}),
+            msg("ping"),
+            msg("ping", seq=True),
+            msg("ping", seq=1.5),
+            msg("ping", seq=2**63),
+            msg("nope"),
+            msg("pong", seq=1),
+            msgpack.packb({"v": 1}),
+            msgpack.packb({"v": 1, "type": ["a", None, 1.5, {"b": False}]}),
+            msg("get_board", players=3),
+            msg("get_board", players=9),
+            msg("get_board", players=-1),
+            msg("get_board", players="5"),
+            msg("join", room="autre"),
+            msg("join"),
+            msg("join", room="x", token=3),
+            msg("join", room="x", rules=[]),
+            msg("undo", all=1),
+            msg("undo"),
+            msg("undo", all=True),
+            msg("get_state"),
+            msg("set_color", color="#8A40C8"),
+            msg("set_color", color="#12ab9F", backdrop="light"),
+            msg("set_color", color=""),
+            msg("set_color", color="rouge"),
+            msg("set_color", color="#ffffff", backdrop="rose"),
+            msg("set_color"),
+            msg("action"),
+            msg("action", action=[]),
+            msg("action", action={}),
+            msg("action", action={"_": "EndTurn"}),
+            msg("action", action={"_": "EndTurn", "player": player % 2 + 1}),
+            msg("action", action={"_": "EndTurn", "player": player}),
+            msg("action", action={"_": "Nope", "player": player}),
+            msg("action", action={"_": "Nope", "player": player, "x": deep}),
+            msg("action", action={"_": "PlaceBid", "player": player, "god": "zeus", "amount": -1}),
+            msg("action", action={"_": "PlaceBid", "player": player, "god": "ares", "amount": 200}),
+            msg(
+                "action",
+                action={"_": "PlaceBid", "player": player, "god": "ares", "amount": b"\x00'\xff"},
+            ),
+            msg("action", action={"_": "RecruitFleets", "player": player, "positions": [[99, 99]]}),
+        ]
+    )
 
 
 async def game(exe: Path, seed: int, moves: int) -> str:
@@ -181,13 +227,13 @@ async def game(exe: Path, seed: int, moves: int) -> str:
         for turn in range(2):
             sockets = [[await s.connect() for _ in range(players)] for s in servers]
 
-            async def everyone(what: str) -> list[Any]:
+            async def everyone(what: str, sockets: Any = sockets) -> list[Any]:
                 """What each player received, from both servers; must be equal."""
                 got = [[await answers(ws) for ws in side] for side in sockets]
                 same(got[0], got[1], what)
                 return got[0]
 
-            async def send(seat: int, data: bytes, what: str) -> list[Any]:
+            async def send(seat: int, data: bytes, what: str, sockets: Any = sockets) -> list[Any]:
                 for side in sockets:
                     await side[seat].send(data)
                 return await everyone(what)
@@ -269,18 +315,28 @@ def follow(room: Room, player: int, data: bytes) -> None:
 async def network(exe: Path) -> str:
     """What happens around the games: a new lobby from scratch, and clients that behave badly."""
     base = Path(tempfile.mkdtemp(prefix="iraklia-compare-"))
-    servers = [Server([sys.executable, "-m", "iraklia.server"], base / "py"), Server([str(exe), "--no-update"], base / "cpp")]
+    servers = [
+        Server([sys.executable, "-m", "iraklia.server"], base / "py"),
+        Server([str(exe), "--no-update"], base / "cpp"),
+    ]
     try:
         seen = []
         for s in servers:
             got: list[Any] = []
             a, b, c = await s.connect(), await s.connect(), await s.connect()
             for ws, data in (
-                (a, msg("join", room="a b", name="x")), (a, msg("join", room="n", name="x", players=7)),
-                (a, msg("join", room="n", name="x", players=2, rules={"nope": 1})), (a, msg("join", room="n", name=" ", players=2)),
-                (a, msg("join", room="n", name="é" * 25, players=2)), (a, msg("join", room="n", name="\u00a0Zoé ", players=2)),
-                (a, msg("get_state")), (a, msg("undo")), (a, msg("action", action={"_": "EndTurn", "player": 1})),
-                (a, msg("join", room="n", name="y")), (b, msg("join", room="n", name="Zoé")), (b, msg("join", room="n", name="robot")),
+                (a, msg("join", room="a b", name="x")),
+                (a, msg("join", room="n", name="x", players=7)),
+                (a, msg("join", room="n", name="x", players=2, rules={"nope": 1})),
+                (a, msg("join", room="n", name=" ", players=2)),
+                (a, msg("join", room="n", name="é" * 25, players=2)),
+                (a, msg("join", room="n", name="\u00a0Zoé ", players=2)),
+                (a, msg("get_state")),
+                (a, msg("undo")),
+                (a, msg("action", action={"_": "EndTurn", "player": 1})),
+                (a, msg("join", room="n", name="y")),
+                (b, msg("join", room="n", name="Zoé")),
+                (b, msg("join", room="n", name="robot")),
                 (c, msg("join", room="n", name="late")),
             ):
                 await ws.send(data)
@@ -289,7 +345,9 @@ async def network(exe: Path) -> str:
             got.append(await answers(a))
             await a.send([msg("ping", seq=5)[:4], msg("ping", seq=5)[4:]])  # in two frames
             got.append(await answers(a))
-            for m in [m for step in got for one in step for m in (one if isinstance(one, list) else [one])]:
+            for m in [
+                m for step in got for one in step for m in (one if isinstance(one, list) else [one])
+            ]:
                 if m["type"] == "joined":
                     assert len(m.pop("token")) == 32
                 if m["type"] == "update":  # another seed: another game

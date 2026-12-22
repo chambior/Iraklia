@@ -47,7 +47,8 @@ def main() -> None:
     shutil.copy2(exe, folder / exe_name)
     (folder / exe_name).chmod(0o755)
     start = "start-server.bat" if WINDOWS else "start-server.sh"
-    shutil.copy2(ROOT / "server/native" / start, folder / start)
+    script = (ROOT / "server/native" / start).read_text("utf-8")
+    (folder / start).write_text(script, "utf-8", newline="\r\n" if WINDOWS else "\n")
     (folder / start).chmod(0o755)
     readme = (ROOT / "server/native/README-release.txt").read_text("utf-8").replace("{VERSION}", version)
     (folder / "README.txt").write_text(readme, "utf-8", newline="\r\n" if WINDOWS else "\n")
