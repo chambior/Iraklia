@@ -30,14 +30,16 @@ the root of the repository, or from a folder that contains `assets/` (as in the 
 DLL: the Visual C++ runtime is linked statically.
 
 To show a version number on the home screen (otherwise: "Version de développement", i.e. development version):
-`cmake -S client -B build -DIRAKLIA_VERSION=1.2.3`.
+`cmake -S client -B build "-DIRAKLIA_VERSION=1.2.3"` (with the quotes: PowerShell cuts the version at its first dot
+without them). Only a build with a version looks for updates ([`docs/updates.md`](docs/updates.md)).
 
-### Making the zip
+### Making the zip and the installer
 
-    powershell -ExecutionPolicy Bypass -File tools\package.ps1 -Version 1.2.3
+    powershell -ExecutionPolicy Bypass -File tools\package.ps1 -Version 1.2.3 -Installer
 
-Result: `dist\Iraklia-1.2.3-windows-x64.zip` (executable, `assets/`, `README.txt`, `CHANGELOG.md`). The
-release CI uses the same script.
+Result: `dist\Iraklia-1.2.3-windows-x64.zip` (game, `iraklia-update.exe`, `assets/`, `README.txt`, `CHANGELOG.md`,
+`iraklia-files.txt`) and `dist\Iraklia-1.2.3-windows-x64-setup.exe`. Python makes the file list; the installer needs
+[Inno Setup](https://jrsoftware.org/isdl.php) 6.3 (leave out `-Installer` without it). The release CI uses the same script.
 
 ## Client (Linux)
 
@@ -50,8 +52,8 @@ Linux archive, as published in the releases:
 
     tools/package-linux.sh 1.2.3 build
 
-Result: `dist/Iraklia-1.2.3-linux-x64.tar.gz` (executable, launcher `iraklia`, `assets/`, `README.txt`,
-`CHANGELOG.md`). The release CI uses the same script, on a client configured with
+Result: `dist/Iraklia-1.2.3-linux-x64.tar.gz` (game, launcher `iraklia`, `iraklia-update`, `assets/`,
+`README.txt`, `CHANGELOG.md`, `iraklia-files.txt`). The release CI uses the same script, on a client configured with
 `-DSFML_USE_SYSTEM_DEPS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc"`: SFML's audio and font
 libraries are then built in, and the executable only needs X11, OpenGL, udev and glibc 2.38 or newer.
 
@@ -105,6 +107,14 @@ Linux:
 The server listens on port 39039. A full local game (server, 4 bots and the client): `py tools/dev_game.py`
 (see the [README](README.md)).
 
+## Server in C++
+
+    cmake -S server/native -B build-server
+    cmake --build build-server --config Release
+    ctest --test-dir build-server -C Release
+
+The one published in the releases; options, comparison with the Python server and package: [`docs/server.md`](docs/server.md).
+
 ## Publishing a version
 
 1. The PR that merges `dev` into `main` adds a `## 1.2.3 — DD/MM/YYYY` section at the top of `CHANGELOG.md`.
@@ -114,8 +124,9 @@ The server listens on port 39039. A full local game (server, 4 bots and the clie
        git tag v1.2.3
        git push origin v1.2.3
 
-3. The CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) builds the Windows, Linux and
-   browser clients with that version, runs the client tests and publishes the release with the three archives. Its
+3. The CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) builds the Windows and Linux
+   clients and servers with that version, runs their tests and publishes the release: Windows installer and zip, Linux
+   archive, and a server for each system. Players of the previous version are then offered the update ([`docs/updates.md`](docs/updates.md)). Its
    notes are the CHANGELOG section: without it, nothing is published. It takes about ten minutes.
 
 A tag with a hyphen (`v1.2.3-rc1`) gives a pre-release. To publish a tag that already exists (created before
@@ -125,5 +136,5 @@ the workflow, or whose release failed): *Actions* tab → *Release* → *Run wor
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes to `dev` and `main` and on PRs to
 `main` (not for a change limited to `docs/` or Markdown files). Only the jobs affected by the change run: core
-(MSVC, GCC, Clang), server on Linux, Windows client, browser client. Compilations go through a cache, and a
+(MSVC, GCC, Clang), server on Linux, Windows and Linux clients, browser client. Compilations go through a cache, and a
 new push cancels the run in progress on the same branch. It is a safety net: tests run locally first.

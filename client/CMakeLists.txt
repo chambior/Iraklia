@@ -52,8 +52,17 @@ FetchContent_Declare(IXWebSocket
 set(USE_TLS OFF CACHE BOOL "" FORCE)   # TLS via a reverse proxy (wss) eventually; see docs/adr
 set(USE_ZLIB OFF CACHE BOOL "" FORCE)  # no permessage-deflate for now
 
+# Reads the release archives (zip, gzip) for the updates
+FetchContent_Declare(miniz
+    GIT_REPOSITORY https://github.com/richgel999/miniz.git GIT_TAG 3.0.2 GIT_SHALLOW ON)
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
+
 FetchContent_MakeAvailable(SFML imgui)
 FetchContent_MakeAvailable(ImGui-SFML json IXWebSocket)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)  # miniz asks for a CMake older than CMake 4 accepts
+FetchContent_MakeAvailable(miniz)
+unset(CMAKE_POLICY_VERSION_MINIMUM)
 
 # --- Protocol library (no graphics dependency, testable) ---
 add_library(iraklia_core INTERFACE)
@@ -69,11 +78,21 @@ if(MSVC)
 endif()
 target_link_libraries(iraklia_core INTERFACE iraklia_i18n)
 
+# --- Updates (docs/updates.md): library shared by the game and the updater, `iraklia-update` ---
+# IRAKLIA_UPDATE_TEST: the releases come from a local server instead of GitHub. Never for a release.
+option(IRAKLIA_UPDATE_TEST "Look for updates on a local test server (tools/update_test_server.py)" OFF)
+include(updater/updater.cmake)
+iraklia_updater("")
+if(IRAKLIA_UPDATE_TEST)
+    message(WARNING "IRAKLIA_UPDATE_TEST: this build must not be published")
+    target_compile_definitions(iraklia_updater PRIVATE IRAKLIA_UPDATE_TEST)
+endif()
+
 # --- Executable ---
 add_executable(iraklia-client src/main.cpp src/net.cpp src/board_view.cpp src/track_view.cpp src/console.cpp src/notify.cpp src/audio.cpp)
 target_compile_definitions(iraklia-client PRIVATE IRAKLIA_VERSION="${IRAKLIA_VERSION}")
 target_link_libraries(iraklia-client PRIVATE
-    iraklia_core SFML::Graphics SFML::Audio SFML::Window SFML::System ImGui-SFML::ImGui-SFML ixwebsocket)
+    iraklia_core SFML::Graphics SFML::Audio SFML::Window SFML::System ImGui-SFML::ImGui-SFML ixwebsocket iraklia_updater)
 if(MSVC)
     target_compile_options(iraklia-client PRIVATE /W4 /utf-8)
 endif()
@@ -104,6 +123,32 @@ target_compile_definitions(board_tests PRIVATE
     MAP_3P="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps/3p.json"
     MAP_5P="${CMAKE_CURRENT_SOURCE_DIR}/../server/src/iraklia/maps/5p.json")
 add_test(NAME board COMMAND board_tests)
+
+add_executable(update_tests tests/update_tests.cpp)
+target_link_libraries(update_tests PRIVATE iraklia_updater)
+if(MSVC)
+    target_compile_options(update_tests PRIVATE /W4 /utf-8)
+endif()
+if(NOT IRAKLIA_UPDATE_TEST)
+    add_test(NAME update COMMAND update_tests)
+endif()
+
+# A whole update against a local server: a second build of the updater, only for this test
+iraklia_updater("-test")
+target_compile_definitions(iraklia_updater-test PRIVATE IRAKLIA_UPDATE_TEST)
+add_executable(update_fake_game tests/update_fake_game.cpp)
+target_link_libraries(update_fake_game PRIVATE iraklia_updater-test)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME update_e2e COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/update_e2e.py $<TARGET_FILE_DIR:update_fake_game>)
+    set_tests_properties(update_e2e PROPERTIES TIMEOUT 300)
+endif()
+
+add_executable(user_dirs_tests tests/user_dirs_tests.cpp)
+target_include_directories(user_dirs_tests PRIVATE src)
+if(MSVC)
+    target_compile_options(user_dirs_tests PRIVATE /W4 /utf-8)
+endif()
+add_test(NAME user_dirs COMMAND user_dirs_tests)
 
 add_executable(game_view_tests tests/game_view_tests.cpp)
 target_link_libraries(game_view_tests PRIVATE iraklia_core)

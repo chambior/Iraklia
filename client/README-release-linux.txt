@@ -9,6 +9,10 @@ libraries: X11 (libX11, libXrandr, libXcursor, libXi), OpenGL (libGL) and libude
 system they are already installed; otherwise, on Debian or Ubuntu:
     sudo apt install libx11-6 libxrandr2 libxcursor1 libxi6 libgl1 libudev1
 
+Updates: the home screen says when a new version is out; one click installs it.
+Settings and nickname: ~/.config/iraklia. Logs: ~/.local/state/iraklia.
+Updates need libcurl (libcurl.so.4), present on most systems.
+
 What's new: CHANGELOG.md
 Credits and licences (art, fonts, sounds, voices): the README.md files in the assets folders
 Source code, releases and build instructions: https://github.com/chambior/Iraklia

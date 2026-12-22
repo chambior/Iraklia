@@ -1,0 +1,37 @@
+# Update library (docs/updates.md), shared by the game, its updater and the server (server/native).
+# Needs the targets miniz and nlohmann_json::nlohmann_json. The suffix allows a second build, for tests.
+set(IRAKLIA_UPDATER_DIR ${CMAKE_CURRENT_LIST_DIR})
+
+function(iraklia_updater_warnings target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /utf-8)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra)
+    endif()
+endfunction()
+
+function(iraklia_updater_library suffix)
+    set(sources archive.cpp http.cpp release.cpp session.cpp swap.cpp system_linux.cpp system_windows.cpp)
+    list(TRANSFORM sources PREPEND ${IRAKLIA_UPDATER_DIR}/)
+    add_library(iraklia_updater${suffix} STATIC ${sources})
+    target_include_directories(iraklia_updater${suffix} PUBLIC ${IRAKLIA_UPDATER_DIR})
+    target_link_libraries(iraklia_updater${suffix} PUBLIC miniz PRIVATE nlohmann_json::nlohmann_json)
+    if(WIN32)
+        target_link_libraries(iraklia_updater${suffix} PUBLIC winhttp shell32 advapi32)
+    else()
+        find_package(Threads REQUIRED)
+        target_link_libraries(iraklia_updater${suffix} PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
+    endif()
+    iraklia_updater_warnings(iraklia_updater${suffix})
+endfunction()
+
+# The library and the program, iraklia-update
+function(iraklia_updater suffix)
+    iraklia_updater_library("${suffix}")
+    add_executable(iraklia-update${suffix} WIN32 ${IRAKLIA_UPDATER_DIR}/updater_main.cpp)
+    target_link_libraries(iraklia-update${suffix} PRIVATE iraklia_updater${suffix})
+    if(WIN32)
+        target_sources(iraklia-update${suffix} PRIVATE ${IRAKLIA_UPDATER_DIR}/../src/iraklia.rc)
+    endif()
+    iraklia_updater_warnings(iraklia-update${suffix})
+endfunction()

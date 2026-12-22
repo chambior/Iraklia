@@ -6,15 +6,17 @@ affiliated with any publisher.
 
 - `core/` + `bindings/`: rules core in C++23 (state, actions, `apply`, legal moves), and its Python module
 - `bots/`: C++ bots and the arena that runs them (`iraklia-arena`)
-- `server/`: authoritative Python server (asyncio networking, lobbies); it plays games with the core
+- `server/`: authoritative server (networking, lobbies), in Python (`src/`) and in C++ (`native/`, the one in the
+  releases); both play games with the core
 - `client/`: C++20 client (SFML for the board, Dear ImGui for the UI); the **same client** also
   compiles for the browser (WebAssembly, `client/web/`)
 - `docs/`: protocol, rules, architecture decision records (ADR)
 
 ## Play, build
 
-- **Play**: download the Windows client from the [releases](https://github.com/chambior/Iraklia/releases),
-  unzip it and run `iraklia-client.exe`.
+- **Play**: download the client from the [releases](https://github.com/chambior/Iraklia/releases): installer or zip
+  for Windows, archive for Linux. It then updates itself in one click ([`docs/updates.md`](docs/updates.md)).
+- **Host a server**: `Iraklia-server-…` in the same releases, one program for Windows or Linux ([`docs/server.md`](docs/server.md)).
 - **Build** the client (Windows, Linux, browser), the core or the server, and **publish a version**:
   [`BUILDING.md`](BUILDING.md). In short, for the Windows client (Visual Studio 2022, CMake ≥ 3.24):
 

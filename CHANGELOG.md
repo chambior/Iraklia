@@ -4,6 +4,35 @@ One section per version, most recent at the top. Each version that goes to `main
 in the same PR (what changes for players first, then for whoever runs a server, then
 the tools).
 
+## 1.2.0 — 22/12/2026
+
+### Players
+- **One-click updates**: when a new version is out, the home screen says so, with an `Update` button. The game
+  downloads it, closes, and starts again up to date. Never during a game. In Program Files, Windows asks for its
+  permission once. If anything goes wrong, the game stays as it was (`docs/updates.md`).
+- **Windows installer**, in French or English: Program Files or any other folder, shortcuts, and an uninstaller that
+  can also delete the settings. The zip is still there.
+- **Settings, nickname, saved seat and logs** move out of the game folder: `%APPDATA%\Iraklia` and
+  `%LOCALAPPDATA%\Iraklia` on Windows, `~/.config/iraklia` and `~/.local/state/iraklia` on Linux. The old ones are not
+  moved: type your nickname again, and finish your games before changing version.
+- The Windows home screen shows the whole version number ("Version 1" in 1.1.1 and 1.1.2).
+- The game starts from any folder (shortcut, terminal).
+
+### Server
+- **Server without Python**, for Windows and Linux, in the releases: one program, maps included, with its instructions
+  (`docs/server.md`). It is the server rewritten in C++ (`server/native/`): same protocol, same game logs, and each
+  server resumes the games of the other. The Python server stays.
+- It updates itself when it starts, never while it runs; `--no-update` turns this off.
+- Seat tokens no longer appear in its output.
+
+### Tools
+- Releases contain the Windows installer and zip, the Linux archive and the two servers; the browser client is no longer published
+  there (build it with `client/web/README.md`), but the CI still checks it.
+- `client/updater/`: update library and `iraklia-update`; `tools/make_manifest.py`, `tools/installer.iss`,
+  `tools/check_installer.ps1`, `tools/update_test_server.py`. The CI plays real updates and failures on Windows and
+  Linux, and installs and uninstalls the game.
+- `iraklia-client --version`.
+
 ## 1.1.2 — 22/12/2026
 
 ### Players
