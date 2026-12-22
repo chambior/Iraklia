@@ -37,13 +37,15 @@ const Asset& Release::asset(const std::string& name) const {
     throw Error(Code::release, "no file " + name + " with a checksum in release " + text);
 }
 
-std::string Release::package_name() const {
 #ifdef _WIN32
-    return "Iraklia-" + text + "-windows-x64.zip";
+constexpr const char* kSystem = "-windows-x64.zip";
 #else
-    return "Iraklia-" + text + "-linux-x64.tar.gz";
+constexpr const char* kSystem = "-linux-x64.tar.gz";
 #endif
-}
+
+std::string Release::package_name() const { return "Iraklia-" + text + kSystem; }
+
+std::string Release::server_name() const { return "Iraklia-server-" + text + kSystem; }
 
 std::string Release::setup_name() const { return "Iraklia-" + text + "-windows-x64-setup.exe"; }
 

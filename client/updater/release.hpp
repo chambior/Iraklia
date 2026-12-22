@@ -23,6 +23,7 @@ struct Release {
     // Throws Error (release) if the file or its checksum is missing.
     const Asset& asset(const std::string& name) const;
     std::string package_name() const;  // this system's archive
+    std::string server_name() const;   // the same for the server (server/native)
     std::string setup_name() const;    // Windows installer
 };
 

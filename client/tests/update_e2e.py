@@ -89,14 +89,18 @@ class Case:
         self.server = server
 
     def run(self, *args: str) -> None:
+        game = subprocess.Popen([self.game / GAME, "--go", *args], env=self.env, cwd=self.game)
         try:
-            subprocess.run([self.game / GAME, "--go", *args], env=self.env, cwd=self.game, timeout=90, check=True)
+            assert game.wait(40) == 0
         except subprocess.TimeoutExpired:
             log = self.game / "update.log"
             print(f"stuck: {self.said()}\n{log.read_text() if log.exists() else 'no update.log'}")
             print((self.state / "trace.txt").read_text())
-            if WINDOWS:
-                subprocess.run("tasklist /FO CSV | findstr /I \"iraklia WerFault update\"", shell=True)
+            cdb = Path(r"C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe")
+            if WINDOWS and cdb.exists():  # where it is stuck
+                subprocess.run("tasklist /FO CSV", shell=True)
+                subprocess.run([cdb, "-p", str(game.pid), "-c", "~*k;q"], timeout=60)
+            game.kill()
             raise
 
     def said(self) -> list[str]:
