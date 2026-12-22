@@ -4,7 +4,7 @@ One section per version, most recent at the top. Each version that goes to `main
 in the same PR (what changes for players first, then for whoever runs a server, then
 the tools).
 
-## 1.2.0 — not released yet
+## 1.2.0 — 22/12/2026
 
 ### Players
 - **One-click updates**: when a new version is out, the home screen says so, with an `Update` button. The game
