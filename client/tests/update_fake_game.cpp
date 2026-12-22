@@ -26,9 +26,19 @@ int main(int argc, char** argv) {
     Session s(version, game, state);
     static const char* previous[] = {"none", "updated", "failed"};
     say("start " + version + " " + previous[static_cast<int>(s.previous())]);
+    // What it was doing, if it gets stuck: only the changes, with their time
+    std::string last;
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto trace = [&](const std::string& what) {
+        if (what == last) return;
+        last = what;
+        std::ofstream(state / "trace.txt", std::ios::app)
+            << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count() << " ms: " << what << '\n';
+    };
     const auto wait = [&](auto until, std::chrono::seconds limit) {
         for (const auto end = std::chrono::steady_clock::now() + limit; std::chrono::steady_clock::now() < end; std::this_thread::sleep_for(16ms)) {
             s.poll();
+            trace("step " + std::to_string(static_cast<int>(s.step())) + " activity " + std::to_string(static_cast<int>(s.activity())));
             if (until()) return true;
         }
         return false;
@@ -41,7 +51,9 @@ int main(int argc, char** argv) {
     s.check();
     if (!wait([&] { return s.step() == Session::Step::available; }, 4s)) { say("nothing"); return 0; }
     say("available " + s.new_version());
+    trace("begin");
     s.begin();
+    trace("begun");
     if (argc > 2 && !std::strcmp(argv[2], "--cancel")) s.cancel();
     if (!wait([&] { return s.step() == Session::Step::close || s.step() == Session::Step::failed; }, 60s)) { say("stuck"); return 1; }
     if (s.step() == Session::Step::failed) say("failed " + std::to_string(static_cast<int>(s.error())));

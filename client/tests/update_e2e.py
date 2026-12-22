@@ -89,7 +89,15 @@ class Case:
         self.server = server
 
     def run(self, *args: str) -> None:
-        subprocess.run([self.game / GAME, "--go", *args], env=self.env, cwd=self.game, timeout=90, check=True)
+        try:
+            subprocess.run([self.game / GAME, "--go", *args], env=self.env, cwd=self.game, timeout=90, check=True)
+        except subprocess.TimeoutExpired:
+            log = self.game / "update.log"
+            print(f"stuck: {self.said()}\n{log.read_text() if log.exists() else 'no update.log'}")
+            print((self.state / "trace.txt").read_text())
+            if WINDOWS:
+                subprocess.run("tasklist /FO CSV | findstr /I \"iraklia WerFault update\"", shell=True)
+            raise
 
     def said(self) -> list[str]:
         p = self.state / "said.txt"
@@ -138,7 +146,7 @@ def main() -> None:
             for p in new.rglob("*"):
                 z.write(p, p.relative_to(work))
     else:
-        with tarfile.open(archive, "w:gz") as t:
+        with tarfile.open(archive, "w:gz", format=tarfile.GNU_FORMAT) as t:
             t.add(new, top)
     data = archive.read_bytes()
 

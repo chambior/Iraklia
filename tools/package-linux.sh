@@ -55,5 +55,5 @@ sed "s/{{VERSION}}/$version/g" client/README-release-linux.txt > "$stage/README.
 cp CHANGELOG.md "$stage/"
 python3 tools/make_manifest.py "$stage" "$version"
 
-tar -C dist -czf "dist/$name.tar.gz" "$name"
+tar --format=gnu -C dist -czf "dist/$name.tar.gz" "$name"
 echo "dist/$name.tar.gz ($(du -h "dist/$name.tar.gz" | cut -f1))"
