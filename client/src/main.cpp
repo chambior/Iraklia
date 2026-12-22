@@ -14,6 +14,7 @@
 #include "notify.hpp"
 #include "toasts.hpp"
 #include "track_view.hpp"
+#include "user_dirs.hpp"
 
 #include <SFML/Graphics.hpp>
 #include <SFML/OpenGL.hpp>
@@ -132,14 +133,16 @@ namespace act = iraklia::actions;
 namespace proto = iraklia::protocol;
 using nlohmann::json;
 
-const char* kSessionFile = "iraklia-session.json";
+// In the user's folder (user_dirs.hpp), not next to the executable.
+std::filesystem::path session_file() { static const auto p = iraklia::config_dir() / "iraklia-session.json"; return p; }
+std::filesystem::path prefs_file() { static const auto p = iraklia::config_dir() / "iraklia-prefs.json"; return p; }
 
 struct Saved { std::string url = "ws://127.0.0.1:39039", room = "salle", name, token; };
 
 Saved load_saved() {
     Saved s;
     try {
-        std::ifstream in(kSessionFile);
+        std::ifstream in(session_file());
         if (in) {
             const auto j = json::parse(in);
             s.url = j.value("url", s.url); s.room = j.value("room", s.room);
@@ -150,12 +153,10 @@ Saved load_saved() {
 }
 
 void save(const Saved& s) {
-    std::ofstream out(kSessionFile);
-    out << json{{"url", s.url}, {"room", s.room}, {"name", s.name}, {"token", s.token}}.dump(1);
+    iraklia::write_file(session_file(), json{{"url", s.url}, {"room", s.room}, {"name", s.name}, {"token", s.token}}.dump(1));
 }
 
 // Player settings (separate from the session: an automatic join must not erase them).
-const char* kPrefsFile = "iraklia-prefs.json";
 struct Prefs {
     bool persistent_toasts = true;  // persistent toasts (Civilization 5 style), by default
     bool ingot_horns = false;       // cornucopias drawn as gold ingots (F1 menu)
@@ -175,7 +176,7 @@ struct Prefs {
 Prefs load_prefs() {
     Prefs p;
     try {
-        std::ifstream in(kPrefsFile);
+        std::ifstream in(prefs_file());
         if (in) {
             const auto j = json::parse(in);
             p.persistent_toasts = j.value("persistent_toasts", p.persistent_toasts);
@@ -201,17 +202,16 @@ Prefs load_prefs() {
 }
 
 void save_prefs(const Prefs& p) {
-    std::ofstream out(kPrefsFile);
     json volumes = json::object(), sound_volumes = json::object();
     for (const auto& [id, v] : p.sound_volumes) if (v != iraklia::snd::default_sound_volume(id)) sound_volumes[id] = v;
     json sound_enabled = json::object();
     for (const auto& [id, on] : p.sound_enabled) if (on != iraklia::snd::on_by_default(id)) sound_enabled[id] = on;
     for (int c = 0; c < iraklia::snd::kCategories; ++c)
         volumes[iraklia::snd::kCategoryNames[static_cast<std::size_t>(c)]] = p.volumes[static_cast<std::size_t>(c)];
-    out << json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}, {"city_warning", p.city_warning}, {"classic_theme", p.classic_theme}, {"fullscreen", p.fullscreen},
+    iraklia::write_file(prefs_file(), json{{"persistent_toasts", p.persistent_toasts}, {"ingot_horns", p.ingot_horns}, {"city_warning", p.city_warning}, {"classic_theme", p.classic_theme}, {"fullscreen", p.fullscreen},
                 {"monitor", p.monitor}, {"master_volume", p.master_volume}, {"volumes", volumes},
                 {"gameboy_sounds", p.gameboy_sounds}, {"quotes", p.quotes}, {"sound_volumes", sound_volumes},
-                {"sound_enabled", sound_enabled}, {"language", p.language}}.dump(1);
+                {"sound_enabled", sound_enabled}, {"language", p.language}}.dump(1));
 }
 
 const char* god_label(const std::string& g) {
@@ -450,6 +450,11 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--state")) state_arg = argv[i + 1];
         if (!std::strcmp(argv[i], "--perspective")) perspective_arg = std::strtof(argv[i + 1], nullptr);  // preview (offline screenshots)
     }
+    for (int i = 1; i < argc; ++i)
+        if (!std::strcmp(argv[i], "--version")) {  // also checked by the release CI (the version comes from the tag)
+            std::printf("%s\n", sizeof(IRAKLIA_VERSION) > 1 ? IRAKLIA_VERSION : "dev");
+            return 0;
+        }
     if (board_arg && shot_arg) return screenshot(*board_arg, *shot_arg, state_arg, perspective_arg);
 
     sf::ContextSettings ctx;
@@ -460,6 +465,11 @@ int main(int argc, char** argv) {
     std::printf("OpenGL : %s | %s | contexte %u.%u\n", reinterpret_cast<const char*>(glGetString(GL_VENDOR)),
                 reinterpret_cast<const char*>(glGetString(GL_RENDERER)), window.getSettings().majorVersion, window.getSettings().minorVersion);
     if (!ImGui::SFML::Init(window)) return 1;
+#ifndef __EMSCRIPTEN__
+    // Window layout: in the user's folder. UTF-8, and kept alive as long as ImGui.
+    static const std::u8string imgui_ini = (iraklia::config_dir() / "imgui.ini").u8string();
+    ImGui::GetIO().IniFilename = reinterpret_cast<const char*>(imgui_ini.c_str());
+#endif
     apply_theme();
     load_imgui_font();
     // Game fonts (OFL licence, see client/assets/fonts): Marcellus for text, Cinzel for
@@ -902,8 +912,10 @@ int main(int argc, char** argv) {
     std::optional<iraklia::CreatureHit> creature_hover;
     char raw[512] = "{\"_\": \"EndTurn\", \"player\": 1}";
 
-    std::filesystem::create_directories("logs");
-    std::ofstream logfile("logs/client.log", std::ios::app);
+    std::error_code log_error;  // no log rather than no game
+    const auto log_dir = iraklia::state_dir() / "logs";
+    std::filesystem::create_directories(log_dir, log_error);
+    std::ofstream logfile(log_dir / "client.log", std::ios::app);
     auto say = [&](const std::string& s) {
         log.push_back(s);
         if (log.size() > 200) log.erase(log.begin());
@@ -918,7 +930,7 @@ int main(int argc, char** argv) {
         audio.play("ui_refuse");
         say(s);
     };
-    // Readable log: server events in French; the raw JSON stays in logs/client.log.
+    // Readable log: server events in French; the raw JSON stays in client.log.
     auto describe_event = [&](const json& ev) -> std::string {
         const std::string t = ev.value("_", "");
         const auto who = [&](int p) { return pseudo(p) + (p == seat ? tr(" (vous)") : ""); };
