@@ -2,8 +2,8 @@
 
     python server/native/tests/compare.py <iraklia-server executable> [--games N] [--moves N]
 
-Needs the Python server (server/, with the core's module). Each game starts from a log written by the
-Python server's own code; both servers resume it, then every message is sent to both: legal and
+Needs the Python server (server/, with the core's module). Each game starts from a log written by
+the Python server's own code; both servers resume it, then every message is sent to both: legal and
 illegal moves, undos, colours, broken messages, reconnections. Answers must be equal for every
 player, then the logs too. Last, each server resumes the other's log.
 """
