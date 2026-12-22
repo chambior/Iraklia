@@ -29,6 +29,7 @@ jobs:
       core: ${{ steps.filter.outputs.core }}
       server: ${{ steps.filter.outputs.server }}
       client: ${{ steps.filter.outputs.client }}
+      native: ${{ steps.filter.outputs.native }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -37,6 +38,7 @@ jobs:
           filters: |
             core: ["core/**", "bots/**", ".github/workflows/ci.yml"]
             server: ["server/**", "core/**", "bots/**", "bindings/**", ".github/workflows/ci.yml"]
+            native: ["server/**", "core/**", "bindings/**", "client/updater/**", "tools/make_manifest.py", "tools/package_server.py", ".github/workflows/ci.yml"]
             client: ["client/**", "tools/make_manifest.py", "core/include/**", "server/src/iraklia/maps/**", ".github/workflows/ci.yml"]
 
   # Rules core: three toolchains, warnings as errors.
@@ -88,6 +90,45 @@ jobs:
       - run: ruff check .
       - run: mypy
       - run: pytest
+
+  # C++ server (docs/server.md): tests, a real update at startup, and the same games as on the Python server.
+  server-native:
+    needs: changes
+    if: needs.changes.outputs.native == 'true' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    name: server-native (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    env: { CMAKE_CXX_COMPILER_LAUNCHER: sccache, CMAKE_C_COMPILER_LAUNCHER: sccache, CMAKE_GENERATOR: Ninja, CMAKE_BUILD_TYPE: Release }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: server/pyproject.toml }
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - uses: seanmiddleditch/gha-setup-ninja@v5
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with: { variant: sccache, key: "server-native-${{ matrix.os }}" }
+      - run: cmake -S server/native -B build-server
+      - run: cmake --build build-server
+      - run: ctest --test-dir build-server --output-on-failure
+      - name: Update at startup, between two test versions
+        run: |
+          for v in 1.2.0-test1 1.2.0-test2; do
+            cmake -S server/native -B build-server-kit -DIRAKLIA_UPDATE_TEST=ON "-DIRAKLIA_VERSION=$v"
+            cmake --build build-server-kit --target iraklia-server
+            python tools/package_server.py $v build-server-kit --out kit --test-build
+          done
+          python server/native/tests/update_e2e.py kit 1.2.0-test1 1.2.0-test2
+      - name: Same games on both servers
+        run: |
+          pip install -e server nanobind
+          cmake -S core -B build-core -DIRAKLIA_BUILD_TESTS=OFF -DIRAKLIA_BUILD_BOTS=OFF -DIRAKLIA_BUILD_PYTHON=ON "-DPython_EXECUTABLE=$(python -c 'import sys; print(sys.executable.replace(chr(92), "/"))')"
+          cmake --build build-core --target iraklia_core
+          python -X utf8 server/native/tests/compare.py "build-server/bin/iraklia-server${{ runner.os == 'Windows' && '.exe' || '' }}"
 
   # Windows client: build and tests.
   client:
@@ -144,7 +185,7 @@ jobs:
   # passed or was skipped, fails if one failed or was cancelled.
   ci-result:
     name: CI result
-    needs: [changes, core, server, client, client-linux, web]
+    needs: [changes, core, server, server-native, client, client-linux, web]
     if: always()
     runs-on: ubuntu-latest
     steps:

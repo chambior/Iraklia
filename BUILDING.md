@@ -107,6 +107,14 @@ Linux:
 The server listens on port 39039. A full local game (server, 4 bots and the client): `py tools/dev_game.py`
 (see the [README](README.md)).
 
+## Server in C++
+
+    cmake -S server/native -B build-server
+    cmake --build build-server --config Release
+    ctest --test-dir build-server -C Release
+
+The one published in the releases; options, comparison with the Python server and package: [`docs/server.md`](docs/server.md).
+
 ## Publishing a version
 
 1. The PR that merges `dev` into `main` adds a `## 1.2.3 — DD/MM/YYYY` section at the top of `CHANGELOG.md`.
@@ -117,8 +125,8 @@ The server listens on port 39039. A full local game (server, 4 bots and the clie
        git push origin v1.2.3
 
 3. The CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) builds the Windows and Linux
-   clients with that version, runs the client tests and publishes the release: Windows installer and zip, Linux
-   archive. Players of the previous version are then offered the update ([`docs/updates.md`](docs/updates.md)). Its
+   clients and servers with that version, runs their tests and publishes the release: Windows installer and zip, Linux
+   archive, and a server for each system. Players of the previous version are then offered the update ([`docs/updates.md`](docs/updates.md)). Its
    notes are the CHANGELOG section: without it, nothing is published. It takes about ten minutes.
 
 A tag with a hyphen (`v1.2.3-rc1`) gives a pre-release. To publish a tag that already exists (created before

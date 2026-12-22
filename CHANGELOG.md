@@ -18,8 +18,15 @@ the tools).
 - The Windows home screen shows the whole version number ("Version 1" in 1.1.1 and 1.1.2).
 - The game starts from any folder (shortcut, terminal).
 
+### Server
+- **Server without Python**, for Windows and Linux, in the releases: one program, maps included, with its instructions
+  (`docs/server.md`). It is the server rewritten in C++ (`server/native/`): same protocol, same game logs, and each
+  server resumes the games of the other. The Python server stays.
+- It updates itself when it starts, never while it runs; `--no-update` turns this off.
+- Seat tokens no longer appear in its output.
+
 ### Tools
-- Releases contain the Windows installer and zip and the Linux archive; the browser client is no longer published
+- Releases contain the Windows installer and zip, the Linux archive and the two servers; the browser client is no longer published
   there (build it with `client/web/README.md`), but the CI still checks it.
 - `client/updater/`: update library and `iraklia-update`; `tools/make_manifest.py`, `tools/installer.iss`,
   `tools/check_installer.ps1`, `tools/update_test_server.py`. The CI plays real updates and failures on Windows and

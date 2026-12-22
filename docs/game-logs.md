@@ -1,6 +1,6 @@
 # Game logs
 
-The server records each game in `logs/games/<UTC date>-<lobby>.jsonl` (one JSON object per
+The server (Python or C++, same format) records each game in `logs/games/<UTC date>-<lobby>.jsonl` (one JSON object per
 line; folder ignored by git). Can be turned off with `--no-game-logs`; the folder is set with
 `--game-logs DIR`. The long-term goal: learn from real players' games to build
 better bots.

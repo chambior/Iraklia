@@ -2,8 +2,8 @@
 #
 #   git tag v1.2.3 && git push origin v1.2.3
 #
-# Builds the Windows and Linux clients with the tag's version, runs the client tests, makes the installer and
-# the archives (tools/package.ps1, tools/package-linux.sh) and creates the release; its notes are the "## 1.2.3" section of CHANGELOG.md
+# Builds the clients and the servers (Windows, Linux) with the tag's version, runs the client tests, makes the installer and
+# the archives (tools/package.ps1, tools/package-linux.sh, tools/package_server.py) and creates the release; its notes are the "## 1.2.3" section of CHANGELOG.md
 # (required: without it, nothing is published). A tag with a hyphen (v1.2.3-rc1) gives a pre-release.
 # Re-running the workflow on an already published tag replaces its files and notes.
 #
@@ -25,6 +25,7 @@ on:
   pull_request:
     paths: [".github/workflows/release.yml", "tools/package.ps1", "tools/package-linux.sh", "client/README-release.txt",
             "tools/installer.iss", "tools/check_installer.ps1", "tools/make_manifest.py", "client/updater/**",
+            "tools/package_server.py", "server/native/**",
             "client/README-release-linux.txt", "client/CMakeLists.txt", "client/web/CMakeLists.txt"]
 
 concurrency:
@@ -130,6 +131,42 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: "dist/*.tar.gz", if-no-files-found: error }
 
+  # Server (docs/server.md). Linux: built in the manylinux image (glibc 2.28), to run on the distributions that
+  # servers use, then tried on the runner.
+  server:
+    needs: meta
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    env: { VERSION: "${{ needs.meta.outputs.version }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ needs.meta.outputs.tag || github.sha }}" }
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - uses: seanmiddleditch/gha-setup-ninja@v5
+        if: runner.os == 'Windows'
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - if: runner.os == 'Windows'
+        run: |
+          cmake -S server/native -B build-server -G Ninja -DCMAKE_BUILD_TYPE=Release "-DIRAKLIA_VERSION=$VERSION"
+          cmake --build build-server
+      - if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" -u "$(id -u):$(id -g)" -e HOME=/tmp -e VERSION quay.io/pypa/manylinux_2_28_x86_64 bash -ec '
+            cmake -S server/native -B build-server -DCMAKE_BUILD_TYPE=Release "-DIRAKLIA_VERSION=$VERSION" \
+              "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
+            cmake --build build-server -j "$(nproc)"
+            strip build-server/bin/iraklia-server'
+          ldd build-server/bin/iraklia-server
+      - run: ctest --test-dir build-server --output-on-failure
+      - run: python tools/package_server.py "$VERSION" build-server
+      - uses: actions/upload-artifact@v4
+        with: { name: "server-${{ runner.os }}", path: "dist/Iraklia-server-*.*z*", if-no-files-found: error }
+
   # To try an update by hand: two versions that look for their updates on the computer itself
   # (tools/update_test_server.py). Never published.
   update-kit:
@@ -163,7 +200,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [meta, windows, linux]
+    needs: [meta, windows, linux, server]
     if: needs.meta.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions: { contents: write }
@@ -189,6 +226,7 @@ jobs:
           {
             echo "**Windows**: \`Iraklia-$VERSION-windows-x64-setup.exe\` (installer), or \`Iraklia-$VERSION-windows-x64.zip\`, unzip it and run \`iraklia-client.exe\`."
             echo "**Linux** (x86-64, glibc 2.38+): \`Iraklia-$VERSION-linux-x64.tar.gz\`, unpack it and run \`./iraklia\`."
+            echo "**Host a server**: \`Iraklia-server-$VERSION-windows-x64.zip\` or \`Iraklia-server-$VERSION-linux-x64.tar.gz\` (instructions in \`README.txt\`)."
             echo "Build it yourself: [BUILDING.md](https://github.com/${{ github.repository }}/blob/main/BUILDING.md)."
             echo
             cat section.md
