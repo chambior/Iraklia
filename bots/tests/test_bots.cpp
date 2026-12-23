@@ -653,6 +653,11 @@ TEST_CASE("le réseau de valeur : lecture du fichier et calcul", "[bots][nn]") {
     REQUIRE(std::abs((*old)->predict(features) - 1.0 / (1.0 + std::exp(-0.75))) < 1e-6);
     write(1, kFeatureCount, false);
     REQUIRE_FALSE(ValueNet::load(file).has_value());  // version 1 : l'ancienne taille seulement
+    write(2, kFeatureCountV2, false);
+    const auto second = ValueNet::load(file);
+    REQUIRE(second.has_value());  // version 2 : de même, sans les entrées de menace
+    features[kFeatureCountV2] = 1.0F;
+    REQUIRE(std::abs((*second)->predict(features) - 1.0 / (1.0 + std::exp(-0.75))) < 1e-6);
 
     write(kFeatureVersion + 1, kFeatureCount, false);
     REQUIRE_FALSE(ValueNet::load(file).has_value());  // autre encodage
@@ -885,6 +890,35 @@ PlaceBid searched_bid_at(const char* name, std::uint64_t seed) {
 }
 
 }  // namespace
+
+TEST_CASE("encodage version 3 : les entrées de menace d'une position de raid", "[bots][features]") {
+    // Partie à 4 du 22/12/2026 (llm-4b), cycle 7 : Pégase sur la piste, le joueur 4 a 29 PO (les autres 4, 4 et 5),
+    // la Métropole du joueur 2 est gardée par une seule troupe. Le joueur 4 la prend au tour suivant.
+    std::ifstream in(std::filesystem::path(POSITIONS_DIR) / "llm4b-105.json");
+    REQUIRE(in);
+    const nlohmann::json position = nlohmann::json::parse(in);
+    Board board = board_for(position.at("players").get<unsigned>());
+    board.rules = *rules_from_json(position.at("rules"));
+    const auto state = state_from_snapshot(board, position.at("state"));
+    REQUIRE(state.has_value());
+    Features features{};
+    encode(board, *state, 4, features);
+    const std::size_t global = kFeatureCountV2, players = global + kThreatGlobalFeatures;
+    CHECK(features[global] == 1.0F);       // Pégase à portée
+    CHECK(features[global + 1] == 0.0F);   // pas le Cyclope
+    // lui-même (relatif 0) : pas de Métropole, l'essentiel de l'or, surenchérit sur tout le monde
+    CHECK(features[players + 0] == 0.0F);
+    CHECK(features[players + 1] == 0.0F);
+    CHECK(features[players + 2] > 0.6F);
+    CHECK(features[players + 3] == 1.0F);
+    CHECK(features[players + 4] > 0.5F);
+    // le joueur 2 (relatif 2) : une Métropole, une troupe dessus, ne peut pas suivre
+    const std::size_t opus = players + 2 * kThreatPlayerFeatures;
+    CHECK(features[opus + 0] == 0.25F);
+    CHECK(features[opus + 1] == 1.0F);
+    CHECK(features[opus + 3] == 0.0F);
+    CHECK(features[opus + 4] < 0.0F);
+}
 
 TEST_CASE("enchère cherchée : la victoire par raid n'est pas cachée par une surenchère sans fin des adversaires", "[bots][offerings][auction]") {
     // Partie à 4 du 22/12/2026 (llm-4), cycle 7 : le joueur 1 gagne dans le cycle (Chimère ou Pégase sur une

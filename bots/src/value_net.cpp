@@ -27,14 +27,14 @@ std::expected<std::shared_ptr<const ValueNet>, std::string> ValueNet::load(const
     if (!in || std::memcmp(magic.data(), "IRVN", 4) != 0) return std::unexpected("réseau : ce n'est pas un fichier IRVN");
     std::uint32_t version = 0, count = 0;
     if (!read_u32(in, version) || !read_u32(in, count)) return std::unexpected("réseau : en-tête tronqué");
-    // Un réseau de version 1 lit le début de l'encodage de version 2 (features.hpp).
-    if (version != kFeatureVersion && version != 1) {
+    // Un réseau d'une version antérieure lit le début de l'encodage courant (features.hpp).
+    if (feature_count_of(version) == 0) {
         return std::unexpected("réseau : encodage version " + std::to_string(version) + ", attendu " +
                                std::to_string(kFeatureVersion));
     }
     if (count == 0 || count > 8) return std::unexpected("réseau : nombre de couches invalide");
     auto net = std::make_shared<ValueNet>();
-    std::size_t expected_inputs = version == 1 ? kFeatureCountV1 : kFeatureCount;
+    std::size_t expected_inputs = feature_count_of(version);
     for (std::uint32_t i = 0; i < count; ++i) {
         std::uint32_t inputs = 0, outputs = 0;
         if (!read_u32(in, inputs) || !read_u32(in, outputs)) return std::unexpected("réseau : couche tronquée");

@@ -107,15 +107,15 @@ def main() -> None:
         versions.add(version)
         file_versions.append(version)
         parts.append(rows)
-    # Encodage version 2 = version 1 suivie de valeurs en plus (bots/include/iraklia/bots/features.hpp) : des
+    # Chaque version prolonge la précédente (3 = 2 + entrées de menace). Encodage version 2 = version 1 suivie de valeurs en plus (bots/include/iraklia/bots/features.hpp) : des
     # positions de version 1 se complètent par des zéros, et un réseau de départ plus étroit s'élargit de même
     # (colonnes nulles : il calcule d'abord exactement comme avant).
-    if not versions <= {1, 2}:
+    if not versions <= {1, 2, 3}:
         raise SystemExit(f"encodages inconnus : {versions}")
     # Colonnes de fin : cible finale, joueurs, avantage à la main ; en version 2, en plus, la cible à court terme
     # (part de victoire estimée au début du cycle suivant, ou valeur du professeur ; NaN si absente). Une position
     # du professeur n'a pas de cible finale (NaN).
-    tails = [4 if v == 2 else 3 for v in file_versions]
+    tails = [3 if v == 1 else 4 for v in file_versions]
     count = max(part.shape[1] - tail for part, tail in zip(parts, tails))
     parts = [np.concatenate([part[:, :-tail], np.zeros((len(part), count - (part.shape[1] - tail)), np.float32),
                              part[:, -tail:], np.full((len(part), 4 - tail), np.nan, np.float32)], axis=1)

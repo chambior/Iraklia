@@ -237,6 +237,52 @@ void encode(const Board& board, const State& state, PlayerId perspective, Featur
         }
         w.put(temples / 3.0);
     }
+    IRAKLIA_ASSERT(w.at() == kFeatureCountV2);
+
+    // --- version 3 : les menaces (raid sur une Métropole mal gardée, enchère que personne ne peut suivre)
+    const auto reachable = [&](Creature wanted) {
+        bool on_track = false, chimera = false, discarded = false;
+        for (const Creature c : state.creature_track) {
+            on_track = on_track || c == wanted;
+            chimera = chimera || c == Creature::chimera;
+        }
+        for (const Creature c : state.creature_discard) discarded = discarded || c == wanted;
+        return on_track || (chimera && discarded);
+    };
+    w.flag(reachable(Creature::pegasus));
+    w.flag(reachable(Creature::cyclops));
+    // ce que chacun peut miser au plus : son or, plus un par Prêtre
+    std::array<unsigned, kMaxPlayers + 1> reach{};
+    unsigned all_gold = 0;
+    for (PlayerId p = 1; p <= n; ++p) {
+        reach[p] = state.player(p).gold + state.player(p).priests;
+        all_gold += state.player(p).gold;
+    }
+    for (std::size_t rel = 0; rel < kMaxPlayers; ++rel) {
+        if (rel >= n) {
+            w.skip(kThreatPlayerFeatures);
+            continue;
+        }
+        const PlayerId p = player_at(rel);
+        unsigned weakest = 99;
+        for (const IslandId island : board.island_ids) {
+            if (state.island_owner[island] != p) continue;
+            bool metropolis = false;
+            for (std::size_t slot = 0; slot < board.islands[island].size; ++slot)
+                metropolis = metropolis || state.buildings[island][slot] == Building::metropolis;
+            if (!metropolis) continue;
+            const unsigned guards = state.troops[island].owner() == p ? state.troops[island].count() : 0U;
+            weakest = std::min(weakest, guards);
+        }
+        w.put(weakest == 99 ? 0.0 : std::min(weakest, 4U) / 4.0);
+        w.flag(weakest <= 1);
+        w.put(all_gold == 0 ? 0.0 : static_cast<double>(state.player(p).gold) / all_gold);
+        unsigned rival = 0;
+        for (PlayerId other = 1; other <= n; ++other)
+            if (other != p) rival = std::max(rival, reach[other]);
+        w.flag(reach[p] > rival);
+        w.put(std::clamp((static_cast<double>(reach[p]) - rival) / 20.0, -1.0, 1.0));
+    }
     IRAKLIA_ASSERT(w.at() == kFeatureCount);
 }
 

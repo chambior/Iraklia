@@ -92,3 +92,16 @@ cette profondeur, et la victoire disparaissait (la mise gagnante valait autant q
 toujours menée à son terme : au-delà de `kAuctionPlies` une seule mise par nœud (la meilleure à un coup), au-delà de
 `kAuctionEnd` chacun se replie sur Apollon. `iraklia-bidlab --trace` écrit la valeur de chaque mise candidate et les
 victoires dans le cycle trouvées.
+
+## Encodage version 3 : entrées de menace
+
+Les deux parties à 4 se sont décidées un cycle avant la victoire (personne ne pouvait plus l'empêcher par les mises
+au cycle où elle tombe) : c'est donc au réseau de voir la menace. Il voyait déjà les troupes et les bâtiments île par
+île, la piste et l'or de chacun, mais pas leurs croisements. La version 3 ajoute, en fin de vecteur :
+
+- globales : Pégase à portée, Cyclope à portée (sur la piste, ou en défausse avec la Chimère sur la piste) ;
+- par joueur : la plus faible garnison sur une de ses Métropoles, une Métropole gardée par une troupe au plus, sa
+  part de l'or en jeu, peut-il miser plus que tous les autres (or plus Prêtres), et l'écart.
+
+Comme pour la version 2, les réseaux antérieurs restent lus (ils lisent le début du vecteur), `nn/train.py --init`
+élargit le réseau de départ par des colonnes nulles, et les données des versions 1 à 3 se mélangent.
