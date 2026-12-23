@@ -105,3 +105,15 @@ au cycle où elle tombe) : c'est donc au réseau de voir la menace. Il voyait d�
 
 Comme pour la version 2, les réseaux antérieurs restent lus (ils lisent le début du vecteur), `nn/train.py --init`
 élargit le réseau de départ par des colonnes nulles, et les données des versions 1 à 3 se mélangent.
+
+## Mesures du 23/12/2026
+
+- À 4 joueurs, match de référence (200 parties, même réseau `net-4` des générations à 4 joueurs pour tous) : un
+  `plan:100000:171` contre trois `plan:100000:43` gagne 39,5 % des parties, les anciens 20,2 % chacun (égalité
+  25 %). À réseau égal, l'enchère cherchée paie donc à 4 joueurs, alors qu'elle perdait à 2 joueurs avec `value-v7`
+  (28,5 %).
+- À 2 joueurs, première génération apprise avec l'enchère cherchée (auto-jeu de 4 h, mises explorées, cible à court
+  terme) : 88,0 % sur 400 parties contre `value-v7`, les deux avec `plan:100000:171`. Sur les dix positions `duel-*`,
+  le bot ouvre par un dieu au cycle 1 (Zeus à 3, puis Athéna à 1) là où `value-v7` jouait deux fois Apollon ; il joue
+  encore Apollon sur quatre positions. Le match contre le bot en service (`plan:100000:43` + `value-v7`) reste à
+  faire.
