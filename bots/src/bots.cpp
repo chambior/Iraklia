@@ -5,6 +5,7 @@
 #include <bit>
 #include <charconv>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -27,6 +28,8 @@
 namespace iraklia::bots {
 
 namespace {
+
+bool g_auction_trace = false;
 
 #ifdef _MSC_VER
 #pragma warning(disable : 4324)  // `State` est aligné : le remplissage de nos structures locales est voulu
@@ -771,7 +774,8 @@ protected:
 
     using Shares = std::array<double, kMaxPlayers>;
     static constexpr unsigned kAuctionKeep = 3;   // mises gardées par nœud sous la racine (les meilleures à un coup)
-    static constexpr unsigned kAuctionPlies = 10; // au-delà, le réseau juge la position de mises telle quelle
+    static constexpr unsigned kAuctionPlies = 10; // au-delà, une seule mise par nœud (la meilleure à un coup)
+    static constexpr unsigned kAuctionEnd = 30;   // au-delà, chacun se replie sur Apollon : l'enchère se termine
 
     /// La plus forte mise que `who` peut payer (Prêtres comptés).
     static unsigned max_bid(const State& state, PlayerId who) {
@@ -882,10 +886,13 @@ protected:
 
     Shares auction_node(const Board& board, const State& state, unsigned ply, Pcg32Rng& dice) {
         if (state.phase != Phase::offerings) return auction_leaf(board, state);
-        if (ply >= kAuctionPlies) return shares_of(board, state);
         if (auction_lists_.size() <= ply) auction_lists_.push_back(std::make_unique<ActionList>());
         std::vector<Action> candidates;
         auction_candidates(board, state, false, *auction_lists_[ply], candidates);
+        // Trop profond : on ne juge pas une enchère inachevée (une surenchère sans fin entre adversaires y cacherait
+        // une victoire dans le cycle), on la termine : d'abord sans brancher, puis chaque joueur délogé sur Apollon.
+        if (ply >= kAuctionEnd)
+            std::erase_if(candidates, [](const Action& action) { return action.get<PlaceBid>().god != God::apollo; });
         const PlayerId mover = current_player(state);
         NullSink sink;
         // Les meilleures mises à un coup, du point de vue de celui qui mise.
@@ -899,7 +906,8 @@ protected:
         }
         if (children.empty()) return shares_of(board, state);
         std::ranges::sort(children, [](const auto& a, const auto& b) { return a.first > b.first; });
-        if (children.size() > kAuctionKeep) children.resize(kAuctionKeep);
+        const std::size_t keep = ply >= kAuctionPlies ? 1U : kAuctionKeep;
+        if (children.size() > keep) children.resize(keep);
         Shares best{};
         bool first = true;
         for (const auto& [quick, child] : children) {
@@ -928,12 +936,19 @@ protected:
             if (apply(board, child, action, dice, sink) != ErrorCode::ok) continue;
             // Une mise plus chère pour le même résultat ne vaut jamais mieux : l'or payé départage.
             const double value = auction_node(board, child, 1, dice)[me - 1U] - 1e-4 * action.get<PlaceBid>().amount;
+            if (g_auction_trace)
+                std::fprintf(stderr, "  enchère : dieu %u à %u -> %.3f\n", static_cast<unsigned>(action.get<PlaceBid>().god),
+                             static_cast<unsigned>(action.get<PlaceBid>().amount), value);
             if (value > best + 1e-9) {
                 best = value;
                 ties.clear();
             }
             if (value >= best - 1e-9) ties.push_back(action);
         }
+        if (g_auction_trace)
+            for (const auto& [w, g, o, c, result] : auction_wins_)
+                std::fprintf(stderr, "  victoire dans le cycle ? J%u dieu %u or %u sans créature %u : %s\n", static_cast<unsigned>(w),
+                             static_cast<unsigned>(g), static_cast<unsigned>(o), static_cast<unsigned>(c), result ? "oui" : "non");
         if (ties.empty()) return HeuristicBot::choose_bid(board, real, me, rng);
         return ties[rng.below(static_cast<std::uint32_t>(ties.size()))];
     }
@@ -1605,5 +1620,7 @@ std::unique_ptr<Bot> make_bot(std::string_view full_name) {
 }
 
 std::span<const std::string_view> bot_names() { return kNames; }
+
+void set_auction_trace(bool on) { g_auction_trace = on; }
 
 }  // namespace iraklia::bots

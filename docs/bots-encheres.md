@@ -73,3 +73,22 @@ L'enchère cherchée n'est donc pas un progrès tant que le réseau n'a pas ét�
   `--teach-rollouts`, `--bin` (dossier des exécutables). Sans ces options, la commande d'auto-jeu est inchangée.
 
 Aucune génération n'a encore tourné avec ces options.
+
+## Positions à 4 joueurs (parties du 22/12/2026 contre trois LLM) et fin de l'enchère
+
+Six positions de plus dans `bots/tests/data/positions/` :
+
+| fichier | cycle, siège | ce qu'elle montre |
+|---|---|---|
+| `llm4-109.json` | 7, joueur 1 | raid : il gagne dans le cycle (Chimère ou Pégase sur une Métropole vide, puis la sienne par quatre bâtiments), par Arès repris au joueur 4 ou par Zeus. Testée. |
+| `llm4-105.json`, `llm4-106.json` | 7, joueurs 3 et 4 | les mêmes mises vues par ceux qui passent avant : aucune mise ne l'arrête (il couvre tout). |
+| `llm4b-129.json` | 8, joueur 4 | bâtisseur : Athéna (deux Universités, le Cyclope en change une) ou Zeus (deux Temples et le Cyclope) donnent la seconde Métropole. Testée. |
+| `llm4b-131.json` | 8, joueur 1 délogé | reprendre Athéna ne suffit pas : délogé, le joueur 4 gagne par Zeus. |
+| `llm4b-105.json` | 7, joueur 4 (29 PO) | raid préparé : Arès en tête de file et Pégase sur une Métropole gardée par une troupe. Pas une victoire dans le cycle : c'est au réseau de la voir. |
+
+Ces positions ont montré un défaut de l'enchère cherchée : passé `kAuctionPlies` coups, le réseau jugeait l'enchère
+inachevée. Les adversaires d'un joueur qui gagne dans le cycle « choisissaient » donc de se déloger en rond jusqu'à
+cette profondeur, et la victoire disparaissait (la mise gagnante valait autant qu'Apollon). Désormais l'enchère est
+toujours menée à son terme : au-delà de `kAuctionPlies` une seule mise par nœud (la meilleure à un coup), au-delà de
+`kAuctionEnd` chacun se replie sur Apollon. `iraklia-bidlab --trace` écrit la valeur de chaque mise candidate et les
+victoires dans le cycle trouvées.

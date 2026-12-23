@@ -78,6 +78,10 @@ bool parse(int argc, char** argv, Options& o) {
             o.measure = true;
             continue;
         }
+        if (flag == "--trace") {
+            set_auction_trace(true);
+            continue;
+        }
         if (flag == "--only-bot") {
             o.only_bot = true;
             continue;

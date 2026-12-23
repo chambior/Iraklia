@@ -31,6 +31,10 @@ public:
 /// alors de ce fichier (voir `Weights`) ; puis par `#réseau.bin` : le réseau de valeur remplace
 /// l'évaluation écrite à la main (les offrandes gardent leurs poids). nullptr si invalide.
 [[nodiscard]] std::unique_ptr<Bot> make_bot(std::string_view name);
+
+/// Diagnostic de l'enchère cherchée (plan, drapeau 128) : écrit sur la sortie d'erreur la valeur de chaque mise
+/// candidate et les victoires dans le cycle trouvées (joueur, dieu, or restant, créature retirée de la piste).
+void set_auction_trace(bool on);
 [[nodiscard]] std::unique_ptr<Bot> make_heuristic_bot(const Weights& weights,
                                                       std::shared_ptr<const ValueNet> net = nullptr);
 /// `finalists` > 0 : les meilleures fins de tour sont jouées jusqu'au tour suivant, les adversaires

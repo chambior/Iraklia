@@ -865,3 +865,47 @@ TEST_CASE("enchère cherchée (plan, drapeau 128) : tenir le premier dieu de la 
         CHECK(bid.amount >= 11);
     }
 }
+
+namespace {
+
+/// La mise de l'enchère cherchée sur une position de test à 4 joueurs (profil et réseau partagés à 4 et 5 joueurs).
+PlaceBid searched_bid_at(const char* name, std::uint64_t seed) {
+    std::ifstream in(std::filesystem::path(POSITIONS_DIR) / name);
+    REQUIRE(in);
+    const nlohmann::json position = nlohmann::json::parse(in);
+    Board board = board_for(position.at("players").get<unsigned>());
+    board.rules = *rules_from_json(position.at("rules"));
+    const auto state = state_from_snapshot(board, position.at("state"));
+    REQUIRE(state.has_value());
+    REQUIRE(state->phase == Phase::offerings);
+    const auto searched = make_bot(std::string("plan:100000:171@") + WEIGHTS_DIR + "/tuned-v3.json#" + WEIGHTS_DIR + "/value-v3.bin");
+    REQUIRE(searched);
+    Pcg32Rng thinking(seed);
+    return searched->choose(board, *state, thinking).get<PlaceBid>();
+}
+
+}  // namespace
+
+TEST_CASE("enchère cherchée : la victoire par raid n'est pas cachée par une surenchère sans fin des adversaires", "[bots][offerings][auction]") {
+    // Partie à 4 du 22/12/2026 (llm-4), cycle 7 : le joueur 1 gagne dans le cycle (Chimère ou Pégase sur une
+    // Métropole vide, puis sa propre Métropole par quatre bâtiments), avec Arès (repris au joueur 4, qui le tient à 6) ou
+    // avec Zeus. Avant la correction, les adversaires prolongeaient l'enchère au-delà de la profondeur explorée et
+    // le réseau jugeait une enchère inachevée : la victoire disparaissait, le bot misait comme si de rien n'était.
+    for (std::uint64_t seed = 1; seed <= 3; ++seed) {
+        const PlaceBid bid = searched_bid_at("llm4-109.json", seed);
+        const bool wins = bid.god == God::zeus || (bid.god == God::ares && bid.amount >= 7);
+        CHECK(wins);
+    }
+}
+
+TEST_CASE("enchère cherchée : la victoire de bâtisseur est vue par celui qui peut la prendre", "[bots][offerings][auction]") {
+    // Partie à 4 du 22/12/2026 (llm-4b), cycle 8 : le joueur 4 (12 PO, Forteresse et Port sur son île, le Cyclope
+    // sur la piste) gagne dans le cycle avec Athéna (deux Universités, le Cyclope en change une en Temple : quatrième
+    // type de bâtiment, seconde Métropole) ou avec Zeus (deux Temples et le Cyclope). Délogé de l'un, il prend
+    // l'autre : aucun adversaire ne peut tenir les deux. Dans la partie : Athéna à 7.
+    for (std::uint64_t seed = 1; seed <= 3; ++seed) {
+        const PlaceBid bid = searched_bid_at("llm4b-129.json", seed);
+        const bool wins = bid.god == God::athena || bid.god == God::zeus;
+        CHECK(wins);
+    }
+}
