@@ -115,5 +115,10 @@ Comme pour la version 2, les réseaux antérieurs restent lus (ils lisent le dé
 - À 2 joueurs, première génération apprise avec l'enchère cherchée (auto-jeu de 4 h, mises explorées, cible à court
   terme) : 88,0 % sur 400 parties contre `value-v7`, les deux avec `plan:100000:171`. Sur les dix positions `duel-*`,
   le bot ouvre par un dieu au cycle 1 (Zeus à 3, puis Athéna à 1) là où `value-v7` jouait deux fois Apollon ; il joue
-  encore Apollon sur quatre positions. Le match contre le bot en service (`plan:100000:43` + `value-v7`) reste à
-  faire.
+  encore Apollon sur quatre positions.
+- Génération 2 (58,5 % contre la première, 88,5 % contre `value-v7`) : contre le bot en service (`plan:100000:43` +
+  `value-v7`), `plan:100000:171` avec ce réseau gagne 60,0 % sur 400 parties, là où il perdait à 28,5 % avec
+  `value-v7`. Apollon n'est plus joué que sur deux des dix positions `duel-*`. Génération 3 : 64,0 % contre la
+  deuxième.
+- À 4 joueurs, première génération avec l'enchère cherchée et l'encodage version 3 : 37,9 % sur 400 contre `net-4`
+  (égalité 25 %). La position témoin du raid (`llm4b-105`, un Arès cher attendu) n'est pas encore vue (Zeus à 2).
