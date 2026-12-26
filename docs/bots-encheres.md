@@ -132,5 +132,8 @@ Comme pour la version 2, les réseaux antérieurs restent lus (ils lisent le dé
 - Contre le bot en service (`plan:100000:43` + `value-v7`) : **69,8 %** sur 400 parties (279 à 121, graine 2171,
   aucune partie en erreur). La génération 2 faisait 60,0 % dans le même match.
 - Positions `duel-*` : Apollon sur deux des dix (duel-1 et duel-31).
-- Le bot en service n'est pas changé : `bots/tools/netbot.py` désigne toujours `plan:100000:43` + `value-v7` à
-  2 joueurs. Toutes ces mesures sont entre bots ; rien n'est mesuré contre un humain.
+- Depuis le 26/12/2026 c'est le bot par défaut à 2 joueurs de `bots/tools/netbot.py` (avant : `plan:100000:43` +
+  `value-v7`, toujours disponible avec `--bot`). Il lui faut un `iraklia-netbot` compilé après le 23/12/2026 : celui
+  du 18/12 s'arrête à la lecture de ce bot. Vérifié par des parties netbot contre netbot sur un serveur local
+  (aucun coup refusé), et les bots à 3 et 4 joueurs jouent les mêmes parties avec l'ancien et le nouveau code
+  (mêmes graines, mêmes résultats). Toutes ces mesures sont entre bots ; rien n'est mesuré contre un humain.
