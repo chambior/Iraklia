@@ -61,7 +61,9 @@ Données : `iraklia-selfplay`, positions échantillonnées avec la part de victo
 
 ## Bot par défaut sur le serveur (`bots/tools/netbot.py`)
 
-- 2 joueurs : `plan:100000:43@tuned-n2.json#value-v7.bin`
+- 2 joueurs : `plan:100000:171@tuned-n2.json#value-v9.bin` depuis le 26/12/2026 (enchère cherchée, voir
+  docs/bots-encheres.md ; 69,8 % sur 400 parties contre l'ancien défaut `plan:100000:43@tuned-n2.json#value-v7.bin`,
+  gardé pour revenir en arrière avec `--bot`). Il faut un `iraklia-netbot` compilé après le 23/12/2026.
 - 3 joueurs : `plan:100000:43@tuned-n3.json#value-v8.bin`
 - 4 et 5 joueurs : `plan:100000:43@tuned-v3.json#value-v3.bin`
 
