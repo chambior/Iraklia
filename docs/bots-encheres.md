@@ -122,3 +122,15 @@ Comme pour la version 2, les réseaux antérieurs restent lus (ils lisent le dé
   deuxième.
 - À 4 joueurs, première génération avec l'enchère cherchée et l'encodage version 3 : 37,9 % sur 400 contre `net-4`
   (égalité 25 %). La position témoin du raid (`llm4b-105`, un Arès cher attendu) n'est pas encore vue (Zeus à 2).
+
+## `value-v9.bin` : réseau à 2 joueurs de l'enchère cherchée (26/12/2026)
+
+- `bots/weights/value-v9.bin` est le réseau de la génération 9 de la boucle `gen2p-encheres` (encodage version 2,
+  à utiliser avec `plan:100000:171@bots/weights/tuned-n2.json`). Générations gardées : 1, 2, 3, 4, 5 (54,4 % sur
+  800), puis trois rejets (6 identique, 7 à 48,2 %, 8 à 49,5 %) et la 9 à 62,8 % sur 400 contre la cinquième.
+- Contre le réseau de départ `value-v7`, les deux avec `plan:100000:171` : 91,0 %.
+- Contre le bot en service (`plan:100000:43` + `value-v7`) : **69,8 %** sur 400 parties (279 à 121, graine 2171,
+  aucune partie en erreur). La génération 2 faisait 60,0 % dans le même match.
+- Positions `duel-*` : Apollon sur deux des dix (duel-1 et duel-31).
+- Le bot en service n'est pas changé : `bots/tools/netbot.py` désigne toujours `plan:100000:43` + `value-v7` à
+  2 joueurs. Toutes ces mesures sont entre bots ; rien n'est mesuré contre un humain.
