@@ -6,6 +6,11 @@
 //   {"events": [...], "state": {...}}                -> {"action": {...}} ou {"action": null}
 //   {"error": "raison"}  (le serveur a refusé)       -> {"action": {...}} (un autre coup)
 //
+// Pour un joueur qui décide lui-même (tools/iraklia_llm.py : un LLM en ligne de commande), le bot ne choisit rien :
+//   {"events": [...], "state": {...}, "observe": true} -> {"action": null} (l'état et l'or sont suivis)
+//   {"legal": true} -> {"player": 2, "actions": [...], "truncated": false, "gold": [5, 7]}
+//     les coups du joueur qui doit décider (`bot_actions`), et l'or suivi de chaque joueur (siège 1 d'abord)
+//
 // Le bot ne voit que la vue du joueur (voir view.hpp). Les diagnostics vont sur la sortie d'erreur.
 
 #include <chrono>
@@ -18,6 +23,7 @@
 #include <nlohmann/json.hpp>
 
 #include "iraklia/bots/bot.hpp"
+#include "iraklia/bots/moves.hpp"
 #include "iraklia/bots/view.hpp"
 #include "iraklia/json_io.hpp"
 #include "iraklia/legal.hpp"
@@ -64,6 +70,25 @@ int main() {
             action = bot->choose(board, *state, rng);
         }
         return action_to_json(board, action);
+    };
+
+    // Les coups que le joueur qui doit décider peut jouer, pour un joueur qui choisit lui-même.
+    const auto legal = [&]() -> json {
+        json out = {{"player", 0}, {"actions", json::array()}, {"truncated", false}, {"gold", json::array()}};
+        if (view.is_null()) return out;
+        auto state = state_from_view(board, view, seat, gold, rng);
+        if (!state) {
+            std::cerr << "netbot: " << state.error() << '\n';
+            return out;
+        }
+        for (PlayerId id = 1; id <= state->player_count; ++id) out["gold"].push_back(gold.gold(id));
+        if (state->phase == Phase::finished) return out;
+        out["player"] = int(current_player(*state));
+        const auto list = std::make_unique<ActionList>();  // grande : pas sur la pile
+        bot_actions(board, *state, *list);
+        for (const Action& action : *list) out["actions"].push_back(action_to_json(board, action));
+        out["truncated"] = list->truncated();
+        return out;
     };
 
     std::string line;
@@ -115,7 +140,9 @@ int main() {
                     }
                 }
             }
-            reply({{"action", decide()}});
+            reply({{"action", message.value("observe", false) ? json(nullptr) : decide()}});
+        } else if (message.contains("legal")) {
+            reply(legal());
         } else if (message.contains("error")) {
             std::cerr << "netbot: refusé par le serveur : " << message.at("error").dump() << '\n';
             ++refused;

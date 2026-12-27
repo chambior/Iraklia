@@ -389,6 +389,12 @@ position, l'état reconstruit est identique à l'état réel, sauf l'ordre des c
 défaut : poids `tuned-n2` et réseau v4 à 2 joueurs, `tuned-n3` à 3, v3 au-delà, avec le réseau v3
 (voir « Entraînement par nombre de joueurs »).
 
+**Un joueur qui décide lui-même (LLM en ligne de commande).** `tools/llm` (`tools/iraklia_llm.py`,
+consignes et lancement : [llm-joueur.md](llm-joueur.md)) réutilise ce cerveau sans le laisser choisir :
+un état envoyé avec `"observe": true` est seulement suivi (or des adversaires compris), et `{"legal": true}`
+renvoie les coups du joueur qui doit décider (`bot_actions`) avec l'or suivi de chaque joueur. L'outil
+les montre en texte, numérotés ; le joueur ne voit jamais le protocole.
+
 ## Mises : le tour perdu sur Apollon, et les cornes à prendre
 
 La relecture de la partie humaine montre que le bot mise 0 sur Apollon dès le début, quand les bons

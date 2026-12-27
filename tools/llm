@@ -1,0 +1,8 @@
+#!/bin/sh
+# Jouer à Iraklia en ligne de commande (joueur LLM) : voir docs/llm-joueur.md.
+racine="$(cd "$(dirname "$0")/.." && pwd)"
+for python in "$racine/server/.venv/Scripts/python.exe" "$racine/server/.venv/bin/python"; do
+    [ -x "$python" ] && exec "$python" "$racine/tools/iraklia_llm.py" "$@"
+done
+echo "environnement du serveur introuvable (server/.venv) : voir le README" >&2
+exit 1
