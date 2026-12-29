@@ -137,3 +137,18 @@ Comme pour la version 2, les réseaux antérieurs restent lus (ils lisent le dé
   du 18/12 s'arrête à la lecture de ce bot. Vérifié par des parties netbot contre netbot sur un serveur local
   (aucun coup refusé), et les bots à 3 et 4 joueurs jouent les mêmes parties avec l'ancien et le nouveau code
   (mêmes graines, mêmes résultats). Toutes ces mesures sont entre bots ; rien n'est mesuré contre un humain.
+
+## `value-v10.bin` (2 joueurs) et `value-v11.bin` (4 joueurs) : fin des boucles (29/12/2026)
+
+Meilleurs réseaux des deux boucles, mis dans git pour les garder. **Aucun des deux n'est en service** : les défauts de
+`bots/tools/netbot.py` ne changent pas. Toutes les mesures sont entre bots, rien n'est mesuré contre un humain.
+
+- `value-v10.bin` : génération 15 de `gen2p-encheres` (encodage version 2, avec
+  `plan:100000:171@bots/weights/tuned-n2.json`). 53,8 % sur 800 parties contre `value-v9` (51,5 % puis 56,0 %), juste
+  au-dessus du seuil de 53,5 % après cinq rejets : gain faible, à confirmer. Les neuf générations suivantes (16 à 24)
+  n'ont rien amélioré : l'affinage dégrade la validation dès la première époque.
+- `value-v11.bin` : génération 8 de `gen4p-encheres` (encodage version 3, avec
+  `plan:100000:171@bots/weights/tuned-v3.json`). Générations gardées : 1 (37,9 % contre `net-4` de `gen4p`), 5 (31,8 %
+  contre la 1, 37,6 % contre `net-4`) et 8 (29,8 % contre la 5), sur 400 parties, égalité 25 %. Position témoin du raid
+  (`llm4b-105`) vue : Arès à 6. Générations 9 à 13 rejetées (19,8 à 24,8 %). Pas de match contre le bot en service à
+  4 joueurs (`plan:100000:43` + `value-v3`).
